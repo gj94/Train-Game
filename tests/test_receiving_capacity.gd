@@ -20,6 +20,9 @@ func test_nonplatform_main_is_not_spare_capacity_for_stopping_train():
 func test_opposing_claim_from_the_other_section_prevents_kumbalam_deadlock():
 	var w:=fixture()
 	var e=w.dispatcher()
+	# Same category as K2, so VB single-line precedence (which would rightly
+	# hold K2 at Turavur for K3) doesn't mask the platform-claim logic here.
+	w.trains.K3.dispatch_priority=w.trains.K2.dispatch_priority
 	e.manual_service="K1"
 	w.trains.K1.automatic=false
 	w.trains.K1.controller=.7

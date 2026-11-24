@@ -48,6 +48,9 @@ var _route_distances
 var _route_options_cache := {}
 var _route_topology_size := ""
 var profile_enabled := false
+## AI look-ahead reuse window in 0.05 s slices for cruising trains (1 = off).
+var lookahead_reuse_slices := 5
+var lookahead_stats := {reused=0,computed=0,cached=0}
 var profile_usec := {}
 var _cached_occupancy := {}
 var _cache_occupancy := false
@@ -744,7 +747,31 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 			t.controller = -1.0
 			return
 	var pstamp: int=Time.get_ticks_usec() if profile_enabled else 0
+	# Reuse: a cruising train whose nearest stop constraint is far beyond its
+	# braking needs keeps last slice's look-ahead for a few slices, shifted by
+	# the distance travelled. Anything close, slow or changed recomputes.
+	if prepared.is_empty() and lookahead_reuse_slices>1:
+		var c: Dictionary=t.lookahead_cache
+		var call_index: int=t.timetable.index if t.timetable!=null else -1
+		if not c.is_empty() and c.slices<lookahead_reuse_slices and c.call==call_index and c.edge==t.path[0].edge and t.speed>2.0:
+			var moved: float=t.odometer-c.odometer
+			var reused_stop: float=c.stop_at-moved
+			var reused_station: float=c.station_distance-moved
+			if _lookahead_far(t,reused_stop) and reused_station>c.station_zone+t.speed*4.0+200.0:
+				c.slices+=1;lookahead_stats.reused+=1
+				t.status=c.status
+				var envelope:=AutomaticControl.envelope_from_boards(self,t,c.boards,moved)
+				AutomaticControl.drive(self,t,reused_stop,dt,envelope,reused_station,c.station_zone)
+				if profile_enabled:pstamp=_profile_phase("drv.reused",pstamp)
+				if t.service_complete and not Depot.active(t):t.controller=-1.0
+				return
+		t.lookahead_cache={}
 	var lookahead: float=AutomaticControl.horizon(t, speed_limit_for(t)) if prepared.is_empty() else prepared.envelope.horizon
+	# A train that may reuse this look-ahead scans further, so "nothing found"
+	# really means nothing within reach for the whole reuse window. Constraints
+	# beyond the normal horizon can't change the controller (see _lookahead_far).
+	var caching: bool=prepared.is_empty() and lookahead_reuse_slices>1 and t.speed>2.0
+	if caching:lookahead=lookahead*2.0+500.0
 	var buffer: float=distance_to_buffer(t, lookahead) if prepared.is_empty() else prepared.buffer
 	if profile_enabled:pstamp=_profile_phase("drv.horizon_buffer",pstamp)
 	var stop_at := buffer - 7.0
@@ -787,10 +814,25 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 					stop_at = minf(stop_at, ns.distance - 6.0)
 					t.status = "Route must serve " + scheduled_stop.block
 	if profile_enabled:pstamp=_profile_phase("drv.stop_distance",pstamp)
+	lookahead_stats.computed+=1
+	if caching and _lookahead_far(t,minf(stop_at,lookahead)):
+		lookahead_stats.cached+=1
+		t.lookahead_cache={boards=AutomaticControl.boards_ahead(self,t,lookahead),odometer=t.odometer,stop_at=minf(stop_at,lookahead),station_distance=station_distance,station_zone=station_zone,
+			status=t.status,slices=1,edge=t.path[0].edge,call=t.timetable.index if t.timetable!=null else -1}
 	AutomaticControl.drive(self, t, stop_at, dt,{} if prepared.is_empty() else prepared.envelope,station_distance,station_zone)
 	if profile_enabled:pstamp=_profile_phase("drv.control",pstamp)
 	if t.service_complete and not Depot.active(t):
 		t.controller = -1.0
+
+
+## True when a stop constraint this far ahead cannot affect the controller
+## even if a new one appears up to the reuse window later: it lies beyond the
+## comfortable braking curve from line speed plus the reaction distance.
+func _lookahead_far(t: Train, stop_at: float) -> bool:
+	if not is_finite(stop_at):return true
+	var window: float=t.speed*lookahead_reuse_slices*.05
+	var top: float=maxf(t.speed,t.max_speed)
+	return AutomaticControl.curve(t,stop_at-window-200.0,0.0)>top+2.0
 
 
 ## Distance via track topology, allowing points beyond a red signal to be

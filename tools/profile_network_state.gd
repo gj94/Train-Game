@@ -31,5 +31,6 @@ func _init() -> void:
 	var phases: Array=w.profile_usec.keys()
 	phases.sort_custom(func(a,b):return w.profile_usec[a]>w.profile_usec[b])
 	print("state %s  simulated %d s in %.1f s wall (%.1fx)  mean active %.1f" % [state,seconds,wall,seconds/wall,active_sum/float(seconds/2)])
+	print("  look-ahead: %s" % str(w.lookahead_stats))
 	for p in phases:print("  %-28s %8.2f s  %5.1f%%" % [p,w.profile_usec[p]/1e6,100.0*w.profile_usec[p]/1e6/wall])
 	quit(0)

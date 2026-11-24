@@ -170,7 +170,9 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 		var distance: float=state.call.get("distance",INF)
 		if distance>=0 and distance<ns.distance:
 			state.status="arriving"; state.reason="Arriving at " + state.call.name + "; departure decision after the scheduled stop"; return state
+	var es: int=Time.get_ticks_usec() if w.profile_enabled else 0
 	var future_hold: String=future_clearances.hold(w,t)
+	if w.profile_enabled:es=w._profile_phase("e.future_hold",es)
 	if not future_hold.is_empty():
 		state.status="held"; state.reason=future_hold; return state
 	if ns.is_empty():
@@ -200,7 +202,9 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 		return state
 	if inhibited_signals.has(ns.id):
 		state.status="held"; state.reason="Signal %s held at red by operator; release the signal hold to resume" % ns.id; return state
+	if w.profile_enabled:es=w._profile_phase("e.signal_state",es)
 	var hold_reason: String = Policy.hold_reason(w,t)
+	if w.profile_enabled:es=w._profile_phase("e.hold_reason",es)
 	if not hold_reason.is_empty():
 		state.status="held"; state.reason=hold_reason
 		var held: Dictionary = w.dispatch_holds.get(t.id,{})
@@ -219,7 +223,9 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 	if not requested.is_empty() and requested.get("call_index",-1)!=call_index:
 		platform_preferences.erase(t.id); requested={}
 	var preference: String = requested.get("block","")
+	if w.profile_enabled:es=w._profile_phase("e.misc",es)
 	var options: Array = _planner.candidates(w,t,ns.id,preference)
+	if w.profile_enabled:es=w._profile_phase("e.candidates",es)
 	state.alternatives=options
 	var best := {}
 	for option in options:

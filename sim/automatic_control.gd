@@ -46,6 +46,39 @@ static func speed_envelope(w, t: Train) -> Dictionary:
 		distance += w.graph.edges[cur.edge].length
 	return {target=target,must_brake=must_brake,horizon=lookahead}
 
+## The speed boards ahead out to `scan` metres, as [distance, posted limit]
+## pairs in the order speed_envelope visits them, for reuse while cruising.
+static func boards_ahead(w, t: Train, scan: float) -> Array:
+	var boards:=[]
+	var cur: Dictionary = t.path[0]
+	var distance: float = absf(w.graph.exit_s(cur.edge, cur.dir) - t.head_s)
+	var visited := {}
+	while distance <= scan:
+		var nxt: Dictionary = w.graph.next(cur.edge, cur.dir)
+		if nxt.is_empty(): break
+		var key: String = nxt.edge + "|" + str(nxt.dir)
+		if visited.has(key): break
+		visited[key] = true
+		boards.append([distance, float(w.graph.edges[nxt.edge].speed_limit)])
+		cur = nxt
+		distance += w.graph.edges[cur.edge].length
+	return boards
+
+## speed_envelope from cached boards after the train has moved `moved` metres
+## along the same edge: identical while points ahead are unchanged.
+static func envelope_from_boards(w, t: Train, boards: Array, moved: float) -> Dictionary:
+	var line_limit: float = w.speed_limit_for(t)
+	var target := maxf(0.0, minf(line_limit, t.max_speed) - LIMIT_MARGIN)
+	var must_brake := false
+	var lookahead := horizon(t, line_limit)
+	for board: Array in boards:
+		var distance: float = board[0] - moved
+		if distance > lookahead: break
+		var limit := maxf(0.0, board[1] - LIMIT_MARGIN)
+		target = minf(target, curve(t, maxf(0.0, distance - 12.0), limit))
+		must_brake = must_brake or urgent(t, distance, board[1])
+	return {target=target,must_brake=must_brake,horizon=lookahead}
+
 static func station_curve(t: Train, distance: float) -> float:
 	# Partial service braking followed by a gentler final walking-speed stop.
 	# This is an authored comfort profile, not an emergency braking curve.

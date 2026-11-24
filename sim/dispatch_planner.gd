@@ -195,7 +195,8 @@ func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination
 		# Already inside or committed to this section: the direction lock rules.
 		if (o.path+_committed_routes(w,o)).any(func(p):return w.single_line_sections.get(p.edge,"")==section):continue
 		var at:=Policy.chainage(w,o)
-		if (at-destination.s)*dir<-50:continue # not on the far side of this section
+		# At the far station (anywhere in its yard) or beyond it.
+		if (at-destination.s)*dir<-float(destination.get("yard_half",50.0)):continue
 		# It must actually continue through this section toward origin.
 		var last: Dictionary=o.timetable.stops[-1]
 		var e: Dictionary=w.graph.edges[last.block]
@@ -205,10 +206,36 @@ func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination
 		if is_inf(o_eta) or o_eta>HIGHER_HORIZON or o_eta>=own_clear:continue
 		# Holding is only useful if the higher train can be received here.
 		var free: Array=origin.platform_tracks.filter(func(r):return not occ.has(r) and w.dispatcher().future_clearances.owner(r) in ["",o.id])
-		if _receiving_roads(w,o,origin,entry.edge,-dir,free).is_empty():continue
+		var for_o:=_receiving_roads(w,o,origin,entry.edge,-dir,free)
+		if for_o.is_empty():continue
+		# Don't trap a higher-category train following this one: each such
+		# follower due here soon needs its own free road besides one for o.
+		if _traps_follower(w,t,origin,dir,free,for_o,o_eta):continue
 		return {reason="Wait at %s: %s (%s) has precedence through %s" % [origin.name,o.service_name,o.id,section],
 			blockers=[{train=o.id,kind="precedence",resource=section}]}
 	return {}
+
+func _traps_follower(w,t: Train,origin: Dictionary,dir: int,free: Array,for_o: Array,o_eta: float) -> bool:
+	var at:=Policy.chainage(w,t)
+	var followers:=[]
+	for f: Train in w.active_trains():
+		if f==t or f.service_complete or f.timetable==null or f.path[0].dir!=dir:continue
+		if f.dispatch_priority<=t.dispatch_priority:continue
+		if (at-Policy.chainage(w,f))*dir<=0:continue # not behind this train
+		if (origin.s-Policy.chainage(w,f))*dir<-50:continue # already past origin
+		if Policy.eta(w,f,origin.s)>o_eta+600.0:continue # not due while t is held
+		followers.append(f)
+	if followers.is_empty():return false
+	# Need one road for o and distinct roads for every follower.
+	for road_o: String in for_o:
+		var left: Array=free.filter(func(r):return r!=road_o)
+		var ok:=true
+		for f: Train in followers:
+			var fits:=_receiving_roads(w,f,origin,f.path[0].edge,dir,left)
+			if fits.is_empty():ok=false;break
+			left.erase(fits[0])
+		if ok:return false
+	return true
 
 func _receiving_roads(w,t: Train,st: Dictionary,edge: String,direction: int,free: Array) -> Array:
 	return preload("res://sim/receiving_berths.gd").roads(w,t,st,edge,direction,free)

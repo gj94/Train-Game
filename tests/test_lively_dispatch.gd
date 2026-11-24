@@ -67,7 +67,8 @@ func _single_line_meet(other_priority: int) -> Dictionary:
 func test_local_waits_in_loop_for_opposing_vb_on_single_line():
 	var f:=_single_line_meet(95)
 	if f.reasons.is_empty():return "No single-line departure route found"
-	return f.reasons.all(func(r):return r.contains("has precedence")) or "Reasons: %s" % str(f.reasons)
+	if not f.reasons.all(func(r):return r.contains("has precedence")):return "Reasons: %s" % str(f.reasons)
+	return true
 
 func test_precedence_hold_ends_at_budget_even_away_from_a_booked_stop():
 	var f:=_single_line_meet(95)
@@ -81,7 +82,24 @@ func test_precedence_hold_ends_at_budget_even_away_from_a_booked_stop():
 		if str(planner.admission_reason(w,local,option).get("reason","")).contains("has precedence"):return "Still held after its budget"
 	return true
 
+func test_local_not_held_when_that_would_trap_a_superfast_behind_it():
+	# Neyyattinkara has two roads: the local holds one, the VB needs the other,
+	# so a superfast following the local would be stuck behind it.
+	var f:=_single_line_meet(95)
+	var w: RailWorld=f.w
+	var sf:=Train.new("S1",100);Stock.configure(sf,"lhb","express");sf.dispatch_priority=75;sf.automatic=true
+	w.place_train(sf,"BRAM_P1",Berth.marker(w,sf,"BRAM_P1",1),1)
+	var ok:=w.set_timetable("S1",{departure="09:00",stops=[{block="BRAM_P1",direction=1,minutes_from_origin=0},{block="KZT_P2",direction=1,minutes_from_origin=30}]})
+	assert(ok.ok,ok.reason)
+	var planner:=Planner.new()
+	var local: Train=w.trains.L1
+	for option in w.route_options(w.next_signal(local).id):
+		if not option.edges.any(func(e):return w.single_line_sections.has(e.edge)):continue
+		if str(planner.admission_reason(w,local,option).get("reason","")).contains("has precedence"):return "Local held although it traps the superfast"
+	return true
+
 func test_equal_category_opposing_train_does_not_hold_the_local():
 	var f:=_single_line_meet(25)
 	if f.reasons.is_empty():return "No single-line departure route found"
-	return f.reasons.all(func(r):return not r.contains("has precedence")) or "Reasons: %s" % str(f.reasons)
+	if not f.reasons.all(func(r):return not r.contains("has precedence")):return "Reasons: %s" % str(f.reasons)
+	return true
