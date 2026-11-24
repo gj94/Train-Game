@@ -229,15 +229,14 @@ func write_side(w: RailWorld,timeline: Dictionary,catalogue: Dictionary) -> void
 	var f:=FileAccess.open_compressed(output+"/times/"+id+".side.bin",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
 	f.store_var(side);f.close()
 
-static func _definition(train: Dictionary) -> Dictionary:
-	var tt: Dictionary=train.timetable if train.timetable!=null else {}
-	# The dispatcher rewrites a stop's road and stopping point when it picks a
-	# platform, so compare booked stations and times, not exact roads.
+## A service's booked definition: as it was at the start of a run (the
+## trial's metrics), not its live state, which depot workings and platform
+## choices rewrite while it runs.
+static func _definition(departure,priority,stops: Array) -> Dictionary:
 	var calls:=[]
-	for stop: Dictionary in tt.get("stops",[]):
+	for stop: Dictionary in stops:
 		calls.append([str(stop.get("block","")).get_slice("_P",0),stop.get("direction"),stop.get("minutes_from_origin"),stop.get("dwell_minutes"),stop.get("boundary","")])
-	return {departure=tt.get("departure"),stops=calls,priority=train.dispatch_priority,stock=train.stock_kind,
-		rake=train.rake_profile,journey=train.get("journey",{}),length=train.length,max_speed=train.max_speed}
+	return {departure=departure,priority=priority,stops=calls}
 
 ## Load the earlier run's state at resume_at; trains that hadn't started there
 ## are replaced by this pack's versions. Started trains must be unchanged.
@@ -260,7 +259,10 @@ func resume_world(fresh: RailWorld) -> Dictionary:
 		new_ids[train.id]=true
 		var before: Dictionary=old_by_id.get(train.id,{})
 		if not before.is_empty() and before.lifecycle!="scheduled":
-			if var_to_bytes(_definition(before))!=var_to_bytes(_definition(train)):
+			var booked: Dictionary=resume_side.metrics.get(train.id,{})
+			var original:=_definition(booked.get("departure"),booked.get("priority"),booked.get("booked_stops",[]))
+			var wanted:=_definition(train.timetable.departure,train.dispatch_priority,train.timetable.stops)
+			if booked.is_empty() or var_to_bytes(original)!=var_to_bytes(wanted) or before.stock_kind!=train.stock_kind or before.rake_profile!=train.rake_profile:
 				return {ok=false,reason="%s already started before %s but changed in the new pack; resume earlier" % [train.id,preload("res://sim/world_clock.gd").format_time(resume_at)]}
 			merged.append(before)
 		else:merged.append(train)

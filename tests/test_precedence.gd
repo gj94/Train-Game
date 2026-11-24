@@ -8,13 +8,19 @@ func test_network_categories_map_to_expected_tiers():
 		if P.tier(p[pair[0]])!=pair[1]:return "%s -> %s" % [pair[0],P.tier(p[pair[0]])]
 	return P.tier(15)=="empty"
 
-func test_aging_never_crosses_into_a_higher_category():
+func test_aging_never_crosses_into_a_higher_category_within_budget():
 	var p: Dictionary=Network.PRIORITIES
-	var day:=24*3600.0
-	if P.effective(p.local,day)>=p.mail:return "local aged %.1f" % P.effective(p.local,day)
-	if P.effective(p.mail,day)>=p.superfast:return "mail aged %.1f" % P.effective(p.mail,day)
-	if P.effective(p.superfast,day)>=p.vb:return "superfast aged %.1f" % P.effective(p.superfast,day)
-	return P.effective(15,day)<20
+	for pair in [[p.local,p.mail],[p.mail,p.superfast],[p.superfast,p.vb],[15,20]]:
+		var waited: float=P.hold_budget(pair[0])
+		if P.effective(pair[0],waited)>=pair[1]:return "%d aged %.1f within its budget" % [pair[0],P.effective(pair[0],waited)]
+	return true
+
+func test_starved_train_eventually_outranks_everything():
+	# A passenger held far beyond its budget by a stream of faster trains
+	# must still get a path: aging resumes past other categories.
+	var p: Dictionary=Network.PRIORITIES
+	var waited: float=P.hold_budget(p.local)+30*60
+	return P.effective(p.local,waited)>P.effective(p.vb,0)
 
 func test_aging_still_orders_trains_within_a_category():
 	# Two passengers: the one waiting longer goes first.

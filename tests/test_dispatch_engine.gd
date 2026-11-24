@@ -83,7 +83,7 @@ func test_waiting_age_orders_trains_within_one_category():
 func test_waiting_age_never_outranks_a_higher_category():
 	var w:=Traffic.build();var e=w.dispatcher()
 	w.trains.T1.dispatch_priority=30;w.trains.T5.dispatch_priority=95
-	e._wait_since.T1=0.0;w.time=24*3600
+	e._wait_since.T1=0.0;w.time=preload("res://sim/precedence.gd").hold_budget(30) # within its budget
 	return e._effective_priority(w,w.trains.T1)<e._effective_priority(w,w.trains.T5)
 
 func test_decisions_are_deterministic():

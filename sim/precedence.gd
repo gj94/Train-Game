@@ -25,12 +25,19 @@ static func tier_index(priority: int) -> int:
 static func tier(priority: int) -> String:
 	return TIERS[tier_index(priority)].name
 
-## Base priority plus waiting age, capped just below the next category up.
+## Base priority plus waiting age, capped just below the next category up
+## while the train is within its category's hold budget. Beyond the budget it
+## keeps rising past other categories (as before 24 Nov 2026), so a train
+## starved by a stream of higher ones is eventually given a path.
 static func effective(priority: int, waited_seconds: float) -> float:
 	var i:=tier_index(priority)
-	var cap:=TOP_AGING
-	if i>0:cap=maxf(0.0,float(TIERS[i-1].floor)-1.0-priority)
-	return priority+minf(cap,maxf(0.0,waited_seconds)*AGING_RATE)
+	var waited:=maxf(0.0,waited_seconds)
+	if i==0:return priority+minf(TOP_AGING,waited*AGING_RATE)
+	var cap:=maxf(0.0,float(TIERS[i-1].floor)-1.0-priority)
+	var budget: float=TIERS[i].hold_budget
+	var within:=minf(cap,minf(waited,budget)*AGING_RATE)
+	var starved:=maxf(0.0,waited-budget)*AGING_RATE
+	return priority+minf(TOP_AGING,within+starved)
 
 ## True when a outranks b by category, not by waiting age.
 static func outranks(a: int, b: int) -> bool:
