@@ -1,3 +1,7 @@
+## 24 November 2026 (evening) - dispatcher 1 Hz, AI decisions 5 Hz away from stops
+
+At the user's request, decision rates were reduced. The dispatcher decides once per second (was twice). A moving AI train more than about 400 m from its stop point and next call holds its look-ahead and handle request for 0.2 s; the handle still moves smoothly each 0.05 s slice and movement/protection checks run every slice. Near stops, below 2 m/s, or on a new edge/call it decides every slice. The held decision is saved in snapshots and skip history and shared by serial and parallel stepping. Busy 09:00 network state: 10 simulated minutes in 18.4 s (30.6 s this morning, about 1.65x). Six-train normal/delayed: zero safety events, all complete, every delay within 0.4 min. 1022 tests pass. Not bit-identical with earlier runs, so prepared timetable states made before this need regenerating before installation. A full R48 lively run with snapshots is running in `.local/lively-2026-11-24/r48-day-v4`.
+
 ## 24 November 2026 (later) - faster trials, resume, precedence fixes
 
 - First full R48 day with the new rules stopped at 03:01 (mail M071 waited 45 min at ALLP for an S024 single-line turn then an S025 overtake; S025 itself waited for opposing M038). Not a deadlock. Trials now take `--lively`: a run stops only when a train waits more than max(45 min, 2x its category hold budget); strict wait gates are reported but don't decide acceptance.
