@@ -1,3 +1,12 @@
+## 24 November 2026 (later) - faster trials, resume, precedence fixes
+
+- First full R48 day with the new rules stopped at 03:01 (mail M071 waited 45 min at ALLP for an S024 single-line turn then an S025 overtake; S025 itself waited for opposing M038). Not a deadlock. Trials now take `--lively`: a run stops only when a train waits more than max(45 min, 2x its category hold budget); strict wait gates are reported but don't decide acceptance.
+- A second run stopped at 06:20: M063 held 80 min at Kumbalam. Bug: the precedence hold only counted waits at booked stops. Fixed (uses the dispatcher's continuous wait clock).
+- Precedence now also sees a higher-category train already standing at the far station, and won't hold a train when that would trap a higher-category follower without a free road (S046 behind L002 at Eraniel). Two tests that could never fail (`x or "message"` in GDScript) fixed.
+- Resume: `--resume-from=<run with --snapshots> --resume-at=HH:MM` continues an earlier run; trains not yet started take the new pack's definitions; a changed train that had already started is refused. Resuming an unchanged six-train run at 08:00 gave the identical audit.
+- Speed (profile `tools/profile_network_state.gd` from a saved busy state): about 1.2x faster in total. Exact changes: red-only signal checks no longer follow the signal chain, cheaper lookup keys, passenger exchange skips finished events. Look-ahead reuse for cruising AI trains (up to 0.25 s, double scan range when caching); six-train normal/delayed results unchanged with zero safety events. Parallel workers add nothing now; dispatcher caching judged unsafe.
+- Tests: 1022 passed. A full R48 179-day lively run with snapshots is running in `.local/lively-2026-11-24/r48-day-v3`.
+
 ## 24 November 2026 - lively timetable: dispatcher precedence rework
 
 The user resumed the timetable work and asked for a lively, true-to-life day: lower-priority trains sidelined organically while expresses pass, and VB with even higher priority. Decisions: targeted dispatcher rework (not a rewrite); long passenger waits are acceptable because Indian passenger schedules have large booked waits; roster stays 179; a lighter process (tests plus normal/delayed runs, repeatable, no hash/archive ritual). GitHub now receives code and small assets only (filtered push of the 51 local commits, remote tip `55a5dfc2`).
