@@ -170,8 +170,8 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 			return {reason="Expect a wait before %s: the remaining platforms are reserved for approaching services" % destination.name, blockers=blocked}
 	return {}
 
-## Category precedence on a single line: keep a lower-category train in its
-## loop when a higher-category train approaching from the other end would
+## Vande Bharat precedence on a single line: keep a lower-category train in its
+## loop when a VB approaching from the other end would
 ## otherwise have to wait for it to clear the section. Only advisory: it
 ## withholds a route request, never clears or overrides protection.
 func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination: Dictionary) -> Dictionary:
@@ -190,7 +190,10 @@ func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination
 	var occ: Dictionary=w.occupancy()
 	for o: Train in w.active_trains():
 		if o==t or o.service_complete or o.timetable==null or o.emergency:continue
-		if not Precedence.outranks(o.dispatch_priority,t.dispatch_priority):continue
+		# Vande Bharat only: on a busy single line, holds for every higher
+		# category add up into long chains (full R48 day). Other categories
+		# still pass slower trains through the ordinary overtake logic.
+		if Precedence.tier(o.dispatch_priority)!="vb" or not Precedence.outranks(o.dispatch_priority,t.dispatch_priority):continue
 		if o.path[0].dir!=-dir:continue
 		# Already inside or committed to this section: the direction lock rules.
 		if (o.path+_committed_routes(w,o)).any(func(p):return w.single_line_sections.get(p.edge,"")==section):continue

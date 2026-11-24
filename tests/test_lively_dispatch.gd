@@ -123,6 +123,13 @@ func test_local_not_held_when_that_would_trap_superfasts_behind_it():
 	if _held(_reasons(w,w.trains.L1)):return "Local held although it traps a superfast"
 	return true
 
+func test_only_a_vb_gets_single_line_precedence():
+	# A superfast coming the other way doesn't hold the local; only a VB does.
+	var f:=_single_line_meet(75)
+	if f.reasons.is_empty():return "No single-line departure route found"
+	if _held(f.reasons):return "Held for a superfast: %s" % str(f.reasons)
+	return true
+
 func test_equal_category_opposing_train_does_not_hold_the_local():
 	var f:=_single_line_meet(25)
 	if f.reasons.is_empty():return "No single-line departure route found"
