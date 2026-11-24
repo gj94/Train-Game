@@ -16,6 +16,9 @@ var delay_at:=0.0
 var standard:=false
 var predictive:=false
 var network:=false
+## Lively policy (24 Nov 2026): long category-dependent sidelining waits are
+## expected; only stalls far beyond a category's hold budget stop the run.
+var lively:=false
 var call_waits:={}
 var signal_waits:={}
 
@@ -32,6 +35,7 @@ func run() -> void:
 		elif arg=="--standard":standard=true
 		elif arg=="--predictive":predictive=true
 		elif arg=="--network":network=true
+		elif arg=="--lively":lively=true
 		elif arg.begins_with("--delay="):delay=float(arg.trim_prefix("--delay="))
 		elif arg.begins_with("--delay-at="):delay_at=float(arg.trim_prefix("--delay-at="))
 		elif arg.begins_with("--delay-service="):delay_service=arg.trim_prefix("--delay-service=")
@@ -97,7 +101,8 @@ func run() -> void:
 			m.current_wait=m.current_wait+2 if waiting else 0.0
 			if waiting:m.wait_seconds+=2
 			m.max_wait_seconds=maxf(m.max_wait_seconds,m.current_wait);maximum_wait=maxf(maximum_wait,m.current_wait)
-			if m.current_wait>2700:trial.done=true;trial.ok=false;trial.report="Wait exceeded 45 minutes: "+t.id
+			var stall_limit:=stall_seconds(t)
+			if m.current_wait>stall_limit:trial.done=true;trial.ok=false;trial.report="Wait exceeded %d minutes: %s" % [roundi(stall_limit/60),t.id]
 		if trial.ticks%300==0:
 			raw.flush()
 			print("%s complete=%d/%d peak=%d max_wait=%.1fm wall=%.1fs" % [w.clock_text(),w.trains.values().filter(func(t):return Depot.finished(w,t)).size(),w.trains.size(),peak,maximum_wait/60,(Time.get_ticks_msec()-began)*.001])
@@ -127,7 +132,8 @@ func run() -> void:
 		longest_station=maxf(longest_station,row.seconds)
 		if row.seconds>600:over_budget.append(row)
 	over_budget.sort_custom(func(a,b):return a.seconds>b.seconds)
-	var audit:={ok=trial.ok and maximum_wait<2700 and wait_quality.ok and station_quality.ok and w.events.is_empty(),report=trial.report,maximum_wait=maximum_wait,
+	var strict_ok: bool=maximum_wait<2700 and wait_quality.ok and station_quality.ok
+	var audit:={ok=trial.ok and w.events.is_empty() and (lively or strict_ok),wait_policy="lively" if lively else "strict",strict_wait_ok=strict_ok,report=trial.report,maximum_wait=maximum_wait,
 		wall_seconds=(Time.get_ticks_msec()-began)*.001,clock=w.clock_seconds(),events=w.events,finished=finished,total=w.trains.size(),peak_active=peak,
 		pack_sha256="" if standard else FileAccess.get_sha256(pack_path),operating_day="network" if network else ("standard" if standard else "intensive"),
 		dispatcher="predictive" if predictive else "classic",
@@ -177,3 +183,7 @@ func observe_station_waits(w: RailWorld, held_id: String) -> void:
 		var reason: String=w.dispatcher().states.get(t.id,{}).get("reason",t.status)
 		row.seconds+=2
 		row.reasons[reason]=row.reasons.get(reason,0.0)+2
+
+func stall_seconds(t: Train) -> float:
+	if not lively:return 2700.0
+	return maxf(2700.0,2.0*preload("res://sim/precedence.gd").hold_budget(t.dispatch_priority))
