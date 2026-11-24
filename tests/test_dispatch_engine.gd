@@ -74,11 +74,17 @@ func test_dynamic_priority_changes_first_departure_without_hardcoded_id():
 	var ns:=w.next_signal(w.trains.T5)
 	return w.aspect(ns.id)!=RailWorld.Aspect.RED and w.aspect("CPM-E1")==RailWorld.Aspect.RED
 
-func test_waiting_age_prevents_permanent_priority_starvation():
+func test_waiting_age_orders_trains_within_one_category():
 	var w:=Traffic.build();var e=w.dispatcher()
-	w.trains.T1.dispatch_priority=0;w.trains.T5.dispatch_priority=100
+	w.trains.T1.dispatch_priority=25;w.trains.T5.dispatch_priority=40
 	e._wait_since.T1=0.0;w.time=2400
 	return e._effective_priority(w,w.trains.T1)>e._effective_priority(w,w.trains.T5)
+
+func test_waiting_age_never_outranks_a_higher_category():
+	var w:=Traffic.build();var e=w.dispatcher()
+	w.trains.T1.dispatch_priority=30;w.trains.T5.dispatch_priority=95
+	e._wait_since.T1=0.0;w.time=24*3600
+	return e._effective_priority(w,w.trains.T1)<e._effective_priority(w,w.trains.T5)
 
 func test_decisions_are_deterministic():
 	var a:=Traffic.build();var b:=Traffic.build()

@@ -2,7 +2,10 @@ extends RefCounted
 ## Route alternatives and downstream admission. Topology is cached, occupation isn't.
 const Policy := preload("res://sim/priority_dispatch.gd")
 const Resources := preload("res://sim/dispatch_resources.gd")
+const Precedence := preload("res://sim/precedence.gd")
 const MAX_EXIT_LOOKAHEAD := 8
+## How far ahead (s) a higher-category opposing train is protected on a single line.
+const HIGHER_HORIZON := 900.0
 var _section_ends := {}
 var _outbound_sections := {}
 var _evaluating := false
@@ -113,6 +116,8 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 		if destination.is_empty(): continue
 		var future = w.dispatcher().future_clearances
 		if future.admission(t,section):continue
+		var precedence:=_yield_single_line(w,t,section,entry,destination)
+		if not precedence.is_empty():return precedence
 		var occupancy: Dictionary = w.occupancy()
 		var blocked: Array = []
 		var available: Array = []
@@ -163,6 +168,44 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 				break
 		if not _can_berth(claims):
 			return {reason="Expect a wait before %s: the remaining platforms are reserved for approaching services" % destination.name, blockers=blocked}
+	return {}
+
+## Category precedence on a single line: keep a lower-category train in its
+## loop when a higher-category train approaching from the other end would
+## otherwise have to wait for it to clear the section. Only advisory: it
+## withholds a route request, never clears or overrides protection.
+func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination: Dictionary) -> Dictionary:
+	if t.timetable==null or not t.automatic:return {}
+	var dir: int=entry.dir
+	var origin:=_exit_station(w,section,-dir)
+	if origin.is_empty():return {}
+	# A train sidelined past its category budget runs on; the higher train
+	# then waits at the far loop in the ordinary way.
+	var waited:=Policy.ready_wait(w,t,origin.code)
+	if waited>=Precedence.hold_budget(t.dispatch_priority):return {}
+	# When this train would have its whole length clear of the far end.
+	var own_clear:=Policy.eta(w,t,destination.s)+t.length/maxf(5.0,t.max_speed*.5)+60.0
+	var occ: Dictionary=w.occupancy()
+	for o: Train in w.active_trains():
+		if o==t or o.service_complete or o.timetable==null or o.emergency:continue
+		if not Precedence.outranks(o.dispatch_priority,t.dispatch_priority):continue
+		if o.path[0].dir!=-dir:continue
+		# Already inside or committed to this section: the direction lock rules.
+		if (o.path+_committed_routes(w,o)).any(func(p):return w.single_line_sections.get(p.edge,"")==section):continue
+		var at:=Policy.chainage(w,o)
+		if (at-destination.s)*dir<-50:continue # not on the far side of this section
+		# It must actually continue through this section toward origin.
+		var last: Dictionary=o.timetable.stops[-1]
+		var e: Dictionary=w.graph.edges[last.block]
+		var last_s: float=lerpf(e.get("chainage_start",0),e.get("chainage_end",0),last.s/e.length)
+		if (last_s-origin.s)*-dir<-10:continue
+		var o_eta:=Policy.eta(w,o,destination.s)
+		if is_inf(o_eta) or o_eta>HIGHER_HORIZON or o_eta>=own_clear:continue
+		# Holding is only useful if the higher train can be received here.
+		var free: Array=origin.platform_tracks.filter(func(r):return not occ.has(r) and w.dispatcher().future_clearances.owner(r) in ["",o.id])
+		if _receiving_roads(w,o,origin,entry.edge,-dir,free).is_empty():continue
+		return {reason="Wait at %s: %s (%s) has precedence through %s" % [origin.name,o.service_name,o.id,section],
+			blockers=[{train=o.id,kind="precedence",resource=section}]}
 	return {}
 
 func _receiving_roads(w,t: Train,st: Dictionary,edge: String,direction: int,free: Array) -> Array:

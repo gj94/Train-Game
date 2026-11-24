@@ -1,6 +1,6 @@
 """Build a new timetable incrementally from measured physical running times.
 
-Each invocation adds one named service to an explicit construction plan. The
+Each invocation adds services to an explicit construction plan. The
 output is a candidate, never an installed day or a shared-capacity certificate.
 The physical lower estimate is kept separate from subsequent traffic delays.
 """
@@ -9,9 +9,13 @@ import copy
 import hashlib
 import json
 import math
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+# Dispatcher-rule files whose names don't contain "dispatch".
+DISPATCH_ONLY = {"sim/precedence.gd", "sim/overtake_solver.gd", "sim/future_clearance.gd",
+                 "sim/receiving_berths.gd", "sim/parallel_lookahead.gd"}
 
 
 def digest(path):
@@ -96,22 +100,23 @@ def validate_increment(previous, current):
         if len(changed) != 1:
             raise ValueError("A revision must change exactly one placement")
         return {"kind": "one placement revised", "service": changed[0]}
-    if new_ids[:-1] != old_ids or current[:-1] != previous:
-        raise ValueError("Add one train without cutting or also retiming earlier placements")
-    return {"kind": "one service added", "service": new_ids[-1]}
+    # Adding several trains at once is allowed (24 Nov 2026 lighter process),
+    # but earlier placements must not be cut or silently retimed alongside.
+    if len(new_ids) <= len(old_ids) or new_ids[:len(old_ids)] != old_ids or current[:len(previous)] != previous:
+        raise ValueError("Add trains without cutting or also retiming earlier placements")
+    added = new_ids[len(old_ids):]
+    return {"kind": "services added", "services": added}
 
 
 def validate_previous(directory, current):
+    """The previous normal and delayed runs must have completed safely."""
     previous = read_json(directory / "construction.json")["services"]
     change = validate_increment(previous, current)
-    expected = digest(directory / "pack.json")
-    if not (directory / "preservation.json").exists():
-        raise ValueError("Preserve and inspect both previous outcomes before the next increment")
     for name in ["normal", "delayed"]:
-        result = read_json(directory / name / "assessment.json")
-        if result["pack_sha256"] != expected or not result["all_calls_and_terminals_complete"] or result["audit"]["events"]:
-            raise ValueError("Previous increment did not safely complete every call and terminal working")
-    return {**change, "previous_pack_sha256": expected, "previous": str(directory)}
+        audit = read_json(directory / name / "audit.json")["audit"]
+        if audit["finished"] != audit["total"] or audit["events"]:
+            raise ValueError(f"Previous {name} run did not safely complete every service")
+    return {**change, "previous": str(directory)}
 
 
 def author(source, plan, profiles, inputs):
@@ -179,14 +184,26 @@ def main():
     source_hash = digest(args.source)
     if source_hash != inputs["source_sha256"] or source_hash != index["source_sha256"]:
         parser.error("Source roster differs from measured planning inputs")
+    changed = []
     for name, expected in index["sources"].items():
-        data = (ROOT / name).read_bytes()
+        path = ROOT / name
+        if not path.exists():
+            changed.append(name)
+            continue
+        data = path.read_bytes()
         # Runtime source fingerprints normalize CRLF; the two measurement
         # tools are separately recorded as exact raw file hashes.
         if not name.startswith("tools/") and not name.endswith(".bin"):
             data = data.replace(b"\r\n", b"\n")
         if hashlib.sha256(data).hexdigest() != expected:
-            parser.error("Physical measurement source changed: " + name)
+            changed.append(name)
+    # Dispatch rules don't change a lone train's running times, so only
+    # stock, physics, track and timetable-data changes stop authoring.
+    physical = [n for n in changed if not (n.startswith("sim/") and ("dispatch" in n or n in DISPATCH_ONLY))]
+    if physical:
+        parser.error("Physical measurement source changed: " + ", ".join(physical[:10]))
+    if changed:
+        print("note: dispatch-only sources changed since measurement: " + ", ".join(changed), file=sys.stderr)
     profiles = {}
     for row in index["profiles"]:
         path = args.physics / row["file"]

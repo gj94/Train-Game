@@ -1,8 +1,9 @@
 # Incremental timetable construction — 30 October 2026
 
-Current checkpoint02:06: all44 physical workings and all179 individual timing
-calculations are complete. Shared construction has reached four categories.
-Both004 outcomes are preserved; the one-Mail-placement revision004b is running.
+Current checkpoint02:31: all44 physical workings and all179 individual timing
+calculations are complete. Both005 five-train outcomes are preserved and pass
+all completion, safety and strict wait checks. Normal V006 crosses K1 atNYY
+and reaches TVC without endpoint delay. Sixth service L002 is under test in006.
 The complete179-service shared timetable is not yet built or installed.
 
 The user asks for a new timetable built one train at a time: calculate achievable
@@ -178,3 +179,21 @@ hypothesis is an earlier pass north ofALLP and earlier release of AMPA receiving
 capacity. No saving is presumed. Original normal15640/3344 and delayed24200/21764
 launched once02:05:31+08. Do not rerun or restart either. Current177 experiments,
 old179 summaries and released R48 outputs are not involved in this new task.
+
+## 30 October 02:22 - four-train morning sequence verified; opposing V006 added next
+
+Both original004b outcomes complete all four services,77 arrivals,77 departures and four depot clearances with zero safety events. Both strict wait distributions pass. VB passes K1 atTuravur (whole train clear06:29:46), SF follows atTuravur06:35:00, and Mail passes atCherthala06:52:34. Station extras are K1 TUVR456seconds, K1 SRTL266, S007 ALLP216, M013 ALLP274 and K1 ALLP226. The previous normal K1 ALLP936-second hold is therefore absent in this distinct revised run; this is an observed change, not a predicted independent saving. All summaries/assessments ran once;36 lossless files preserve both outcomes under `four-train-revised-slot`. The original117-file set remains hashed and intact. Human-readable stop timings are `.local/incremental-timetable-2026-10-30/four-train-station-timings.md`.
+
+Increment005 adds only opposing V006 at10:10 boundary entry. Its uncongested KZT section occupancy precedes K1; the NYY/NEM windows meet normal/delayed K1 near Neyyattinkara. This is a bounded crossing hypothesis, not a clearance certificate. Prior four placements, stock, calls and minimum dwell stay unchanged. Original normal22396/9852 and delayed9748/18324 launched once02:16:37+08 with exact normal snapshots/delayed600at27000 options in isolated prefix005 outputs. No result claimed yet. Preserve both before further insertion. Current physical/runtime/observer inputs stay frozen while either lives.
+
+Second local checkpoint `0a9991f905138e14624ae6ae0dd1922c9d705322` contains all179 measured timing calculations and completed outcomes through004, verified before commit02:08:36. The first checkpoint is `e400afa6`. Full179 shared construction remains unfinished. R48 and its installed179-day are unchanged; no public push or new installation.
+
+
+## 30 October 02:31 - five-train crossing complete; sixth service under test
+
+Both original005 outcomes safely complete all five services,79 arrivals,79 departures and all five depot workings. Both strict station-only and all-location wait gates pass. Normal V006 has zero endpoint delay against the measured timetable,6seconds total extra wait and4seconds maximum continuous wait. It crosses K1 atNYY10:56:24.24. Delayed V006 crosses K1 atNYY11:03:20.91 and arrives414.35seconds late; its NYY-N2 wait is364seconds (334 crossing protection,16 opposing NEM_single,12 route conflict,2 route setting), with372 total extra-wait seconds. These are five-train results only, not a full-network comparison with R48. All three K1 overtakes from004b remain. Both005 outcomes are preserved once in36 lossless evidence files under `five-train-crossing`; all118 original files remain hashed and intact.
+
+Increment006 adds only L002 northbound atNCJ10:02:09, about15minutes before V006's measured NCJ departure. It tests a passenger/VB overtake together with the existing opposing K1 crossing. L002 retains52 usable passenger calls. The northbound roads atViranialur, Veli andTakazhi have zero platform capacity in the current railway, so those three are not usable northbound stops; no platform or interlocking is altered. Original normal12504/21156 and delayed7068/12952 launched once02:27:18+08 in isolated006 outputs, exact commands/parents/options verified. Do not relaunch or duplicate them. Inspect and preserve both before planning the next change.
+
+Human-readable current five-train timings are `.local/incremental-timetable-2026-10-30/five-train-station-timings.md`. All179 individual timing calculations are complete but only the first five shared paths are validated. This task remains in progress. Published R48, installed timetable choices and all unrelated files stay unchanged. Work stays local; public raw-archive approval remains pending.
+

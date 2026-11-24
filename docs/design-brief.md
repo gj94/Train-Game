@@ -9,6 +9,16 @@ _Prepared 27 Sep 2026 for continuing on a Windows PC session with Claude (Claude
 A **3D train game** where I can be either a **dispatcher** or a **driver**, and switch between them at will.
 
 ### Core requirements
+- **24 Nov 2026 lively timetable and dispatcher rework:** resume the incremental
+  179-service day, aiming to be as true to life as possible. Lower-priority trains
+  get sidelined organically into loops while expresses pass them, and VB has even
+  higher priority. Do a targeted dispatcher rework (keep interlocking/safety, rework
+  priority aging so a lower category never outranks a higher one, look further ahead
+  for passes, protect VB single-line turns), not a full rewrite. Long passenger
+  waits are fine: Indian passenger schedules have large waits built in. Replace
+  the strict wait gates with true-to-life ones. Use a lighter evidence process:
+  tests plus normal/delayed runs per step, repeatable, no hash/archive ritual.
+  Roster stays179. GitHub gets code + small assets only.
 - **30 Oct 2026 incremental timetable rebuild:** construct a separate new day
   one train at a time, calculating achievable arrivals at every call before
   fitting the next working against shared capacity. VB has fewest calls and

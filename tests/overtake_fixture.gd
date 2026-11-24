@@ -19,7 +19,7 @@ static func build(reverse: bool=false) -> RailWorld:
 			t.timetable.index=1;t.timetable.at_stop=false
 			w.place_train(t,entry[3],Berth.marker(w,t,entry[3],entry[4],false),entry[4])
 	var st: Dictionary=w.stations.filter(func(s):return s.code=="TUVR")[0]
-	w.dispatch_holds.K1={kind="overtake",other="K3",station="TUVR",chainage=st.s,direction=-1 if reverse else 1,created=w.time-1801}
+	w.dispatch_holds.K1={kind="overtake",other="K3",station="TUVR",chainage=st.s,direction=-1 if reverse else 1,created=w.time-preload("res://sim/precedence.gd").hold_budget(20)-1}
 	w.dispatcher().future_clearances.enabled=false
 	return w
 

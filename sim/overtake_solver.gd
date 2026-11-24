@@ -2,6 +2,7 @@ extends RefCounted
 ## Worker-owned rolling-horizon proposals. These never grant movement authority.
 const Forecast:=preload("res://sim/dispatch_forecast.gd")
 const Order:=preload("res://sim/dispatch_order_comparison.gd")
+const Precedence:=preload("res://sim/precedence.gd")
 const CLEARANCE_MARGIN:=45.0
 const MAX_AHEAD:=30000.0
 const MAX_STATIONS:=4
@@ -94,7 +95,8 @@ func evaluate(slow: Dictionary,fast: Dictionary,station: Dictionary,loop: Dictio
 		if not fast_stop.ok:return {}
 		passed=maxf(fast_stop.arrival+express_stop.dwell,express_stop.departure)+5+(main_edge.length*.5+fast.length)/8.0
 	var wait:=maxf(0,passed+15-ready)
-	if wait>1800:return {} # no newly invented half-hour-plus optional hold
+	# Lower categories may be sidelined longer (see precedence.gd).
+	if wait>Precedence.hold_budget(slow.priority):return {}
 	# Calls are already included in ready: a natural platform dwell absorbs the
 	# pass instead of adding an unnecessary new stop. Main-line passes avoid a
 	# speed penalty for the priority service. Small distance tie-break prefers

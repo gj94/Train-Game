@@ -1,6 +1,7 @@
 extends RefCounted
 ## Geographic dispatch decisions use actual progress, booked departure and priority.
 ## They only choose/withhold ordinary interlocked routes, never override protection.
+const Precedence := preload("res://sim/precedence.gd")
 const LOOKAHEAD_SECONDS := 240.0
 const MAX_HOLD_ETA := 300.0
 const STATION_WAIT_TARGET := 600.0
@@ -67,20 +68,44 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary) -> Dictionary:
 			var index: int=w.stations.find(st)+(0 if direction==1 else -1)
 			if index<0 or index>=sections.size() or sections[index].tracks!=1:continue
 			if (other_at-st.s)*direction<500:continue # already in/past this station
-		else:
+		var window:=LOOKAHEAD_SECONDS
+		if not opposing:
 			var forecast: int=w.dispatcher().predictive.choice(w,t,other,st) if w.dispatcher().predictive.enabled else -1
 			if forecast==0:continue
-			# Ten minutes is a comfort target, not a forced departure. Avoid
-			# new optional passes beyond the shared thirty-minute starvation budget. Physical authority
-			# and an overtake already alongside remain separately protected.
-			if waited>=STATION_WAIT_BUDGET:continue
-			if waited>=STATION_WAIT_TARGET and waited+other_eta>STATION_WAIT_BUDGET:continue
-			if forecast<0 and other_eta>own_eta+LOOKAHEAD_SECONDS:continue
+			# Each category has its own budget for successive optional passes at
+			# one station: passengers are sidelined far longer than a superfast.
+			# Physical authority and an overtake already alongside stay protected.
+			var budget:=Precedence.hold_budget(t.dispatch_priority)
+			if waited>=budget:continue
+			if waited+maxf(0,other_eta-own_eta)>budget:continue
 			if other.dispatch_priority<=t.dispatch_priority or (at-other_at)*direction<0:continue
+			# Sideline here when the faster train would otherwise catch this one
+			# before it can reach the next passing loop, not only when it is close.
+			if forecast<0 and _catches_before_next_loop(w,t,other,st):window=budget
+			if forecast<0 and other_eta>own_eta+window:continue
 			if forecast<0 and other.max_speed<=t.max_speed and not (t.timetable!=null and t.timetable.at_stop):continue
-		best={other=other.id,station=st.code,chainage=st.s,kind="crossing" if opposing else "overtake",direction=direction,created=w.time}
+		best={other=other.id,station=st.code,chainage=st.s,kind="crossing" if opposing else "overtake",direction=direction,created=w.time,window=window}
 		best_eta=other_eta
 	return best
+
+static func next_loop(w: RailWorld,st: Dictionary,direction: int) -> Dictionary:
+	# The next station beyond st where a same-direction train can be sidelined.
+	var index: int=w.stations.find(st)+direction
+	while index>=0 and index<w.stations.size():
+		var next: Dictionary=w.stations[index]
+		if not next.get("through_halt",false) and (next.platform_tracks.size()>=3 or _single_both(w,next)):return next
+		index+=direction
+	return {}
+
+static func _catches_before_next_loop(w: RailWorld,t: Train,other: Train,st: Dictionary) -> bool:
+	var next:=next_loop(w,st,t.path[0].dir)
+	if next.is_empty():return false
+	var slow_there:=eta(w,t,next.s)
+	var fast_there:=eta(w,other,next.s)
+	if is_inf(slow_there) or is_inf(fast_there):return false
+	# Time for the whole slow train to draw clear of the main into that loop.
+	var clearance: float=t.length/maxf(5.0,t.max_speed*.5)+60.0
+	return fast_there<slow_there+clearance
 
 static func _crossing_window(w: RailWorld,t: Train,other: Train,st: Dictionary) -> float:
 	# A single-line meet must be considered across the entire next section, not
@@ -115,7 +140,7 @@ static func update(w: RailWorld) -> void:
 			hold.created=hold.get("created",w.time)
 			hold.arrived=hold.get("arrived",false) or station(w,other.path[0].edge).get("code","")==hold.station
 		var passed: bool=(chainage(w,other)-hold.chainage)*other.path[0].dir>other.length+500
-		var withdrawn: bool=eta(w,other,hold.chainage)>MAX_HOLD_ETA
+		var withdrawn: bool=eta(w,other,hold.chainage)>maxf(MAX_HOLD_ETA,hold.get("window",0.0)+60.0)
 		if hold.kind=="overtake" and w.dispatcher().predictive.enabled and w.dispatcher().predictive.maintains(w,t,hold):withdrawn=false
 		if withdrawn and hold.kind=="crossing":
 			var st: Dictionary=w.stations.filter(func(s):return s.code==hold.station)[0]

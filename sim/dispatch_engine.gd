@@ -5,6 +5,7 @@ const Policy := preload("res://sim/priority_dispatch.gd")
 const Prediction := preload("res://sim/dispatch_prediction.gd")
 const Resources := preload("res://sim/dispatch_resources.gd")
 const Planner := preload("res://sim/dispatch_planner.gd")
+const Precedence := preload("res://sim/precedence.gd")
 const INTERVAL := .5
 const JOURNAL_LIMIT := 256
 var enabled := false
@@ -61,7 +62,8 @@ func run_cycle(route_trains: bool = true) -> void:
 		# An arrived express still finishes its committed pass with full tail
 		# clearance. Never use lateness accumulated before this booked call.
 		var waited: float=Policy.ready_wait(w,w.trains[id],hold.get("station",""))
-		var aged: bool=hold.get("kind","")=="overtake" and (waited>=Policy.STATION_WAIT_BUDGET or w.time-hold.get("created",w.time)>900)
+		var budget: float=Precedence.hold_budget(w.trains[id].dispatch_priority)
+		var aged: bool=hold.get("kind","")=="overtake" and (waited>=budget or w.time-hold.get("created",w.time)>budget)
 		if route_trains and aged and not Policy.overtake_in_progress(w,hold) and not _advisory_release_until.has(id):
 			_advisory_release_until[id]=w.time+120
 			_record(w,"replan",id,"Station wait budget reached: seek a safe departure before accepting another overtake")
@@ -101,8 +103,9 @@ func run_cycle(route_trains: bool = true) -> void:
 	_running = false
 
 func _effective_priority(w, t: Train) -> float:
-	# Aging acts only on uncommitted requests, never on route/direction locks.
-	return t.dispatch_priority + minf(110, maxf(0, w.time - _wait_since.get(t.id, w.time)) / 20.0)
+	# Aging acts only on uncommitted requests, never on route/direction locks,
+	# and never lifts a train above the next category up (see precedence.gd).
+	return Precedence.effective(t.dispatch_priority, w.time - _wait_since.get(t.id, w.time))
 
 func _prepare_approach(w, t: Train) -> void:
 	# Plan the station entrance about three running minutes ahead. Traverse only
