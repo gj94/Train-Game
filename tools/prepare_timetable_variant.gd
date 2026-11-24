@@ -19,6 +19,9 @@ var network:=false
 ## Lively policy (24 Nov 2026): long category-dependent sidelining waits are
 ## expected; only stalls far beyond a category's hold budget stop the run.
 var lively:=false
+var disabled_rules:=[]
+var dispatch_interval:=-1.0
+var driver_slices:=-1
 var call_waits:={}
 var signal_waits:={}
 ## Resume (24 Nov 2026): continue from an earlier run's saved state instead of
@@ -46,6 +49,9 @@ func run() -> void:
 		elif arg=="--predictive":predictive=true
 		elif arg=="--network":network=true
 		elif arg=="--lively":lively=true
+		elif arg.begins_with("--disable-rule="):disabled_rules.append_array(arg.trim_prefix("--disable-rule=").split(","))
+		elif arg.begins_with("--driver-slices="):driver_slices=int(arg.trim_prefix("--driver-slices="))
+		elif arg.begins_with("--dispatch-interval="):dispatch_interval=float(arg.trim_prefix("--dispatch-interval="))
 		elif arg.begins_with("--resume-from="):resume_from=arg.trim_prefix("--resume-from=")
 		elif arg.begins_with("--resume-at="):resume_at=parse_clock(arg.trim_prefix("--resume-at="))
 		elif arg.begins_with("--delay="):delay=float(arg.trim_prefix("--delay="))
@@ -58,6 +64,12 @@ func run() -> void:
 		var resumed:=resume_world(w)
 		if not resumed.ok:printerr("Resume: "+resumed.reason);quit(1);return
 		w=resumed.world
+	for rule in disabled_rules:
+		if not w.dispatcher().rules.has(rule):printerr("Unknown rule "+rule);quit(1);return
+		w.dispatcher().rules[rule]=false
+	if dispatch_interval>0:w.dispatcher().interval=dispatch_interval
+	if driver_slices>0:w.lookahead_reuse_slices=driver_slices
+	if not disabled_rules.is_empty() or dispatch_interval>0 or driver_slices>0:print("Rules: %s interval %.2f s driver slices %d" % [w.dispatcher().rules,w.dispatcher().interval,w.lookahead_reuse_slices])
 	if network!=(w.scenery.get("boundary_network",false)):
 		printerr("Network preparation flag must match the actual boundary railway");quit(1);return
 	predictive=predictive or w.dispatcher().predictive.enabled

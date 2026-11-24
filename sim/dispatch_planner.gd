@@ -116,7 +116,7 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 		if destination.is_empty(): continue
 		var future = w.dispatcher().future_clearances
 		if future.admission(t,section):continue
-		var precedence:=_yield_single_line(w,t,section,entry,destination)
+		var precedence:=_yield_single_line(w,t,section,entry,destination) if w.dispatcher().rules.precedence else {}
 		if not precedence.is_empty():return precedence
 		var occupancy: Dictionary = w.occupancy()
 		var blocked: Array = []
@@ -208,6 +208,10 @@ func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination
 		var free: Array=origin.platform_tracks.filter(func(r):return not occ.has(r) and w.dispatcher().future_clearances.owner(r) in ["",o.id])
 		var for_o:=_receiving_roads(w,o,origin,entry.edge,-dir,free)
 		if for_o.is_empty():continue
+		# Only where the station keeps a spare road after receiving o: holding
+		# a train at a two-road crossing station fills it completely and, on a
+		# busy single line, chains into gridlock (full R48 day, 24 Nov 2026).
+		if free.size()<2:continue
 		# Don't trap a higher-category train following this one: each such
 		# follower due here soon needs its own free road besides one for o.
 		if _traps_follower(w,t,origin,dir,free,for_o,o_eta):continue

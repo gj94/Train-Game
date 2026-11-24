@@ -11,6 +11,10 @@ const Precedence := preload("res://sim/precedence.gd")
 const INTERVAL := 1.0
 const JOURNAL_LIMIT := 256
 var enabled := false
+## Diagnostic switches for the 24 Nov 2026 rules (all on in the game). Not
+## saved: trials set them from --disable-rule= to compare behaviour.
+var rules := {precedence=true,tier_aging=true}
+var interval := INTERVAL
 var manual_service := ""
 var hold_maruthur := false
 var operator_holds := {}
@@ -45,7 +49,7 @@ func set_mode(mode: String) -> Dictionary:
 func advance() -> void:
 	var w = _world.get_ref()
 	if w == null or w.time + .000001 < _next_tick: return
-	_next_tick = w.time + INTERVAL
+	_next_tick = w.time + interval
 	run_cycle(enabled)
 
 func run_cycle(route_trains: bool = true) -> void:
@@ -121,7 +125,9 @@ func waited_seconds(w, t: Train) -> float:
 func _effective_priority(w, t: Train) -> float:
 	# Aging acts only on uncommitted requests, never on route/direction locks,
 	# and never lifts a train above the next category up (see precedence.gd).
-	return Precedence.effective(t.dispatch_priority, w.time - _wait_since.get(t.id, w.time))
+	var waited: float=w.time - _wait_since.get(t.id, w.time)
+	if not rules.tier_aging:return t.dispatch_priority + minf(110, maxf(0, waited) / 20.0)
+	return Precedence.effective(t.dispatch_priority, waited)
 
 func _prepare_approach(w, t: Train) -> void:
 	# Plan the station entrance about three running minutes ahead. Traverse only
