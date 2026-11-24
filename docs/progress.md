@@ -1,3 +1,11 @@
+## 25 November 2026 - VB-only single-line precedence; first clean full lively day
+
+- Full-day A/B runs on R48: driver decisions at 5 Hz alone, and dispatcher at 1 Hz alone, both finished 179/179 with zero safety events (max waits 43.5 and 58 min). Neither rate change causes jams.
+- Midnight runs with one rule each: the single-line precedence hold alone jammed at 08:28. Restricting it to stations with two free roads still stopped at 06:20 (S030 waited 45 min behind a northbound stream of mails/superfasts). Precedence is now **Vande Bharat only**; other categories still pass slower trains through the normal overtake logic and tier aging.
+- Full R48 day with all rules (`.local/lively-2026-11-24/r48-day-v9/normal`, snapshots every 5 min): 179/179 finished, zero safety events, 98 min wall time (R48 took 150). 114 calls waited over 10 min (41 locals, 59 mails, 8 superfasts, 5 empty stock, 1 VB). Longest: L017 76 min at its ALLP origin, M019 58 min ALLP, M050 56 min AMPA. 98% of waits under 30 min. Latest endpoint delay 104 min.
+- 1025 tests pass.
+- Next: author the timetable in time bands from the v9 snapshots (book the observed long waits as scheduled dwell with `tools/book_observed_waits.py`, mails/locals first), so the published day shows sidelining as booked rather than delay. Then regenerate prepared states (not bit-identical with earlier runs).
+
 ## 24 November 2026 (evening) - dispatcher 1 Hz, AI decisions 5 Hz away from stops
 
 At the user's request, decision rates were reduced. The dispatcher decides once per second (was twice). A moving AI train more than about 400 m from its stop point and next call holds its look-ahead and handle request for 0.2 s; the handle still moves smoothly each 0.05 s slice and movement/protection checks run every slice. Near stops, below 2 m/s, or on a new edge/call it decides every slice. The held decision is saved in snapshots and skip history and shared by serial and parallel stepping. Busy 09:00 network state: 10 simulated minutes in 18.4 s (30.6 s this morning, about 1.65x). Six-train normal/delayed: zero safety events, all complete, every delay within 0.4 min. 1022 tests pass. Not bit-identical with earlier runs, so prepared timetable states made before this need regenerating before installation. A full R48 lively run with snapshots is running in `.local/lively-2026-11-24/r48-day-v4`.
