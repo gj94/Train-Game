@@ -21,6 +21,16 @@ var network:=false
 var lively:=false
 var call_waits:={}
 var signal_waits:={}
+## Resume (24 Nov 2026): continue from an earlier run's saved state instead of
+## midnight. Trains not yet started take the new pack's definitions.
+var resume_from:=""
+var resume_at:=-1.0
+var resume_side:={}
+var metrics:={}
+var pending:={}
+var maximum_wait:=0.0
+var peak:=0
+var raw: FileAccess
 
 func _initialize() -> void:call_deferred("run")
 
@@ -36,17 +46,28 @@ func run() -> void:
 		elif arg=="--predictive":predictive=true
 		elif arg=="--network":network=true
 		elif arg=="--lively":lively=true
+		elif arg.begins_with("--resume-from="):resume_from=arg.trim_prefix("--resume-from=")
+		elif arg.begins_with("--resume-at="):resume_at=parse_clock(arg.trim_prefix("--resume-at="))
 		elif arg.begins_with("--delay="):delay=float(arg.trim_prefix("--delay="))
 		elif arg.begins_with("--delay-at="):delay_at=float(arg.trim_prefix("--delay-at="))
 		elif arg.begins_with("--delay-service="):delay_service=arg.trim_prefix("--delay-service=")
 	var decoded: Dictionary={ok=true,world=preload("res://sim/layouts/kerala_coast.gd").build_traffic(true)} if standard else Pack.decode(FileAccess.get_file_as_string(pack_path))
 	if not decoded.ok:printerr(decoded.reason);quit(1);return
 	var w: RailWorld=decoded.world
+	if not resume_from.is_empty():
+		var resumed:=resume_world(w)
+		if not resumed.ok:printerr("Resume: "+resumed.reason);quit(1);return
+		w=resumed.world
 	if network!=(w.scenery.get("boundary_network",false)):
 		printerr("Network preparation flag must match the actual boundary railway");quit(1);return
 	predictive=predictive or w.dispatcher().predictive.enabled
-	if predictive:
+	if predictive and resume_side.is_empty():
 		w.dispatcher().predictive.configure(true,false)
+		w.dispatcher().predictive.offline_workers=4
+	elif predictive:
+		# Same execution mode as the original run, keeping its restored plans
+		# and refresh time exactly (configure() would discard them).
+		w.dispatcher().predictive.asynchronous=false
 		w.dispatcher().predictive.offline_workers=4
 	for t: Train in w.trains.values():t.automatic=true
 	w.dispatcher().manual_service=""
@@ -59,14 +80,17 @@ func run() -> void:
 	if not standard:sources[pack_path.trim_prefix("res://")]=FileAccess.get_file_as_string(pack_path).replace("\r\n","\n").sha256_text()
 	var catalogue:={version=1,engine=Engine.get_version_info().string,complete=false,services=[],sources=sources,layout_signature=Snapshot.signature(w),dispatcher="predictive" if predictive else "classic"}
 	var timeline:={version=1,engine=Engine.get_version_info().string,complete=false,states=[],sources=sources,layout_signature=catalogue.layout_signature,dispatcher=catalogue.dispatcher}
-	var pending:={};var metrics:={};var maximum_wait:=0.0;var peak:=0
+	pending={};metrics={};maximum_wait=0.0;peak=0
 	for t: Train in w.trains.values():
 		var tt=t.timetable
 		pending[t.id]=true
 		metrics[t.id]={name=t.service_name,priority=t.dispatch_priority,departure=tt.departure,booked_stops=tt.stops.duplicate(true),wait_seconds=0.0,max_wait_seconds=0.0,current_wait=0.0}
-	var raw:=FileAccess.open(output+"/traffic.jsonl",FileAccess.WRITE)
-	var trial:=preload("res://sim/service_trial.gd").new(w)
+	raw=FileAccess.open(output+"/traffic.jsonl",FileAccess.WRITE)
 	var next_snapshot:=w.clock_seconds()
+	if not resume_side.is_empty():
+		next_snapshot=apply_resume(w,catalogue,timeline)
+		if next_snapshot<0:quit(1);return
+	var trial:=preload("res://sim/service_trial.gd").new(w)
 	var stations:=w.stations.map(func(s):return {code=s.code,name=s.name,s=s.s,half=s.yard_half})
 	while not trial.done:
 		if snapshots:
@@ -87,6 +111,7 @@ func run() -> void:
 				json_file(output+"/starts/catalogue.json",catalogue)
 			if w.clock_seconds()>=next_snapshot-.001:
 				if not write_time(w,timeline):quit(1);return
+				write_side(w,timeline,catalogue)
 				next_snapshot+=300
 		raw.store_line(JSON.stringify([w.clock_seconds(),Observer.positions(w)]))
 		var held: bool=delay>0 and w.time>=delay_at and w.time<delay_at+delay
@@ -187,3 +212,94 @@ func observe_station_waits(w: RailWorld, held_id: String) -> void:
 func stall_seconds(t: Train) -> float:
 	if not lively:return 2700.0
 	return maxf(2700.0,2.0*preload("res://sim/precedence.gd").hold_budget(t.dispatch_priority))
+
+static func parse_clock(text: String) -> float:
+	var parts:=text.split(":")
+	var seconds:=0.0
+	for i in parts.size():seconds+=float(parts[i])*[3600.0,60.0,1.0][i]
+	return seconds
+
+## Trial bookkeeping beside each saved state, so a later run can resume here.
+func write_side(w: RailWorld,timeline: Dictionary,catalogue: Dictionary) -> void:
+	var id:="T%06d" % roundi(w.clock_seconds())
+	if timeline.states.is_empty() or timeline.states[-1].id!=id:return # state skipped
+	raw.flush()
+	var side:={version=1,clock=w.clock_seconds(),metrics=metrics,pending=pending,maximum_wait=maximum_wait,peak=peak,
+		call_waits=call_waits,signal_waits=signal_waits,traffic_bytes=raw.get_position(),starts=catalogue.services,times=timeline.states}
+	var f:=FileAccess.open_compressed(output+"/times/"+id+".side.bin",FileAccess.WRITE,FileAccess.COMPRESSION_ZSTD)
+	f.store_var(side);f.close()
+
+static func _definition(train: Dictionary) -> Dictionary:
+	var tt: Dictionary=train.timetable if train.timetable!=null else {}
+	# The dispatcher rewrites a stop's road and stopping point when it picks a
+	# platform, so compare booked stations and times, not exact roads.
+	var calls:=[]
+	for stop: Dictionary in tt.get("stops",[]):
+		calls.append([str(stop.get("block","")).get_slice("_P",0),stop.get("direction"),stop.get("minutes_from_origin"),stop.get("dwell_minutes"),stop.get("boundary","")])
+	return {departure=tt.get("departure"),stops=calls,priority=train.dispatch_priority,stock=train.stock_kind,
+		rake=train.rake_profile,journey=train.get("journey",{}),length=train.length,max_speed=train.max_speed}
+
+## Load the earlier run's state at resume_at; trains that hadn't started there
+## are replaced by this pack's versions. Started trains must be unchanged.
+func resume_world(fresh: RailWorld) -> Dictionary:
+	if resume_at<0:return {ok=false,reason="--resume-at=HH:MM is required"}
+	var id:="T%06d" % roundi(resume_at)
+	var dir:=resume_from.path_join("times")
+	var side_file:=FileAccess.open_compressed(dir.path_join(id+".side.bin"),FileAccess.READ,FileAccess.COMPRESSION_ZSTD)
+	var state_file:=FileAccess.open_compressed(dir.path_join(id+".bin"),FileAccess.READ,FileAccess.COMPRESSION_ZSTD)
+	if side_file==null or state_file==null:return {ok=false,reason="No saved state %s with trial bookkeeping in %s (the earlier run needs --snapshots)" % [id,dir]}
+	resume_side=side_file.get_var(false);side_file.close()
+	var old: Dictionary=state_file.get_var(false);state_file.close()
+	var now: Dictionary=Snapshot.capture(fresh)
+	if old.layout_signature!=now.layout_signature:return {ok=false,reason="Railway layout differs from the earlier run"}
+	var old_by_id:={}
+	for train: Dictionary in old.trains:old_by_id[train.id]=train
+	var new_ids:={}
+	var merged: Array=[]
+	for train: Dictionary in now.trains:
+		new_ids[train.id]=true
+		var before: Dictionary=old_by_id.get(train.id,{})
+		if not before.is_empty() and before.lifecycle!="scheduled":
+			if var_to_bytes(_definition(before))!=var_to_bytes(_definition(train)):
+				return {ok=false,reason="%s already started before %s but changed in the new pack; resume earlier" % [train.id,preload("res://sim/world_clock.gd").format_time(resume_at)]}
+			merged.append(before)
+		else:merged.append(train)
+	for train: Dictionary in old.trains:
+		if not new_ids.has(train.id) and train.lifecycle!="scheduled":
+			return {ok=false,reason="%s already started before %s but is missing from the new pack" % [train.id,preload("res://sim/world_clock.gd").format_time(resume_at)]}
+	old.trains=merged
+	var restored:=Snapshot.restore(old)
+	if not restored.ok:return restored
+	return {ok=true,world=restored.world}
+
+## Carry the earlier run's bookkeeping, traffic log, starts and saved states
+## up to the resume point. Returns the next snapshot clock, or -1 on error.
+func apply_resume(w: RailWorld,catalogue: Dictionary,timeline: Dictionary) -> float:
+	metrics.clear();pending.clear()
+	for t: Train in w.trains.values():
+		var kept: Dictionary=resume_side.metrics.get(t.id,{})
+		var started: bool=t.lifecycle!="scheduled"
+		if started and not kept.is_empty():metrics[t.id]=kept
+		else:
+			var tt=t.timetable
+			metrics[t.id]={name=t.service_name,priority=t.dispatch_priority,departure=tt.departure,booked_stops=tt.stops.duplicate(true),wait_seconds=0.0,max_wait_seconds=0.0,current_wait=0.0}
+		if resume_side.pending.has(t.id) or not started:pending[t.id]=true
+	for row: Dictionary in resume_side.call_waits.values()+resume_side.signal_waits.values():
+		if not w.trains.has(row.id) or w.trains[row.id].lifecycle=="scheduled":
+			printerr("Resume: wait recorded for a train that hasn't started: "+row.id);return -1.0
+	call_waits=resume_side.call_waits;signal_waits=resume_side.signal_waits
+	maximum_wait=resume_side.maximum_wait;peak=resume_side.peak
+	var old_traffic:=FileAccess.open(resume_from+"/traffic.jsonl",FileAccess.READ)
+	if old_traffic==null:printerr("Resume: earlier traffic log missing");return -1.0
+	raw.store_buffer(old_traffic.get_buffer(resume_side.traffic_bytes));old_traffic.close()
+	for row: Dictionary in resume_side.starts:
+		if not w.trains.has(row.id):continue
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(resume_from+"/starts/"+row.file),ProjectSettings.globalize_path(output+"/starts/"+row.file))
+		catalogue.services.append(row)
+	for row: Dictionary in resume_side.times:
+		for suffix in [".bin",".side.bin"]:
+			var name: String=row.id+suffix
+			DirAccess.copy_absolute(ProjectSettings.globalize_path(resume_from+"/times/"+name),ProjectSettings.globalize_path(output+"/times/"+name))
+		timeline.states.append(row)
+	print("Resumed from %s at %s: %d trains already started" % [resume_from,w.clock_text(),w.trains.values().filter(func(t):return t.lifecycle!="scheduled").size()])
+	return resume_side.clock+300.0

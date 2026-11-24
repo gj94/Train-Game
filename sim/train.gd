@@ -37,6 +37,9 @@ var completed_timetable = null # passenger result retained during empty-stock wo
 var depot: Dictionary = {}     # unloading / working / stabled, separate from passenger completion
 var passengers: Dictionary = {} # journey destinations and timed platform exchanges
 var journey: Dictionary = {} # optional full off-map identity; not route authority
+## Transient passenger-exchange scan position (not saved); see passenger_service.gd.
+var passenger_cursor := 0
+var passenger_events_seen: Array = []
 var dispatch_priority := 50   # larger number gets the earliest available route
 var station_approach: Dictionary = {} # persistent arrival speed ceiling
 var horn_sequence := 0

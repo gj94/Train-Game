@@ -88,7 +88,7 @@ func _observe() -> void:
 	if options.signal:
 		if not _held_signal.is_empty():
 			var ns:=world.next_signal(t)
-			if not ns.is_empty() and ns.id==_held_signal and world.aspect(_held_signal)!=RailWorld.Aspect.RED:
+			if not ns.is_empty() and ns.id==_held_signal and not world.is_red(_held_signal):
 				_consider({clock=world.clock_seconds(),kind="signal",signal_id=_held_signal,text="Signal "+_held_signal+" now permits movement"})
 				_held_signal=""
 		_watch_signal(t)
@@ -112,7 +112,7 @@ func _watch_signal(t: Train) -> void:
 	# A red during booked dwell is not yet a departure hold.
 	if t.timetable!=null and t.timetable.at_stop and world.clock_seconds()<t.timetable.release_time():return
 	var ns:=world.next_signal(t,250)
-	if not ns.is_empty() and world.aspect(ns.id)==RailWorld.Aspect.RED:_held_signal=ns.id
+	if not ns.is_empty() and world.is_red(ns.id):_held_signal=ns.id
 
 func _consider(event: Dictionary) -> void:
 	for old in ignored:

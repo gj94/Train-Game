@@ -21,7 +21,7 @@ static func snapshot(world: RailWorld,train: Train) -> Dictionary:
 	var dwell:=maxf(0,tt.release_time()-world.clock_seconds()) if tt.at_stop else 0.0
 	var waiting: String=preload("res://sim/priority_dispatch.gd").hold_reason(world,train,true)
 	var ns:=world.next_signal(train)
-	if waiting.is_empty() and train.speed<.1 and not ns.is_empty() and world.aspect(ns.id)==RailWorld.Aspect.RED:
+	if waiting.is_empty() and train.speed<.1 and not ns.is_empty() and world.is_red(ns.id):
 		waiting="Awaiting a proceed signal; the wait can change the arrival time."
 	result.merge({next_name=stop.name,distance_m=distance,scheduled_arrival=tt.planned_arrival(next),
 		estimated_seconds=running+dwell,waiting=waiting})

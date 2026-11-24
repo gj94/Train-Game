@@ -222,18 +222,27 @@ func block_ahead(sig_id: String) -> Dictionary:
 
 
 func aspect(sig_id: String, _depth: int = 0) -> Aspect:
+	if is_red(sig_id):
+		return Aspect.RED
+	var sig: Dictionary = signals[sig_id]
+	if not signals.has(sig.destination) or _depth > 8:
+		return Aspect.YELLOW
+	return Aspect.YELLOW if is_red(sig.destination) else Aspect.GREEN
+
+
+## Exactly aspect(sig_id) == RED, without following the signals beyond it
+## (that chain only distinguishes yellow from green).
+func is_red(sig_id: String) -> bool:
 	var sig: Dictionary = signals[sig_id]
 	if not sig.cleared or sig.route.is_empty() or sig.owner != "":
-		return Aspect.RED
+		return true
 	var occ := occupancy()
 	for e in sig.route:
 		if occ.has(e.edge):
-			return Aspect.RED
+			return true
 		if e.switch != "" and graph.switches[e.switch].reversed != e.reversed:
-			return Aspect.RED
-	if not signals.has(sig.destination) or _depth > 8:
-		return Aspect.YELLOW
-	return Aspect.YELLOW if aspect(sig.destination, _depth + 1) == Aspect.RED else Aspect.GREEN
+			return true
+	return false
 
 
 ## The next signal ahead of a train's head: {id, distance} or {} if none within `max_dist`.
@@ -715,7 +724,7 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 				for signal_data in routed_signals():
 					if signal_data.owner==t.id and signal_data.route.any(func(r): return r.edge==t.path[0].edge and r.dir==t.path[0].dir):
 						inside_reserved_section=true
-			if not inside_reserved_section and (starter.is_empty() or aspect(starter.id) == Aspect.RED):
+			if not inside_reserved_section and (starter.is_empty() or is_red(starter.id)):
 				Cues.cancel(t)
 				t.status = "Awaiting route" if starter.is_empty() else "Waiting for " + starter.id
 				t.controller = -1.0
@@ -734,8 +743,10 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 			t.status = "Missed stop: " + scheduled_stop.block
 			t.controller = -1.0
 			return
+	var pstamp: int=Time.get_ticks_usec() if profile_enabled else 0
 	var lookahead: float=AutomaticControl.horizon(t, speed_limit_for(t)) if prepared.is_empty() else prepared.envelope.horizon
 	var buffer: float=distance_to_buffer(t, lookahead) if prepared.is_empty() else prepared.buffer
+	if profile_enabled:pstamp=_profile_phase("drv.horizon_buffer",pstamp)
 	var stop_at := buffer - 7.0
 	var ns: Dictionary=next_signal(t) if prepared.is_empty() else prepared.next_signal
 	t.status = "Empty stock to " + t.depot.name if Depot.active(t) else "Running to " + t.destination
@@ -743,14 +754,16 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 	if prepared.is_empty():red_distance=_distance_to_red(t,lookahead)
 	else:
 		for candidate in prepared.red_candidates:
-			if aspect(candidate.id)==Aspect.RED:
+			if is_red(candidate.id):
 				red_distance=candidate.distance;break
 	stop_at = minf(stop_at, red_distance - 6.0)
-	if not ns.is_empty() and aspect(ns.id) == Aspect.RED:
+	if profile_enabled:pstamp=_profile_phase("drv.red",pstamp)
+	if not ns.is_empty() and is_red(ns.id):
 		stop_at = minf(stop_at, ns.distance - 6.0)
 		if t.speed < 0.1:
 			t.status = "Waiting for " + ns.id
 	stop_at = minf(stop_at, _distance_to_obstruction(t, lookahead,prepared) - 3.0)
+	if profile_enabled:pstamp=_profile_phase("drv.obstruction",pstamp)
 	var station_distance := INF
 	var station_zone := 0.0
 	if not scheduled_stop.is_empty():
@@ -773,7 +786,9 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 				if not contains_stop and is_inf(_stop_distance(last.edge, last.dir, graph.entry_s(last.edge, last.dir), scheduled_stop, [])):
 					stop_at = minf(stop_at, ns.distance - 6.0)
 					t.status = "Route must serve " + scheduled_stop.block
+	if profile_enabled:pstamp=_profile_phase("drv.stop_distance",pstamp)
 	AutomaticControl.drive(self, t, stop_at, dt,{} if prepared.is_empty() else prepared.envelope,station_distance,station_zone)
+	if profile_enabled:pstamp=_profile_phase("drv.control",pstamp)
 	if t.service_complete and not Depot.active(t):
 		t.controller = -1.0
 
@@ -792,7 +807,7 @@ func _distance_to_red(t: Train, horizon: float = 5000.0) -> float:
 	for i in graph.edges.size():
 		for sid in _signals_on.get(_key(cur.edge, cur.dir), []):
 			var ahead: float = (signals[sid].s - from_s) * cur.dir
-			if ahead >= 0 and aspect(sid) == Aspect.RED:
+			if ahead >= 0 and is_red(sid):
 				return distance + ahead
 		distance += absf(graph.exit_s(cur.edge, cur.dir) - from_s)
 		var nxt := graph.next(cur.edge, cur.dir)
@@ -855,7 +870,7 @@ func _step_train(t: Train, dt: float) -> void:
 		t.speed = 0.0
 	var probe := next_signal(t, d + 1.0)
 	if not probe.is_empty() and probe.distance <= d:
-		if aspect(probe.id) == Aspect.RED and protection:
+		if is_red(probe.id) and protection:
 			if not t.emergency:
 				_event("spad", "Train %s attempted signal %s at danger — protection stop" % [t.id, probe.id], t.id)
 			t.emergency = true
@@ -881,7 +896,7 @@ func _step_train(t: Train, dt: float) -> void:
 
 func _on_pass_signal(t: Train, sig_id: String) -> void:
 	var sig: Dictionary = signals[sig_id]
-	if aspect(sig_id) == Aspect.RED:
+	if is_red(sig_id):
 		_event("spad", "Train %s passed signal %s at danger" % [t.id, sig_id], t.id)
 		if protection:
 			t.emergency = true
@@ -936,4 +951,7 @@ func _event(kind: String, text: String, train_id: String = "") -> void:
 
 
 static func _key(edge: String, dir: int) -> String:
+	# Same text as "%s|%d" % [edge, dir]; concatenation is much cheaper.
+	if dir==1:return edge+"|1"
+	if dir==-1:return edge+"|-1"
 	return "%s|%d" % [edge, dir]

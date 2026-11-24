@@ -45,7 +45,15 @@ static func update(w, t: Train, dt: float, defer_release: bool=false) -> float:
 		p.elapsed+=maxf(0,dt)
 		p.door_open=clampf(minf(p.elapsed/OPEN_SECONDS,(p.duration-p.elapsed)/CLOSE_SECONDS),0,1)
 		p.phase="opening" if p.elapsed<OPEN_SECONDS else ("closing" if p.elapsed>=p.duration-CLOSE_SECONDS else "exchange")
-		for e in p.events:
+		# Events before the cursor are all finished (state 2), so skipping them
+		# is exact. The cursor is transient and never saved; it restarts at 0
+		# whenever the event list is replaced or after a load.
+		if not is_same(t.passenger_events_seen,p.events):
+			t.passenger_events_seen=p.events;t.passenger_cursor=0
+		var events: Array=p.events
+		while t.passenger_cursor<events.size() and events[t.passenger_cursor].state==2:t.passenger_cursor+=1
+		for i in range(t.passenger_cursor,events.size()):
+			var e: Dictionary=events[i]
 			if e.state==0 and p.elapsed>=e.begin:
 				e.state=1
 				if e.kind=="alight":p.cars[e.car].seats[e.seat]=-1

@@ -51,11 +51,15 @@ func run_cycle(route_trains: bool = true) -> void:
 	if w == null or _running: return
 	_running = true
 	cycles += 1
+	var stamp: int=Time.get_ticks_usec() if w.profile_enabled else 0
 	future_clearances.update(w,self,route_trains)
+	if w.profile_enabled:stamp=w._profile_phase("d.future_clearances",stamp)
 	for id in w.dispatch_holds.keys():
 		if not w.trains.has(id) or not w.trains.has(w.dispatch_holds[id].get("other", "")): w.dispatch_holds.erase(id)
 	if route_trains:predictive.update(w,self)
+	if w.profile_enabled:stamp=w._profile_phase("d.predictive",stamp)
 	if route_trains: Policy.update(w)
+	if w.profile_enabled:stamp=w._profile_phase("d.policy_update",stamp)
 	for id in w.dispatch_holds.keys():
 		var hold: Dictionary=w.dispatch_holds[id]
 		# A station's ready-to-depart wait is shared across successive expresses.
@@ -75,9 +79,12 @@ func run_cycle(route_trains: bool = true) -> void:
 		var sa := _effective_priority(w, a); var sb := _effective_priority(w, b)
 		return sa > sb if sa != sb else a.id < b.id)
 	states.clear()
+	if w.profile_enabled:stamp=w._profile_phase("d.holds_and_sort",stamp)
 	for t: Train in services:
 		if route_trains: _prepare_approach(w,t)
+		if w.profile_enabled:stamp=w._profile_phase("d.prepare_approach",stamp)
 		var state := _evaluate(w, t, route_trains)
+		if w.profile_enabled:stamp=w._profile_phase("d.evaluate",stamp)
 		state.planned_crossing=future_clearances.advice(w,t)
 		state.planned_overtake=predictive.advice(w,t) if predictive.enabled else ""
 		if not state.planned_crossing.is_empty() and state.status in ["blocked","waiting"]:
@@ -94,7 +101,9 @@ func run_cycle(route_trains: bool = true) -> void:
 	for t: Train in w.trains.values():
 		if t.lifecycle == "active": continue
 		states[t.id] = {id=t.id,name=t.service_name,priority=t.dispatch_priority,status="scheduled" if t.lifecycle=="scheduled" else "complete",reason=t.status,signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[],call={}}
+	if w.profile_enabled:stamp=w._profile_phase("d.states",stamp)
 	_reconcile_waits(w, route_trains)
+	if w.profile_enabled:stamp=w._profile_phase("d.reconcile",stamp)
 	w.dispatch_notices.clear()
 	for id in states:
 		var state: Dictionary = states[id]
@@ -172,13 +181,13 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 	if not sig.route.is_empty():
 		state.destination=sig.destination
 		state.reason="Authority to " + sig.destination if sig.cleared else "Signal at red; route locked until safe release"
-		state.status="cleared" if w.aspect(ns.id) != RailWorld.Aspect.RED else "waiting"
+		state.status="cleared" if not w.is_red(ns.id) else "waiting"
 		if state.status=="cleared" and approach.is_empty():
 			# Show the full contiguous clearance, including an already-prepared
 			# home, while retaining the immediate route destination for the desk.
 			var authority: String=sig.destination
 			for ahead in _planner.approach_signals(w,t):
-				if w.aspect(ahead.id)==RailWorld.Aspect.RED:break
+				if w.is_red(ahead.id):break
 				authority=w.signals[ahead.id].destination
 			state.reason="Authority to "+authority
 		if state.status=="waiting":
@@ -200,7 +209,7 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 	if hold_maruthur and ns.id.begins_with("MRT-") and ns.id not in ["MRT-HE","MRT-HW"]:
 		state.status="held"; state.reason="Maruthur exercise: departures held"; return state
 	if ns.id in w.automatic_signals:
-		state.status="running" if w.aspect(ns.id) != RailWorld.Aspect.RED else "waiting"
+		state.status="running" if not w.is_red(ns.id) else "waiting"
 		state.reason="Automatic block ahead" if state.status=="running" else "Waiting for automatic block clearance"
 		if state.status=="waiting":
 			for option in w.route_options(ns.id): state.blockers.append_array(Resources.blockers(w,ns.id,option))

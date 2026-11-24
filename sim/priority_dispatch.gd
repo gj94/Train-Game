@@ -209,7 +209,7 @@ static func refresh_notices(w: RailWorld) -> void:
 	for t: Train in w.active_trains():
 		if t.service_complete or w.dispatch_holds.has(t.id):continue
 		var ns:=w.next_signal(t)
-		if ns.is_empty() or ns.distance>1500 or w.aspect(ns.id)!=RailWorld.Aspect.RED:continue
+		if ns.is_empty() or ns.distance>1500 or not w.is_red(ns.id):continue
 		var blocker: Train=null
 		for option in w.route_options(ns.id):
 			for entry in option.edges:
