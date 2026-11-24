@@ -6,7 +6,9 @@ const Prediction := preload("res://sim/dispatch_prediction.gd")
 const Resources := preload("res://sim/dispatch_resources.gd")
 const Planner := preload("res://sim/dispatch_planner.gd")
 const Precedence := preload("res://sim/precedence.gd")
-const INTERVAL := .5
+## Seconds between dispatcher decision cycles (was 0.5 until 24 Nov 2026;
+## a controller reacting within a second is still faster than real practice).
+const INTERVAL := 1.0
 const JOURNAL_LIMIT := 256
 var enabled := false
 var manual_service := ""

@@ -16,7 +16,7 @@ func test_world_owns_one_engine_without_reference_cycle():
 func test_engine_dispatches_without_scene_or_explicit_update_loop():
 	var w:=Traffic.build()
 	w.dispatcher().enabled=true
-	w.step(1)
+	w.step(2) # one dispatcher cycle per second
 	return not w.signals["CPM-E1"].route.is_empty() and w.dispatcher().cycles>=2
 
 func test_disabled_engine_observes_but_does_not_set_routes():

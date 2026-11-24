@@ -46,39 +46,6 @@ static func speed_envelope(w, t: Train) -> Dictionary:
 		distance += w.graph.edges[cur.edge].length
 	return {target=target,must_brake=must_brake,horizon=lookahead}
 
-## The speed boards ahead out to `scan` metres, as [distance, posted limit]
-## pairs in the order speed_envelope visits them, for reuse while cruising.
-static func boards_ahead(w, t: Train, scan: float) -> Array:
-	var boards:=[]
-	var cur: Dictionary = t.path[0]
-	var distance: float = absf(w.graph.exit_s(cur.edge, cur.dir) - t.head_s)
-	var visited := {}
-	while distance <= scan:
-		var nxt: Dictionary = w.graph.next(cur.edge, cur.dir)
-		if nxt.is_empty(): break
-		var key: String = nxt.edge + "|" + str(nxt.dir)
-		if visited.has(key): break
-		visited[key] = true
-		boards.append([distance, float(w.graph.edges[nxt.edge].speed_limit)])
-		cur = nxt
-		distance += w.graph.edges[cur.edge].length
-	return boards
-
-## speed_envelope from cached boards after the train has moved `moved` metres
-## along the same edge: identical while points ahead are unchanged.
-static func envelope_from_boards(w, t: Train, boards: Array, moved: float) -> Dictionary:
-	var line_limit: float = w.speed_limit_for(t)
-	var target := maxf(0.0, minf(line_limit, t.max_speed) - LIMIT_MARGIN)
-	var must_brake := false
-	var lookahead := horizon(t, line_limit)
-	for board: Array in boards:
-		var distance: float = board[0] - moved
-		if distance > lookahead: break
-		var limit := maxf(0.0, board[1] - LIMIT_MARGIN)
-		target = minf(target, curve(t, maxf(0.0, distance - 12.0), limit))
-		must_brake = must_brake or urgent(t, distance, board[1])
-	return {target=target,must_brake=must_brake,horizon=lookahead}
-
 static func station_curve(t: Train, distance: float) -> float:
 	# Partial service braking followed by a gentler final walking-speed stop.
 	# This is an authored comfort profile, not an emergency braking curve.
@@ -114,7 +81,8 @@ static func arrival_target(t: Train, distance: float, zone: float, target: float
 			target=minf(target,t.station_approach.ceiling)
 	return minf(target,station_curve(t,distance))
 
-static func drive(w, t: Train, stop_at: float, dt: float, prepared: Dictionary={}, station_distance: float=INF, station_zone: float=0.0) -> void:
+## Returns the handle position it is steering toward (-1 when braking hard).
+static func drive(w, t: Train, stop_at: float, dt: float, prepared: Dictionary={}, station_distance: float=INF, station_zone: float=0.0) -> float:
 	var envelope:=speed_envelope(w,t) if prepared.is_empty() else prepared
 	var station_is_nearest := is_finite(station_distance) and absf(stop_at-station_distance)<.01
 	var target:=minf(envelope.target,station_curve(t,stop_at) if station_is_nearest else curve(t,stop_at,0.0))
@@ -122,7 +90,7 @@ static func drive(w, t: Train, stop_at: float, dt: float, prepared: Dictionary={
 	var must_brake: bool=envelope.must_brake or urgent(t,stop_at,0.0)
 	if must_brake or (stop_at < .7 and t.speed < .08):
 		t.controller = -1.0
-		return
+		return -1.0
 	if stop_at < .7: target = 0.0
 	# Compensate running resistance: a steady speed needs steady low power,
 	# rather than alternating traction and coast around a discontinuous threshold.
@@ -138,3 +106,4 @@ static func drive(w, t: Train, stop_at: float, dt: float, prepared: Dictionary={
 	if t.speed == 0.0 and t.controller < 0.0 and request > 0.0:
 		t.controller = 0.0
 	t.controller = move_toward(t.controller, request, HANDLE_RATE * dt)
+	return request

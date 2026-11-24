@@ -18,6 +18,7 @@ func capture(w: RailWorld) -> Dictionary:
 		if not _passenger_cache.has(t.id) or _passenger_cache[t.id].stamp!=stamp:
 			_passenger_cache[t.id]={stamp=stamp,value=p.duplicate(true)}
 		data.passengers=_passenger_cache[t.id].value
+		data.lookahead_cache=t.lookahead_cache.duplicate(true)
 		data.tables=[]
 		for tt in [t.timetable,t.completed_timetable]:
 			data.tables.append({object=tt,state=Snapshot.fields(tt,Snapshot.TIMETABLE)} if tt!=null else {})
@@ -33,6 +34,7 @@ func restore(w: RailWorld, state: Dictionary) -> void:
 	for id in state.trains:
 		var t: Train=w.trains[id];var data: Dictionary=state.trains[id]
 		Snapshot.apply(t,data.duplicate(true),Snapshot.TRAIN+Snapshot.ARRIVAL)
+		t.lookahead_cache=data.lookahead_cache.duplicate(true)
 		for i in 2:
 			var table: Dictionary=data.tables[i]
 			var tt=table.get("object")

@@ -35,6 +35,8 @@ static func capture(w: RailWorld, session: Dictionary = {}) -> Dictionary:
 		var data:=fields(t,TRAIN)
 		if not t.journey.is_empty():data.journey=t.journey.duplicate(true)
 		data.merge(fields(t,ARRIVAL))
+		# Optional extension: a held AI driver decision (see RailWorld._drive_automatic).
+		if not t.lookahead_cache.is_empty():data.lookahead_cache=t.lookahead_cache.duplicate(true)
 		data.timetable=fields(t.timetable,TIMETABLE) if t.timetable!=null else null
 		data.completed_timetable=fields(t.completed_timetable,TIMETABLE) if t.completed_timetable!=null else null
 		data.shared_timetable=t.timetable!=null and t.timetable==t.completed_timetable
@@ -90,6 +92,9 @@ static func restore(data) -> Dictionary:
 				t.set(key,entry[key])
 		if not t.station_approach.is_empty():
 			if not t.station_approach.get("key") is String or not (t.station_approach.get("ceiling") is float) or not is_finite(t.station_approach.ceiling) or t.station_approach.ceiling<0:return error("Invalid approach speed")
+		var held=entry.get("lookahead_cache",{})
+		if not valid_lookahead_cache(held):return error("Invalid held driver decision")
+		t.lookahead_cache=held.duplicate(true)
 		if t.horn_sequence<0 or not is_finite(t.horn_pending_at) or not is_finite(t.horn_emitted_at) or not is_finite(t.horn_ready_at):return error("Invalid departure cue")
 		# R20 and earlier built-in K1 saves retain the retired scenario cap.
 		# Authored packs (including deliberately slower services) remain untouched.
@@ -166,3 +171,12 @@ static func valid_timetable(w: RailWorld, data, tt) -> bool:
 
 static func error(reason: String) -> Dictionary:
 	return {ok=false,reason=reason}
+
+static func valid_lookahead_cache(c) -> bool:
+	if not c is Dictionary:return false
+	if c.is_empty():return true
+	for key in ["odometer","stop_at","station_distance","station_zone","request"]:
+		if not c.get(key) is float or is_nan(c[key]):return false
+	if not c.get("slices") is int or not c.get("call") is int or c.slices<1:return false
+	if not c.get("edge") is String or not c.get("status") is String:return false
+	return absf(c.request)<=1.0 and c.size()==9
