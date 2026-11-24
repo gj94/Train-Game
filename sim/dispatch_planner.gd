@@ -181,7 +181,9 @@ func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination
 	if origin.is_empty():return {}
 	# A train sidelined past its category budget runs on; the higher train
 	# then waits at the far loop in the ordinary way.
-	var waited:=Policy.ready_wait(w,t,origin.code)
+	# Count any continuous wait here, not only time after a booked call:
+	# a non-stopping train held at a signal must also reach its budget.
+	var waited:=maxf(Policy.ready_wait(w,t,origin.code),w.dispatcher().waited_seconds(w,t))
 	if waited>=Precedence.hold_budget(t.dispatch_priority):return {}
 	# When this train would have its whole length clear of the far end.
 	var own_clear:=Policy.eta(w,t,destination.s)+t.length/maxf(5.0,t.max_speed*.5)+60.0

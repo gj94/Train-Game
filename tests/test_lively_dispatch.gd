@@ -69,6 +69,18 @@ func test_local_waits_in_loop_for_opposing_vb_on_single_line():
 	if f.reasons.is_empty():return "No single-line departure route found"
 	return f.reasons.all(func(r):return r.contains("has precedence")) or "Reasons: %s" % str(f.reasons)
 
+func test_precedence_hold_ends_at_budget_even_away_from_a_booked_stop():
+	var f:=_single_line_meet(95)
+	var w: RailWorld=f.w;var local: Train=w.trains.L1
+	# Not a booked call here: only the dispatcher's own wait clock applies.
+	local.timetable.at_stop=false
+	w.dispatcher()._wait_since.L1=w.time-preload("res://sim/precedence.gd").hold_budget(30)-1
+	var planner:=Planner.new()
+	for option in w.route_options(w.next_signal(local).id):
+		if not option.edges.any(func(e):return w.single_line_sections.has(e.edge)):continue
+		if str(planner.admission_reason(w,local,option).get("reason","")).contains("has precedence"):return "Still held after its budget"
+	return true
+
 func test_equal_category_opposing_train_does_not_hold_the_local():
 	var f:=_single_line_meet(25)
 	if f.reasons.is_empty():return "No single-line departure route found"

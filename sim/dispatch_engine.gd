@@ -102,6 +102,11 @@ func run_cycle(route_trains: bool = true) -> void:
 	revision += 1
 	_running = false
 
+## Seconds this train has been continuously waiting, held or blocked here,
+## at a booked stop or not.
+func waited_seconds(w, t: Train) -> float:
+	return maxf(0, w.time - _wait_since.get(t.id, w.time))
+
 func _effective_priority(w, t: Train) -> float:
 	# Aging acts only on uncommitted requests, never on route/direction locks,
 	# and never lifts a train above the next category up (see precedence.gd).
