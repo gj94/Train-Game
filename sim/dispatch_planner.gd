@@ -251,35 +251,6 @@ func _turn_for_starved_opposer(w,t: Train,section: String,entry: Dictionary,dest
 		if _receiving_roads(w,o,origin,entry.edge,-dir,free).is_empty():continue
 		return {reason="Wait at %s: %s (%s) has waited for %s" % [origin.name,o.service_name,o.id,section],
 			blockers=[{train=o.id,kind="precedence",resource=section}]}
-	return _keep_road_for_starved_opposer(w,t,dir,destination,own)
-
-## The same stream also refills the two-road station between: don't take the
-## last road there that a starved opposing train beyond it needs to cross.
-func _keep_road_for_starved_opposer(w,t: Train,dir: int,destination: Dictionary,own: float) -> Dictionary:
-	var i: int=w.stations.find(destination)
-	if i<0:return {}
-	var sections: Array=w.scenery.get("route",{}).get("sections",[])
-	var j:=i+dir
-	while j>=0 and j<w.stations.size() and w.stations[j].get("through_halt",false):j+=dir
-	if j<0 or j>=w.stations.size():return {}
-	for k in range(mini(i,j),maxi(i,j)):
-		if k>=sections.size() or sections[k].tracks!=1:return {}
-	var beyond: Dictionary=w.stations[j]
-	var engine=w.dispatcher()
-	var occ: Dictionary=w.occupancy()
-	for o: Train in w.active_trains():
-		if o==t or o.service_complete or o.timetable==null or o.emergency or o.path[0].dir!=-dir:continue
-		if absf(Policy.chainage(w,o)-beyond.s)>float(beyond.get("yard_half",50.0)):continue
-		if engine.waited_seconds(w,o)<Precedence.hold_budget(o.dispatch_priority):continue
-		if engine._effective_priority(w,o)<=own:continue
-		var free: Array=destination.platform_tracks.filter(func(r):return not occ.has(r) and engine.future_clearances.owner(r) in ["",t.id,o.id])
-		var entry_edge: String=o.path[0].edge
-		var for_o:=_receiving_roads(w,o,destination,entry_edge,-dir,free)
-		if for_o.is_empty():continue # no road for o either way; don't hold t for nothing
-		var for_t:=_receiving_roads(w,t,destination,t.path[0].edge,dir,free)
-		if _can_berth([{id=t.id,roads=for_t},{id=o.id,roads=for_o}]):continue
-		return {reason="Wait: keep a road at %s for %s (%s)" % [destination.name,o.service_name,o.id],
-			blockers=[{train=o.id,kind="precedence",resource=destination.code}]}
 	return {}
 
 func _traps_follower(w,t: Train,origin: Dictionary,dir: int,free: Array,for_o: Array,o_eta: float) -> bool:
