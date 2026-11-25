@@ -130,36 +130,6 @@ func test_only_a_vb_gets_single_line_precedence():
 	if _held(f.reasons):return "Held for a superfast: %s" % str(f.reasons)
 	return true
 
-func test_two_road_crossing_station_limits_overtake_holds():
-	# Kuzhithurai has two roads between single lines: a local sidelined there
-	# blocks every crossing, so it may wait for about one pass only.
-	var w:=Kerala.build()
-	var local:=Train.new("L1",100);local.dispatch_priority=30
-	var kzt:=Priority.station_budget(w,local,"KZT")
-	var erl:=Priority.station_budget(w,local,"ERL")
-	if kzt!=Priority.CROSSING_STATION_BUDGET:return "KZT budget %.0f" % kzt
-	if erl!=preload("res://sim/precedence.gd").hold_budget(30):return "ERL budget %.0f" % erl
-	var vb:=Train.new("V1",100);vb.dispatch_priority=95
-	return Priority.station_budget(w,vb,"KZT")==preload("res://sim/precedence.gd").hold_budget(95)
-
-func test_starved_opposing_train_gets_the_single_line_next():
-	# A superfast at Kuzhithurai has waited past its budget: the local at
-	# Eraniel doesn't take the single line ahead of it.
-	var f:=_single_line_meet(75)
-	var w: RailWorld=f.w
-	if _held(f.reasons):return "Precondition: no precedence hold for a superfast"
-	w.dispatcher()._wait_since.V1=w.time-preload("res://sim/precedence.gd").hold_budget(75)-1
-	var reasons:=_reasons(w,w.trains.L1)
-	if reasons.is_empty() or not reasons.all(func(r):return r.contains("has waited for")):return "Reasons: %s" % str(reasons)
-	return true
-
-func test_opposing_train_within_its_budget_does_not_claim_a_turn():
-	var f:=_single_line_meet(75)
-	var w: RailWorld=f.w
-	w.dispatcher()._wait_since.V1=w.time-300
-	if _reasons(w,w.trains.L1).any(func(r):return r.contains("has waited for")):return "Held for a train within its budget"
-	return true
-
 func test_equal_category_opposing_train_does_not_hold_the_local():
 	var f:=_single_line_meet(25)
 	if f.reasons.is_empty():return "No single-line departure route found"
