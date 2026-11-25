@@ -44,7 +44,12 @@ export function assertReleaseReport(report,population,delay){
   }
   assert.ok(Number.isFinite(report.audit.maximum_wait)&&report.audit.maximum_wait>=0);
   const strict=all.ok&&stations.ok&&report.audit.maximum_wait<2700;
-  assert.equal(report.audit.ok,strict,'Audit rejection is not explained by the waived wait gates');
+  if(report.audit.wait_policy==='lively'){
+    // Lively audits (24 Nov 2026) accept long sidelining waits; their ok means
+    // complete and safe, and the strict result is recorded separately.
+    assert.equal(report.audit.strict_wait_ok,strict,'Recorded strict wait result differs');
+    assert.equal(report.audit.ok,true,'Lively audit did not complete safely');
+  }else assert.equal(report.audit.ok,strict,'Audit rejection is not explained by the waived wait gates');
   return {services:population.count,arrivals,departures,boundary_exits:boundary,depot_completions:depot,safety_events:0,
     strict_quality_ok:strict,all_wait_quality:all,station_wait_quality:stations,maximum_continuous_wait:report.audit.maximum_wait};
 }

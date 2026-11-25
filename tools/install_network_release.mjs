@@ -123,7 +123,11 @@ const certificate={policy:RELEASE_POLICY,wait_targets_waived:true,
   delayed_audit_sha256:sha(delayedBytes),normal:normalProof,delayed:delayedProof};
 // Bind the previously preserved full-day completion/overtaking proof to each audit.
 for(const [kind,bytes] of [['baseline',await readFile(folder+'/audit.json')],['delayed',delayedBytes]]){
-  const proof=JSON.parse(await readFile('art/performance/realism-2026-10-26/network-candidate-fifty-one/failed-predictive-'+kind+'/all-network-final-analysis.json'));
+  // --proof-dir=<dir> holds <kind>/all-network-final-analysis.json from tools/analyze_network_day.mjs.
+  const proofDir=process.argv.find(a=>a.startsWith('--proof-dir='))?.slice(12);
+  const proofPath=proofDir?`${proofDir}/${kind}/all-network-final-analysis.json`
+    :'art/performance/realism-2026-10-26/network-candidate-fifty-one/failed-predictive-'+kind+'/all-network-final-analysis.json';
+  const proof=JSON.parse(await readFile(proofPath));
   assert.equal(proof.audit_sha256,sha(bytes));assert.equal(proof.all_calls_departures_and_terminal_flags_verified,true);
   assert.equal(proof.finished,expected);assert.equal(proof.safety_events,0);
   assert.ok(proof.all_network_overtakes.length>=2&&Object.keys(proof.all_network_overtake_locations).length>=2);
