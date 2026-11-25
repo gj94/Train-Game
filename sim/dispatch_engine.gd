@@ -72,7 +72,7 @@ func run_cycle(route_trains: bool = true) -> void:
 		# An arrived express still finishes its committed pass with full tail
 		# clearance. Never use lateness accumulated before this booked call.
 		var waited: float=Policy.ready_wait(w,w.trains[id],hold.get("station",""))
-		var budget: float=Precedence.hold_budget(w.trains[id].dispatch_priority)
+		var budget: float=Policy.station_budget(w,w.trains[id],hold.get("station",""))
 		var aged: bool=hold.get("kind","")=="overtake" and (waited>=budget or w.time-hold.get("created",w.time)>budget)
 		if route_trains and aged and not Policy.overtake_in_progress(w,hold) and not _advisory_release_until.has(id):
 			_advisory_release_until[id]=w.time+120

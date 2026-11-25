@@ -75,7 +75,7 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary) -> Dictionary:
 			# Each category has its own budget for successive optional passes at
 			# one station: passengers are sidelined far longer than a superfast.
 			# Physical authority and an overtake already alongside stay protected.
-			var budget:=Precedence.hold_budget(t.dispatch_priority)
+			var budget:=station_budget(w,t,st.code)
 			if waited>=budget:continue
 			if waited+maxf(0,other_eta-own_eta)>budget:continue
 			if other.dispatch_priority<=t.dispatch_priority or (at-other_at)*direction<0:continue
@@ -186,6 +186,22 @@ static func overtake_in_progress(w: RailWorld, hold: Dictionary) -> bool:
 	if engine.operator_holds.has(other.id) or engine.inhibited_signals.has(w.next_signal(other).get("id","")):return false
 	if other.timetable!=null and other.timetable.at_stop and other.timetable.release_time()-w.clock_seconds()>MAX_HOLD_ETA:return false
 	return true
+
+## Overtake hold budget for t at one station. A two-road station between
+## single lines is also the only crossing place there: a train sidelined on
+## one road leaves none for an opposing train, so successive passes chained
+## a stream that held an opposing VB 45 min (booked R49 candidate, 25 Nov
+## 2026). There a train is sidelined for about one pass, not a category budget.
+const CROSSING_STATION_BUDGET := 900.0
+static func station_budget(w: RailWorld,t: Train,code: String) -> float:
+	var budget:=Precedence.hold_budget(t.dispatch_priority)
+	if not w.scenery.get("geographic",false):return budget
+	for st: Dictionary in w.stations:
+		if st.code!=code:continue
+		if not st.get("through_halt",false) and st.platform_tracks.size()<3 and _single_both(w,st):
+			return minf(budget,CROSSING_STATION_BUDGET)
+		break
+	return budget
 
 static func _single_both(w: RailWorld,st: Dictionary) -> bool:
 	var index: int=w.stations.find(st)
