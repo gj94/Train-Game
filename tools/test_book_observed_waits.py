@@ -32,6 +32,11 @@ class BookObservedWaitsTests(unittest.TestCase):
         self.assertEqual(result["services"][1], self.pack["services"][1])
         self.assertEqual(self.pack["services"][0]["stops"][1]["dwell_minutes"], 1.0)
 
+    def test_excluded_station_is_left_unbooked(self):
+        result, changes = book(self.pack, self.audit, {"local"}, 120, {"B"})
+        self.assertEqual(changes, [])
+        self.assertEqual(result["services"][0]["stops"], self.pack["services"][0]["stops"])
+
 
 if __name__ == "__main__":
     unittest.main()

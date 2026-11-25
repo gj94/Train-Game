@@ -31,7 +31,7 @@ def booked_waits(audit, sid, min_seconds):
     return waits
 
 
-def book(pack, audit, categories, min_seconds):
+def book(pack, audit, categories, min_seconds, exclude=()):
     result = copy.deepcopy(pack)
     changes = []
     for service in result["services"]:
@@ -46,7 +46,7 @@ def book(pack, audit, categories, min_seconds):
             stop["minutes_from_origin"] = round(stop["minutes_from_origin"] + added, 6)
             # Origin and terminus waits aren't en-route holds: the origin
             # wait is a late start and the terminus has no onward departure.
-            if i in (0, last) or i not in waits:
+            if i in (0, last) or i not in waits or stop["block"].split("_")[0] in exclude:
                 continue
             extra = math.ceil(waits[i] / 60.0)
             stop["dwell_minutes"] = stop.get("dwell_minutes", 1.0) + extra
@@ -65,13 +65,15 @@ def main(argv):
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--categories", default="local,mail")
     parser.add_argument("--min-seconds", type=float, default=120.0)
+    parser.add_argument("--exclude-stations", default="", help="comma-separated station codes left unbooked")
     args = parser.parse_args(argv)
     pack = json.loads(args.pack.read_text(encoding="utf-8"))
     audit = json.loads(args.audit.read_text(encoding="utf-8"))
     if audit["audit"]["finished"] != audit["audit"]["total"] or audit["audit"]["events"]:
         parser.error("The audited run did not safely complete every service")
     categories = {c.strip() for c in args.categories.split(",") if c.strip()}
-    result, changes = book(pack, audit, categories, args.min_seconds)
+    exclude = {c for c in args.exclude_stations.split(",") if c}
+    result, changes = book(pack, audit, categories, args.min_seconds, exclude)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     for c in changes:

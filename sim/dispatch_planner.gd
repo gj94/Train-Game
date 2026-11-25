@@ -118,6 +118,8 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 		if future.admission(t,section):continue
 		var precedence:=_yield_single_line(w,t,section,entry,destination) if w.dispatcher().rules.precedence else {}
 		if not precedence.is_empty():return precedence
+		var turn:=_turn_for_starved_opposer(w,t,section,entry,destination) if w.dispatcher().rules.precedence else {}
+		if not turn.is_empty():return turn
 		var occupancy: Dictionary = w.occupancy()
 		var blocked: Array = []
 		var available: Array = []
@@ -220,6 +222,64 @@ func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination
 		if _traps_follower(w,t,origin,dir,free,for_o,o_eta):continue
 		return {reason="Wait at %s: %s (%s) has precedence through %s" % [origin.name,o.service_name,o.id,section],
 			blockers=[{train=o.id,kind="precedence",resource=section}]}
+	return {}
+
+## Lock-extension starvation: following trains keep a single line running one
+## way, so an opposing train at the far station may never get a turn (VB V006
+## held 45 min at Eraniel by a southbound stream, booked R49 candidate, 25 Nov
+## 2026). A following train waits when an opposing train that outranks it, by
+## category and aging, has waited there past its own hold budget, provided
+## this station can still receive that train. Advisory only, like precedence.
+func _turn_for_starved_opposer(w,t: Train,section: String,entry: Dictionary,destination: Dictionary) -> Dictionary:
+	if t.timetable==null or not t.automatic:return {}
+	var dir: int=entry.dir
+	var origin:=_exit_station(w,section,-dir)
+	if origin.is_empty():return {}
+	var engine=w.dispatcher()
+	var own: float=engine._effective_priority(w,t)
+	var occ: Dictionary=w.occupancy()
+	# Following or entering an empty section alike: when the last train clears,
+	# the starved train's exit may be briefly crossed by that arrival.
+	for o: Train in w.active_trains():
+		if o==t or o.service_complete or o.timetable==null or o.emergency or o.path[0].dir!=-dir:continue
+		if (o.path+_committed_routes(w,o)).any(func(p):return w.single_line_sections.get(p.edge,"")==section):continue
+		# Standing at the far station, waiting for this section.
+		if absf(Policy.chainage(w,o)-destination.s)>float(destination.get("yard_half",50.0)):continue
+		if engine.waited_seconds(w,o)<Precedence.hold_budget(o.dispatch_priority):continue
+		if engine._effective_priority(w,o)<=own:continue
+		var free: Array=origin.platform_tracks.filter(func(r):return not occ.has(r) and engine.future_clearances.owner(r) in ["",o.id])
+		if _receiving_roads(w,o,origin,entry.edge,-dir,free).is_empty():continue
+		return {reason="Wait at %s: %s (%s) has waited for %s" % [origin.name,o.service_name,o.id,section],
+			blockers=[{train=o.id,kind="precedence",resource=section}]}
+	return _keep_road_for_starved_opposer(w,t,dir,destination,own)
+
+## The same stream also refills the two-road station between: don't take the
+## last road there that a starved opposing train beyond it needs to cross.
+func _keep_road_for_starved_opposer(w,t: Train,dir: int,destination: Dictionary,own: float) -> Dictionary:
+	var i: int=w.stations.find(destination)
+	if i<0:return {}
+	var sections: Array=w.scenery.get("route",{}).get("sections",[])
+	var j:=i+dir
+	while j>=0 and j<w.stations.size() and w.stations[j].get("through_halt",false):j+=dir
+	if j<0 or j>=w.stations.size():return {}
+	for k in range(mini(i,j),maxi(i,j)):
+		if k>=sections.size() or sections[k].tracks!=1:return {}
+	var beyond: Dictionary=w.stations[j]
+	var engine=w.dispatcher()
+	var occ: Dictionary=w.occupancy()
+	for o: Train in w.active_trains():
+		if o==t or o.service_complete or o.timetable==null or o.emergency or o.path[0].dir!=-dir:continue
+		if absf(Policy.chainage(w,o)-beyond.s)>float(beyond.get("yard_half",50.0)):continue
+		if engine.waited_seconds(w,o)<Precedence.hold_budget(o.dispatch_priority):continue
+		if engine._effective_priority(w,o)<=own:continue
+		var free: Array=destination.platform_tracks.filter(func(r):return not occ.has(r) and engine.future_clearances.owner(r) in ["",t.id,o.id])
+		var entry_edge: String=o.path[0].edge
+		var for_o:=_receiving_roads(w,o,destination,entry_edge,-dir,free)
+		if for_o.is_empty():continue # no road for o either way; don't hold t for nothing
+		var for_t:=_receiving_roads(w,t,destination,t.path[0].edge,dir,free)
+		if _can_berth([{id=t.id,roads=for_t},{id=o.id,roads=for_o}]):continue
+		return {reason="Wait: keep a road at %s for %s (%s)" % [destination.name,o.service_name,o.id],
+			blockers=[{train=o.id,kind="precedence",resource=destination.code}]}
 	return {}
 
 func _traps_follower(w,t: Train,origin: Dictionary,dir: int,free: Array,for_o: Array,o_eta: float) -> bool:
