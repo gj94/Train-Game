@@ -1,0 +1,342 @@
+extends RefCounted
+## Offline train-path planner for an authored operating day (26 Nov 2026).
+## Trains are inserted in precedence order. A later (lower-ranked) train never
+## disturbs an earlier one: it is given booked holds at its own calls so that
+## it is overtaken in a loop, crosses opposing trains at crossing stations and
+## keeps a headway behind the train ahead. The result is a booked plan only;
+## the live dispatcher still decides every route.
+##
+## Station model (from the railway): roads per direction that can hold the
+## train, and whether each inter-station segment is single line. Runs of
+## single-line segments between stations with at least two roads are single
+## blocks, which hold one train at a time.
+
+const HEADWAY := 180.0       # seconds between same-direction trains at a station
+const BLOCK_MARGIN := 60.0   # seconds a single-line block stays protected after clearing
+const MAX_ITERATIONS := 400
+
+var stations: Array = []     # {code, s, roads={1:n,-1:n}, total}
+var single: Array = []       # single[i] true when station i..i+1 is single line
+var speeds: Array = []       # m/s allowance for segment i
+var planned: Array = []      # fixed train plans
+var unresolved: Array = []
+var log: Array = []      # every resolved conflict, for authoring reports
+
+func _init(station_rows: Array, single_segments: Array, segment_speeds: Array) -> void:
+	stations = station_rows
+	single = single_segments
+	speeds = segment_speeds
+
+## Departure slots tried around the authored time, nearest first (minutes).
+const SLOTS := [0, 5, -5, 10, -10, 15, -15, 20, -20, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90]
+## Booked-wait budget per train by precedence (minutes), as the dispatcher's.
+static func budget(priority: int) -> float:
+	return 10.0 if priority >= 90 else (20.0 if priority >= 70 else (40.0 if priority >= 50 else 60.0))
+
+## train: {id, direction, priority, departure (s), calls: [{station (index or -1), s, dwell, boundary}],
+##   accel_s, decel_s}. Returns the plan stored for the train.
+func add(train: Dictionary) -> Dictionary:
+	var limit := budget(train.get("priority", 0)) * 60.0
+	var best := {}
+	for slot in (SLOTS.slice(0, 9) if train.get("fixed", false) else SLOTS):
+		var moved: float = float(train.departure) + slot * 60.0
+		if moved < 0.0 or moved >= 86400.0:continue
+		var attempt := _attempt(train, slot * 60.0, limit * 3.0)
+		if attempt.is_empty():continue
+		# Overtake-led day: being passed in a loop is the point, so each planned
+		# pass earns fifteen minutes, while waits beyond the budget cost double.
+		attempt.passes = _passes(train.direction, attempt.nodes, attempt.plan)
+		attempt.cost = attempt.waited + 4.0 * maxf(0.0, attempt.waited - limit) + absf(slot) * 60.0 * .5 - 900.0 * attempt.passes + (0.0 if attempt.resolved else 1e9)
+		if best.is_empty() or attempt.cost < best.cost:best = attempt
+	if not best.resolved:unresolved.append({train=train.id, conflict=best.conflict})
+	log.append_array(best.log)
+	var plan: Dictionary = best.plan
+	plan.id = train.id
+	plan.direction = train.direction
+	plan.priority = train.get("priority", 0)
+	plan.holds = best.holds
+	plan.start_shift = best.shift
+	plan.slot = best.slot
+	plan.nodes = best.nodes
+	plan.index = {}
+	for i in best.nodes.size():
+		if best.nodes[i].station >= 0:plan.index[best.nodes[i].station] = i
+	planned.append(plan)
+	return plan
+
+## Planned trains that pass this attempt (order change at a shared station).
+func _passes(direction: int, nodes: Array, plan: Dictionary) -> int:
+	var n := 0
+	for other in planned:
+		if other.direction != direction:continue
+		for i in nodes.size():
+			if nodes[i].station < 0:continue
+			var j: int = other.index.get(nodes[i].station, -1)
+			if j < 0:continue
+			if (plan.arr[i] < other.arr[j]) != (plan.dep[i] < other.dep[j]):
+				n += 1
+				break
+	return n
+
+func _attempt(train: Dictionary, slot: float, give_up: float) -> Dictionary:
+	var nodes := _nodes(train)
+	var holds := {}
+	var shift := slot
+	var plan := {}
+	var tried := {}
+	var entries := []
+	var waited := 0.0
+	var conflict := {}
+	for _i in MAX_ITERATIONS:
+		plan = _times(train, nodes, holds, shift)
+		conflict = _first_conflict(train, nodes, plan)
+		if conflict.is_empty():break
+		var key := "%s|%d|%d" % [conflict.kind, conflict.node, int(conflict.delay)]
+		var at := _hold_node(train, nodes, plan, conflict)
+		if at < 0 or tried.get(key, 0) > 6:break
+		tried[key] = tried.get(key, 0) + 1
+		var delay: float = ceilf(maxf(conflict.delay, 60.0) / 60.0) * 60.0
+		entries.append({train=train.id, kind=conflict.kind, at=_code(nodes[at].station), where=_code(nodes[conflict.node].station), other=conflict.other, delay=delay / 60.0})
+		if at == 0 and nodes[0].call:shift += delay
+		else:holds[at] = holds.get(at, 0.0) + delay
+		waited += delay
+		if waited > give_up:break
+	return {plan=plan, holds=holds, shift=shift, slot=slot, nodes=nodes, waited=waited, resolved=conflict.is_empty(), conflict=conflict, log=entries}
+# Every station passed between the first and last call, in running order.
+func _nodes(train: Dictionary) -> Array:
+	var calls: Array = train.calls
+	var first: float = calls[0].s
+	var last: float = calls[-1].s
+	var low := minf(first, last); var high := maxf(first, last)
+	var by_station := {}
+	for c in calls:
+		if c.station >= 0:by_station[c.station] = c
+	var nodes := []
+	nodes.append({station=calls[0].station, s=first, call=true, dwell=0.0, boundary=calls[0].get("boundary", "")})
+	var order := range(stations.size())
+	if train.direction < 0:order.reverse()
+	for i in order:
+		if i == calls[0].station or i == calls[-1].station:continue
+		var st: Dictionary = stations[i]
+		if st.s <= low or st.s >= high:continue
+		var c = by_station.get(i)
+		nodes.append({station=i, s=st.s, call=c != null, dwell=float(c.dwell) if c != null else 0.0, boundary=""})
+	nodes.append({station=calls[-1].station, s=last, call=true, dwell=0.0, boundary=calls[-1].get("boundary", "")})
+	return nodes
+
+func _segment_seconds(a: float, b: float) -> float:
+	var low := minf(a, b); var high := maxf(a, b); var seconds := 0.0; var covered := 0.0
+	for i in stations.size() - 1:
+		var metres := maxf(0.0, minf(high, stations[i + 1].s) - maxf(low, stations[i].s))
+		covered += metres
+		seconds += metres / speeds[i]
+	seconds += maxf(0.0, high - low - covered) / (70.0 / 3.6)
+	return seconds
+
+func _times(train: Dictionary, nodes: Array, holds: Dictionary, shift: float) -> Dictionary:
+	var arr := []; var dep := []
+	var t: float = float(train.departure) + shift
+	for i in nodes.size():
+		var n: Dictionary = nodes[i]
+		if i > 0:
+			t += _segment_seconds(nodes[i - 1].s, n.s)
+			if nodes[i - 1].call and nodes[i - 1].boundary.is_empty():t += train.accel_s
+			if n.call and n.boundary.is_empty():t += train.decel_s
+		arr.append(t)
+		if n.call and i > 0 and i < nodes.size() - 1:t += n.dwell + holds.get(i, 0.0)
+		elif i == 0:t += holds.get(0, 0.0)
+		dep.append(t)
+	return {arr=arr, dep=dep}
+
+func _code(station: int) -> String:
+	return "portal" if station < 0 else stations[station].code
+
+func _index_of(nodes: Array, station: int) -> int:
+	for i in nodes.size():
+		if nodes[i].station == station:return i
+	return -1
+
+func _roads(station: int, direction: int) -> int:
+	if station < 0:return 99
+	var st: Dictionary = stations[station]
+	return st.total if _is_single_station(station) else st.roads[direction]
+
+## A train can wait here: a second road to pass it and a platform face.
+func _holdable(station: int, direction: int) -> bool:
+	if station < 0:return false
+	return _roads(station, direction) >= 2 and stations[station].loops[direction] >= 1
+
+## A train can stand here while nobody needs to pass it in its own direction:
+## crossing an opposing train or keeping its distance behind the train ahead.
+func _can_wait(station: int, direction: int) -> bool:
+	if station < 0:return false
+	return stations[station].faces[direction] >= 1 and stations[station].total >= 2
+
+func _is_single_station(station: int) -> bool:
+	return (station > 0 and single[station - 1]) or (station < single.size() and single[station])
+
+## Single-line blocks this train crosses: runs of single-line segments
+## between stations that have at least two roads.
+func _seg_single(nodes: Array, i: int) -> bool:
+	var a: int = nodes[i].station; var b: int = nodes[i + 1].station
+	if a < 0 or b < 0:return false
+	return single[mini(a, b)]
+
+func _blocks(nodes: Array, plan: Dictionary) -> Array:
+	var out := []
+	var entry := -1
+	for i in nodes.size() - 1:
+		if not _seg_single(nodes, i):continue
+		if entry < 0:entry = i
+		var b: int = nodes[i + 1].station
+		if i + 1 == nodes.size() - 1 or stations[b].total >= 2 or not _seg_single(nodes, i + 1):
+			var x: int = nodes[entry].station; var y: int = b
+			out.append({entry=entry, exit=i + 1, lo=mini(x, y), hi=maxi(x, y), start=plan.dep[entry], end=plan.arr[i + 1]})
+			entry = -1
+	return out
+func _first_conflict(train: Dictionary, nodes: Array, plan: Dictionary) -> Dictionary:
+	var best := {}
+	var my_blocks := _blocks(nodes, plan)
+	for other in planned:
+		var c := _conflict_with(train, nodes, plan, my_blocks, other)
+		if not c.is_empty() and (best.is_empty() or c.time < best.time):best = c
+	# Station capacity: standing trains at each call.
+	for i in range(1, nodes.size() - 1):
+		var n: Dictionary = nodes[i]
+		if n.station < 0:continue
+		var single_station := _is_single_station(n.station)
+		var a: float = plan.arr[i]; var d: float = plan.dep[i] if n.call else plan.arr[i] + 30.0
+		var present := []
+		for other in planned:
+			if not single_station and other.direction != train.direction:continue
+			var j: int = other.index.get(n.station, -1)
+			if j < 0:continue
+			var oa: float = other.arr[j]; var od: float = other.dep[j]
+			if not other.nodes[j].call:od = oa + 30.0
+			if oa < d and od > a:present.append([maxf(oa, a), od, other.direction == train.direction])
+		if present.is_empty():continue
+		# Most other trains present at once while we are here: same-direction
+		# trains share the roads reachable in our direction, and at a
+		# single-line station everybody shares the station's roads.
+		var limits := [[true, stations[n.station].roads[train.direction]]]
+		if single_station:limits.append([false, stations[n.station].total])
+		for limit in limits:
+			var subset := present.filter(func(p):return p[2] or not limit[0])
+			var events := []
+			for p in subset:
+				events.append([p[0], 1]); events.append([p[1], -1])
+			events.sort_custom(func(x, y):return x[0] < y[0] or (x[0] == y[0] and x[1] < y[1]))
+			var count := 0
+			for ev in events:
+				count += ev[1]
+				if ev[1] > 0 and count + 1 > limit[1]:
+					var leaving := INF
+					for p in subset:
+						if p[0] <= ev[0] and p[1] > ev[0]:leaving = minf(leaving, p[1])
+					var c := {kind="capacity", node=i, time=ev[0], delay=leaving + BLOCK_MARGIN - a, other=""}
+					if best.is_empty() or c.time < best.time:best = c
+					break
+	return best
+
+func _conflict_with(train: Dictionary, nodes: Array, plan: Dictionary, my_blocks: Array, other: Dictionary) -> Dictionary:
+	if other.direction == train.direction:
+		var previous := 0
+		for i in nodes.size():
+			var j: int = other.index.get(nodes[i].station, -1) if nodes[i].station >= 0 else -1
+			if j < 0:
+				if nodes[i].station < 0 and i in [0, nodes.size() - 1]:
+					# Shared portal: same timing point when both use it.
+					var oi: int = 0 if i == 0 else other.nodes.size() - 1
+					if other.nodes[oi].station == -1 and absf(other.nodes[oi].s - nodes[i].s) < 50.0:j = oi
+				if j < 0:continue
+			var ma: float = plan.arr[i]; var md: float = plan.dep[i]
+			var oa: float = other.arr[j]; var od: float = other.dep[j]
+			# Order is judged by arrival; a stopped train may be passed.
+			var order_arr := 1 if ma > oa else -1   # 1: we are behind
+			var order_dep := 1 if md > od else -1
+			if previous != 0 and order_arr != previous:
+				# Order changed between stations: we caught (or were caught by) it.
+				if order_arr < 0:
+					return {kind="catch", node=i - 1, time=plan.dep[i - 1], delay=oa + HEADWAY - ma, other=other.id}
+				return {kind="caught", node=i - 1, time=plan.dep[i - 1], delay=0.0, other=other.id, other_node=j}
+			if absf(ma - oa) < HEADWAY and order_arr > 0:
+				return {kind="headway", node=i, time=ma, delay=oa + HEADWAY - ma, other=other.id}
+			if absf(md - od) < HEADWAY and order_dep > 0 and i < nodes.size() - 1:
+				return {kind="headway", node=i, time=md, delay=od + HEADWAY - md, other=other.id}
+			if order_arr != order_dep:
+				# Passed here: we must be standing in a loop at a call.
+				if order_arr < 0 and not (nodes[i].call and _holdable(nodes[i].station, train.direction)):
+					return {kind="caught", node=i, time=ma, delay=0.0, other=other.id}
+				if order_arr > 0:
+					# We would overtake a planned train: not allowed for a later train.
+					return {kind="overtake_earlier", node=i, time=md, delay=od + HEADWAY - md, other=other.id}
+			previous = order_dep
+		return {}
+	# Opposing: exclusive single-line blocks.
+	var their := _blocks(other.nodes, other)
+	for b in my_blocks:
+		for o in their:
+			if o.lo >= b.hi or b.lo >= o.hi:continue
+			if b.start < o.end + BLOCK_MARGIN and o.start < b.end + BLOCK_MARGIN:
+				return {kind="block", node=b.entry, time=b.start, delay=o.end + BLOCK_MARGIN - b.start, other=other.id}
+	return {}
+
+# Latest call at or before the conflict where this train can wait.
+func _hold_node(train: Dictionary, nodes: Array, plan: Dictionary, conflict: Dictionary) -> int:
+	var limit: int = conflict.node
+	if conflict.kind == "caught":
+		# A faster planned train catches us in the section after node: wait at
+		# the latest loop call it reaches after we do, so it passes us there.
+		var other: Dictionary = {}
+		for p in planned:
+			if p.id == conflict.other:other = p
+		for i in range(limit, -1, -1):
+			var n: Dictionary = nodes[i]
+			if n.station < 0 or i == nodes.size() - 1:continue
+			if i == 0 and not n.call:continue
+			if i > 0 and not _holdable(n.station, train.direction):continue
+			var j: int = other.index.get(n.station, -1)
+			if j < 0:continue
+			var need: float = other.dep[j] + HEADWAY - plan.dep[i]
+			if need > 0:
+				conflict.delay = need
+				if not n.call:
+					n.call = true; n.technical = true; n.dwell = 0.0
+				return i
+		return -1
+	if conflict.kind == "capacity":limit -= 1
+	# Prefer a call with a loop, so a waiting train never blocks the main line.
+	var fallback := -1
+	for i in range(limit, -1, -1):
+		var n: Dictionary = nodes[i]
+		if i == 0:return 0 if n.call else -1
+		if n.station < 0 or i >= nodes.size() - 1:continue
+		if _can_wait(n.station, train.direction):
+			# Technical halt for a crossing or headway, as on Indian single lines.
+			if not n.call:
+				n.call = true; n.technical = true; n.dwell = 0.0
+			return i
+		if n.call and fallback < 0:fallback = i
+	return fallback
+
+## Same-direction order changes between planned trains: who passed whom where.
+func overtakes() -> Array:
+	var out := []
+	for a in planned.size():
+		for b in range(a + 1, planned.size()):
+			var x: Dictionary = planned[a]; var y: Dictionary = planned[b]
+			if x.direction != y.direction:continue
+			for i in x.nodes.size():
+				var station: int = x.nodes[i].station
+				if station < 0:continue
+				var j: int = y.index.get(station, -1)
+				if j < 0:continue
+				var arr_order: bool = x.arr[i] < y.arr[j]
+				var dep_order: bool = x.dep[i] < y.dep[j]
+				if arr_order != dep_order:
+					var passer: Dictionary = x if dep_order else y
+					var passed: Dictionary = y if dep_order else x
+					out.append({passer=passer.id, passed=passed.id, station=stations[station].code,
+						time=minf(x.dep[i], y.dep[j])})
+	out.sort_custom(func(p, q):return p.time < q.time)
+	return out

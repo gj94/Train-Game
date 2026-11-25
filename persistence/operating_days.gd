@@ -12,7 +12,9 @@ const DAYS := [
 	{id="network",name="Classic · Coastal Network 208",description="A representative 24-hour railway: locals, long-distance mail/express, superfast and Vande Bharat. Through services enter and leave beyond ERS and NCJ; times and extra workings are authored for the game.",
 		starts="res://data/timetables/network/starts",times="res://data/timetables/network/times",count=208,dispatcher="classic"},
 	{id="network_v2",name="Predictive V2 · Coastal Network 179 (long waits)",description="179 local, mail/express, superfast and Vande Bharat services across day and night. Long waits can occur: this optional timetable exceeds the usual wait targets. Both full-day tests completed every service without safety events; your driving changes the outcome.",
-		starts="res://data/timetables/network_v2/starts",times="res://data/timetables/network_v2/times",count=179,dispatcher="predictive"}]
+		starts="res://data/timetables/network_v2/starts",times="res://data/timetables/network_v2/times",count=179,dispatcher="predictive"},
+	{id="overtakes_v2",name="Predictive V2 · Coastal Overtakes",description="A busy day built around passing: locals, MEMUs and mails are booked into loops while expresses and Vande Bharats go by. Every Vande Bharat runs the whole line, beyond Ernakulam to beyond Nagercoil, and trains via Kottayam join at Kayamkulam. Long booked waits are part of the timetable; your driving changes the outcome.",
+		starts="res://data/timetables/overtakes_v2/starts",times="res://data/timetables/overtakes_v2/times",count=144,dispatcher="predictive"}]
 
 static func index_of(id: String) -> int:
 	for i in DAYS.size():

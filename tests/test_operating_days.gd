@@ -65,7 +65,7 @@ func test_all_days_have_distinct_prepared_data_and_explicit_dispatcher():
 	for day in Days.DAYS:
 		if day.starts in paths or day.times in paths:return "Shared prepared data"
 		paths.append(day.starts);paths.append(day.times);modes[day.id]=day.dispatcher
-	return modes=={standard="classic",intensive="classic",standard_v2="predictive",intensive_v2="predictive",network="classic",network_v2="predictive"}
+	return modes=={standard="classic",intensive="classic",standard_v2="predictive",intensive_v2="predictive",network="classic",network_v2="predictive",overtakes_v2="predictive"}
 
 func test_predictive_pack_opt_in_is_validated_and_keeps_classic_default():
 	var original:=Pack.defaults("kerala_coast",false)
@@ -92,3 +92,15 @@ func test_predictive_intensive_changes_departures_without_padding_k1_or_forcing_
 func test_optional_network_release_keeps_existing_choices_and_discloses_waits():
 	var network:=Days.definition("network_v2")
 	return network.count==179 and network.description.contains("Long waits") and Days.definition("standard").count==100 and Days.definition("intensive").count==140 and Days.definition("standard_v2").count==100 and Days.definition("intensive_v2").count==140
+
+func test_overtakes_day_is_available_and_every_vande_bharat_runs_the_whole_line():
+	var day:=Days.definition("overtakes_v2")
+	if day.id!="overtakes_v2" or day.dispatcher!="predictive":return "Coastal Overtakes day missing"
+	if not Days.available("overtakes_v2"):return "Prepared Coastal Overtakes data not loadable"
+	var pack: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://art/timetables/kerala-coast-overtakes-v2.json"))
+	if pack.services.size()!=day.count:return "Roster differs from the registered count"
+	var vb: Array=pack.services.filter(func(s):return s.journey.category=="vb")
+	if vb.size()!=8:return "Expected eight Vande Bharat workings"
+	for s in vb:
+		if s.stock!="vb16" or s.stops[0].get("boundary","")!="entry" or s.stops[-1].get("boundary","")!="exit":return s.id+" does not run boundary to boundary"
+	return true

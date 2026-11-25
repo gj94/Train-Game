@@ -1,3 +1,28 @@
+## 26 November 2026 - new Coastal Overtakes timetable (V2 only)
+
+The user wanted a fresh, realistic timetable with Vande Bharats running the whole route and lots of overtaking. Overtakes matter more than the number of trains. It is added as a new optional day on the predictive (V2) dispatcher; Network 179 is unchanged. Design and rebuild steps: `docs/overtakes-day.md`.
+
+- **Planner (`tools/timetables/path_planner.gd`):** books paths in precedence order (VB, superfast, mail, local). Lower trains get booked waits in platform loops for overtakes, waits for crossings and headways, and technical halts where needed.
+  - It uses roads that are actually reachable in each direction, which fixed bookings like L042 occupying Eraniel's only northbound road while V004 waited.
+  - Each train searches departure slots of ±90 min. The score rewards planned passes and charges for waiting over the class budget.
+  - Running times are calibrated on a trial: unimpeded trains ran about 0.85 of the old allowance.
+- **Pattern (`tools/timetables/kerala_overtakes.gd`):**
+  - 144 services: 8 VB (all boundary to boundary, 16 cars), 26 superfast, 56 mail/express, 54 locals/MEMUs.
+  - Trains via Kottayam start or end at Kayamkulam. That loads the double line and keeps the northern single line near a realistic level.
+  - Authoring code lives in `tools/`, not `sim/`, because prepared days fingerprint every `sim/` file.
+- **Drafts 1-3** stopped at about 09:15-09:35 under the 45-min stop rule: Cherthala reservation knot, Eraniel single northbound road, Kumbalam superfast. Each was fixed in the planner or the pattern; the dispatcher is unchanged.
+- **Final runs:** normal (snapshots) and K1 +10 min both 144/144, zero safety events, longest wait 32 min.
+  - 128 overtakes at 22 stations (Network 179: 101 at 24). 120 of 140 planned passes happened.
+  - VB waits at most 17 min. V003 passed 8 trains. Most overtaken: L029, L011, L012, L025, L015 and L037, 4 times each.
+  - Installed to `data/timetables/overtakes_v2` (1.1 GB) by `tools/install_overtake_day.mjs`; `verify-timetable-variants.mjs` checks all six days.
+- **Tests:** 1029 pass. New: `tests/test_path_planner.gd`, plus an availability / VB end-to-end test in `test_operating_days.gd`.
+- **Not done:** no build yet, so it is not yet playable from the LAN download.
+- **Playtest once built:**
+  1. Pick "Predictive V2 · Coastal Overtakes" on Home.
+  2. Ride V003 (Shoranur–Tuticorin, enters beyond Ernakulam about 13:40) end to end.
+  3. Ride a Kollam–Thiruvananthapuram MEMU around 10:00 and watch it sidelined at Varkala, Kadakavur or Kazhakuttam.
+  4. Check K1 still starts near 06:00.
+
 ## 25 November 2026 (evening) - R49 build on the clean-day dispatcher
 
 - Tried booking observed long waits into the 179 day (`kerala-coast-network-r49-candidate.json`, 232 calls; `r49b`, 86 calls ≥5 min away from NEM/NYY/PASA/KZT/ERL). Both jammed on the southern single-line chain NYY-PASA-KZT: booking adds trains to stations that only have two roads.

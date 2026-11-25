@@ -2,6 +2,7 @@ import {assertInstalledRelease,RELEASE_POLICY,RELEASE_OBSERVERS} from './lib/net
 import {loadNetworkPopulation,assertSelectedNetworkReport,NETWORK_OBSERVERS} from './lib/network-population.mjs';
 import {assertWaitQuality} from './lib/wait-quality.mjs';
 import {ceilFiveMinute} from './lib/time-grid.mjs';
+import {assertCompleteDay,OBSERVERS as OVERTAKE_OBSERVERS,PACK as OVERTAKE_PACK,MIN_OVERTAKES} from './install_overtake_day.mjs';
 import {readFile,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -12,6 +13,8 @@ const variants=[
   {id:'intensive_v2',folder:'data/timetables/intensive_v2',count:140,mode:'predictive',pack:'art/timetables/kerala-coast-intensive-v2.json'},
   {id:'network',folder:'data/timetables/network',count:208,mode:'classic',pack:'art/timetables/kerala-coast-network.json'},
   {id:'network_v2',folder:'data/timetables/network_v2',count:187,mode:'predictive',pack:'art/timetables/kerala-coast-network-v2.json'},
+  // Lively overtake-led day (26 Nov 2026): complete and safe, waits recorded not gated.
+  {id:'overtakes_v2',folder:'data/timetables/overtakes_v2',count:144,mode:'predictive',pack:OVERTAKE_PACK,lively:true},
 ];
 const requested=process.argv.find(a=>a.startsWith('--day='))?.slice(6);
 if(requested)assert.ok(variants.some(v=>v.id===requested),'Unknown alternate operating day');
@@ -19,7 +22,7 @@ assert.notEqual(requested,'network','Classic Network readiness is outside the re
 for(const variant of variants.filter(v=>v.id!=='network'&&(!requested||v.id===requested))){
 const {folder,mode,pack}=variant;
 let count=variant.count;
-const network=variant.id==='network_v2';
+const network=variant.id==='network_v2',lively=!!variant.lively,boundary=network||lively;
 const population=network?await loadNetworkPopulation():null;
 if(network)count=population.count;
 const bytes=await readFile(folder+'/starts/catalogue.json');
@@ -31,10 +34,10 @@ assert.ok(starts.complete&&times.complete&&traffic.complete&&traffic.audit.ok);
 if(!released)assert.ok(starts.audit.ok&&times.audit.ok);
 else assert.equal(times.release_policy,RELEASE_POLICY);
 assert.equal(starts.services.length,count);assert.equal(starts.audit.finished,count);
-assert.deepEqual(starts.audit.events,[]);const fullAudit=JSON.parse(await readFile(folder+'/audit.json','utf8'));if(released)await assertInstalledRelease(folder,fullAudit,population);else assertWaitQuality(fullAudit);if(network)assertSelectedNetworkReport(fullAudit,population);assert.deepEqual(starts.audit,fullAudit.audit);
+assert.deepEqual(starts.audit.events,[]);const fullAudit=JSON.parse(await readFile(folder+'/audit.json','utf8'));if(released)await assertInstalledRelease(folder,fullAudit,population);else if(lively){const bytes=await readFile(pack);assertCompleteDay(fullAudit,JSON.parse(bytes),sha(bytes),0);assertCompleteDay(JSON.parse(await readFile(folder+'/disturbed-audit.json','utf8')),JSON.parse(bytes),sha(bytes),600);}else assertWaitQuality(fullAudit);if(network)assertSelectedNetworkReport(fullAudit,population);assert.deepEqual(starts.audit,fullAudit.audit);
 assert.equal(starts.dispatcher??'classic',mode);assert.equal(times.dispatcher??'classic',mode);
 assert.equal(starts.audit.dispatcher??'classic',mode);assert.equal(traffic.dispatcher??'classic',mode);
-assert.equal(starts.audit.operating_day,network?'network':(count===100?'standard':'intensive'));assert.equal(starts.audit.delay,0);
+assert.equal(starts.audit.operating_day,boundary?'network':(count===100?'standard':'intensive'));assert.equal(starts.audit.delay,0);
 assert.equal(traffic.start_sha256,sha(bytes));assert.equal(traffic.timeline_sha256,sha(timeBytes));
 assert.equal(times.departure_catalogue_sha256,sha(bytes));
 assert.deepEqual(times.sources,starts.sources);
@@ -56,7 +59,7 @@ for(const [path,digest]of Object.entries(starts.sources)){
   const value=await readFile(path);
   assert.equal(sha(path.endsWith('.bin')?value:value.toString('utf8').replaceAll('\r\n','\n')),digest,'Stale alternate day: '+path);
 }
-const observers=['tools/prepare_timetable_variant.gd','tools/wait_quality.gd','tools/lib/wait-quality.mjs','tools/record_service_traffic.gd','tools/lib/traffic-encounters.mjs','tools/finalize_timetable_variant.mjs',...(network?NETWORK_OBSERVERS:[]),...(released?RELEASE_OBSERVERS:[])];
+const observers=lively?OVERTAKE_OBSERVERS:['tools/prepare_timetable_variant.gd','tools/wait_quality.gd','tools/lib/wait-quality.mjs','tools/record_service_traffic.gd','tools/lib/traffic-encounters.mjs','tools/finalize_timetable_variant.mjs',...(network?NETWORK_OBSERVERS:[]),...(released?RELEASE_OBSERVERS:[])];
 assert.deepEqual(Object.keys(traffic.observer_sources).sort(),observers.sort());
 for(const [path,digest]of Object.entries(traffic.observer_sources)){
   assert.equal(sha((await readFile(path,'utf8')).replaceAll('\r\n','\n')),digest,'Stale alternate preview: '+path);
@@ -64,7 +67,7 @@ for(const [path,digest]of Object.entries(traffic.observer_sources)){
 let previous=-1;
 // The network day starts at midnight, before its first 00:05 departure.
 // Its empty initial railway is a real checkpoint, not a missing service.
-assert.equal(times.states[0].clock,network?0:ceilFiveMinute(Math.min(...starts.services.map(s=>s.start_clock))));
+assert.equal(times.states[0].clock,boundary?0:ceilFiveMinute(Math.min(...starts.services.map(s=>s.start_clock))));
 assert.equal(times.states.at(-1).clock,ceilFiveMinute(starts.audit.clock));
 assert.equal(traffic.audit.sample_seconds,2);
 assert.equal(traffic.audit.samples,(times.states.at(-1).clock-times.states[0].clock)/2+1);
@@ -93,6 +96,7 @@ for(const e of traffic.events){
   }else assert.equal(e.kind,'crossing');
 }
 if(count===140)assert.ok(overtakers.size>=10);
+if(lively)assert.ok(traffic.events.filter(e=>e.kind==='overtake').length>=MIN_OVERTAKES);
 if(network){
   const passes=traffic.events.filter(e=>e.kind==='overtake');
   assert.ok(passes.length>=2&&new Set(passes.map(e=>e.station||e.location)).size>=2);

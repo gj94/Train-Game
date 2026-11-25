@@ -1,0 +1,128 @@
+// Install the Coastal Overtakes day (predictive V2 only) from one completed
+// normal run (with --snapshots) and one completed K1 +10 min run.
+// Usage: node tools/install_overtake_day.mjs <normal run> <delayed run> <destination>
+// Acceptance (26 Nov 2026, lively policy): every service completes with zero
+// safety events in both runs, every Vande Bharat runs boundary to boundary,
+// and the normal day shows plenty of real overtakes. Long waits are allowed
+// and recorded, not gated.
+import {readFile,writeFile,mkdir,copyFile,readdir} from 'node:fs/promises';
+import {createReadStream} from 'node:fs';
+import {createInterface} from 'node:readline';
+import {createHash} from 'node:crypto';
+import {join} from 'node:path';
+import assert from 'node:assert/strict';
+import {TrafficEncounters,locationAt} from './lib/traffic-encounters.mjs';
+export const PACK='art/timetables/kerala-coast-overtakes-v2.json';
+export const MIN_OVERTAKES=80, MIN_LOCATIONS=12;
+export const OBSERVERS=['tools/prepare_timetable_variant.gd','tools/wait_quality.gd','tools/lib/wait-quality.mjs','tools/record_service_traffic.gd','tools/lib/traffic-encounters.mjs','tools/install_overtake_day.mjs'];
+const sha=b=>createHash('sha256').update(b).digest('hex');
+
+export function assertCompleteDay(report,pack,packSha,delay){
+  const a=report.audit;
+  assert.equal(a.operating_day,'network');assert.equal(a.dispatcher,'predictive');
+  assert.equal(a.wait_policy,'lively');assert.equal(a.ok,true,'Run did not complete safely');
+  assert.equal(a.pack_sha256,packSha,'Run used a different pack');
+  assert.equal(a.delay,delay);assert.deepEqual(a.events,[]);
+  if(delay){assert.equal(a.delay_service,'K1');assert.equal(a.delay_at,27000);}
+  const ids=pack.services.map(s=>s.id).sort();
+  assert.equal(a.total,ids.length);assert.equal(a.finished,ids.length);
+  assert.deepEqual(Object.keys(report.services).sort(),ids);
+  for(const [id,s] of Object.entries(report.services)){
+    assert.equal(s.stabled,true,id+' not cleared');
+    const n=s.booked_stops.length;
+    assert.equal(s.actual_arrivals.length,n);assert.equal(s.actual_departures.length,n);
+    for(let i=0;i<n-1;i++){
+      assert.ok(Number.isFinite(s.actual_departures[i])&&s.actual_departures[i]>=0,id+' missing departure');
+      assert.ok(Number.isFinite(s.actual_arrivals[i+1])&&s.actual_arrivals[i+1]>=s.actual_departures[i],id+' missing arrival');
+      if(i>0)assert.ok(s.actual_departures[i]>=s.actual_arrivals[i],id+' reversed dwell');
+    }
+    assert.equal(s.terminal_kind,s.booked_stops.at(-1).boundary==='exit'?'boundary_exit':'depot',id+' unfinished terminal');
+  }
+  const vb=pack.services.filter(s=>s.journey.category==='vb');
+  assert.ok(vb.length>=8,'Expected eight Vande Bharat workings');
+  for(const s of vb){
+    assert.equal(s.stops[0].boundary,'entry',s.id+' must enter from beyond the railway');
+    assert.equal(s.stops.at(-1).boundary,'exit',s.id+' must leave beyond the railway');
+    assert.equal(s.stock,'vb16',s.id+' must be a 16-car Vande Bharat');
+  }
+  return {services:ids.length,maximum_wait:a.maximum_wait};
+}
+
+async function traffic(folder,stations){
+  const detector=new TrafficEncounters();let samples=0,first;
+  for await(const line of createInterface({input:createReadStream(folder+'/traffic.jsonl'),crlfDelay:Infinity})){
+    if(!line)continue;const frame=JSON.parse(line);first??=frame[0];detector.sample(frame);samples++;
+  }
+  const events=detector.events.sort((a,b)=>a.time-b.time||a.a.localeCompare(b.a)||a.b.localeCompare(b.b))
+    .map(e=>({...e,...locationAt(e.chainage_m,stations)}));
+  return {detector,samples,first,events};
+}
+
+if(process.argv[1]?.endsWith('install_overtake_day.mjs')){
+  const [folder,delayedFolder,destination]=process.argv.slice(2);
+  assert.ok(folder&&delayedFolder&&destination,'Usage: install_overtake_day.mjs <normal run> <delayed run> <destination>');
+  const packBytes=await readFile(PACK),pack=JSON.parse(packBytes),packSha=sha(packBytes);
+  assert.equal(pack.dispatcher,'predictive');
+  const auditBytes=await readFile(folder+'/audit.json'),audit=JSON.parse(auditBytes);
+  const delayedBytes=await readFile(delayedFolder+'/audit.json'),delayed=JSON.parse(delayedBytes);
+  const normal=assertCompleteDay(audit,pack,packSha,0),disturbed=assertCompleteDay(delayed,pack,packSha,600);
+  assert.deepEqual(delayed.sources,audit.sources);
+  const {detector,samples,first,events}=await traffic(folder,audit.stations);
+  const passes=events.filter(e=>e.kind==='overtake');
+  const places=new Set(passes.map(e=>e.station||e.location));
+  assert.ok(passes.length>=MIN_OVERTAKES,`Only ${passes.length} overtakes`);
+  assert.ok(places.size>=MIN_LOCATIONS,`Overtakes at only ${places.size} places`);
+  let startBytes=await readFile(folder+'/starts/catalogue.json'),timeBytes=await readFile(folder+'/times/catalogue.json');
+  const starts=JSON.parse(startBytes),times=JSON.parse(timeBytes);
+  assert.deepEqual(starts.audit,audit.audit);assert.deepEqual(times.audit.events,[]);
+  assert.equal(starts.dispatcher,'predictive');assert.equal(times.dispatcher,'predictive');
+  assert.deepEqual(times.sources,starts.sources);assert.deepEqual(audit.sources,starts.sources);
+  assert.equal(times.layout_signature,starts.layout_signature);
+  assert.equal(times.audit.states,times.states.length);assert.equal(times.audit.round_trips,times.states.length);
+  assert.equal(starts.services.length,pack.services.length);
+  assert.equal(times.departure_catalogue_sha256,sha(startBytes));
+  assert.equal(times.states[0].clock,Math.round(first));assert.equal(times.states.at(-1).clock,Math.round(detector.clock));
+  assert.equal(samples,Math.round((detector.clock-first)/2)+1);
+  // The prepared states must come from the current railway and this pack.
+  const inputs=[];
+  async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const p=dir+'/'+e.name;if(e.isDirectory())await walk(p);else if(/\.(gd|json|bin|csv)$/.test(p))inputs.push(p);}}
+  await walk('sim');await walk('data/routes/kerala_coast');inputs.push(PACK);
+  assert.deepEqual(Object.keys(starts.sources).sort(),inputs.sort(),'Incomplete railway fingerprint inventory');
+  for(const [path,digest] of Object.entries(starts.sources)){
+    const bytes=await readFile(path);
+    assert.equal(sha(path.endsWith('.bin')?bytes:bytes.toString('utf8').replaceAll('\r\n','\n')),digest,'Changed railway input '+path);
+  }
+  for(const [sub,rows] of [['starts',starts.services],['times',times.states]]){
+    const seen=new Set();
+    for(const row of rows){
+      assert.equal(row.file,row.id+'.bin');assert.ok(!seen.has(row.id));seen.add(row.id);
+      assert.equal(sha(await readFile(join(folder,sub,row.file))),row.sha256);
+    }
+  }
+  const observer_sources={};
+  for(const path of OBSERVERS)observer_sources[path]=sha((await readFile(path,'utf8')).replaceAll('\r\n','\n'));
+  starts.complete=true;times.complete=true;
+  startBytes=Buffer.from(JSON.stringify(starts,null,2)+'\n');
+  times.departure_catalogue_sha256=sha(startBytes);
+  timeBytes=Buffer.from(JSON.stringify(times,null,2)+'\n');
+  const k1=passes.filter(e=>[e.a,e.b].includes('K1')&&e.overtaker!=='K1');
+  const k1_overtake_stations={};
+  for(const e of k1)(k1_overtake_stations[e.station||e.location]??=[]).push({train:e.overtaker,time:e.time});
+  const record={version:1,complete:true,dispatcher:'predictive',preparation:'serial-operating-day',engine:starts.engine,
+    start_sha256:sha(startBytes),timeline_sha256:sha(timeBytes),observer_sources,services:starts.services.map(s=>s.id),events,
+    audit:{ok:true,sample_seconds:2,samples,safety_events:[],distinct_k1_overtakers:[...new Set(k1.map(e=>e.overtaker))],k1_overtake_stations,
+      partitions:[{first,last:detector.clock,steps:samples-1,boundary_error_m:0}],
+      crossing_count:events.filter(e=>e.kind==='crossing').length,overtake_count:passes.length}};
+  await mkdir(destination,{recursive:true});
+  for(const sub of ['starts','times']){
+    const target=join(destination,sub);await mkdir(target,{recursive:true});
+    const rows=sub==='starts'?starts.services:times.states;
+    await writeFile(join(target,'catalogue.json'),sub==='starts'?startBytes:timeBytes);
+    if(sub==='starts')await writeFile(join(target,'traffic.json'),JSON.stringify(record,null,2)+'\n');
+    for(const row of rows)await copyFile(join(folder,sub,row.file),join(target,row.file));
+  }
+  await copyFile(folder+'/audit.json',join(destination,'audit.json'));
+  await writeFile(join(destination,'disturbed-audit.json'),delayedBytes);
+  console.log(JSON.stringify({installed:destination,services:normal.services,overtakes:passes.length,locations:places.size,
+    max_wait_min:Math.round(normal.maximum_wait/60),delayed_max_wait_min:Math.round(disturbed.maximum_wait/60)},null,1));
+}
