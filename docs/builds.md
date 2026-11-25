@@ -1,3 +1,31 @@
+## R49 — lively dispatching (published 25 November 2026)
+
+R49 is available at **http://192.168.8.123:8765/** as a full Windows ZIP and signed incremental update, sequence **51**. Build: `TrainGame-Kerala-Coast-R49-Windows`, from local source 53f7e1ac. Nothing has been pushed to GitHub.
+
+The ZIP is **6,588,621,051 bytes**, SHA-256 **a1eee4438306d96a53887d12612cf5cff3c17ec3c463620d802be2fd316bc364**. It catalogues 519 files totalling 7,608,170,166 game bytes.
+
+What changed:
+- The dispatcher now uses category precedence: Vande Bharat, then superfast, mail/express, passenger, empty stock.
+- Slow trains are sidelined into loops for faster trains.
+- Vande Bharat gets precedence on single lines.
+- Each category has a limit on how long it can be held.
+
+All five timetables were regenerated and finish every service with zero safety events:
+
+| Timetable | Longest wait |
+|---|---|
+| Standard 100 | 28 min |
+| Intensive 140 | 43 min |
+| V2 Standard 100 | 30 min |
+| V2 Intensive 140 | 28 min |
+| Network 179 | 76 min |
+
+Network 179 is the same on a normal day and with K1 delayed by ten minutes. It had 101 overtakes at 24 locations.
+
+All 1025 headless tests pass. The build used `-SkipTests` because the native checks were already failing or hanging before this work: controller, fleet-finish VB paint, platform integration, QoL launch expectation, WAP-7 detail and controls, and traffic playable. game/ is unchanged since R48, so R49 makes no new native, audio or FPS claim. The export needs the MCP editor plugin disabled temporarily; project.godot was restored afterwards.
+
+Playtest steps: `docs/r49-release-notes.md`.
+
 ## R48 — optional Coastal Network 179 (published 29 October 2026)
 
 R48 is available at **http://192.168.8.183:8765/** as a full Windows ZIP and signed incremental update, sequence **50**. Build: `TrainGame-Kerala-Coast-R48-Windows`; local source **9c2c8204b19d7dd68781f027b2fc7e705f65109b**. Source and historical diagnostic archives have not been pushed to GitHub.

@@ -1,3 +1,10 @@
+## 25 November 2026 (evening) - R49 build on the clean-day dispatcher
+
+- Tried booking observed long waits into the 179 day (`kerala-coast-network-r49-candidate.json`, 232 calls; `r49b`, 86 calls ≥5 min away from NEM/NYY/PASA/KZT/ERL). Both jammed on the southern single-line chain NYY-PASA-KZT: booking adds trains to stations that only have two roads.
+- Fixes tried and then reverted: limit overtake holds at two-road crossing stations to 15 min (0a652f25); give a long-waiting higher-ranked opposing train the next single-line turn (b6f15325), plus a keep-a-road hold that deadlocked (removed in f8559370). Even without that hold, the R48 pack jammed at 13:03: K1/M081 at NYY and M068/M096 at KZT each refused PASA's last road to "preserve a crossing platform" for the other, with L025 at PASA. Reverted the dispatcher to 53de8459 (eed88eff), the version that ran the R48 day clean.
+- R49 data on that dispatcher (`.local/release-r49b`): Network 179 normal and K1 +10 min both 179/179, zero safety events, max wait 76 min, 101 overtakes at 24 locations. Standard 28 min, Intensive 43, Standard V2 30, Intensive V2 28. All five verifiers pass.
+- Tools: `tools/analyze_network_day.mjs` (proof file for the Network installer, which now takes `--proof-dir=`); the release check accepts lively audits (`ok` = complete and safe; the strict wait result is checked separately). 1025 Godot tests and the Node tool tests pass.
+- Next: the southern chain. The "preserve a crossing platform" rule should let a train take the last road when that road is the crossing itself (the opposing train in the next station is waiting to come through). After that is fixed, retry the booked-wait candidates.
 ## 25 November 2026 - VB-only single-line precedence; first clean full lively day
 
 - Full-day A/B runs on R48: driver decisions at 5 Hz alone, and dispatcher at 1 Hz alone, both finished 179/179 with zero safety events (max waits 43.5 and 58 min). Neither rate change causes jams.
