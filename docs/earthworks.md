@@ -53,3 +53,8 @@ The cover ramps up 12 m behind each headwall, beyond the diagonal of the 8 m ter
 ## Micro-relief
 
 `GeoData.relief()` adds about a metre of natural undulation below the 32 m SRTM grid: low rises, hollows and old field banks. It is deterministic in absolute metres and fades out below 6 m elevation, so the sea, backwaters and Kuttanad paddies stay level. The ground shader also mutes the lawn green and mixes in leaf litter and dry blades.
+
+## Tunnel acoustics and portal masonry (27 November 2026)
+
+- `listening_space.tunnel_weight()` finds the listener's place on the followed train (nearest 25 m sample), converts it to chainage and ramps 0→1 over the first 15 m inside a bore. Rolling and air layers get louder (×1.45 inside a coach, ×1.7 outside or head-out) and brighter, and the room reverb grows larger and less damped. Traction is unchanged. Cost is about 0.2 ms a frame.
+- Portals use `game/shaders/tunnel_masonry.gdshader`: coursed laterite blocks (0.6 × 0.3 m) with recessed mortar joints, plus a grey dressed-stone arch ring and pilasters (0.9 × 0.45 m), lit through world-space normals because the procedural meshes have no tangents.

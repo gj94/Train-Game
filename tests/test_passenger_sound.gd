@@ -56,3 +56,14 @@ func test_head_turn_pan_preserves_energy_even_with_pitch():
 			var basis:=Basis.from_euler(Vector3(pitch,deg_to_rad(yaw),0))
 			if absf(Acoustics.stereo(source,ear,-basis.z,basis.y).length_squared()-energy)>.00001:return "Head turn changes total rail energy"
 	return true
+
+func test_tunnel_bore_raises_rolling_and_air_but_not_traction():
+	var open:=Space.compartment("icf_gs",Vector3(.2,1.6,0),23.5,0.0)
+	var bore:=open.merged({tunnel=1.0},true)
+	for layer in ["track","wind"]:
+		var a:=Space.response(open,false,layer);var b:=Space.response(bore,false,layer)
+		if b.x<=a.x*1.3 or b.y<a.y:return "%s not louder in a bore: %s -> %s" % [layer,a,b]
+	if Space.response(bore,true,"traction")!=Space.response(open,true,"traction"):return "traction changed in a bore"
+	var outside:=Space.compartment("icf_gs",Vector3.ZERO,23.5,0.0,true)
+	if Space.response(outside.merged({tunnel=.5},true),false,"track").x<=1.0:return "outside bore not louder"
+	return true

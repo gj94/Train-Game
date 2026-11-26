@@ -89,11 +89,9 @@ static func build(world, parent: Node3D, coordinate_origin: Vector3, geo = null)
 		lining.albedo_texture = _texture("brushed_concrete", "diff")
 		lining.normal_enabled = true; lining.normal_texture = _texture("brushed_concrete", "nor_gl")
 		lining.cull_mode = BaseMaterial3D.CULL_DISABLED
-		var masonry := StandardMaterial3D.new()
-		masonry.albedo_color = Color(.95, .74, .6); masonry.roughness = .93
-		masonry.albedo_texture = _texture("red_laterite_soil_stones", "diff")
-		masonry.uv1_scale = Vector3(.5, .5, 1)
-		masonry.cull_mode = BaseMaterial3D.CULL_DISABLED
+		# Coursed laterite-block headwall; dressed grey stone arch ring and pilasters.
+		var masonry := _masonry(Color(.80, .50, .36), Vector2(.6, .3), .24)
+		var dressing := _masonry(Color(.62, .60, .56), Vector2(.9, .45), .12)
 		var tube := MeshInstance3D.new(); tube.name = "Bore"
 		tube.mesh = _bore(samples, anchor, width(t)); tube.material_override = lining
 		tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
@@ -113,9 +111,6 @@ static func build(world, parent: Node3D, coordinate_origin: Vector3, geo = null)
 			if cut > 1.5: wide = maxf(wide, 14.0 + Earthworks.reach(natural, p.y - .15) + 3.0)
 			portal.mesh = _portal(p - anchor, samples[end].r, outward, wide, depth, width(t))
 			portal.set_surface_override_material(0, masonry)
-			var dressing := StandardMaterial3D.new()
-			dressing.albedo_color = Color(.66, .62, .55); dressing.roughness = .9
-			dressing.albedo_texture = _texture("brushed_concrete", "diff"); dressing.uv1_scale = Vector3(.4, .4, 1)
 			if portal.mesh.get_surface_count() > 1: portal.set_surface_override_material(1, dressing)
 			node.add_child(portal)
 		var hangers := MeshInstance3D.new(); hangers.name = "Hangers"
@@ -126,6 +121,14 @@ static func build(world, parent: Node3D, coordinate_origin: Vector3, geo = null)
 		parent.add_child(node)
 		built.append({node = node, origin = anchor})
 	return built
+
+static func _masonry(tint: Color, block: Vector2, variation: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = preload("res://game/shaders/tunnel_masonry.gdshader")
+	m.set_shader_parameter("detail_albedo", _texture("red_laterite_soil_stones", "diff"))
+	m.set_shader_parameter("detail_normal", _texture("red_laterite_soil_stones", "nor_gl"))
+	m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	m.set_shader_parameter("block", block); m.set_shader_parameter("variation", variation)
+	return m
 
 static func _texture(name: String, map: String) -> Texture2D:
 	for ext in ["jpg", "png"]:

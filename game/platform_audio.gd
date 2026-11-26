@@ -241,6 +241,9 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if _transmission!=null:_transmission.cutoff_hz=lerpf(_transmission.cutoff_hz,received().y,1-exp(-delta/.1))
 	if _room!=null:_room.wet=float(listening.get("room",0)) if enhanced() else 0.0
 	if _air_room!=null:_air_room.wet=float(listening.get("room",0))*.6 if enhanced() else 0.0
+	var bore: float=float(listening.get("tunnel",0.0))
+	if _room!=null:_room.room_size=lerpf(.25,.6,bore)
+	if _air_room!=null:_air_room.room_size=lerpf(.35,.85,bore);_air_room.damping=lerpf(.8,.45,bore)
 	_time+=delta
 	Timing.refresh()
 	_start_window=maxf(.16,Timing.prediction_seconds(delta,simulation_rate)+.02)

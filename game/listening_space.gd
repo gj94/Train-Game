@@ -1,5 +1,6 @@
 extends RefCounted
 ## Cheap moving acoustic compartments. No render geometry ray casts or sim writes.
+const Tunnels := preload("res://game/geographic_tunnels.gd")
 static func doppler(source: Vector3, ear: Vector3, velocity: Vector3, receiver_velocity: Vector3) -> float:
 	var away := (source-ear).normalized()
 	return clampf((343.0+receiver_velocity.dot(away))/maxf(200,343.0+velocity.dot(away)),.65,1.5)
@@ -20,6 +21,11 @@ static func directional_cutoff(source: Vector3, ear: Vector3, forward: Vector3) 
 	return lerpf(6500,18000,smoothstep(-.7,.3,(source-ear).normalized().dot(forward)))
 
 static func response(space: Dictionary, own: bool, layer: String) -> Vector2:
+	# A bore throws the rolling and air noise back at the train: louder, brighter.
+	var bore: float=float(space.get("tunnel",0.0))
+	if layer in ["track","wind"] and bore>0:
+		var plain:=response(space.merged({tunnel=0.0},true),own,layer)
+		return Vector2(plain.x*lerpf(1.0,1.45 if space.get("inside",false) else 1.7,bore),lerpf(plain.y,maxf(plain.y,5000),bore*.6))
 	if not space.get("inside",false):return Vector2(1,18000)
 	var open: float=space.exposure
 	var sealed: bool=str(space.model).begins_with("vb_")
@@ -65,4 +71,28 @@ static func sample(game, delta: float=1.0/60) -> Dictionary:
 		var surface=game.walker.platform.surface
 		var midpoint: float=game.world.graph.edges[surface.edge].length*.5
 		space.room=.035*(1-smoothstep(150,190,absf(game.walker.platform.position.x-midpoint)))
+	space.tunnel=tunnel_weight(game)
+	if space.tunnel>0:
+		space.room=lerpf(float(space.room),.16 if space.inside else .32,space.tunnel)
 	return space
+
+## 0..1 enclosure of the listener's place on the followed train by a bore:
+## ramps in over the first 15 m past a portal. Render-only tunnel data.
+static func tunnel_weight(game) -> float:
+	if not game.geographic_drive or Tunnels.all().is_empty():return 0.0
+	var motion=game.train_motions.get(game.train.id)
+	if motion==null:return 0.0
+	var eye: Vector3=game.cam.global_position
+	var best:=INF;var back:=0.0
+	var step:=25.0
+	for i in int(game.train.length/step)+1:
+		var d: float=motion.point(i*step).distance_squared_to(eye)
+		if d<best:best=d;back=i*step
+	if best>900:return 0.0 # camera is not on or beside this train
+	var loc: Dictionary=motion.locate(back)
+	var e: Dictionary=game.world.graph.edges[loc.edge]
+	if not e.has("chainage_start"):return 0.0
+	var s:=lerpf(e.chainage_start,e.chainage_end,loc.s/e.length)
+	var t:=Tunnels.at(s)
+	if t.is_empty():return 0.0
+	return smoothstep(-5.0,15.0,minf(s-float(t.start),float(t.end)-s))
