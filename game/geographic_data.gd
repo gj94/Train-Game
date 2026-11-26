@@ -128,7 +128,20 @@ func height_at(x: float, z: float) -> float:
 	var b := _height(bytes,col+1,row)
 	var c := _height(bytes,col,row+1)
 	var d := _height(bytes,col+1,row+1)
-	return lerpf(lerpf(a,b,local.x-col),lerpf(c,d,local.x-col),local.y-row)
+	var h := lerpf(lerpf(a,b,local.x-col),lerpf(c,d,local.x-col),local.y-row)
+	return h+relief(x,z,h)
+
+## Natural micro-relief below the 32 m SRTM grid: low rises, hollows and old
+## field banks of about a metre. Deterministic in absolute metres, so tiles,
+## workers and rebasing all agree. Fades out on low ground: the sea, backwaters
+## and Kuttanad paddies stay level. Rendering only (game/), like all terrain.
+static func relief(x: float,z: float,h: float) -> float:
+	var weight:=smoothstep(1.5,6.0,h)
+	if weight<=0.0:return 0.0
+	var broad:=sin(x*.051+sin(z*.013)*2.1)*cos(z*.047+sin(x*.017)*1.9)
+	var swell:=sin((x*.70+z*.71)*.11+sin(x*.031)*1.3)*cos((x*.69-z*.72)*.13+cos(z*.027)*1.1)
+	var fine:=sin(x*.37+cos(z*.29)*1.7)*sin(z*.41+cos(x*.23)*1.5)
+	return (broad*.85+swell*.4+fine*.12)*weight
 
 func _height(bytes: PackedByteArray, x: int, z: int) -> float:
 	var value := bytes.decode_u16(4+(z*129+x)*2)

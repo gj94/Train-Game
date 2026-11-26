@@ -6,11 +6,13 @@ extends SceneTree
 var game
 var points:=[236.9,217.7]
 var output:="res://.local/earthworks/run"
+var unclamped:=false # --inside: let the free camera go below ground (tunnel interiors)
 func _initialize() -> void:
 	set_meta("route","kerala_coast");set_meta("traffic_seed",0)
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--km="):points=Array(arg.trim_prefix("--km=").split(",")).map(func(v):return float(v))
 		if arg.begins_with("--output="):output=arg.trim_prefix("--output=")
+		if arg=="--inside":unclamped=true
 	call_deferred("run")
 func settle() -> bool:
 	var started:=Time.get_ticks_msec()
@@ -42,6 +44,7 @@ func run() -> void:
 	change_scene_to_file("res://game/main.tscn");await process_frame;await process_frame
 	game=current_scene;game.set_physics_process(false);game._set_paused(true);game.hud.hide()
 	if not await settle():quit(1);return
+	if unclamped:game.cam.ground_height=Callable()
 	var support=game.wv.geo.formation_support
 	print("EARTHWORKS_CAPTURE marking %.0f ms, %d earth cells" % [support.earthworks_ms,support.earth_cells.size()])
 	for km in points:

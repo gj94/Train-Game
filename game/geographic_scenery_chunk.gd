@@ -1,4 +1,5 @@
 extends RefCounted
+const Tunnels:=preload("res://game/geographic_tunnels.gd")
 ## One detached 512 m geographic tile. Mapped footprints/roads/water are geometry;
 ## facade details and planting are deterministic artistic reconstruction.
 const MeshBuilder := preload("res://game/geographic_mesh.gd")
@@ -211,6 +212,7 @@ func _terrain(size: float,steps: int,far_tile: bool) -> void:
 			if far_tile and Vector2i(floori((origin.x+(x+.5)*size/steps)/512),floori((origin.z+(z+.5)*size/steps)/512)) in near_tiles: continue
 			var i:=z*(steps+1)+x
 			var a:=vertices[i]; var b:=vertices[i+1]; var c:=vertices[i+steps+2]; var d:=vertices[i+steps+1]
+			if not far_tile and Tunnels.hole(geo,origin.x+(a.x+c.x)*.5,origin.z+(a.z+c.z)*.5,minf(minf(a.y,b.y),minf(c.y,d.y))):continue
 			if not far_tile:
 				if ShoreCells.refined(self,Vector2(a.x,a.z)):
 					_shore_cell(Vector2(a.x,a.z),size/steps,[a,b,c,d],terrain_normals)

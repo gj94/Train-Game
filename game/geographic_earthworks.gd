@@ -46,7 +46,15 @@ static func half_width(bins: Dictionary,s: float) -> float:
 		width=maxf(width,lerpf(RUNNING_HALF_WIDTH,region.width,weight))
 	return width
 
+const Tunnels := preload("res://game/geographic_tunnels.gd")
+
 static func grade(natural: float,rail: Dictionary,width: float) -> float:
+	var shaped_ground:=_grade(natural,rail,width)
+	if rail.has("s") and not rail.get("bridge",false):
+		return Tunnels.cover(shaped_ground,natural,rail.height-.15,rail.s,rail.distance)
+	return shaped_ground
+
+static func _grade(natural: float,rail: Dictionary,width: float) -> float:
 	if rail.get("bridge",false):
 		# Preserve open space beneath bridge decks, including noisy radar returns.
 		return minf(natural,lerpf(rail.height-.8,natural,smoothstep(width,width+58,rail.distance)))

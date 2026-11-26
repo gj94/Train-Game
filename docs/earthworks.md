@@ -26,3 +26,19 @@ A road crossing a cutting more than 5.5 m deep stays at land level on a deck (`c
 ## Checking
 
 `tools/capture_earthworks.gd -- --km=217.7,236.9,243.3,254.5` captures a cab-height and an elevated view at each route kilometre. It also prints the marking time.
+
+## Tunnel
+
+The line has one real tunnel: the **Thannivila Tunnel**, 200 m long, between Nemom and Balaramapuram, opened 1979 ([Wikipedia: List of rail tunnels in Kerala](https://en.wikipedia.org/wiki/List_of_rail_tunnels_in_Kerala)). It is recorded in `data/terrain/tunnels.json` at km 217.94–218.14. That is under the ridge carrying the OSM-mapped "Thannivila ground" (km 218.03), where the DEM shows up to 22 m of cover. The exact portal positions are a reconstruction.
+
+`game/geographic_tunnels.gd` does four things:
+- keeps the hill over the bore, at least 9.5 m over formation;
+- builds a single-line arched bore with a smooth concrete lining (double-sided shadows, so it is dark inside);
+- builds laterite-masonry headwalls as wide and tall as the approach cutting, with a coping and a short roof slab;
+- hangs the overhead wire from the crown, replacing masts inside.
+
+Terrain cells that would cut through the bore just behind each portal are left out (`Tunnels.hole()`), and the roof slab hides that opening from above. Roads over the tunnel follow the hill and get no deck.
+
+## Micro-relief
+
+`GeoData.relief()` adds about a metre of natural undulation below the 32 m SRTM grid: low rises, hollows and old field banks. It is deterministic in absolute metres and fades out below 6 m elevation, so the sea, backwaters and Kuttanad paddies stay level. The ground shader also mutes the lawn green and mixes in leaf litter and dry blades.

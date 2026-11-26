@@ -85,6 +85,8 @@ func plans(eid: String,start: float,end: float,origin: Vector3) -> Array:
 	return result
 
 func section(eid: String,chain: float,origin: Vector3) -> Dictionary:
+	# Inside a bore the wire hangs from the crown (geographic_tunnels.gd).
+	if not preload("res://game/geographic_tunnels.gd").at(chain,4.0).is_empty():return {}
 	var roads: Array=[]
 	for candidate: String in bins.get(floori(chain/250),[]):
 		var e: Dictionary=graph.edges[candidate]

@@ -63,6 +63,7 @@ const Budget := preload("res://game/railway_render_budget.gd")
 const Lookahead := preload("res://game/stream_lookahead.gd")
 var corridor_tiles: Dictionary={}
 var horizon # distant hills (game/geographic_horizon.gd), null without data
+var tunnels: Array = [] # [{node, origin}] from game/geographic_tunnels.gd
 
 func build(w: RailWorld,parent: Node3D) -> void:
 	collect_timing=parent.get_tree().get_meta("benchmark",false)
@@ -97,6 +98,7 @@ func build(w: RailWorld,parent: Node3D) -> void:
 	preload("res://game/trackside_assets.gd").prepare(assets)
 	_make_materials()
 	day_night.bind_scenery(assets,[materials.architecture])
+	tunnels=preload("res://game/geographic_tunnels.gd").build(world,root,coordinate_origin,geo)
 	var Horizon:=preload("res://game/geographic_horizon.gd")
 	if Horizon.available():
 		horizon=Horizon.new()
@@ -562,6 +564,7 @@ func rebase(origin: Vector3) -> void:
 		if materials.has(name):materials[name].set_shader_parameter("route_origin",origin)
 	preload("res://game/extreme_visuals.gd").apply_route_origin(materials,origin)
 	if horizon!=null:horizon.rebase(origin)
+	for tunnel in tunnels:tunnel.node.position=tunnel.origin-origin
 	for chunk in loaded.values(): chunk.node.position=chunk.origin-origin
 	for pending in _activating.values():pending.holder.position=pending.result.origin-origin
 	if _joints_on: _make_joint_markers()

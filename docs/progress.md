@@ -1,3 +1,11 @@
+## 26 November 2026 (night) - Thannivila Tunnel, micro-relief, less cartoony ground
+
+- The user pointed out there were still no tunnels. I had wrongly said the line has none. Wikipedia lists the **Thannivila Tunnel** (200 m, Nemom-Balaramapuram, 1979). It is now built at km 217.94-218.14, under the ridge carrying OSM "Thannivila ground", with a hill over the bore, a lined arch bore, laterite headwalls, and crown hangers instead of masts. Data: `data/terrain/tunnels.json` (in the export filter). Code: `game/geographic_tunnels.gd`. Tests: `tests/test_tunnels.gd`.
+- "Still too flat and cartoony": added about 1 m natural micro-relief (`GeoData.relief`, faded below 6 m elevation), and muted, darker grass with leaf litter in `geographic_ground.gdshader`.
+- Full test suite timing: 505 s for 1034 tests. Almost all of it is dispatcher/sim tests (the slowest 27 s). Scenery work now runs the scenery/terrain filters (about 1 min); the full suite runs before builds and for sim/ changes.
+- Captures: `.local/earthworks/tunnel4-km217.9-cab.png` (portal), `tunnel4-km218.1-cab.png` (inside), `.local/horizon/relief-nyy-landscape.png`.
+- Not done: the greenery step. The cartoony look is now mostly sparse "lollipop" trees on open ground; Kerala should be dense home-garden canopy. Tunnel has no sound change (reverb) yet.
+
 ## 26 November 2026 (late) - laterite cuttings, embankments, overbridges
 
 - Step 2 of the scenery plan. `Earthworks.grade()` has a real cross-section: a side drain, cut faces (1:1.5 shallow, 2:1 laterite when deep) and 1:2 embankments. Cuts deeper than 3 m and fills higher than 2.5 m are refined to 2 m geometry. Laterite faces use a triplanar shader. Roads crossing cuts deeper than 5.5 m become overbridges at land level. Details: `docs/earthworks.md`.

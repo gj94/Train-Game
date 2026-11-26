@@ -119,6 +119,8 @@ static func cut_decks(c,points: Array[Vector3],profiled: Array[bool]) -> Diction
 		var p: Vector3=points[k]
 		var rail: Dictionary=geo.nearest_rail(p.x+c.origin.x,p.z+c.origin.z)
 		if rail.distance>2.5 or rail.get("bridge",false) or rail.get("depot",false) or rail.get("yard",false):continue
+		# Over a bore the hill itself carries the road.
+		if not preload("res://game/geographic_tunnels.gd").at(rail.s,40.0).is_empty():continue
 		var natural: float=geo.height_at(p.x+c.origin.x,p.z+c.origin.z)
 		var formation: float=rail.height-.15
 		if natural-formation<CUT_BRIDGE_DEPTH:continue

@@ -24,6 +24,11 @@ void fragment(){
  float bare=clamp(COLOR.a+smoothstep(.54,.76,patches*.78+detail*.22)*.52,0.0,1.0);
  vec3 vegetation=grass*COLOR.rgb*mix(.66,1.19,broad);
  vegetation*=mix(vec3(.69,.93,.69),vec3(1.10,.97,.69),smoothstep(.28,.76,patches));
+ // Less lawn, more tropical ground: muted, darker greens with leaf litter and
+ // dry blades breaking up the colour (26 Nov 2026: "too cartoony").
+ float litter=smoothstep(.45,.75,detail*.55+patches*.45);
+ vegetation=mix(vegetation,vec3(dot(vegetation,vec3(.299,.587,.114))),.24)*.86;
+ vegetation=mix(vegetation,vegetation*vec3(1.18,.96,.66),litter*.45);
  ALBEDO=mix(vegetation,soil*vec3(.39,.35,.27),bare);
  NORMAL_MAP=mix(texture(grass_normal,uv).rgb,texture(soil_normal,uv*.7).rgb,bare);
  // Laterite cut faces (vertex alpha >= .98): project the soil texture side-on
