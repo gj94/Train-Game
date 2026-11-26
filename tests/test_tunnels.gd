@@ -7,7 +7,9 @@ func test_thannivila_is_recorded_between_nemom_and_balaramapuram():
 	var t := Tunnels.at(218000.0)
 	if t.is_empty(): return "Thannivila Tunnel missing"
 	# Nemom km 213.9, Balaramapuram km 219.4; the real bore is 200 m.
-	return (t.start > 213900.0 and t.end < 219400.0 and is_equal_approx(t.end - t.start, 200.0)) or "Bad tunnel extent"
+	if not (t.start > 213900.0 and t.end < 219400.0 and absf(t.end - t.start - 200.0) < 15.0): return "Bad tunnel extent"
+	# OSM maps six railway tunnels between Thiruvananthapuram and Nagercoil.
+	return Tunnels.all().size() == 6 or "Expected six OSM tunnels, got %d" % Tunnels.all().size()
 
 func test_hill_covers_the_bore_but_portal_approaches_stay_cut():
 	var rail := {height = 40.15, distance = 0.0, bridge = false, s = 218040.0}

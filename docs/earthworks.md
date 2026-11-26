@@ -27,17 +27,28 @@ A road crossing a cutting more than 5.5 m deep stays at land level on a deck (`c
 
 `tools/capture_earthworks.gd -- --km=217.7,236.9,243.3,254.5` captures a cab-height and an elevated view at each route kilometre. It also prints the marking time.
 
-## Tunnel
+## Tunnels
 
-The line has one real tunnel: the **Thannivila Tunnel**, 200 m long, between Nemom and Balaramapuram, opened 1979 ([Wikipedia: List of rail tunnels in Kerala](https://en.wikipedia.org/wiki/List_of_rail_tunnels_in_Kerala)). It is recorded in `data/terrain/tunnels.json` at km 217.94–218.14. That is under the ridge carrying the OSM-mapped "Thannivila ground" (km 218.03), where the DEM shows up to 22 m of cover. The exact portal positions are a reconstruction.
+OpenStreetMap tags six railway tunnels between Thiruvananthapuram and Nagercoil (`tunnel=yes` sections in `route.json`). `tools/maps/extract_tunnels.py` writes them to `data/terrain/tunnels.json`:
 
-`game/geographic_tunnels.gd` does four things:
-- keeps the hill over the bore, at least 9.5 m over formation;
-- builds a single-line arched bore with a smooth concrete lining (double-sided shadows, so it is dark inside);
-- builds laterite-masonry headwalls as wide and tall as the approach cutting, with a coping and a short roof slab;
-- hangs the overhead wire from the crown, replacing masts inside.
+| km | Length | Between | Note |
+|---|---|---|---|
+| 217.97–218.18 | 210 m | Nemom–Balaramapuram | Thannivila Tunnel, opened 1979 ([Wikipedia list](https://en.wikipedia.org/wiki/List_of_rail_tunnels_in_Kerala)) |
+| 236.78–236.98 | 201 m | Parassala–Kuzhithurai West | deepest cutting on the route |
+| 243.27–243.41 | 137 m | Kuzhithurai West–Kuzhithurai | |
+| 248.22–248.30 | 85 m | Kuzhithurai–Palliyadi | |
+| 254.58–254.63 | 49 m | Palliyadi–Eraniel | |
+| 263.79–263.82 | 28 m | Eraniel–Viranialur | in open ground on the old line; the new second line passes beside it |
 
-Terrain cells that would cut through the bore just behind each portal are left out (`Tunnels.hole()`), and the roof slab hides that opening from above. Roads over the tunnel follow the hill and get no deck.
+The first check on 26 November missed these: it only counted the most common `tunnel` values, which were culverts.
+
+`game/geographic_tunnels.gd` does the following:
+- keeps the hill over each bore: at least 9.5 m of cover, or crown + 2 m;
+- builds an arched bore with a smooth concrete lining (one track, or both where two running tracks pass together), with double-sided shadows so it is dark inside;
+- builds laterite-masonry headwalls with a stone arch ring, pilasters, coping and a roof slab;
+- hangs the overhead wire from the crown instead of masts.
+
+The cover ramps up 12 m behind each headwall, beyond the diagonal of the 8 m terrain cells. Cells that would cut through the bore are left out (`Tunnels.hole()`), and the roof slab hides that opening from above. Headwalls span the real approach cutting; in open ground they only frame the bore. Roads over tunnels follow the hill and get no deck.
 
 ## Micro-relief
 

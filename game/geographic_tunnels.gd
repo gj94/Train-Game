@@ -3,12 +3,19 @@ extends RefCounted
 ## hill level over the bore; this file also builds the lined tube and portals.
 ## The simulation never reads tunnels: trains run on the same track.
 const PATH := "res://data/terrain/tunnels.json"
-const SETBACK := 3.0      # terrain cover starts this far inside each portal
+const SETBACK := 12.0     # cover ramps up behind the headwall (8 m cells, 11.3 m diagonal)
 const COVER := 9.5        # minimum ground over formation above the bore
 const HALF_WIDTH := 3.4   # single-line bore, lining face
 const SPRING := 4.3       # wall height to the arch springing, above formation
 const ROW := 55.0         # overhead-wire hanger spacing, as for masts
 const CROWN := SPRING + HALF_WIDTH * .95
+
+## Bore half width: single line by default, wider where the build found two tracks.
+static func width(t: Dictionary) -> float:
+	return t.get("half_width", HALF_WIDTH)
+
+static func crown(t: Dictionary) -> float:
+	return SPRING + width(t) * .95
 const SLAB := 12.0        # portal roof slab hides the terrain opening behind the headwall
 static var _cache: Array = []
 static var _loaded := false
@@ -31,8 +38,9 @@ static func at(s: float, margin: float = 0.0) -> Dictionary:
 static func cover(ground: float, natural: float, formation: float, s: float, distance: float) -> float:
 	var t := at(s)
 	if t.is_empty() or s < t.start + SETBACK or s > t.end - SETBACK: return ground
-	var roof := maxf(natural, formation + COVER)
-	return maxf(ground, lerpf(roof, natural, smoothstep(HALF_WIDTH + 4.0, HALF_WIDTH + 20.0, distance)))
+	var hw := width(t)
+	var roof := maxf(natural, formation + maxf(COVER, crown(t) + 2.0))
+	return maxf(ground, lerpf(roof, natural, smoothstep(hw + 4.0, hw + 20.0, distance)))
 
 ## True where a terrain cell would cut through the bore: the cell is left out.
 ## Only the short ramp up to full cover behind each portal is affected.
@@ -42,8 +50,9 @@ static func hole(geo, x: float, z: float, lowest: float) -> bool:
 		if box.has_point(Vector2(x, z)): inside = true; break
 	if not inside: return false
 	var rail: Dictionary = geo.nearest_rail(x, z)
-	if at(rail.s).is_empty(): return false
-	return rail.distance < HALF_WIDTH + 2.5 and lowest < rail.height - .15 + CROWN + .6
+	var t := at(rail.s)
+	if t.is_empty(): return false
+	return rail.distance < width(t) + 2.5 and lowest < rail.height - .15 + crown(t) + .6
 
 ## Godot treats clockwise winding (seen from the normal side) as front-facing.
 static func _quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, normal: Vector3) -> void:
@@ -64,9 +73,14 @@ static func build(world, parent: Node3D, coordinate_origin: Vector3, geo = null)
 		var samples := _centreline(world, t.start, t.end)
 		if samples.size() < 2: continue
 		var anchor: Vector3 = samples[0].p
+		# One bore per line: wider where two running tracks pass through together.
+		var mid: Dictionary = samples[samples.size() / 2]
+		var spread := 0.0
+		for v in mid.tracks: spread = maxf(spread, absf(v))
+		t["tracks"] = mid.tracks; t["half_width"] = HALF_WIDTH + spread
 		var box := Rect2(Vector2(anchor.x, anchor.z), Vector2.ZERO)
 		for sample in samples: box = box.expand(Vector2(sample.p.x, sample.p.z))
-		_boxes.append(box.grow(HALF_WIDTH + 12.0))
+		_boxes.append(box.grow(width(t) + 12.0))
 		var node := Node3D.new(); node.name = "Tunnel_" + str(t.id)
 		node.position = anchor - coordinate_origin
 		var lining := StandardMaterial3D.new()
@@ -76,12 +90,12 @@ static func build(world, parent: Node3D, coordinate_origin: Vector3, geo = null)
 		lining.normal_enabled = true; lining.normal_texture = _texture("brushed_concrete", "nor_gl")
 		lining.cull_mode = BaseMaterial3D.CULL_DISABLED
 		var masonry := StandardMaterial3D.new()
-		masonry.albedo_color = Color(.78, .62, .52); masonry.roughness = .93
+		masonry.albedo_color = Color(.95, .74, .6); masonry.roughness = .93
 		masonry.albedo_texture = _texture("red_laterite_soil_stones", "diff")
 		masonry.uv1_scale = Vector3(.5, .5, 1)
 		masonry.cull_mode = BaseMaterial3D.CULL_DISABLED
 		var tube := MeshInstance3D.new(); tube.name = "Bore"
-		tube.mesh = _bore(samples, anchor); tube.material_override = lining
+		tube.mesh = _bore(samples, anchor, width(t)); tube.material_override = lining
 		tube.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 		node.add_child(tube)
 		for end in [0, samples.size() - 1]:
@@ -90,11 +104,19 @@ static func build(world, parent: Node3D, coordinate_origin: Vector3, geo = null)
 			# The headwall closes the whole approach cutting: as wide and tall as the cut.
 			var p: Vector3 = samples[end].p
 			var depth := COVER
-			if geo != null: depth = maxf(COVER, geo.height_at(p.x, p.z) - (p.y - .15) + .5)
+			if geo != null: depth = maxf(maxf(COVER, crown(t) + 2.0), geo.height_at(p.x, p.z) - (p.y - .15) + .5)
 			const Earthworks := preload("res://game/geographic_earthworks.gd")
-			var wide := 14.0 + Earthworks.reach(p.y - .15 + depth, p.y - .15) + 3.0
-			portal.mesh = _portal(p - anchor, samples[end].r, outward, wide, depth)
-			portal.material_override = masonry
+			# Span the cutting that actually exists here; in open ground only the bore.
+			var natural: float = geo.height_at(p.x, p.z) if geo != null else p.y
+			var cut := natural - (p.y - .15)
+			var wide := width(t) + 3.0
+			if cut > 1.5: wide = maxf(wide, 14.0 + Earthworks.reach(natural, p.y - .15) + 3.0)
+			portal.mesh = _portal(p - anchor, samples[end].r, outward, wide, depth, width(t))
+			portal.set_surface_override_material(0, masonry)
+			var dressing := StandardMaterial3D.new()
+			dressing.albedo_color = Color(.66, .62, .55); dressing.roughness = .9
+			dressing.albedo_texture = _texture("brushed_concrete", "diff"); dressing.uv1_scale = Vector3(.4, .4, 1)
+			if portal.mesh.get_surface_count() > 1: portal.set_surface_override_material(1, dressing)
 			node.add_child(portal)
 		var hangers := MeshInstance3D.new(); hangers.name = "Hangers"
 		hangers.mesh = _hangers(samples, anchor, t)
@@ -128,22 +150,39 @@ static func _centreline(world, start: float, end: float) -> Array:
 			var e: Dictionary = world.graph.edges[id]
 			var along: float = (s - e.chainage_start) / (e.chainage_end - e.chainage_start) * e.length
 			var p: Vector3 = world.graph.position(id, along)
+			# Double line: centre the bore between the running tracks.
+			var others: Array[Vector3] = [p]
+			for eid: String in world.graph.edges:
+				if eid == id or "_DEPOT_" in eid: continue
+				var o: Dictionary = world.graph.edges[eid]
+				if s < minf(o.chainage_start, o.chainage_end) or s > maxf(o.chainage_start, o.chainage_end): continue
+				var q: Vector3 = world.graph.position(eid, (s - o.chainage_start) / (o.chainage_end - o.chainage_start) * o.length)
+				if Vector2(q.x - p.x, q.z - p.z).length() < 9.0: others.append(q)
+			var centre := Vector3.ZERO
+			for q in others: centre += q
+			p = centre / others.size()
+			var f0: Vector3 = world.graph.tangent(id, along, 1); f0.y = 0; f0 = f0.normalized()
+			var r0 := f0.cross(Vector3.UP).normalized()
+			var tracks: Array = []
+			for q in others: tracks.append((q - p).dot(r0))
 			var f: Vector3 = world.graph.tangent(id, along, 1 if e.chainage_end > e.chainage_start else -1)
 			f.y = 0; f = f.normalized()
-			out.append({s = s, p = p, f = f, r = f.cross(Vector3.UP).normalized()})
+			var r := f.cross(Vector3.UP).normalized()
+			if r.dot(r0) < 0: tracks = tracks.map(func(v): return -v)
+			out.append({s = s, p = p, f = f, r = r, tracks = tracks})
 		s += 4.0
 	return out
 
 ## Cross-section around the formation (x lateral, y above rail head).
-static func _profile() -> PackedVector2Array:
+static func _profile(hw: float = HALF_WIDTH) -> PackedVector2Array:
 	var pts := PackedVector2Array()
-	pts.append(Vector2(-HALF_WIDTH, -.7))
-	pts.append(Vector2(-HALF_WIDTH, SPRING))
+	pts.append(Vector2(-hw, -.7))
+	pts.append(Vector2(-hw, SPRING))
 	for i in range(1, 12):
 		var a := PI - PI * i / 12.0
-		pts.append(Vector2(cos(a) * HALF_WIDTH, SPRING + sin(a) * HALF_WIDTH * .95))
-	pts.append(Vector2(HALF_WIDTH, SPRING))
-	pts.append(Vector2(HALF_WIDTH, -.7))
+		pts.append(Vector2(cos(a) * hw, SPRING + sin(a) * hw * .95))
+	pts.append(Vector2(hw, SPRING))
+	pts.append(Vector2(hw, -.7))
 	return pts
 
 static func _inward(v: Vector2, right: Vector3) -> Vector3:
@@ -156,9 +195,9 @@ static func _around(profile: PackedVector2Array, j: int) -> float:
 	for i in j: d += profile[i].distance_to(profile[i + 1])
 	return d
 
-static func _bore(samples: Array, anchor: Vector3) -> ArrayMesh:
+static func _bore(samples: Array, anchor: Vector3, hw: float = HALF_WIDTH) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var profile := _profile()
+	var profile := _profile(hw)
 	for i in samples.size() - 1:
 		var a: Dictionary = samples[i]; var b: Dictionary = samples[i + 1]
 		for j in profile.size() - 1:
@@ -177,9 +216,9 @@ static func _bore(samples: Array, anchor: Vector3) -> ArrayMesh:
 
 ## Laterite-masonry headwall with the bore opening, plus a coping course.
 ## The opening meets the bottom edge, so the wall is one U-shaped polygon.
-static func _portal(at: Vector3, right: Vector3, outward: Vector3, wide: float = 11.0, depth: float = COVER) -> ArrayMesh:
+static func _portal(at: Vector3, right: Vector3, outward: Vector3, wide: float = 11.0, depth: float = COVER, hw: float = HALF_WIDTH) -> ArrayMesh:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var profile := _profile()
+	var profile := _profile(hw)
 	var top := depth + 1.0
 	var outline := PackedVector2Array([Vector2(-wide, -.7), Vector2(-wide, top), Vector2(wide, top), Vector2(wide, -.7)])
 	for j in range(profile.size() - 1, -1, -1): outline.append(profile[j])
@@ -196,14 +235,30 @@ static func _portal(at: Vector3, right: Vector3, outward: Vector3, wide: float =
 	var r: Vector3 = place.call(Vector2(wide + .4, top), -.35)
 	var up := Vector3.UP * .6
 	_quad(st, l, r, r + up, l + up, outward)
-	var sl: Vector3 = place.call(Vector2(-(HALF_WIDTH + 4.0), top + .6), -.35)
-	var sr: Vector3 = place.call(Vector2(HALF_WIDTH + 4.0, top + .6), -.35)
+	var sl: Vector3 = place.call(Vector2(-(hw + 4.0), top + .6), -.35)
+	var sr: Vector3 = place.call(Vector2(hw + 4.0, top + .6), -.35)
 	var back := -outward * SLAB
 	_quad(st, l + up, r + up, r + up + back * .16, l + up + back * .16, Vector3.UP)
 	_quad(st, sl, sr, sr + back, sl + back, Vector3.UP)
 	for side in [sl, sr]:
 		_quad(st, side, side + back, side + back - Vector3.UP * 2.5, side - Vector3.UP * 2.5, (side - (sl + sr) * .5).normalized())
-	return st.commit()
+	var mesh := st.commit()
+	# Dressed-stone arch ring and pilasters framing the opening (second surface).
+	var ring := SurfaceTool.new(); ring.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var band := 0.9; var proud := .28
+	var outer_profile := _profile(hw + band)
+	for j in profile.size() - 1:
+		var a: Vector3 = place.call(profile[j], -proud); var b: Vector3 = place.call(profile[j + 1], -proud)
+		var c: Vector3 = place.call(outer_profile[j + 1], -proud); var d: Vector3 = place.call(outer_profile[j], -proud)
+		_quad(ring, a, b, c, d, outward)
+		_quad(ring, place.call(profile[j], 0.0), place.call(profile[j + 1], 0.0), b, a, (Vector3.UP * (profile[j].y - SPRING) + right * profile[j].x).normalized() * -1.0)
+	for side in [-1.0, 1.0]:
+		var x0: float = side * (wide - 1.2); var x1: float = side * (wide - .2)
+		var lo := -.7; var hi := top
+		_quad(ring, place.call(Vector2(x0, lo), -proud), place.call(Vector2(x1, lo), -proud), place.call(Vector2(x1, hi), -proud), place.call(Vector2(x0, hi), -proud), outward)
+		_quad(ring, place.call(Vector2(x0, lo), 0.0), place.call(Vector2(x0, lo), -proud), place.call(Vector2(x0, hi), -proud), place.call(Vector2(x0, hi), 0.0), right * -side)
+	return ring.commit(mesh)
+
 
 ## Drop hangers from the crown to the contact wire, replacing masts.
 static func _hangers(samples: Array, anchor: Vector3, t: Dictionary) -> ArrayMesh:
@@ -213,11 +268,14 @@ static func _hangers(samples: Array, anchor: Vector3, t: Dictionary) -> ArrayMes
 		var best: Dictionary = samples[0]
 		for sample in samples:
 			if absf(sample.s - s) < absf(best.s - s): best = sample
-		var top: Vector3 = best.p + Vector3.UP * (SPRING + HALF_WIDTH * .93)
-		var foot: Vector3 = best.p + Vector3.UP * 5.6
-		for side in [Vector3.RIGHT, Vector3.FORWARD]:
-			var w: Vector3 = side * .06
-			for q in [[top - w, foot - w, foot + w, top + w]]:
-				for idx in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:
-					st.set_normal(best.f); st.add_vertex(q[idx] - anchor)
+		for offset in t.get("tracks", [0.0]):
+			_hanger(st, best.p + best.r * offset, best.p + best.r * offset * .5 + Vector3.UP * (SPRING + width(t) * .9), best.f, anchor)
 	return st.commit()
+
+static func _hanger(st: SurfaceTool, contact: Vector3, roof: Vector3, forward: Vector3, anchor: Vector3) -> void:
+	var foot: Vector3 = contact + Vector3.UP * 5.6
+	for side in [Vector3.RIGHT, Vector3.FORWARD]:
+		var w: Vector3 = side * .06
+		for q in [[roof - w, foot - w, foot + w, roof + w]]:
+			for idx in [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]:
+				st.set_normal(forward); st.add_vertex(q[idx] - anchor)

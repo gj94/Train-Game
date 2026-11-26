@@ -1,3 +1,9 @@
+## 26 November 2026 (night, last) - all six OSM tunnels
+
+- The user said TVC-NCJ has quite a few tunnels. OSM agrees: six `tunnel=yes` railway sections (210, 201, 137, 85, 49 and 28 m), which my first check missed by only counting the most common tag values (culverts). `tools/maps/extract_tunnels.py` regenerates `data/terrain/tunnels.json` from `route.json`. All six are built, with the bore width chosen per line, cover ramped 12 m behind the headwall, and arch-ring/pilaster portals sized to the real cutting. See `docs/earthworks.md`.
+- Captures: `.local/earthworks/osm2-km236.8-cab.png` (Parassala), `osm2-km243.3-cab.png`, `osm2-km263.8-cab.png`, `osm-km248.2-cab.png`, `osm-km254.6-cab.png`.
+- Known: headwalls are plain in shadow; tunnels have no sound change yet.
+
 ## 26 November 2026 (night, later) - outer canopy
 
 - Billboard-only canopy beyond the 220 m tree band, to about 1.3 km, now also in landscape tiles. The ground blends to the canopy colour from 0.7 to 1.8 km. Near full-mesh density is unchanged after measuring (clumping full meshes tripled primitives). See `docs/kerala-scenery.md`.
