@@ -16,8 +16,8 @@ The user wanted a fresh, realistic timetable with Vande Bharats running the whol
   - VB waits at most 17 min. V003 passed 8 trains. Most overtaken: L029, L011, L012, L025, L015 and L037, 4 times each.
   - Installed to `data/timetables/overtakes_v2` (1.1 GB) by `tools/install_overtake_day.mjs`; `verify-timetable-variants.mjs` checks all six days.
 - **Tests:** 1029 pass. New: `tests/test_path_planner.gd`, plus an availability / VB end-to-end test in `test_operating_days.gd`.
-- **Not done:** no build yet, so it is not yet playable from the LAN download.
-- **Playtest once built:**
+- **Published as R50** (sequence 52, LAN http://192.168.8.123:8765/). The export filter needed the overtakes_v2 files added. See `docs/builds.md`.
+- **Playtest R50:**
   1. Pick "Predictive V2 · Coastal Overtakes" on Home.
   2. Ride V003 (Shoranur–Tuticorin, enters beyond Ernakulam about 13:40) end to end.
   3. Ride a Kollam–Thiruvananthapuram MEMU around 10:00 and watch it sidelined at Varkala, Kadakavur or Kazhakuttam.

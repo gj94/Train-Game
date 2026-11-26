@@ -1,3 +1,19 @@
+## R50 — Coastal Overtakes (published 26 November 2026)
+
+R50 is available at **http://192.168.8.123:8765/** as a full Windows ZIP and signed incremental update, sequence **52**. Build: `TrainGame-Kerala-Coast-R50-Windows`, from local source 6a865cbe. Nothing has been pushed to GitHub.
+
+The ZIP is **7,667,322,885 bytes**, SHA-256 **0574e574e763fd89a5023e20ca4efe3209edc01159d5cdaa87067facc61fcf23**. It catalogues 523 files totalling 8,807,140,941 game bytes.
+
+What changed:
+- New optional timetable "Predictive V2 · Coastal Overtakes" (V2 dispatcher only): 144 trains, and every Vande Bharat runs the whole line.
+- Trains via Kottayam join at Kayamkulam. Overtakes and crossings are booked as waits in the timetable.
+- AI runs on a normal day and with K1 ten minutes late both finished all 144 trains with no safety events. They had 128 overtakes at 22 stations; the longest wait was 32 min and the longest Vande Bharat wait 17 min.
+- The other five timetables are unchanged, and all six verified at build time.
+
+All 1029 headless tests pass. The build used `-SkipTests` for the same native checks that were already failing before R49. game/ is unchanged, so R50 makes no new native, audio or FPS claim. The MCP editor plugin was disabled for the export, and project.godot was restored afterwards.
+
+Playtest steps: `docs/r50-release-notes.md`.
+
 ## R49 — lively dispatching (published 25 November 2026)
 
 R49 is available at **http://192.168.8.123:8765/** as a full Windows ZIP and signed incremental update, sequence **51**. Build: `TrainGame-Kerala-Coast-R49-Windows`, from local source 53f7e1ac. Nothing has been pushed to GitHub.
