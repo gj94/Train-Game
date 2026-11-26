@@ -10,6 +10,14 @@ const RAIL_RADIUS := 1650.0
 const STATION_RADIUS := 2000.0
 const BACKGROUND_RADIUS := 2600.0
 const CORRIDOR_WIDTH := 220.0
+const HORIZON_FAR := 45000.0
+
+## Far clip and depth haze. With distant hills the haze is a long, gentle ramp
+## (humid coastal air) so ridges 10-40 km away stay faintly visible.
+static func haze(view_distance: float, hills: bool) -> Dictionary:
+	if hills:
+		return {begin=view_distance*.2,end=HORIZON_FAR*.93,curve=.55,density=.9,far=HORIZON_FAR}
+	return {begin=view_distance*(FOG_BEGIN/VIEW_DISTANCE),end=view_distance*(FOG_END/VIEW_DISTANCE),curve=1.25,density=1.0,far=view_distance}
 
 static func tile_distance_squared(key: Vector2i, size: float, focus: Vector3) -> float:
 	var low:=Vector2(key.x*size,key.y*size)

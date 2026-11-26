@@ -18,6 +18,7 @@ const OPTIONS := {
 	"reflections": {group="lighting",label="Screen-space reflections (advanced)",values=[false,true],labels=["Off","On / experimental"],default=false,help="Optional Forward+ reflections for water and polished surfaces. Godot 4.7.2 MSAA may prevent a visible response; this option does not change anti-aliasing. Expensive at high resolution and cannot reflect off-screen objects. Not enabled by Epic."},
 	"glow": {group="lighting",label="Light bloom",values=[false,true],labels=["Off","On"],default=true,help="Adds a subtle halo around bright lights."},
 	"view_distance": {group="scenery",label="Maximum view distance",values=[1500.0,1800.0,2200.0],labels=["1.5 km","1.8 km","2.2 km"],default=2200.0,help="Moves the far clip and matching haze together. Terrain remains continuous and the 60 m free-camera ceiling stays in place."},
+	"distant_hills": {group="scenery",label="Distant hills",values=[false,true],labels=["Off","On / 40 km"],default=true,help="Draws coarse real terrain (SRTM) beyond the detailed world, so the Western Ghats and nearby ridges show on the horizon through a long humid haze. Render only."},
 	"surface_detail": {group="scenery",label="Surface microdetail",values=[false,true],labels=["Standard","Epic"],default=false,help="Adds filtered close-range detail to ground, roads, station finishes, permanent way and water. Changes shading only: no geometry, collision, railway or weather changes. Uses additional GPU work."},
 	"vegetation_density": {group="scenery",label="Vegetation density",values=[0.5,0.75,1.0],labels=["50%","75%","100%"],default=1.0,help="Reduces visible tree, shrub, crop and grass instances. Matching detail levels retain the same plants. Does not change collision or the railway."},
 	"vegetation_distance": {group="scenery",label="Vegetation detail distance",values=[0.5,0.75,1.0,1.5],labels=["Short","Medium","Full","Epic / 150%"],default=1.0,help="Controls tree, grass and distant silhouette detail reach. Epic keeps full meshes visible 50% farther than High and costs more GPU time."},
@@ -87,10 +88,16 @@ func apply() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values.vsync else DisplayServer.VSYNC_DISABLED)
 		RenderingServer.directional_shadow_atlas_set_size(maxi(2048,values.shadows),true)
 		RenderingServer.directional_soft_shadow_filter_set_quality(values.shadow_filter)
-	if game.cam!=null:game.cam.far=values.view_distance
+	var haze:=_haze()
+	if game.cam!=null:game.cam.far=haze.far
+	if game.wv!=null and game.wv.get("horizon")!=null:game.wv.horizon.visible=values.distant_hills
 	if game.wv!=null and game.wv.root!=null:apply_tree(game.wv.root)
 	# Train visibility re-evaluates camera distance on each presentation update.
 	if game.passenger_crowd!=null:game.passenger_crowd.render_budget=values.passengers
+
+func _haze() -> Dictionary:
+	var hills: bool=values.distant_hills and game!=null and game.wv!=null and game.wv.get("horizon")!=null
+	return preload("res://game/railway_render_budget.gd").haze(values.view_distance,hills)
 
 func apply_tree(node: Node) -> void:
 	EpicVisuals.set_surface_detail(values.surface_detail)
@@ -100,8 +107,9 @@ func _apply_tree(node: Node) -> void:
 	if node is WorldEnvironment:
 		var env: Environment=node.environment
 		env.ssao_enabled=values.ssao;env.ssil_enabled=values.ssil;env.glow_enabled=values.glow
-		env.fog_depth_begin=values.view_distance*(1000.0/2200.0)
-		env.fog_depth_end=values.view_distance*(2050.0/2200.0)
+		var haze:=_haze()
+		env.fog_depth_begin=haze.begin;env.fog_depth_end=haze.end
+		env.fog_depth_curve=haze.curve;env.fog_density=haze.density
 		EpicVisuals.apply_environment(env,values.reflections,values.sky_detail)
 	elif node is DirectionalLight3D:
 		node.shadow_enabled=values.shadows>0 and not node.get_meta("no_night_shadow",false)

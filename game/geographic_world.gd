@@ -62,6 +62,7 @@ var prefetch_hits := 0
 const Budget := preload("res://game/railway_render_budget.gd")
 const Lookahead := preload("res://game/stream_lookahead.gd")
 var corridor_tiles: Dictionary={}
+var horizon # distant hills (game/geographic_horizon.gd), null without data
 
 func build(w: RailWorld,parent: Node3D) -> void:
 	collect_timing=parent.get_tree().get_meta("benchmark",false)
@@ -96,6 +97,12 @@ func build(w: RailWorld,parent: Node3D) -> void:
 	preload("res://game/trackside_assets.gd").prepare(assets)
 	_make_materials()
 	day_night.bind_scenery(assets,[materials.architecture])
+	var Horizon:=preload("res://game/geographic_horizon.gd")
+	if Horizon.available():
+		horizon=Horizon.new()
+		horizon.setup(_noise_tex,coordinate_origin)
+		root.add_child(horizon)
+		horizon.update(position,400) # the first view is complete before play
 	residential_lights=preload("res://game/residential_lighting.gd").new(root)
 	track_template=TrackView.new()
 	track_template.wv=self
@@ -487,6 +494,7 @@ func update() -> void:
 	var camera:=root.get_viewport().get_camera_3d()
 	if camera!=null:
 		camera_absolute=camera.global_position+coordinate_origin
+		if horizon!=null and horizon.visible:horizon.update(camera_absolute)
 		var cell:=Vector2i(floori(camera_absolute.x/512),floori(camera_absolute.z/512))
 		if _travel_dirty or cell!=_last_cell or Vector2(camera_absolute.x-_last_focus.x,camera_absolute.z-_last_focus.z).length_squared()>220*220:
 			_request(camera_absolute)
@@ -553,6 +561,7 @@ func rebase(origin: Vector3) -> void:
 	for name in preload("res://game/geographic_road_finishes.gd").KINDS+["station_asphalt"]:
 		if materials.has(name):materials[name].set_shader_parameter("route_origin",origin)
 	preload("res://game/extreme_visuals.gd").apply_route_origin(materials,origin)
+	if horizon!=null:horizon.rebase(origin)
 	for chunk in loaded.values(): chunk.node.position=chunk.origin-origin
 	for pending in _activating.values():pending.holder.position=pending.result.origin-origin
 	if _joints_on: _make_joint_markers()

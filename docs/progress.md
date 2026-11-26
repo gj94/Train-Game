@@ -1,3 +1,14 @@
+## 26 November 2026 (night) - distant hills
+
+The user found the world flat and lifeless and wants realistic relief and lush greenery. The data already had relief (TVC-NCJ: 20-40 m within 300 m of the line, Ghats to ~1,800 m inland). It was hidden by fog ending at 2.05 km, a 2.2 km far clip, and elevation stored only to 11 km. Agreed plan: (1) distant hills + bare-earth ground, (2) laterite cuttings and embankments, (3) greenery to the horizon, (4) more life. Tunnels: OSM has none on this route and the real TVC-NCJ line has cuttings, not tunnels; offered a fictional one if wanted.
+
+- **Done (step 1, hills part):** `game/geographic_horizon.gd` + `game/shaders/terrain_horizon.gdshader` draw SRTM terrain from about 2.5 to 42 km. The far clip is 45 km and the haze is a long ramp (`Budget.haze()`). New option Graphics → Scenery → Distant hills (On by default). Data in `data/terrain/horizon/` (509 tiles, 4.3 MB) from `tools/maps/build_horizon.py`. It is render only and outside the fingerprinted route folder, so prepared days stay valid. Details: `docs/distant-hills.md`.
+- Captures `.local/horizon/v2-*.png`: the Ghats are clear behind Eraniel and Kuzhithurai.
+- **Not done:** bare-earth ground (FABDEM): data.bris.ac.uk did not respond twice. A download needs the user's OK once it is reachable (CC BY-NC-SA, fine for personal use). No FPS comparison yet; the captures were vsync-capped at 16.7 ms.
+- Tests: 1032 pass (`tests/test_terrain_horizon.gd`; `test_extreme_graphics` now expects `distant_hills=true`).
+- Next: step 2 (cuttings/embankments), then step 3 (greenery). The near ground still reads as open grass.
+- Playtest (needs a build): drive TVC→NCJ and look east; toggle Distant hills and compare F10 frame times.
+
 ## 26 November 2026 - new Coastal Overtakes timetable (V2 only)
 
 The user wanted a fresh, realistic timetable with Vande Bharats running the whole route and lots of overtaking. Overtakes matter more than the number of trains. It is added as a new optional day on the predictive (V2) dispatcher; Network 179 is unchanged. Design and rebuild steps: `docs/overtakes-day.md`.

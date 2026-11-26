@@ -127,6 +127,11 @@ The original observations date to 2000, and the smoothed rail profile is an
 approximation, not a rail engineering survey. Runtime elevation tiles use a
 32 m grid. [USGS source/use information](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-digital-elevation-shuttle-radar-topography-mission-srtm).
 
+Distant hills (`data/terrain/horizon/`, 26 November 2026) are resampled from the same
+four SRTM GL1 tiles by `tools/maps/build_horizon.py`: a minimum-filtered 128 m grid
+reaching 45 km from the line. North of 10 N there is no source tile; that strip is
+drawn as sea west of 76.22 E and low land east of it. Render only.
+
 `kerala_*.glb` / `art/scenery/kerala_*.blend` are original architectural models
 from `tools/blender/build_kerala_stations.py`, made in background Blender. Existing
 registered CC0 textures are reused. Photographs guided shapes only; no photo
