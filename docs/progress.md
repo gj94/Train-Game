@@ -1,3 +1,9 @@
+## 26 November 2026 (night, later) - outer canopy
+
+- Billboard-only canopy beyond the 220 m tree band, to about 1.3 km, now also in landscape tiles. The ground blends to the canopy colour from 0.7 to 1.8 km. Near full-mesh density is unchanged after measuring (clumping full meshes tripled primitives). See `docs/kerala-scenery.md`.
+- Cost: Neyyattinkara 22.0M primitives, +264 draws, 7.9 ms; Eraniel 24.3M, 9.3 ms (this PC, uncapped).
+- Next ideas: undergrowth on cut floors, denser low shrubs near the track, people and animals (step 4), tunnel sound.
+
 ## 26 November 2026 (night) - Thannivila Tunnel, micro-relief, less cartoony ground
 
 - The user pointed out there were still no tunnels. I had wrongly said the line has none. Wikipedia lists the **Thannivila Tunnel** (200 m, Nemom-Balaramapuram, 1979). It is now built at km 217.94-218.14, under the ridge carrying OSM "Thannivila ground", with a hill over the bore, a lined arch bore, laterite headwalls, and crown hangers instead of masts. Data: `data/terrain/tunnels.json` (in the export filter). Code: `game/geographic_tunnels.gd`. Tests: `tests/test_tunnels.gd`.

@@ -8,6 +8,7 @@ var view: Variant:
 var meshes := {}
 var finishes := {}
 var placements := {}
+var far_placements := {} # impostor-only canopy beyond the detailed corridor
 var counts := {}
 var impostors := {}
 const TREES := {
@@ -27,6 +28,27 @@ func place(kind: String,position: Vector3,angle: float=0.0,scale: Vector3=Vector
 	if not placements.has(kind): placements[kind]=[]
 	placements[kind].append(Transform3D(Basis(Vector3.UP,angle).scaled_local(scale),position))
 	counts[kind]=counts.get(kind,0)+1
+## Distant canopy: billboard impostor only (no mesh LOD), for the outer band.
+func place_far(kind: String,position: Vector3,angle: float=0.0,scale: Vector3=Vector3.ONE) -> void:
+	if not TREES.has(kind):return
+	if not far_placements.has(kind):far_placements[kind]=[]
+	far_placements[kind].append(Transform3D(Basis(Vector3.UP,angle).scaled_local(scale),position))
+	counts[kind]=counts.get(kind,0)+1
+
+func _flush_far() -> void:
+	var Lod:=preload("res://game/scenery_lod.gd")
+	for kind in far_placements:
+		var part:={mesh=impostors[kind] if impostors.has(kind) else _impostor_mesh(kind),transform=Transform3D.IDENTITY,impostor=true}
+		for group in Lod.groups(far_placements[kind],[part],128.0):
+			var node:=Lod.instance(group,part)
+			node.name="FarCanopy_"+kind
+			node.set_meta("scenery_kind",kind);node.set_meta("impostor",true)
+			node.visibility_range_end=2700;node.visibility_range_end_margin=180
+			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			view.root.add_child(node)
+	far_placements.clear()
+
 func material(kind: String) -> Material:
 	if finishes.has(kind): return finishes[kind]
 	var mat:=ShaderMaterial.new()
@@ -150,6 +172,7 @@ func _collect(node: Node,parent: Transform3D,parts: Array,asset_kind: String="")
 	for child in node.get_children(): _collect(child,pose,parts,asset_kind)
 func flush() -> void:
 	_flush_geometry()
+	_flush_far()
 	placements.clear()
 func _flush_geometry() -> void:
 	for kind in placements:

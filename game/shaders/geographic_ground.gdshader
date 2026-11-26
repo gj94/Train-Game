@@ -9,9 +9,12 @@ uniform sampler2D macro_noise : filter_linear,repeat_enable;
 #include "extreme_surface_detail.gdshaderinc"
 varying vec3 world_normal;
 varying float world_y;
+varying float eye_distance;
 void vertex(){
  world_normal=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz);
- world_y=(MODEL_MATRIX*vec4(VERTEX,1.0)).y;
+ vec3 world=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz;
+ world_y=world.y;
+ eye_distance=length(world.xz-CAMERA_POSITION_WORLD.xz);
 }
 void fragment(){
  vec2 uv=UV;
@@ -54,6 +57,14 @@ void fragment(){
   ALBEDO=mix(laterite,vegetation*.8,cover);
   NORMAL_MAP=mix(texture(soil_normal,face_uv).rgb,texture(grass_normal,face_uv).rgb,cover);
   bare=1.0-cover;
+ }
+ // Beyond the planted band, read the land as home-garden canopy seen from afar,
+ // matching the distant-hills colours (game/geographic_horizon.gd).
+ float canopy=smoothstep(700.0,1800.0,eye_distance)*(1.0-bare);
+ if(canopy>0.0){
+  float clumps=texture(macro_noise,uv/74.0+vec2(.71,.29)).r;
+  vec3 crowns=vec3(.075,.14,.045)*mix(.72,1.2,clumps)*mix(.85,1.1,broad);
+  ALBEDO=mix(ALBEDO,crowns,canopy*.85);
  }
  NORMAL_MAP_DEPTH=.65;
  ROUGHNESS=mix(.94,.84,bare);

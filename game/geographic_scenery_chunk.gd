@@ -83,6 +83,16 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 			if feature.kind=="water":_water(feature)
 			elif feature.kind=="stream":_stream(feature)
 		batch.finish(root,materials,"Landscape")
+		# Kerala's home-garden canopy continues beyond the railway corridor.
+		var far_context:=Context.new()
+		far_context.root=root
+		library=Library.new(far_context)
+		library.impostors=assets.impostors
+		library.catalog=assets.catalog
+		_register_occupied(tile_features)
+		_outer_canopy(900)
+		library.flush()
+		library=null
 		return {node=root,origin=origin}
 	var context:=Context.new()
 	context.root=root
@@ -430,7 +440,35 @@ func _register_occupied(features: Array) -> void:
 func _corridor(x: float,z: float) -> bool:
 	return geo.nearest_rail(origin.x+x,origin.z+z).distance<=Budget.CORRIDOR_WIDTH
 
+## Billboard canopy beyond the detailed corridor, to about 1.3 km from the line:
+## coconut and mixed home-garden trees, denser in mapped forest, none on paddy,
+## water, sand or built land. Impostors only, so the cost stays low.
+func _outer_canopy(attempts: int) -> void:
+	var last:=Vector2(-1,-1)
+	for i in attempts:
+		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
+		# Half the trees gather round the previous one: gardens, not an orchard grid.
+		if last.x>=0 and i%2==1:
+			p.x=clampf(last.x+rng.randf_range(-11,11),0,511.9);p.z=clampf(last.y+rng.randf_range(-11,11),0,511.9)
+		var kind:=_class_at(p.x,p.z)
+		if kind in [2,4,5,6,7,8]:continue
+		var rail: Dictionary=geo.nearest_rail(p.x+origin.x,p.z+origin.z)
+		if rail.distance<Budget.CORRIDOR_WIDTH-10 or rail.distance>1300:continue
+		if StationSites.contains(geo.station_sites,p.x+origin.x,p.z+origin.z,12):continue
+		if not occupancy.clear(Vector2(p.x,p.z),3.0):continue
+		p.y=_ground(p.x,p.z)
+		if wet_samples.get(Vector2(p.x,p.z),false) or not is_finite(p.y):continue
+		var roll:=rng.randf()
+		var choice:="coconut_palm"
+		if kind==3 or rail.get("s",0.0)>230000.0:choice=["coconut_palm","mango_tree","rain_tree","rain_tree","young_palm"][rng.randi_range(0,4)]
+		elif roll<.25:choice="mango_tree"
+		elif roll<.35:choice="young_palm"
+		library.place_far(choice,p,rng.randf()*TAU,Vector3.ONE*rng.randf_range(.8,1.25))
+		last=Vector2(p.x,p.z)
+
 func _planting() -> void:
+	# Full-mesh trees keep their measured density (clumping tripled the count:
+	# 52M vs 22M primitives at Neyyattinkara); the billboard canopy clumps.
 	for i in 1800:
 		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
 		var kind:=_class_at(p.x,p.z)
@@ -457,6 +495,7 @@ func _planting() -> void:
 		if choice=="coconut_palm" and i%3==0:choice="tf3_KL_LS_Coconut_Leaning_B"
 		var scale:=rng.randf_range(.72,1.28)
 		library.place(choice,p,rng.randf()*TAU,Vector3.ONE*scale)
+	_outer_canopy(1100)
 	for i in 2200:
 		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
 		var kind:=_class_at(p.x,p.z)

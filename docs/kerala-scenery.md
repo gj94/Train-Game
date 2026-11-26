@@ -93,3 +93,7 @@ is the isolated geometry/material check. Neither tool modifies a saved run.
    The same buildings, plots and boats should reappear without shifting across
    tile boundaries. Use **F4** to hide the HUD and **F10** to compare rendering
    performance in passenger and exterior views on the target PC.
+
+## Outer canopy (26 November 2026)
+
+The full-mesh tree band still ends 220 m from the line (1,800 attempts per tile). In tests, more full-mesh trees cost too much: tripling them took Neyyattinkara from 22M to 111M primitives. Beyond the band, `_outer_canopy()` plants billboard impostors only (`SceneryLibrary.place_far`), out to about 1.3 km. It plants half of them in garden clumps, coconut-led with mango and rain trees (more mixed south of km 230). It plants none on paddy, water, sand or built land, and it now covers the landscape tiles too. From about 700 m to 1.8 km from the camera, `geographic_ground.gdshader` blends the ground toward the same mottled canopy colour as the distant hills. Measured (1600×900, this PC): Neyyattinkara landscape 22.0M primitives, 3,425 draws, 7.9 ms; Eraniel 24.3M, 3,098 draws, 9.3 ms.
