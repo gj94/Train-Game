@@ -25,12 +25,28 @@ static func refined(c,start: Vector2) -> bool:
 		var support=geo.get("formation_support")
 		if support!=null:
 			var origin: Vector3=c.origin
-			result=support.fine_cells.has(Vector2i(floori((origin.x+start.x)/8),floori((origin.z+start.y)/8)))
+			var cell:=Vector2i(floori((origin.x+start.x)/8),floori((origin.z+start.y)/8))
+			result=support.fine_cells.has(cell) or steep_beside_earthwork(c,support,cell,start)
 	for segment in bins.get(Vector2i(floori(centre.x/32),floori(centre.y/32)),[]):
 		if Occupancy.distance(centre,segment.a,segment.b)<=RADIUS:
 			result=true;break
 	if cache!=null:cache[start]=result
 	return result
+
+## Steep coarse cells next to a marked cutting/bank also get 2 m geometry, so a
+## face that wanders outside the marked band is not drawn as 8 m teeth.
+static func steep_beside_earthwork(c,support,cell: Vector2i,start: Vector2) -> bool:
+	var near:=false
+	for dx in [-1,0,1]:
+		for dz in [-1,0,1]:
+			if support.earth_cells.has(cell+Vector2i(dx,dz)):near=true
+	if not near:return false
+	var low:=INF;var high:=-INF
+	for offset in [Vector2.ZERO,Vector2(8,0),Vector2(8,8),Vector2(0,8)]:
+		var p: Vector2=start+offset
+		var h: float=c._ground(p.x,p.y)
+		low=minf(low,h);high=maxf(high,h)
+	return high-low>2.5
 
 static func quads(c,start: Vector2,corners: PackedVector3Array,fine: bool) -> Array:
 	var count:=4 if fine else 1

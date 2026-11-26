@@ -228,16 +228,36 @@ func _terrain(size: float,steps: int,far_tile: bool) -> void:
 				surface.set_uv(Vector2(p.x+origin.x,p.z+origin.z)/3.5)
 				surface.add_vertex(p)
 
+var _earth_normals
 func _shore_cell(start: Vector2,width: float,corners: Array,terrain_normals=null) -> void:
 	assert(is_equal_approx(width,8))
 	if terrain_normals==null:terrain_normals=preload("res://game/geographic_terrain_normals.gd").new(_ground)
+	var support=geo.get("formation_support") if geo!=null else null
+	var cell:=Vector2i(floori((origin.x+start.x)/8),floori((origin.z+start.y)/8))
+	var earth: bool=support!=null and (support.earth_cells.has(cell) or ShoreCells.steep_beside_earthwork(self,support,cell,start))
+	if earth:
+		# Cut faces need 2 m normals; 8 m lattice normals would light them as a gentle slope.
+		if _earth_normals==null:_earth_normals=preload("res://game/geographic_terrain_normals.gd").new(_ground,2.0)
+		terrain_normals=_earth_normals
 	for points: PackedVector3Array in ShoreCells.quads(self,start,PackedVector3Array(corners),true):
 		var uvs:=[]
 		var normals:=PackedVector3Array()
 		for p in points:
 			uvs.append(Vector2(p.x+origin.x,p.z+origin.z)/3.5)
 			normals.append(terrain_normals.at(Vector2(p.x,p.z)))
-		batch.quad_normals("ground",points,normals,Color(.32,.44,.23,.18),uvs)
+		var colour:=Color(.32,.44,.23,.18)
+		if earth:colour=earthwork_colour(points)
+		batch.quad_normals("ground",points,normals,colour,uvs)
+
+## Steep cut faces expose laterite: alpha in [.975, 1] carries the face weight
+## to the ground shader (graded, so faces near the threshold do not flicker
+## between rock and grass); gentler banks are grassed with bare patches.
+static func earthwork_colour(points: PackedVector3Array) -> Color:
+	var n:=(points[1]-points[0]).cross(points[3]-points[0]).normalized()
+	if n.y<0:n=-n
+	var rock:=smoothstep(.9,.68,n.y)
+	if rock>0.0:return Color(.47,.32,.24,.975+.025*rock)
+	return Color(.30,.46,.22,lerpf(.08,.45,smoothstep(.97,.9,n.y)))
 
 func _water(feature: Dictionary) -> void:
 	var y: float=feature.get("water_height",0.0)+.06

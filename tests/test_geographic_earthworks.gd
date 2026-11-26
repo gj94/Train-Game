@@ -7,7 +7,8 @@ func test_formation_stays_level_then_reveals_both_banks_and_cuttings():
 		for distance in [0.0,7.0,14.0]:
 			rail.distance=distance
 			if absf(Earthworks.grade(natural,rail,14)-5)>.0001:return "Changed protected running formation"
-		rail.distance=24.0
+		# Inside the 1:2 bank (7 m fill) or the steep cut face (7 m cut).
+		rail.distance=24.0 if natural<5 else 17.5
 		var side:=Earthworks.grade(natural,rail,14)
 		if natural<5 and not (side<4 and side>natural):return "Embankment remains artificially flat"
 		if natural>5 and not (side>6 and side<natural):return "Cutting remains artificially flat"
@@ -53,3 +54,36 @@ func test_distant_parallel_line_retains_formation_and_mesh_grid_margin():
 	Earthworks.include_running_roads(regions,edges,{a={lateral=-16.3},b={lateral=-4.5}})
 	if regions.size()!=1:return "Installing the same formation duplicated work"
 	return Earthworks.half_width(bins,1000)==14
+
+func test_deep_cuttings_have_a_drain_and_a_steep_laterite_face():
+	var rail:={height=10.15,distance=14.8,bridge=false} # formation 10.0, inside the side drain
+	if Earthworks.grade(25.0,rail,14)>=9.8:return "No side drain at the foot of the cut"
+	# 15 m cut: 2:1 face reaches land level about 9 m beyond the formation edge.
+	var reach:=Earthworks.reach(25.0,10.0)
+	if reach<8.0 or reach>10.0:return "Unexpected deep-cut reach %.1f" % reach
+	rail.distance=14.0+reach+.5
+	if absf(Earthworks.grade(25.0,rail,14)-25.0)>.01:return "Cut face does not meet the land"
+	# Shallow cuts are gentler earth slopes, low banks 1:2.
+	if Earthworks.reach(13.0,10.0)<=Earthworks.reach(25.0,10.0)*3.0/15.0*1.5:return "Shallow cut as steep as laterite"
+	if not is_equal_approx(Earthworks.reach(6.0,10.0),8.0):return "Embankment slope is not 1:2"
+	return Earthworks.shaped(14.0,10.0) and not Earthworks.shaped(11.0,10.0) and Earthworks.shaped(7.0,10.0)
+
+func test_roads_cross_deep_cuttings_on_a_deck_at_land_level():
+	const Surface:=preload("res://game/geographic_road_surface.gd")
+	var geo:=FakeGeo.new()
+	var c:={geo=geo,origin=Vector3.ZERO}
+	var points: Array[Vector3]=[]
+	var profiled: Array[bool]=[]
+	for x in range(-60,61,4):points.append(Vector3(x,10.0,0));profiled.append(false)
+	var decks:=Surface.cut_decks(c,points,profiled)
+	var middle:=points.size()/2
+	if not decks.has(middle):return "No deck over the track"
+	if absf(decks[middle]-25.07)>.01:return "Deck not at land level: "+str(decks[middle])
+	geo.natural=14.0 # 4 m cut: level crossing
+	return Surface.cut_decks(c,points,profiled).is_empty()
+
+class FakeGeo:
+	var natural:=25.0
+	var formation_bins:={}
+	func nearest_rail(x: float,z: float) -> Dictionary:return {distance=absf(x),height=10.15,s=0.0}
+	func height_at(x: float,z: float) -> float:return natural

@@ -7,6 +7,12 @@ uniform sampler2D soil_albedo : source_color,filter_linear_mipmap_anisotropic,re
 uniform sampler2D soil_normal : hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D macro_noise : filter_linear,repeat_enable;
 #include "extreme_surface_detail.gdshaderinc"
+varying vec3 world_normal;
+varying float world_y;
+void vertex(){
+ world_normal=normalize((MODEL_MATRIX*vec4(NORMAL,0.0)).xyz);
+ world_y=(MODEL_MATRIX*vec4(VERTEX,1.0)).y;
+}
 void fragment(){
  vec2 uv=UV;
  // UV is absolute route metres / 3.5: no seams or swimming on origin rebases.
@@ -20,6 +26,30 @@ void fragment(){
  vegetation*=mix(vec3(.69,.93,.69),vec3(1.10,.97,.69),smoothstep(.28,.76,patches));
  ALBEDO=mix(vegetation,soil*vec3(.39,.35,.27),bare);
  NORMAL_MAP=mix(texture(grass_normal,uv).rgb,texture(soil_normal,uv*.7).rgb,bare);
+ // Laterite cut faces (vertex alpha >= .98): project the soil texture side-on
+ // and add the horizontal banding of weathered laterite.
+ float face=step(.975,COLOR.a);
+ if(face>0.0){
+  // Triplanar on the two vertical planes: no swirl where the face curves.
+  vec2 w=abs(world_normal.xz)+vec2(.001);w/=w.x+w.y;
+  vec2 uv_x=vec2(uv.y*3.5,world_y)/2.6;
+  vec2 uv_z=vec2(uv.x*3.5,world_y)/2.6;
+  vec2 face_uv=w.x>w.y?uv_x:uv_z;
+  vec3 rock=texture(soil_albedo,uv_x).rgb*w.x+texture(soil_albedo,uv_z).rgb*w.y;
+  float band=texture(macro_noise,vec2(face_uv.x*.04,world_y*.21)).r;
+  // Dark vertical water staining and paler weathered patches.
+  float streak=texture(macro_noise,vec2(face_uv.x*.55,world_y*.012)).r;
+  vec3 laterite=rock*COLOR.rgb*mix(.7,1.12,band)*mix(.62,1.0,smoothstep(.3,.6,streak))*1.15;
+  laterite=mix(laterite,vec3(dot(laterite,vec3(.33))),.18);
+  // Grass and creepers hang over the crest and gather at the foot.
+  float growth=smoothstep(.5,.78,texture(macro_noise,face_uv*.31+vec2(.13,.57)).r);
+  // Weight 0 at alpha .975 (rough grassed slope) to 1 at alpha 1 (bare face).
+  float rock_weight=clamp((COLOR.a-.975)/.025,0.0,1.0);
+  float cover=mix(.85,growth*.55,rock_weight);
+  ALBEDO=mix(laterite,vegetation*.8,cover);
+  NORMAL_MAP=mix(texture(soil_normal,face_uv).rgb,texture(grass_normal,face_uv).rgb,cover);
+  bare=1.0-cover;
+ }
  NORMAL_MAP_DEPTH=.65;
  ROUGHNESS=mix(.94,.84,bare);
  SPECULAR=.15;

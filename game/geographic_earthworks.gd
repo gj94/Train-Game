@@ -51,8 +51,43 @@ static func grade(natural: float,rail: Dictionary,width: float) -> float:
 		# Preserve open space beneath bridge decks, including noisy radar returns.
 		return minf(natural,lerpf(rail.height-.8,natural,smoothstep(width,width+58,rail.distance)))
 	var formation: float=rail.height-.15
-	# Low banks regain natural ground nearby; deep cuttings have wider batters.
-	# Existing DEM relief drives the shape, rather than arbitrary hills/noise.
+	var d: float=rail.distance
+	if d<=width:return formation
+	# Gentle blend for low ground differences, depots and yards (pre-26 Nov 2026).
 	var run:=clampf(12.0+absf(natural-formation)*2.5,18.0,90.0)
 	if rail.get("depot",false) or rail.get("yard",false):run=58.0
-	return lerpf(formation,natural,smoothstep(width,width+run,rail.distance))
+	var gentle:=lerpf(formation,natural,smoothstep(width,width+run,d))
+	if rail.get("depot",false) or rail.get("yard",false):return gentle
+	var depth:=natural-formation
+	if depth>0:
+		# Cutting: a lined side drain, then a cut face. Shallow cuts are 1:1.5
+		# earth slopes; deeper ones stand nearly vertical in laterite (2:1).
+		var shaped:=cutting(formation,natural,d-width)
+		return lerpf(gentle,shaped,smoothstep(1.0,2.5,depth))
+	# Embankment: 1:2 side slopes with a lightly rounded top and toe.
+	var t:=clampf((d-width)/(-depth*2.0),0.0,1.0)
+	var bank:=lerpf(formation,natural,lerpf(t,smoothstep(0.0,1.0,t),.4))
+	return lerpf(gentle,bank,smoothstep(.8,2.0,-depth))
+
+const DRAIN_WIDTH := 1.6
+const DRAIN_DEPTH := .55
+
+## Lateral offset beyond the formation edge -> ground height in a cutting.
+static func cutting(formation: float,natural: float,offset: float) -> float:
+	var depth:=natural-formation
+	if offset<DRAIN_WIDTH:return formation-DRAIN_DEPTH*sin(PI*offset/DRAIN_WIDTH)
+	var slope:=lerpf(1.5,.5,smoothstep(3.0,8.0,depth)) # horizontal per vertical
+	var t:=clampf((offset-DRAIN_WIDTH)/maxf(.01,depth*slope),0.0,1.0)
+	# Slightly convex crest where the weathered top meets the land.
+	return lerpf(formation,natural,lerpf(t,1.0-(1.0-t)*(1.0-t),.25))
+
+## Ground-height difference worth refining to 2 m. Shallower cuts and banks
+## read well enough on the 8 m terrain grid and are not worth the triangles.
+static func shaped(natural: float,formation: float) -> bool:
+	return natural-formation>3.0 or formation-natural>2.5
+
+## Lateral reach of the shaped earthwork beyond the formation edge.
+static func reach(natural: float,formation: float) -> float:
+	var depth:=natural-formation
+	if depth>0:return DRAIN_WIDTH+depth*lerpf(1.5,.5,smoothstep(3.0,8.0,depth))
+	return -depth*2.0

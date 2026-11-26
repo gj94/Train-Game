@@ -49,6 +49,9 @@ static func draw(c,feature: Dictionary) -> void:
 			var sample: Dictionary={} if profiles==null else profiles.sample(feature.id,Vector2(p.x+c.origin.x,p.z+c.origin.z))
 			points[i].y=sample.get("height",y)
 			profiled.append(not sample.is_empty())
+		# Roads crossing a deep cutting stay at land level on an overbridge.
+		var decks:=cut_decks(c,points,profiled)
+		for i in decks:points[i].y=decks[i];profiled[i]=true
 		var along:=0.0
 		for i in range(1,points.size()):
 			var p:=points[i-1];var q:=points[i]
@@ -61,7 +64,8 @@ static func draw(c,feature: Dictionary) -> void:
 			var sample: Dictionary={} if profiles==null else profiles.sample(feature.id,Vector2(mid.x+c.origin.x,mid.z+c.origin.z))
 			# Keep the engineered deck continuous. Ground support is decided
 			# separately against the whole footprint, including roads underneath.
-			var bridge: bool=sample.get("bridge",false) or (not sample.is_empty() and maxf(p.y-ground[i-1],q.y-ground[i])>1.2)
+			var engineered: bool=not sample.is_empty() or (decks.has(i-1) and decks.has(i))
+			var bridge: bool=sample.get("bridge",false) or (engineered and maxf(p.y-ground[i-1],q.y-ground[i])>1.2)
 			if not bridge and c.road_water.wet(Vector2(mid.x,mid.z)):continue
 			if tags.get("bridge","no")!="no" and sample.is_empty():continue
 			var left:=_miter(points,i-1)*width*.5
@@ -100,6 +104,32 @@ static func draw(c,feature: Dictionary) -> void:
 						_surface(c,"paint",[a-side,b-side,b+side,a+side],a,b,Color(.70,.67,.54),bridge,drape,marking_conform,feature.id)
 					cursor=stop
 	if c.get("road_supports")!=null:c.road_supports.flush(c)
+
+const CUT_BRIDGE_DEPTH:=5.5 # shallower cuts keep a level crossing
+const OHE_CLEARANCE:=6.5
+const APPROACH:=25.0
+## Point index -> deck/approach height where this road crosses a deep cutting.
+static func cut_decks(c,points: Array[Vector3],profiled: Array[bool]) -> Dictionary:
+	var result:={}
+	var geo=c.geo
+	if geo==null or geo.get("formation_bins")==null:return result
+	const Earthworks:=preload("res://game/geographic_earthworks.gd")
+	for k in points.size():
+		if profiled[k]:continue
+		var p: Vector3=points[k]
+		var rail: Dictionary=geo.nearest_rail(p.x+c.origin.x,p.z+c.origin.z)
+		if rail.distance>2.5 or rail.get("bridge",false) or rail.get("depot",false) or rail.get("yard",false):continue
+		var natural: float=geo.height_at(p.x+c.origin.x,p.z+c.origin.z)
+		var formation: float=rail.height-.15
+		if natural-formation<CUT_BRIDGE_DEPTH:continue
+		var deck:=maxf(natural,formation+OHE_CLEARANCE)+.07
+		var span: float=Earthworks.half_width(geo.formation_bins,rail.s)+Earthworks.reach(natural,formation)+3.0
+		for j in points.size():
+			if profiled[j]:continue
+			var d:=Vector2(points[j].x-p.x,points[j].z-p.z).length()
+			if d<=span:result[j]=deck
+			elif d<=span+APPROACH and not result.has(j):result[j]=lerpf(deck,points[j].y,(d-span)/APPROACH)
+	return result
 
 static func _miter(points: Array[Vector3],i: int) -> Vector3:
 	var before:=points[i]-points[maxi(0,i-1)]

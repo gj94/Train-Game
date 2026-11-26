@@ -1,3 +1,13 @@
+## 26 November 2026 (late) - laterite cuttings, embankments, overbridges
+
+- Step 2 of the scenery plan. `Earthworks.grade()` has a real cross-section: a side drain, cut faces (1:1.5 shallow, 2:1 laterite when deep) and 1:2 embankments. Cuts deeper than 3 m and fills higher than 2.5 m are refined to 2 m geometry. Laterite faces use a triplanar shader. Roads crossing cuts deeper than 5.5 m become overbridges at land level. Details: `docs/earthworks.md`.
+- Captures `.local/earthworks/v7-km254.5-cab.png` (Palliyadi), `v3-km243.3-cab.png` (Kuzhithurai, NH over the cut), `v2-km236.9-side.png` (Parassala ROB).
+- Cost: about 0.9 s extra at load and about 98k refined cells route-wide. FPS not measured.
+- Known: medium cuts near the rock/grass threshold show soft triangular grass patches (Balaramapuram km 217.7). Parallel roads that run inside a cut's face zone are not specially handled.
+- Tests: 1034 pass.
+- Next: step 3, greenery to the horizon. The cut floor and the land beyond the 220 m tree band are still open grass.
+- Playtest (needs a build): drive TVC→NCJ in the cab; look for the cuttings at Balaramapuram, Parassala, Kuzhithurai, Palliyadi and Eraniel, and the overbridges.
+
 ## 26 November 2026 (night) - distant hills
 
 The user found the world flat and lifeless and wants realistic relief and lush greenery. The data already had relief (TVC-NCJ: 20-40 m within 300 m of the line, Ghats to ~1,800 m inland). It was hidden by fog ending at 2.05 km, a 2.2 km far clip, and elevation stored only to 11 km. Agreed plan: (1) distant hills + bare-earth ground, (2) laterite cuttings and embankments, (3) greenery to the horizon, (4) more life. Tunnels: OSM has none on this route and the real TVC-NCJ line has cuttings, not tunnels; offered a fictional one if wanted.

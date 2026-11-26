@@ -7,6 +7,9 @@ const SHOULDER:=7.0
 const BATTER_END:=27.0
 var bins:={}
 var fine_cells:={}
+var earth_cells:={} # subset of fine_cells holding cut faces or embankment slopes
+var earthworks_ms:=0.0
+const Earthworks:=preload("res://game/geographic_earthworks.gd")
 
 func build(world,geo) -> void:
 	for eid: String in world.graph.edges:
@@ -27,6 +30,45 @@ func build(world,geo) -> void:
 				if chain<edge.chainage_start or chain>edge.chainage_end:continue
 				var distance: float=(chain-edge.chainage_start)/(edge.chainage_end-edge.chainage_start)*edge.length
 				_refine(world.graph.position(eid,distance))
+	var began:=Time.get_ticks_usec()
+	_earthworks(world,geo)
+	earthworks_ms=(Time.get_ticks_usec()-began)*.001
+
+## Mark 8 m terrain cells along cuttings and embankments for 2 m geometry, so
+## steep laterite faces and 1:2 banks are not smeared over the coarse grid.
+func _earthworks(world,geo) -> void:
+	var bins=geo.get("formation_bins")
+	if bins==null:return
+	for eid: String in world.graph.edges:
+		if "_DEPOT_" in eid:continue
+		var edge: Dictionary=world.graph.edges[eid]
+		var count:=maxi(1,ceili(edge.length/12.0))
+		for i in count+1:
+			var along:=minf(edge.length,edge.length*i/float(count))
+			var chain: float=lerpf(edge.chainage_start,edge.chainage_end,along/maxf(edge.length,.001))
+			if not geo.bridge_at(chain).is_empty():continue
+			var p: Vector3=world.graph.position(eid,along)
+			var q: Vector3=world.graph.position(eid,minf(edge.length,along+1.0)) if along<edge.length else p
+			if along>=edge.length:p=world.graph.position(eid,maxf(0,along-1.0))
+			var tangent:=Vector2(q.x-p.x,q.z-p.z).normalized()
+			if tangent==Vector2.ZERO:continue
+			var lateral:=Vector2(-tangent.y,tangent.x)
+			var width: float=Earthworks.half_width(bins,chain)
+			var formation: float=p.y-.15
+			for side in [-1.0,1.0]:
+				var reach:=0.0
+				for offset in [3.0,8.0,16.0,26.0]:
+					var at: Vector2=Vector2(p.x,p.z)+lateral*side*(width+offset)
+					var natural: float=geo.height_at(at.x,at.y)
+					if Earthworks.shaped(natural,formation):reach=maxf(reach,Earthworks.reach(natural,formation))
+				if reach<=0:continue
+				var lateral_offset:=width-1.0
+				while lateral_offset<=width+reach+6.0:
+					for step in [-6.0,0.0,6.0]:
+						var at: Vector2=Vector2(p.x,p.z)+lateral*side*lateral_offset+tangent*step
+						var key:=Vector2i(floori(at.x/8),floori(at.y/8))
+						fine_cells[key]=true;earth_cells[key]=true
+					lateral_offset+=3.0
 
 func _refine(p: Vector3) -> void:
 	# A small detailed patch at abrupt deck/formation transitions. Whole tiles
