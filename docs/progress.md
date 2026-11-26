@@ -1,3 +1,10 @@
+## 27 November 2026 - R51 published
+
+- R51 (Hills, Cuttings and Tunnels) is on the LAN share, update sequence 53, source fbf11b86. Full suite before the build: 1037 pass (the one failure was a test added mid-run; it passes alone).
+- The export gate needed the road-surface context hash refreshed after the earthworks/tunnel changes; `tools/maps/road_surfaces.py` needs Python 3.12 (codex runtime), not `py` 3.13.
+- In progress after R51 (stashed as `tunnel-sound-masonry-wip`, shader at `.local/tunnel_masonry.gdshader.wip`): tunnel acoustics (louder, more reverberant rolling/air noise as the listener's coach enters a bore) and coursed laterite-block portal masonry.
+- Playtest R51: drive TVC→NCJ through all six tunnels; check the cuttings between Nemom and Parassala, the hills inland, and the frame rate (compare with Distant hills off).
+
 ## 26 November 2026 (night, last) - all six OSM tunnels
 
 - The user said TVC-NCJ has quite a few tunnels. OSM agrees: six `tunnel=yes` railway sections (210, 201, 137, 85, 49 and 28 m), which my first check missed by only counting the most common tag values (culverts). `tools/maps/extract_tunnels.py` regenerates `data/terrain/tunnels.json` from `route.json`. All six are built, with the bore width chosen per line, cover ramped 12 m behind the headwall, and arch-ring/pilaster portals sized to the real cutting. See `docs/earthworks.md`.

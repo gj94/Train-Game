@@ -1,3 +1,15 @@
+## R51 — Hills, Cuttings and Tunnels (published 27 November 2026)
+
+R51 is available at **http://192.168.8.123:8765/** as a full Windows ZIP and signed incremental update, sequence **53**. Build: `TrainGame-Kerala-Coast-R51-Windows`, from local source fbf11b86. Nothing has been pushed to GitHub.
+
+The ZIP is **7,668,683,625 bytes**, SHA-256 **282dc902b47a05a2d6a99434462ad9775e6b654d871fbcbaedd4978e5a2a25f5**. It catalogues 524 files totalling 8,811,535,343 game bytes.
+
+What changed (render only; railway, timetables and saves unchanged):
+- SRTM distant hills to 42 km with long haze (Graphics → Distant hills).
+- Laterite cuttings with drains, 1:2 embankments, and road overbridges over deep cuttings.
+- Six OSM tunnels between Thiruvananthapuram and Nagercoil, with portals, lined bores and roof-hung OHE.
+- Ground micro-relief, muted grass, and canopy out to about 1.3 km.
+- Road-surface context hash refreshed (no road geometry change). Regenerated with the Python 3.12 runtime under `%USERPROFILE%\.cache\codex-runtimes\codex-primary-runtime\dependencies\python`.
 ## R50 — Coastal Overtakes (published 26 November 2026)
 
 R50 is available at **http://192.168.8.123:8765/** as a full Windows ZIP and signed incremental update, sequence **52**. Build: `TrainGame-Kerala-Coast-R50-Windows`, from local source 6a865cbe. Nothing has been pushed to GitHub.
