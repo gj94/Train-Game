@@ -3,7 +3,11 @@ extends Node3D
 const MAX_SEATED:=140
 const MAX_MOVING:=80
 const RANGE:=100.0
-const KINDS:=["passenger_man","passenger_phone","passenger_sari","passenger_sari_blue","passenger_seated_man","passenger_seated_phone","passenger_seated_sari","passenger_seated_blue"]
+## MPFB people (tools/blender/build_mpfb_passengers.py): standing kinds, then seated.
+const PEOPLE:=["man_mundu","man_trousers","man_phone","woman_sari","woman_churidar","elder_mundu"]
+## Passenger id -> person; an even mix of men and women.
+const STYLE:=[0,3,1,4,2,3,5,4]
+const KINDS:=["pax_man_mundu","pax_man_trousers","pax_man_phone","pax_woman_sari","pax_woman_churidar","pax_elder_mundu","pax_seated_man_mundu","pax_seated_man_trousers","pax_seated_man_phone","pax_seated_woman_sari","pax_seated_woman_churidar","pax_seated_elder_mundu"]
 var game
 var batches:=[]
 var _paths:={}
@@ -20,16 +24,22 @@ var platforms:=preload("res://game/passenger_platform.gd").new()
 func setup(owner) -> void:
 	game=owner
 	_paths=JSON.parse_string(FileAccess.get_file_as_string("res://data/interiors/passenger_paths.json"))
-
+	var manifest: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/people/manifest.json"))
 	for i in KINDS.size():
-		var source: Node3D=(load("res://assets/models/scenery/"+KINDS[i]+".glb") as PackedScene).instantiate()
+		var source: Node3D=(load("res://assets/models/people/"+KINDS[i]+".glb") as PackedScene).instantiate()
 		var part: Dictionary=_asset(source,Transform3D.IDENTITY)
 		source.free()
 		var instance:=MultiMeshInstance3D.new()
 		var mesh: Mesh=part.mesh.duplicate()
-		var material:=ShaderMaterial.new();material.shader=load("res://game/shaders/passenger.gdshader")
-		material.set_shader_parameter("seated",i>=4)
-		material.set_shader_parameter("skirt",i in [2,3,6,7])
+		var imported: Material=mesh.surface_get_material(0)
+		var material:=ShaderMaterial.new();material.shader=load("res://game/shaders/passenger_real.gdshader")
+		if imported is BaseMaterial3D:material.set_shader_parameter("albedo_tex",(imported as BaseMaterial3D).albedo_texture)
+		material.set_shader_parameter("seated",i>=PEOPLE.size())
+		var pivots: Dictionary=manifest.get(KINDS[i],{}).get("pivots",{})
+		for key in ["hip_L","hip_R","shoulder_L","shoulder_R"]:
+			if pivots.has(key):
+				var v: Array=pivots[key]
+				material.set_shader_parameter(key.to_lower(),part.transform.affine_inverse()*Vector3(v[0],v[1],v[2]))
 		for surface in mesh.get_surface_count():mesh.surface_set_material(surface,material)
 		var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_custom_data=true
 		mm.mesh=mesh;mm.instance_count=MAX_SEATED+MAX_MOVING;mm.visible_instance_count=0
@@ -114,8 +124,8 @@ func _seats(model: String, seats: Array) -> Array:
 	return _seat_poses[model]
 
 func _draw(actor: Dictionary) -> void:
-	var style: int=posmod(actor.id,4)
-	var kind: int=4+style if actor.seated else style
+	var style: int=STYLE[posmod(actor.id,STYLE.size())]
+	var kind: int=PEOPLE.size()+style if actor.seated else style
 	var b: Dictionary=batches[kind]
 	if b.count>=b.mm.instance_count:return
 	b.mm.set_instance_transform(b.count,actor.pose*b.asset_pose)
