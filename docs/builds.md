@@ -1,6 +1,6 @@
-## R56 — Pass-by Sound Fixes (local, 28 November 2026)
+## R56 — Pass-by Sound Fixes (published 28 November 2026)
 
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R56-Windows/TrainGame.exe`, from 758ca587 plus release notes, in 135 s. Tests skipped for the build; the parallel suite on 758ca587 passed 1050. Notes: `docs/r56-release-notes.md`.
+R56 is on **http://192.168.8.123:8765/** as a signed incremental update only (Update & Play), sequence **57**; no full ZIP. Build: `TrainGame-Kerala-Coast-R56-Windows`, from 25ffe52a, in 350 s. Tests skipped for the build; the parallel suite on 25ffe52a passed 1050. Notes: `docs/r56-release-notes.md`.
 
 ## R55 — Trains Passing Each Other (published 28 November 2026)
 
