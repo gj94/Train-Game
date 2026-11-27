@@ -1,3 +1,9 @@
+## R54 — Real People and New Lighting (published 28 November 2026)
+
+R54 is on **http://192.168.8.123:8765/** as a signed incremental update only (Update & Play), sequence **55**. No full ZIP was made, at the user's request. Build: `TrainGame-Kerala-Coast-R54-Windows`, from local source 0159f68d. Build and publish took 317 s. Tests were skipped for the build; the full suite on 9957eb8b passed 1046 (parallel runner).
+
+What changed since R52 (the last shared build): MPFB passengers (R53, local only) and the lighting rework (sky, sun, SDFGI, volumetric haze, station lamps, headlight beam, lit coaches and lineside window light). See `docs/r54-release-notes.md`.
+
 ## R53 — Real People (local build, 28 November 2026)
 
 R53 is a **local, ready-to-play folder only**: `export/TrainGame-Kerala-Coast-R53-Windows/TrainGame.exe`, from local source faba06bf. It was not published to the LAN share (which still offers R52) and has no ZIP. Tests were skipped at the user's request; the last full suite (31a881b9) passed 1046.
