@@ -46,6 +46,9 @@ static func _fit(kind: String, ring: PackedVector2Array, data: Dictionary, front
 		var cross_axis:=Vector2(-axis.y,axis.x)
 		var sx: float=((size.x if turn%2==0 else size.y)-.3)/source.x
 		var sz: float=((size.y if turn%2==0 else size.x)-.3)/source.z
+		# A long mapped compound keeps the model's proportions and leaves yard
+		# around it, rather than stretching a dome or nave out of shape.
+		sx=minf(sx,sz*1.5);sz=minf(sz,sx*1.5)
 		if minf(sx,sz)<.42 or maxf(sx,sz)>2.6:continue
 		var cost:=absf(log(sx/sz))+absf(log(sqrt(sx*sz)))*2.0
 		if not frontage.is_zero_approx():cost+=(1.0-(-cross_axis).dot(frontage.normalized()))*1.5

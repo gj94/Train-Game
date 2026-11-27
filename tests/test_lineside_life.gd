@@ -33,6 +33,9 @@ func test_small_temple_becomes_a_shrine_and_huge_footprint_falls_back():
 	if small.get("kind", "") != "kerala_shrine": return "Small temple gave %s" % small.get("kind", "nothing")
 	var big := Landmarks.fit(_rect(15, 22), {building = "temple"}, _manifest())
 	if big.get("kind", "") != "kerala_temple": return "Temple compound gave %s" % big.get("kind", "nothing")
+	var long := Landmarks.fit(_rect(24.5, 65.4), {building = "mosque"}, _manifest())
+	if long.get("kind", "") != "kerala_mosque": return "Long mosque compound was not given a mosque"
+	if maxf(long.scale.x, long.scale.z) > minf(long.scale.x, long.scale.z) * 1.51: return "Mosque stretched out of proportion: %s" % long.scale
 	return Landmarks.fit(_rect(90, 90), {building = "mosque"}, _manifest()).is_empty() or "Oversized footprint was not left to the extruder"
 
 func test_every_life_and_landmark_model_is_built_and_catalogued():
