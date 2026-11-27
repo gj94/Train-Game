@@ -217,7 +217,9 @@ func _flush_geometry() -> void:
 func _range(kind: String) -> float:
 	if kind in ["tree_small_02","mango_tree","rain_tree"]: return 115.0
 	if TREES.has(kind): return TREE_DETAIL_DISTANCE
-	if kind.begins_with("passenger_"): return 350.0
+	if kind.begins_with("passenger_") or kind.begins_with("villager_"): return 350.0
+	if kind.begins_with("cow_"): return 480.0
+	if kind.begins_with("goat_") or kind.begins_with("egret_"): return 260.0
 	if kind=="telecom_mast": return 3500
 	if kind=="coastal_grass": return 125
 	if kind=="verge_patch": return 150

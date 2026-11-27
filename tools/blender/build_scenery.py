@@ -361,6 +361,9 @@ def main():
     from scenery_kerala import FACTORIES as KERALA
     for factory in KERALA:
         if only is None or factory.__name__ in only: save(factory())
+    from scenery_life import FACTORIES as LIFE
+    for factory in LIFE:
+        if only is None or factory.__name__ in only: save(factory())
     path=OUT/'manifest.json'
     prior=json.loads(path.read_text()) if path.exists() else {}
     prior.update(MANIFEST)

@@ -34,6 +34,7 @@ const Budget:=preload("res://game/railway_render_budget.gd")
 const ShoreCells:=preload("res://game/geographic_shore_cells.gd")
 var tile_features: Array=[]
 var rendered_buildings: Array=[]
+var life: Dictionary={} # counts placed by geographic_life.gd (cattle, egrets, goats, people)
 var road_water
 var road_barrier_widths: Dictionary={}
 var road_supports
@@ -326,7 +327,8 @@ func _building(feature: Dictionary) -> void:
 		# Explicit houses and surveyed storeys retain their known use/envelope.
 		if levels==1 and feature.tags.get("building","")=="yes" and front.length()>3 and front.length()<19 and seed_value%7==0:
 			detail_tags=feature.tags.duplicate();detail_tags.shop="reconstructed"
-		var detail:=BuildingLayout.fit(ring,levels,detail_tags,seed_value,assets.catalog,front)
+		var detail:=preload("res://game/geographic_landmarks.gd").fit(ring,feature.tags,assets.catalog,front)
+		if detail.is_empty():detail=BuildingLayout.fit(ring,levels,detail_tags,seed_value,assets.catalog,front)
 		var residence:={id=str(feature.id),tags=feature.tags,ring=ring,centre=centre,floor_y=y,detail=detail}
 		rendered_buildings.append(residence)
 		if not detail.is_empty():
@@ -512,3 +514,4 @@ func _planting() -> void:
 		library.place(choice,p,rng.randf()*TAU,Vector3.ONE*rng.randf_range(.7,1.25))
 	preload("res://game/coastal_vegetation.gd").groundcover(self)
 	Kerala.crops(self)
+	life=preload("res://game/geographic_life.gd").populate(self)

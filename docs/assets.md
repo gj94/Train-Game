@@ -172,7 +172,9 @@ by `tools/blender/build_scenery.py`, `scenery_props.py`, `scenery_people.py`,
 `scenery_landmarks.py` and `scenery_vegetation.py`. The library includes tiled houses, shopfronts, apartments,
 railway quarters, a school, industrial buildings, a water tower, road vehicles,
 street furniture, produce carts, passengers, a fictional temple and telecom mast,
-and tropical vegetation. Eight-view distant tree colour/normal
+and tropical vegetation. 2026-11-27: scenery_life.py adds original, generic
+a Kerala temple compound, small shrine, church and mosque (not replicas of any site),
+zebu cattle, goats, egrets and villagers in mundu; no external sources. Eight-view distant tree colour/normal
 atlases are rendered from that same original geometry by
 `bake_scenery_impostors.py`; the initial version used no photographic foliage
 pixels. The later fidelity pass above adds the registered CC0 leaf photographs.

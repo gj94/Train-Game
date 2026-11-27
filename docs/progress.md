@@ -1,3 +1,9 @@
+## 27 November 2026 (later) - more life: places of worship, cattle, egrets, villagers
+
+- Mapped temples, churches and mosques now show as Kerala-style temple compounds or shrines, white churches with stepped facades, and green-domed mosques, fitted to their OSM footprints and facing the road. Fields near the line have grazing zebu cattle with cattle egrets, egret flocks in farmland, goats by houses and villagers in mundu (some with black umbrellas) at house fronts and places of worship. See `docs/kerala-scenery.md`.
+- No measurable frame-time cost (NYY 7.75 ms, ERL 9.23 ms; +6–11 draws). Not yet in a build.
+- Also since R51: tunnel acoustics and block-masonry portals (committed a1770dce).
+- Playtest next build: look for cattle and egrets in fields, people at gates and temples/churches near stations (e.g. km 32–42 south of Ernakulam, Kayamkulam). Report anything floating, buried, standing on roads or inside buildings.
 ## 27 November 2026 - R51 published
 
 - R51 (Hills, Cuttings and Tunnels) is on the LAN share, update sequence 53, source fbf11b86. Full suite before the build: 1037 pass (the one failure was a test added mid-run; it passes alone).
