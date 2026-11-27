@@ -1,3 +1,9 @@
+## R55 — Trains Passing Each Other (published 28 November 2026)
+
+R55 is on **http://192.168.8.123:8765/** as a signed incremental update only (Update & Play), sequence **56**; no full ZIP. Build: `TrainGame-Kerala-Coast-R55-Windows`, from local source a6907efb, in 296 s. Tests skipped for the build; the parallel suite on a1e877a9 passed 1050.
+
+What changed since R54: pass-by sounds (bow pressure pulse, tail suction, rail hiss, relative-speed slipstream). See `docs/r55-release-notes.md`.
+
 ## R54 — Real People and New Lighting (published 28 November 2026)
 
 R54 is on **http://192.168.8.123:8765/** as a signed incremental update only (Update & Play), sequence **55**. No full ZIP was made, at the user's request. Build: `TrainGame-Kerala-Coast-R54-Windows`, from local source 0159f68d. Build and publish took 317 s. Tests were skipped for the build; the full suite on 9957eb8b passed 1046 (parallel runner).
