@@ -232,14 +232,26 @@ static func clip_projected(triangles: Array,reservations,origin: Vector3,axis: V
 				result.append(points)
 	return result
 
+const GIRDER_DEPTH:=1.15
+const PIER_CAP_DEPTH:=.85
+
+## Girder depth for a deck piece: full depth with 6 m of air below, thinning to
+## the 0.4 m slab over low culverts so it never drops onto a road beneath.
+static func girder_depth_at(c,p: Vector3,q: Vector3) -> float:
+	var air:=minf(p.y-c._ground(p.x,p.z),q.y-c._ground(q.x,q.z))
+	return clampf(air-4.85,.4,GIRDER_DEPTH)
+
 static func _bridge(c,feature: Dictionary,p: Vector3,q: Vector3,left: Vector3,right: Vector3,phase: float,length: float,open_span: bool=true) -> void:
-	# Closed slab, coping and connected guardrails. There is no lateral soil
-	# ribbon on a span over a canal or the running railway.
+	# Closed deck, coping and connected guardrails. There is no lateral soil
+	# ribbon on a span over a canal or the running railway. Open spans read as
+	# a real girder deck (slab plus beams, GIRDER_DEPTH deep), not a 40 cm plank.
 	var down:=Vector3.DOWN*.4
-	c.batch.quad("concrete",p-left+down,q-right+down,q+right+down,p+left+down,Vector3.DOWN)
+	var girder_depth:=girder_depth_at(c,p,q) if open_span else .4
+	var girder:=Vector3.DOWN*girder_depth
+	c.batch.quad("concrete",p-left+girder,q-right+girder,q+right+girder,p+left+girder,Vector3.DOWN)
 	for side in [-1,1]:
 		var a: Vector3=p+left*side;var b: Vector3=q+right*side
-		c.batch.quad("concrete",a+down,b+down,b,a,left.normalized()*side)
+		c.batch.quad("concrete",a+girder,b+girder,b,a,left.normalized()*side)
 		if not _bridge_edge_joins_road(c,feature.id,a,b):
 			c.batch.beam("concrete",a+Vector3.UP*.12,b+Vector3.UP*.12,.20,Color.WHITE,.24)
 			for y in [.55,1.05]:c.batch.beam("metal",a+Vector3.UP*y,b+Vector3.UP*y,.055)
@@ -260,9 +272,18 @@ static func _bridge(c,feature: Dictionary,p: Vector3,q: Vector3,left: Vector3,ri
 			for i in range(1,line.size()):
 				var a:=Vector2(line[i-1][0],line[i-1][1]);var b:=Vector2(line[i][0],line[i][1])
 				if Vector2(mid.x,mid.z).distance_to(Geometry2D.get_closest_point_to_segment(Vector2(mid.x,mid.z),a,b))<6:return
-	var bottom: float=minf(c._ground(mid.x,mid.z)-.4,mid.y-.6)
-	var height:=mid.y-.4-bottom
-	if height>.4:c.batch.box("concrete",Vector3(mid.x,bottom+height*.5,mid.z),Vector3(1.1,height,1.1))
+	var bottom: float=minf(c._ground(mid.x,mid.z)-.4,mid.y-girder_depth-.2)
+	var cap_top: float=mid.y-girder_depth
+	var height:=cap_top-PIER_CAP_DEPTH-bottom
+	if height<=.4:return
+	# Hammerhead pier: a broad column under the deck centre and a crosshead
+	# carrying the girders across the full deck width.
+	var along:=(q-p);along.y=0
+	if along.length_squared()<.0001:return
+	var basis:=Basis.looking_at(along.normalized())
+	var deck_width: float=(left.length()+right.length())
+	c.batch.box("concrete",Vector3(mid.x,bottom+height*.5,mid.z),Vector3(clampf(deck_width*.32,1.4,3.6),height,1.5),Color.WHITE,basis)
+	c.batch.box("concrete",Vector3(mid.x,cap_top-PIER_CAP_DEPTH*.5,mid.z),Vector3(maxf(2.4,deck_width-.6),PIER_CAP_DEPTH,1.8),Color.WHITE,basis)
 
 static func _bridge_edge_joins_road(c,way: String,a: Vector3,b: Vector3) -> bool:
 	# Open raised junctions/slip roads instead of putting a coping/guardrail

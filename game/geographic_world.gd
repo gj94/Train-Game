@@ -163,7 +163,7 @@ func _make_materials() -> void:
 	materials.architecture=assets.material("architecture").duplicate()
 	materials.architecture.set_shader_parameter("instanced_palette",false)
 	materials.architecture_detail=materials.architecture
-	materials.concrete=pbr("brushed_concrete",2.0,Color(.67,.67,.62))
+	materials.concrete=pbr("brushed_concrete",2.0,Color(.98,.96,.90)) # lighter: bridges and platform walls read as weathered concrete, not charcoal
 	materials.platform=_station_finish(1,Color(.57,.54,.48),1.2)
 	materials.forecourt=_station_finish(1,Color(.43,.44,.42),1.8)
 	var road:=ShaderMaterial.new()

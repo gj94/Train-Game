@@ -47,13 +47,18 @@ func build_station(index: int) -> Dictionary:
 		for s in range(ceili(start),floori(end),8):
 			var a:=graph.position_relative(road,s,origin)
 			var b:=graph.position_relative(road,minf(s+8,end),origin)
+			# Each end of a piece takes the track's own normal there, so curved
+			# platforms bend smoothly instead of leaving faceted, overlapping slabs.
 			var right:=graph.tangent(road,s,1).cross(Vector3.UP)
-			var near:=right*side*2.02
-			var far_edge:=right*side*platform_far
-			preload("res://game/station_platform_civil.gd").edge(batch,geo,a,b,right,side,detail.platform_width,origin,s==ceili(start),s+8>=floori(end))
-			batch.quad("platform",a+near+Vector3.UP*1.26,b+near+Vector3.UP*1.26,b+far_edge+Vector3.UP*1.26,a+far_edge+Vector3.UP*1.26,Vector3.UP)
-			batch.quad("concrete",a+near+Vector3.UP*.20,b+near+Vector3.UP*.20,b+near+Vector3.UP*1.26,a+near+Vector3.UP*1.26,-right*side)
-			batch.quad("paint",a+near+right*side*.18+Vector3.UP*1.268,b+near+right*side*.18+Vector3.UP*1.268,b+near+right*side*.37+Vector3.UP*1.268,a+near+right*side*.37+Vector3.UP*1.268,Vector3.UP,Color(.78,.70,.30))
+			var right_b:=graph.tangent(road,minf(s+8,end),1).cross(Vector3.UP)
+			var near:=right*side*2.02;var near_b:=right_b*side*2.02
+			var far_edge:=right*side*platform_far;var far_b:=right_b*side*platform_far
+			preload("res://game/station_platform_civil.gd").edge(batch,geo,a,b,right,side,detail.platform_width,origin,false,false,right_b)
+			batch.quad("platform",a+near+Vector3.UP*1.26,b+near_b+Vector3.UP*1.26,b+far_b+Vector3.UP*1.26,a+far_edge+Vector3.UP*1.26,Vector3.UP)
+			batch.quad("concrete",a+near+Vector3.UP*.20,b+near_b+Vector3.UP*.20,b+near_b+Vector3.UP*1.26,a+near+Vector3.UP*1.26,-right*side)
+			batch.quad("paint",a+near+right*side*.18+Vector3.UP*1.268,b+near_b+right_b*side*.18+Vector3.UP*1.268,b+near_b+right_b*side*.37+Vector3.UP*1.268,a+near+right*side*.37+Vector3.UP*1.268,Vector3.UP,Color(.78,.70,.30))
+		for ramp_end in [0,1]:
+			preload("res://game/station_platform_civil.gd").ramp(batch,geo,graph,road,float(ceili(start)) if ramp_end==0 else end,-1.0 if ramp_end==0 else 1.0,side,detail.platform_width,origin)
 		var shelter_half:=48.0 if station.get("through_halt",false) else 180.0
 		if station.code=="VRLR":shelter_half=0.0 # Exact authored open shelters below.
 		for s in range(ceili(e.length*.5-shelter_half),floori(e.length*.5+shelter_half),12):

@@ -2,7 +2,9 @@ extends RefCounted
 ## Actual track footprints own their bridge slabs. Shared chainage is not a
 ## common cross-section in a yard: diverging roads can be metres ahead/behind.
 const HALF_WIDTH:=4.2
-const DEPTH:=.9
+const DEPTH:=1.35        # slab plus girders; a 0.9 m plank read as a toy
+const PIER_ALONG:=1.7     # wall pier thickness along the track
+const CAP_DEPTH:=.7
 
 static func strips(graph: TrackGraph,eid: String,lo: float,hi: float,origin: Vector3) -> Array:
 	var e: Dictionary=graph.edges[eid]
@@ -120,11 +122,17 @@ static func draw(batch,graph: TrackGraph,geo,layout,eid: String,interval: Dictio
 		if interval.span.water_height!=null:bottom=minf(bottom,interval.span.water_height-2)
 		var depth: float=p.y-.6-bottom
 		var basis:=Basis.looking_at((strip.b-strip.a).normalized())
+		# Wall pier across the deck with a cap under the girders, as on Indian
+		# Railways river bridges, instead of a 2 m cube under each centreline.
+		var across: float=HALF_WIDTH*2-1.0
 		var ring:=PackedVector2Array()
 		for corner in [Vector3(-1,0,-1),Vector3(1,0,-1),Vector3(1,0,1),Vector3(-1,0,1)]:
-			var q: Vector3=p+basis*corner+origin;ring.append(Vector2(q.x,q.z))
+			var q: Vector3=p+basis*(corner*Vector3(across*.5,0,PIER_ALONG*.5))+origin;ring.append(Vector2(q.x,q.z))
 		if pier_clear(geo,ring,p.y-.6,bottom):
-			batch.box("concrete",Vector3(p.x,bottom+depth*.5,p.z),Vector3(2,depth,2),Color.WHITE,basis)
+			var cap_top: float=p.y-DEPTH
+			var shaft: float=cap_top-CAP_DEPTH-bottom
+			if shaft>.2:batch.box("concrete",Vector3(p.x,bottom+shaft*.5,p.z),Vector3(across,shaft,PIER_ALONG),Color.WHITE,basis)
+			batch.box("concrete",Vector3(p.x,cap_top-CAP_DEPTH*.5,p.z),Vector3(HALF_WIDTH*2,CAP_DEPTH,PIER_ALONG+.8),Color.WHITE,basis)
 	# Guard beams use their own 8 m cadence, not every 2 m rail-polyline knot.
 	# Their complete footprints still pass the railway clearance test.
 	var count:=maxi(1,ceili((interval.end-interval.start)/8))
