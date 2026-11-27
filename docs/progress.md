@@ -1,3 +1,14 @@
+## 28 November 2026 (morning) - world polish: platforms, bridges, roads, tree shimmer (R57)
+
+- The user said the world still had inconsistencies: sharp platform edges, weird roads, comical bridges, and trees shimmering just before they switch to high detail. Before/after captures are in `.local/world-audit/` (tools: `capture_platform_ends.gd`, `capture_rail_bridges.gd`, `capture_road_views.gd`, plus the existing `capture_road_structures.gd`).
+- Platforms: ramps at both ends (`station_platform_civil.ramp`, 10 m, down to ground) replace the sheer end walls. Curved platform pieces now use the track normal at each end of every 8 m piece, so there are no facets or overlaps.
+- Road bridges (`geographic_road_surface._bridge`): girder fascia up to 1.15 m deep (`girder_depth_at` thins it with less than 6 m of air below), hammerhead piers (column 1.4–3.6 m wide plus a crosshead across the deck) instead of 1.1 m square posts.
+- Rail bridges (`geographic_bridge_deck.gd`): deck 1.35 m deep, wall piers across the deck with caps instead of 2 m cubes.
+- Concrete tint lightened (it rendered near-black). Road shoulders are dusty gravel instead of saturated red laterite strips.
+- Tree shimmer: the 8-view district/canopy billboards snapped 45 degrees at a time; they now blend views (trackside atlases too). LOD fade bands are 3 m (trackside mesh levels) and 6 m (billboard to mesh) instead of 12/28 m, because Godot's fade is a screen-space dither that sparkles without TAA. A whole-frame flicker metric (`check_tree_flicker.gd`) could not isolate the effect, so this needs the user's eyes.
+- Still not done: road corners are sharp polyline joins; some ponds are perfect rectangles; one station access ramp near Alappuzha floats. 1050 tests pass.
+- Playtest: platform ends and curved platforms, flyovers (ERS, KUMM, QLN, TVC), river bridges south of ERS, village roads, and trees 100–200 m away from a moving train.
+
 ## 28 November 2026 (late night) - R55 playtest fixes: pass-by boom and clacks
 
 - User playtest of R55: the nose boom was too loud, and from a seat a passing train's clacks were only heard for its final 3 coaches.
