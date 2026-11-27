@@ -1,3 +1,11 @@
+## R53 — Real People (local build, 28 November 2026)
+
+R53 is a **local, ready-to-play folder only**: `export/TrainGame-Kerala-Coast-R53-Windows/TrainGame.exe`, from local source faba06bf. It was not published to the LAN share (which still offers R52) and has no ZIP. Tests were skipped at the user's request; the last full suite (31a881b9) passed 1046.
+
+What changed: realistic MPFB passengers on trains and platforms (see `docs/people.md`, `docs/r53-release-notes.md`).
+
+Builds are now local by default (export folder only, about 4 minutes). Add `-Publish -UpdateSequence N` to also make the full ZIP and the Update & Play release for other PCs; the ZIP compression is single-threaded and takes about 12 minutes on its own.
+
 ## R52 — Lineside Life and Tunnel Sound (published 27 November 2026)
 
 R52 is available at **http://192.168.8.123:8765/** as a full Windows ZIP and signed incremental update, sequence **54**. Build: `TrainGame-Kerala-Coast-R52-Windows`, from local source aff93316. Nothing has been pushed to GitHub.

@@ -3,9 +3,13 @@ param(
     [ValidatePattern('^[A-Za-z0-9_-]+$')][string]$BuildName = 'TrainGame-Windows',
     [switch]$SkipZip,
     [switch]$FullDownloadOnly,
-    [ValidateRange(0,2147483647)][int]$UpdateSequence = 0
+    [ValidateRange(0,2147483647)][int]$UpdateSequence = 0,
+    # Default is a local, ready-to-play folder only. -Publish also builds the
+    # full ZIP (unless -SkipZip) and the Update & Play release for other PCs.
+    [switch]$Publish
 )
 $ErrorActionPreference = 'Stop'
+if (!$Publish -and !$FullDownloadOnly) { $SkipZip = $true; $UpdateSequence = 0 }
 if ($FullDownloadOnly -and $SkipZip) { throw 'A full-download-only release requires a full ZIP.' }
 # Streaming .NET hashing also works in hosts where Get-FileHash autoloading is
 # unavailable. The PCK can be close to 2 GB; never load it into a byte array.
@@ -170,10 +174,15 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'Incremental publication failed; previous release remains available.' }
     }
     # Publish the download choice last, after all advertised files are complete.
-    $releasePolicy = Join-Path $projectRoot 'export/download-release.json'
-    $policyJson = @{format=1;build=$BuildName;incremental=($UpdateSequence -gt 0 -and !$FullDownloadOnly);updaterVersion=4} | ConvertTo-Json
-    [IO.File]::WriteAllText(($releasePolicy + '.tmp'), $policyJson, [Text.UTF8Encoding]::new($false))
-    Move-Item -LiteralPath ($releasePolicy + '.tmp') -Destination $releasePolicy -Force
+    # Local builds never change what the LAN share advertises.
+    if ($Publish -or $FullDownloadOnly) {
+        $releasePolicy = Join-Path $projectRoot 'export/download-release.json'
+        $policyJson = @{format=1;build=$BuildName;incremental=($UpdateSequence -gt 0 -and !$FullDownloadOnly);updaterVersion=4} | ConvertTo-Json
+        [IO.File]::WriteAllText(($releasePolicy + '.tmp'), $policyJson, [Text.UTF8Encoding]::new($false))
+        Move-Item -LiteralPath ($releasePolicy + '.tmp') -Destination $releasePolicy -Force
+    } else {
+        Write-Output "Local build ready: $(Join-Path $buildRoot 'TrainGame.exe')"
+    }
 } finally {
     Pop-Location
 }
