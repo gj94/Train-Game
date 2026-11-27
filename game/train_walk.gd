@@ -64,6 +64,7 @@ func _ready() -> void:
 	_lamp.light_energy=1.6
 	_lamp.spot_range=12.0
 	_lamp.spot_angle=36.0
+	_lamp.light_volumetric_fog_energy=0.0  # a torch at the eye must not fog the view
 	_lamp.shadow_enabled=false
 	_lamp.position=Vector3(.12,-.10,-.06)
 	_lamp.visible=false

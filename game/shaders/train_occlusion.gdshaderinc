@@ -11,3 +11,10 @@ float train_ambient_visibility(vec2 visibility) {
  float enclosure = mix(0.55, 1.0, visibility.g);
  return mix(1.0, contact * enclosure, train_occlusion_strength);
 }
+// Night: lit coach windows seen from outside (opaque authored glass).
+// Driven by game/day_night.gd; zero by day and from inside the coach.
+global uniform float train_night_glow;
+uniform bool window_glow = false; // set for authored glass materials only
+vec3 train_window_glow(bool from_inside) {
+ return (from_inside || !window_glow) ? vec3(0.0) : vec3(1.0, .95, .84) * train_night_glow;
+}

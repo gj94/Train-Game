@@ -78,6 +78,7 @@ func build(t: Train, g: TrackGraph, parent: Node3D, world_view) -> void:
 			light.light_color = Color("e7f5ee")
 			light.light_energy = .65
 			light.omni_range = 3.6
+			light.light_volumetric_fog_energy = 0.0
 			light.omni_attenuation = 1.2
 			light.visible = false
 			model.add_child(light)

@@ -52,7 +52,8 @@ func _init(w: RailWorld,parent: Node3D) -> void:
 		# Graphics options may add distance-faded shadows; selection, energy and
 		# station availability remain owned by the unchanged update below.
 		light.set_meta("station_shadow_rank",i)
-		light.light_color=Color(1.0,.88,.68);light.omni_range=25;light.omni_attenuation=.75
+		# Pools of light under each fitting, not one even wash along the platform.
+		light.light_color=Color(1.0,.94,.84);light.omni_range=15;light.omni_attenuation=1.7
 		light.shadow_enabled=false;light.visible=false
 		light.distance_fade_enabled=true;light.distance_fade_begin=90;light.distance_fade_length=40
 		parent.add_child(light);lights.append(light)
@@ -105,8 +106,8 @@ func update(observer: Vector3,origin: Vector3,night: float,available: Callable=C
 		pose.origin.y-=.07;lenses.multimesh.set_instance_transform(i,pose)
 		if i<MAX_LIGHTS and night>.001 and candidates[i].distance<130*130:
 			var light: OmniLight3D=lights[active_lights]
-			light.position=pose.origin-Vector3.UP*.18;light.light_energy=2.8*night;light.visible=true
+			light.position=pose.origin-Vector3.UP*.18;light.light_energy=6.5*night;light.visible=true
 			active_lights+=1
 	for i in range(active_lights,MAX_LIGHTS):lights[i].visible=false
 	housings.multimesh.visible_instance_count=visible_fixtures;lenses.multimesh.visible_instance_count=visible_fixtures
-	lens_material.emission_energy_multiplier=2.0*night
+	lens_material.emission_energy_multiplier=7.0*night

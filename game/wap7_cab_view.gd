@@ -47,6 +47,7 @@ func setup(t: Train, end_number: int = 1) -> void:
 	_fill.position = Vector3(0, 3.46, -7.70)
 	_fill.light_color = Color("ffe6b8")
 	_fill.light_energy = .60
+	_fill.light_volumetric_fog_energy = 0.0  # no haze inside the cab
 	_fill.omni_range = 3.0
 	add_child(_fill)
 	update_instruments()

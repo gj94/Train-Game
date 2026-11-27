@@ -13,6 +13,8 @@ const OPTIONS := {
 	"shadow_filter": {group="lighting",label="Shadow filtering",values=[0,1,3],labels=["Hard / fastest","Soft / Low","Soft / High"],default=3,help="Smoother soft shadow edges cost additional samples. Has no effect when shadows are off."},
 	"ssao": {group="lighting",label="Contact shading (SSAO)",values=[false,true],labels=["Off","On"],default=true,help="Adds contact shading around sleepers, cab fittings and nearby surfaces."},
 	"ssil": {group="lighting",label="Indirect lighting (SSIL)",values=[false,true],labels=["Off","On"],default=true,help="Adds screen-space bounced light. Switching it off is a useful GPU saving."},
+	"gi": {group="lighting",label="Global illumination",values=[false,true],labels=["Off","On"],default=true,help="Real-time bounced light and sky shadowing under roofs, canopies and trees (SDFGI). The biggest single lighting improvement; costs about 1-2 ms of GPU time."},
+	"volumetric_fog": {group="lighting",label="Volumetric haze",values=[false,true],labels=["Off","On"],default=true,help="Humid near-field haze that catches sunlight, headlight beams and lamp halos. Distant haze stays on either way."},
 	"station_shadows": {group="lighting",label="Nearby station lamp shadows",values=[false,true],labels=["Standard","Epic / distance-faded"],default=false,help="Adds real nearby station-lamp shadows, fading from 20 to 60 metres. Uses the existing bounded light pool without adding lamps or changing brightness. Can be expensive at dense stations."},
 	"sky_detail": {group="lighting",label="Sky reflection detail",values=[false,true],labels=["Standard","Epic / sharper sky"],default=false,help="Uses a sharper 512-pixel sky reflection map on reflective surfaces. Uses more GPU memory. Independent of screen-space reflections and anti-aliasing."},
 	"reflections": {group="lighting",label="Screen-space reflections (advanced)",values=[false,true],labels=["Off","On / experimental"],default=false,help="Optional Forward+ reflections for water and polished surfaces. Godot 4.7.2 MSAA may prevent a visible response; this option does not change anti-aliasing. Expensive at high resolution and cannot reflect off-screen objects. Not enabled by Epic."},
@@ -107,6 +109,7 @@ func _apply_tree(node: Node) -> void:
 	if node is WorldEnvironment:
 		var env: Environment=node.environment
 		env.ssao_enabled=values.ssao;env.ssil_enabled=values.ssil;env.glow_enabled=values.glow
+		env.sdfgi_enabled=values.gi;env.volumetric_fog_enabled=values.volumetric_fog
 		var haze:=_haze()
 		env.fog_depth_begin=haze.begin;env.fog_depth_end=haze.end
 		env.fog_depth_curve=haze.curve;env.fog_density=haze.density

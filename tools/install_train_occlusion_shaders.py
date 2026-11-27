@@ -24,6 +24,24 @@ def extend(code):
     return code[:end] + TERM + '\n' + code[end:]
 
 
+OLD_GLOW = ' EMISSION += train_window_glow(onboard_glass);\n'
+# Distant coaches read as lit window bands; close up the (transparent) glass
+# must not veil the interior or anything behind it.
+PREVIOUS_GLOW = [' EMISSION += train_window_glow(onboard_glass) * mix(0.3, 1.0, smoothstep(12.0, 40.0, length(VERTEX)));\n']
+GLOW = ' EMISSION += train_window_glow(onboard_glass) * mix(0.15, 1.0, smoothstep(12.0, 40.0, length(VERTEX)));'
+
+
+def glow(code, key):
+    """Coach glass glows warm at night from outside; the runtime sets
+    window_glow only on glass materials (not the loco cab)."""
+    for old in [OLD_GLOW] + PREVIOUS_GLOW:
+        code = code.replace(old, '')
+    if key.startswith('wap7') or 'uniform bool onboard_glass' not in code or GLOW in code:
+        return code
+    end = code.rfind('}')
+    return code[:end] + GLOW + '\n' + code[end:]
+
+
 if __name__ == '__main__':
     catalogue = json.loads((ROOT / 'assets/models/ported/manifest.json').read_text())
     count = 0
@@ -34,12 +52,12 @@ if __name__ == '__main__':
         index = json.loads((folder / 'materials.json').read_text())
         for name in {entry['shader'] for entry in index['materials']}:
             path = folder / 'shaders' / name
-            path.write_text(extend(path.read_text()), newline='\n')
+            path.write_text(glow(extend(path.read_text()), key), newline='\n')
             count += 1
         staged = ROOT / '.local' / (key + '-materials.json')
         if staged.exists():
             entries = json.loads(staged.read_text())
             for entry in entries:
-                entry['code'] = extend(entry['code'])
+                entry['code'] = glow(extend(entry['code']), key)
             staged.write_text(json.dumps(entries, indent=2) + '\n', newline='\n')
     print('Shared train occlusion installed in', count, 'authored shaders')

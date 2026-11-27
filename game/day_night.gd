@@ -29,10 +29,14 @@ func update(clock: float,force: bool=false) -> bool:
 	# Direct light follows every changed simulation clock. Throttling this
 	# together with the expensive sky made stationary shadows jump every 5 s.
 	sun.basis=Basis.looking_at(-state.sun,Vector3.UP)
-	sun.light_energy=state.sun_energy;sun.visible=state.sun_energy>.0001
-	sun.light_color=Color(1.0,.96,.89).lerp(Color(1.0,.43,.16),state.warmth*.8)
+	# Atmospheric transmittance: a low sun is weaker and deep orange, a high
+	# sun is bright, slightly warm white. Shade stays cooler (sky ambient).
+	var elevation: float=state.elevation
+	var strength:=smoothstep(-.8,9.0,elevation)*lerpf(.45,1.0,smoothstep(2.0,35.0,elevation))
+	sun.light_energy=SUN_PEAK*strength;sun.visible=sun.light_energy>.0001
+	sun.light_color=sun_colour(elevation)
 	moon.basis=Basis.looking_at(-state.moon,Vector3.UP)
-	moon.light_energy=state.moon_energy;moon.visible=state.moon_energy>.0001
+	moon.light_energy=MOON_PEAK*state.night;moon.visible=moon.light_energy>.0001
 	# Keep sky radiance/window materials cached; moving the sun does not need
 	# to rebuild their cubemap every frame. Skips/load still apply immediately.
 	var now:=Time.get_ticks_msec()
@@ -44,10 +48,34 @@ func update(clock: float,force: bool=false) -> bool:
 	sky_material.set_shader_parameter("daylight",state.daylight)
 	sky_material.set_shader_parameter("twilight",state.twilight)
 	sky_material.set_shader_parameter("night",state.night)
-	environment.ambient_light_energy=lerpf(.65,.42,state.daylight)
-	environment.fog_light_color=Color(.055,.075,.115).lerp(Color(.78,.84,.85),state.daylight)
-	environment.fog_light_color=environment.fog_light_color.lerp(Color(.55,.27,.14),state.twilight*.22)
+	var tint:=sun_colour(state.elevation)
+	sky_material.set_shader_parameter("sun_tint",Vector3(tint.r,tint.g,tint.b))
+	RenderingServer.global_shader_parameter_set("train_night_glow",1.8*state.night)
+	preload("res://game/train_night_lights.gd").set_night(state.night)
+	environment.ambient_light_energy=lerpf(NIGHT_AMBIENT,DAY_AMBIENT,state.daylight)
+	var haze:=Color(.045,.06,.095).lerp(Color(.74,.80,.86),state.daylight)
+	haze=haze.lerp(Color(.86,.55,.34),state.twilight*.45*state.daylight)
+	environment.fog_light_color=haze
+	# Thicker humid air at night and at dawn makes beams and lamp halos read.
+	environment.volumetric_fog_density=lerpf(.0045,.0016,state.daylight)+.002*state.twilight
+	environment.volumetric_fog_ambient_inject=lerpf(0.0,.15,state.daylight)
 	return true
+
+const SUN_PEAK:=2.4
+const MOON_PEAK:=.22
+const DAY_AMBIENT:=.8
+const NIGHT_AMBIENT:=.9
+
+## Sunlight colour after the atmosphere, by solar elevation in degrees.
+static func sun_colour(elevation: float) -> Color:
+	var stops:=[[-1.0,Color(1.0,.36,.12)],[2.0,Color(1.0,.47,.20)],[6.0,Color(1.0,.62,.36)],[12.0,Color(1.0,.75,.53)],
+		[22.0,Color(1.0,.85,.69)],[40.0,Color(1.0,.93,.83)],[70.0,Color(1.0,.97,.92)]]
+	if elevation<=stops[0][0]:return stops[0][1]
+	for i in range(1,stops.size()):
+		if elevation<=stops[i][0]:
+			var t: float=(elevation-stops[i-1][0])/(stops[i][0]-stops[i-1][0])
+			return (stops[i-1][1] as Color).lerp(stops[i][1],smoothstep(0.0,1.0,t))
+	return stops[-1][1]
 
 func bind_scenery(library,extras: Array=[]) -> void:
 	windows.bind(library,extras)

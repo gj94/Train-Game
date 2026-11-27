@@ -34,7 +34,7 @@ func cycle_headlights() -> String:
 
 func apply_headlights() -> void:
 	for pair in lamps:
-		for lamp in pair:lamp.light_energy=[0.0,1.5,5.0][headlight_mode]
+		for lamp in pair:preload("res://game/train_night_lights.gd").set_mode(lamp,headlight_mode)
 var passenger_coach := 0
 var passenger_bay := 0
 var passenger_seat := false
@@ -145,26 +145,12 @@ func build_next_car() -> bool:
 	proxy.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	proxy.visible=false;proxy.visibility_range_end=400.0
 	car.add_child(proxy);shadow_proxies.append(proxy)
-	var front := SpotLight3D.new()
-	front.position = Vector3(0, 2.25, -entry.pitch * .5 + .30)
-	front.spot_range = 180
-	front.spot_angle = 25
-	front.light_color = Color("fff1d7")
-	front.light_energy = 5.0
-	front.shadow_enabled=false
-	front.distance_fade_enabled=true;front.distance_fade_begin=350;front.distance_fade_length=100
-	car.add_child(front)
-	var rear := SpotLight3D.new()
-	rear.position = Vector3(0, 2.25, entry.pitch * .5 - .30)
-	rear.rotation.y = PI
-	rear.spot_range = 180
-	rear.spot_angle = 25
-	rear.light_color = front.light_color
-	rear.light_energy = 5.0
-	rear.shadow_enabled=false
-	rear.distance_fade_enabled=true;rear.distance_fade_begin=350;rear.distance_fade_length=100
-	car.add_child(rear)
+	var NightLights:=preload("res://game/train_night_lights.gd")
+	var front: SpotLight3D=NightLights.headlight(car,-entry.pitch*.5+.30,false)
+	var rear: SpotLight3D=NightLights.headlight(car,entry.pitch*.5-.30,true)
+	front.visible=false;rear.visible=false
 	lamps.append([front, rear])
+	if not spec.passengers.is_empty():NightLights.window_spill(car,entry.pitch)
 	return cars.size()==formation.size()
 
 func finish_build() -> void:
@@ -190,6 +176,7 @@ func _interior_setup(parent: Node3D) -> void:
 		fixture.light_color=Color("f4f0e6")
 		# Approximate a broad fluorescent diffuser, not a point-bulb glint.
 		fixture.light_specular=0.0
+		fixture.light_volumetric_fog_energy=0.0  # no haze inside the coach
 		fixture.shadow_enabled=false
 		fixture.light_cull_mask=2
 		_interior_light.add_child(fixture)

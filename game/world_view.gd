@@ -179,10 +179,39 @@ func _build_environment() -> void:
 	env.ssao_radius = 1.5
 	env.ssao_intensity = 1.1
 	env.ssil_enabled = true
+	# Real-time global illumination: sky occlusion under roofs, canopies and
+	# trees, and sunlight bouncing off ground and walls. Follows the camera.
+	env.sdfgi_enabled = true
+	env.sdfgi_use_occlusion = true
+	env.sdfgi_read_sky_light = true
+	env.sdfgi_cascades = 4
+	env.sdfgi_min_cell_size = 0.25
+	env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
+	env.sdfgi_bounce_feedback = 0.45
+	env.sdfgi_energy = 1.3
+	env.sdfgi_normal_bias = 1.1
+	# Near-field humid haze that lights up: sun shafts by day, headlight and
+	# lamp beams by night. Far distance stays on the cheaper depth fog.
+	env.volumetric_fog_enabled = true
+	env.volumetric_fog_density = 0.004
+	env.volumetric_fog_albedo = Color(0.92, 0.94, 0.96)
+	env.volumetric_fog_length = 160.0
+	env.volumetric_fog_detail_spread = 2.0
+	env.volumetric_fog_gi_inject = 0.6
+	env.volumetric_fog_ambient_inject = 0.15
+	env.volumetric_fog_anisotropy = 0.55
+	env.volumetric_fog_sky_affect = 0.0
+	env.volumetric_fog_temporal_reprojection_enabled = true
 	env.glow_enabled = true
-	env.glow_intensity = 0.28
+	# Tight halos around lamps and the headlight only; wide blur levels would
+	# wash a veil over the whole windscreen at night.
+	env.glow_intensity = 0.4
+	env.glow_strength = 1.0
 	env.glow_bloom = 0.0
-	env.glow_hdr_threshold = 1.2
+	env.glow_hdr_threshold = 2.6   # lamps and glints only, never sunlit white roofs
+	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SOFTLIGHT
+	env.set_glow_level(0, 0.0); env.set_glow_level(1, 0.6); env.set_glow_level(2, 0.7)
+	env.set_glow_level(3, 0.35); env.set_glow_level(4, 0.0); env.set_glow_level(5, 0.0); env.set_glow_level(6, 0.0)
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
 	env.fog_depth_begin = preload("res://game/railway_render_budget.gd").FOG_BEGIN
@@ -193,9 +222,10 @@ func _build_environment() -> void:
 	env.fog_density = 1.0
 	env.fog_sky_affect = 0.15
 	env.fog_aerial_perspective = 0.6
+	env.fog_sun_scatter = 0.25
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 0.94
-	env.adjustment_contrast = 1.02
+	env.adjustment_saturation = 1.04
+	env.adjustment_contrast = 1.06
 	var we := WorldEnvironment.new()
 	we.environment = env
 	root.add_child(we)

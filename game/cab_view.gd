@@ -42,6 +42,7 @@ func setup(t: Train) -> void:
 	fill.position = Vector3(0, 3.35, -8.8)
 	fill.light_color = Color(1.0, 0.90, 0.73)
 	fill.light_energy = 0.45
+	fill.light_volumetric_fog_energy = 0.0
 	fill.omni_range = 3.1
 	fill.shadow_enabled = false
 	add_child(fill)

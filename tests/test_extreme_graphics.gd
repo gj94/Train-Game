@@ -13,7 +13,8 @@ const LEGACY_HIGH := {
 	view_distance=2200.0,vegetation_density=1.0,vegetation_distance=1.0,
 	building_distance=1.0,mesh_detail=1.0,train_detail=1.0,passengers=1.0,
 	surface_detail=false,sky_detail=false,reflections=false,station_shadows=false,
-	distant_hills=true # added 26 Nov 2026; old preference files lack it
+	distant_hills=true, # added 26 Nov 2026; old preference files lack it
+	gi=true,volumetric_fog=true # added 28 Nov 2026 (lighting rework)
 }
 const LEGACY_OVERRIDES := {
 	High={},
@@ -154,7 +155,7 @@ func test_old_preferences_migrate_without_enabling_extreme():
 		var expected := legacy_values(label)
 		var config := ConfigFile.new()
 		for key in expected:
-			if key not in ["surface_detail","sky_detail","reflections","station_shadows","distant_hills"]:config.set_value("graphics",key,expected[key])
+			if key not in ["surface_detail","sky_detail","reflections","station_shadows","distant_hills","gi","volumetric_fog"]:config.set_value("graphics",key,expected[key])
 		if config.save(settings.settings_path)!=OK:
 			failure="Could not write isolated old-format preference fixture"
 			break
@@ -903,7 +904,7 @@ func test_station_shadow_properties_follow_physical_sites_across_rank_three_four
 			ok=ok and light.shadow_enabled and is_equal_approx(light.light_size,.12)
 			ok=ok and is_equal_approx(light.shadow_blur,1.5) and light.distance_fade_shadow==20
 			ok=ok and light.distance_fade_enabled and light.distance_fade_begin==90
-			ok=ok and light.distance_fade_length==40 and light.omni_range==25
+			ok=ok and light.distance_fade_length==40 and light.omni_range==15
 			if not light.visible:continue
 			var properties:=station_shadow_values(light)
 			properties.merge(station_lighting_values(light))
