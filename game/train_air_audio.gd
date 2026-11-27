@@ -54,7 +54,11 @@ func _process(delta: float) -> void:
 		voices[i].global_position=body_position(car.global_transform,length,game.cam.global_position) if i==1 else car.to_global(Vector3(0,1.5,length*.5 if i==0 else -length*.5))
 		var distance: float=voices[i].global_position.distance_to(game.cam.global_position)
 		var exposure: float=game.audio_space.get("exposure",1.0)
-		var level:=air_level(view.train.speed,distance,own,exposure)*response.x
+		# Slipstream between two moving trains follows their relative speed:
+		# an overtake at similar speeds is a gentle rush, a meeting is loud.
+		var flow: float=view.train.speed
+		if not own:flow=lerpf(absf(view.train.speed),(velocity-game.audio_space.get("velocity",Vector3.ZERO)).length(),.7)
+		var level:=air_level(flow,distance,own,exposure)*response.x
 		# Air at coach joins flickers; body rush sustains throughout a long rake.
 		if i==1:
 			var local: Vector3=car.to_local(game.cam.global_position)

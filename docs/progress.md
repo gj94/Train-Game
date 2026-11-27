@@ -1,3 +1,10 @@
+## 28 November 2026 (night) - R54 published; pass-by sounds
+
+- R54 (real people + lighting) is on the LAN share as Update & Play sequence 55; no ZIP (user request). Build and publish took 5 minutes.
+- Tests now run in parallel: `tools/run-tests-parallel.ps1` (1050 tests in 60 s, was 471 s serial).
+- New pass-by sounds (`game/passing_audio.gd`): a bow pressure pulse when another train's nose passes you, tail suction as it clears, rails singing ahead of an approaching train, and air rush between moving trains based on relative speed. Heard from seat, cab, platform or free camera; cabs and coaches muffle the highs but pass the low thump. Native check: `tools/check_passing_audio.gd`. See `docs/journey-audio-and-comfort.md`. Not yet in a build.
+- Playtest next build: ride K1 at a station while another train runs through, meet a train head-on, and be overtaken, from a seat and from the cab. Listen for the bang at the nose, the suction at the tail and the rail hiss before arrival. Too loud or too quiet?
+
 ## 28 November 2026 (later) - lighting rework, day and night
 
 - The user said lighting was the game's weakest aspect. Changes: a new sky driven by sun elevation, with cumulus, golden low sun, sunset and blue hour; atmospheric sun colour; stronger sun-to-shade contrast; SDFGI global illumination; volumetric haze; pools of light under station lamps; a narrow, shadow-casting headlight beam that lights the haze, with a glowing lens; lit coach windows; window light thrown onto the lineside by every passenger coach. See `docs/lighting.md`.

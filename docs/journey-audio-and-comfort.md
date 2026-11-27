@@ -35,6 +35,37 @@ power/brake handle ramp is retained; this is not a complete pneumatic brake-pipe
 
 ## Sound
 
+### Trains passing each other (28 November 2026)
+
+New `game/passing_audio.gd` cues, one set per nearby train, for any listener not
+aboard that train (passenger seat, cab, platform or free camera):
+
+- **Bow pressure pulse** as the other train's nose passes: a falling low thump,
+  a body/window flex thud and a broadband blast of displaced air. Strength follows
+  the square of the **closing speed** (referenced to 90 km/h) and the lateral
+  distance. An adjacent track (about 5 m between centres) gets nearly full strength;
+  it fades by about 14 m. A slow overtake is a gentle push; two expresses meeting
+  give a hard bang.
+- **Tail suction** as the last vehicle clears, at about half strength.
+- **Rail hiss**: rails 'singing' ahead of an approaching fast train, heard where
+  you stand beside its track, building over the last few hundred metres and
+  handing over to wheel noise at the nose.
+- **Passing air** between two moving trains now follows their relative speed:
+  an overtake at similar speeds is a soft rush, a meeting a loud one.
+- Everything goes through the listening-space filter. Closed coaches and cabs
+  muffle the highs, but the low-frequency pressure pulse still reaches you
+  (`shell_transmission`).
+
+Synthesised sounds (`tools/audio-source/pass_by_sounds.py`, seeded, provenance in
+`assets/sounds/journey/provenance.json`), not recordings. Checked natively with
+`tools/check_passing_audio.gd` (replays a recorded state; `--view=cab`):
+B002 passing stationary K1 on the adjacent track at 88 km/h gives the pulse at
+about −10 dB from a passenger seat and −13.5 dB in the cab; B014 two tracks away
+gives about −17.6 / −21.6 dB. B012 meeting a moving K1 head-on (both 98.6 km/h, closing
+197 km/h) gives −3.3 dB from a passenger seat. No recorded state has a same-direction
+overtake with both trains moving; unit tests cover its weaker pulse and softer rush.
+
+
 The 26 October development changes make rail sound stronger and less muffled
 near coach ends and gangways, where the neighboring bogies are close. Closed
 coach interiors reduce passing-air noise more than external rail clacks. A rail

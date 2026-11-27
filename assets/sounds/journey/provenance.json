@@ -14,5 +14,14 @@
     "brake-air.wav": "8c16cfe141777ceb24d3c71291a83a2111f39cb5b866b2f97ea56188a04c1e70",
     "clearance.wav": "26d13f721415dd0261da490fd191fd939e268b0d4e5a8e1f587720c8b9adf2ef"
   },
-  "method": "Seeded 48 kHz mono PCM16 synthesis; fan, air, wake and interaction approximations, not field recordings. Approved rolling, joint and squeal PCM is unchanged."
+  "method": "Seeded 48 kHz mono PCM16 synthesis; fan, air, wake and interaction approximations, not field recordings. Approved rolling, joint and squeal PCM is unchanged.",
+  "pass_by": {
+    "source": "tools/audio-source/pass_by_sounds.py",
+    "hashes": {
+      "pass-pulse.wav": "364de700f46d336f1cf279a8ad81fe6460fc9d7cb48ec8bae22b3279a883509b",
+      "pass-suck.wav": "64eab2ee6b928b5870a105b39ef70c28aea4e06ae04fe91883fd365e257cebc0",
+      "rail-hiss.wav": "4a080a43ea7b5f365ff14a651d3f9de3285002a3955a67851f74d4a858e272ee"
+    },
+    "method": "Seeded 48 kHz mono PCM16 synthesis in this project: bow pressure pulse, tail suction and rail hiss approximations for passing trains; not recordings."
+  }
 }
