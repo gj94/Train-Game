@@ -11,6 +11,9 @@ var source:="res://data/timetables/intensive_v2/times/T042600.bin"
 var folder:="res://.local/passing-audio"
 var duration:=240.0
 var view_mode:="passenger"
+var preset:=-1        # 0/1/2 = first/middle/last passenger coach
+var head_out:=0       # -1 left, 1 right: passenger head-out from that coach
+var probe:="B002"
 var report:={events=[],bins=[],failures=[]}
 var air_capture: AudioEffectCapture
 const METERED:=["RailImpacts","RailRolling","TrainWind","PassingAir","CoachBody","Master"]
@@ -26,6 +29,9 @@ func run() -> void:
 		elif arg.begins_with("--output="):folder=arg.trim_prefix("--output=")
 		elif arg.begins_with("--seconds="):duration=float(arg.trim_prefix("--seconds="))
 		elif arg.begins_with("--view="):view_mode=arg.trim_prefix("--view=")
+		elif arg.begins_with("--preset="):preset=int(arg.trim_prefix("--preset="))
+		elif arg.begins_with("--head-out="):head_out=int(arg.trim_prefix("--head-out="))
+		elif arg.begins_with("--probe="):probe=arg.trim_prefix("--probe=")
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(folder))
 	var file:=FileAccess.open_compressed(source,FileAccess.READ,FileAccess.COMPRESSION_ZSTD)
 	if file==null:printerr("Missing snapshot");quit(1);return
@@ -42,6 +48,8 @@ func run() -> void:
 	if game.wv.loading:printerr("Scene did not finish loading");quit(1);return
 	game.audio_options.reference=false;game.audio_options.apply()
 	if view_mode=="cab":game.cam.set_mode(1)
+	if preset>=0:game._passenger_preset(preset);await frames()
+	if head_out!=0:game._head_out_camera(head_out,false);await frames()
 	game.hud.show_modal("");game._set_paused(false)
 	var index:=AudioServer.get_bus_index("PassingAir")
 	if index>=0:
@@ -95,17 +103,17 @@ func run() -> void:
 		var dead:=0
 		for b in sound._bogies:if -1 in b.ids:dead+=1
 		if dead>0:report.failures.append("%s: %d of %d bogies have no rolling voice"%[id,dead,sound._bogies.size()])
-	FileAccess.open(folder+"/report-"+view_mode+".json",FileAccess.WRITE).store_string(JSON.stringify(report,"\t"))
+	FileAccess.open(folder+"/report-"+view_mode+("-p%d"%preset if preset>=0 else "")+("-h%d"%head_out if head_out!=0 else "")+".json",FileAccess.WRITE).store_string(JSON.stringify(report,"\t"))
 	print("PASSING_END events=",report.events.size()," failures=",report.failures)
 	quit(0 if report.failures.is_empty() else 1)
 
 func _rolling_probe(game) -> Dictionary:
-	var sound=game.train_audio.get("B002")
+	var sound=game.train_audio.get(probe)
 	if sound==null or sound._bogies.is_empty():return {}
 	var dead:=0;var near:=-1;var best:=INF
 	for i in sound._bogies.size():
 		var b: Dictionary=sound._bogies[i]
 		if -1 in b.ids:dead+=1
-		var d: float=b.position.distance_to(sound._ear.position)
+		var d: float=b.get("position",Vector3.INF).distance_to(sound._ear.get("position",Vector3.ZERO))
 		if d<best:best=d;near=i
 	return {bogies=sound._bogies.size(),dead=dead,nearest=near,distance=best,roll_gain=sound._roll_gain,received=sound.received().x,car=sound._bogies[near].car}

@@ -37,11 +37,15 @@ const MAX_SQUEAL_VOICES := 12
 # Native impacts already stop at 1.6 km. This guard also covers a fast listener
 # approaching during the ~4.7 s propagation delay and short start lookahead.
 const IMPACT_PREFETCH_DISTANCE := 2600.0
-# Another train heard from inside a coach or cab: the shell blocks its broadband
-# rolling roar more than the low, impulsive wheel-joint thumps, so the clatter
-# stays audible along the whole passing rake instead of drowning in the roar.
+# Another train heard from aboard the player's train. Its rolling roar fills the
+# whole length beside the listener, so at the benchmark balance its joint clacks
+# were masked until the tail cleared (R55 playtest, seat and head-out). Inside a
+# coach or cab the shell also blocks the broadband roar more than the low,
+# impulsive wheel thumps. The listener's own train keeps the benchmark balance.
 const REMOTE_SHELL_ROLLING_DB := -6.0
 const REMOTE_SHELL_IMPACT_DB := 4.0
+const REMOTE_OPEN_ROLLING_DB := -8.0   # head out of a window or door
+const REMOTE_OPEN_IMPACT_DB := 5.0
 var culled_impacts := 0
 var last_process_ms := 0.0
 signal contact_event(event: Dictionary)
@@ -181,9 +185,11 @@ func _onboard() -> bool:
 func _passenger() -> bool:
 	return "mode" in camera and (camera.mode==2 or (camera.mode==4 and camera.get_meta("passenger_interior",false)))
 
-## True while the listener sits inside another train's coach or cab.
-func remote_enclosed() -> bool:
-	return game!=null and game.train!=train and _onboard() and bool(listening.get("inside",false))
+## Rolling and impact trims (dB) for this train as heard from aboard another one.
+func remote_balance() -> Vector2:
+	if game==null or game.train==train or not _onboard(): return Vector2.ZERO
+	if bool(listening.get("inside",false)): return Vector2(REMOTE_SHELL_ROLLING_DB,REMOTE_SHELL_IMPACT_DB)
+	return Vector2(REMOTE_OPEN_ROLLING_DB,REMOTE_OPEN_IMPACT_DB)
 
 func _enclosed_cab() -> bool:
 	return _onboard() and not _passenger() and not ("mode" in camera and camera.mode==3)
@@ -348,7 +354,7 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	var gain: float=identity.load*contact.strength*Data.MASTER*track_level
 	if identity.order==1: gain*=db_to_linear(clang_balance_db)
 	if _passenger(): gain*=sqrt(2)
-	if remote_enclosed(): gain*=db_to_linear(REMOTE_SHELL_IMPACT_DB)
+	gain*=db_to_linear(remote_balance().y)
 	if not _owner_context.is_empty() and _owner_context.owner==self and train.speed>.01:
 		var leading := -1
 		var balance := false
@@ -496,7 +502,7 @@ func _update_rolling(v: float,delta: float) -> void:
 	_hiss_db=lerpf(_hiss_db,mix.y,1-exp(-delta/.08))
 	# Godot's shelf gain is RBJ A=10^(dB/40), not the amplitude ratio.
 	if _hiss!=null: _hiss.gain=pow(10,_hiss_db/40)
-	var shell := db_to_linear(REMOTE_SHELL_ROLLING_DB) if remote_enclosed() else 1.0
+	var shell := db_to_linear(remote_balance().x)
 	for i in _bogies.size():
 		var b: Dictionary=_bogies[i]
 		b.position=b.position.lerp(b.target,1-exp(-delta/(.008 if _onboard() else .04))) if b.started else b.target

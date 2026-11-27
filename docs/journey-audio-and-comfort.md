@@ -73,7 +73,14 @@ still held polyphony slots, so only the first 18 bogies of a long rake had a rol
 voice (`_restart_rolling` now uses a fresh playback). Second, with the roar restored,
 it sat 5–10 dB above the clack peaks. Another train heard from inside a coach or cab
 now gets rolling −6 dB and impacts +4 dB (`REMOTE_SHELL_*` in `platform_audio.gd`),
-because the shell blocks broadband roar more than low wheel thumps. Clack peaks now
+because the shell blocks broadband roar more than low wheel thumps. From a passenger
+head-out view (outside the shell) the roar still masked the clacks until the tail
+cleared (roar peaks −10 to −18 dB, clacks −22 to −30), so another train heard from
+open air aboard the player's train gets rolling −8 dB and impacts +5 dB
+(`REMOTE_OPEN_*`). Then clack and roar peaks are level (median −21 / −20 dB) for
+B002 passing the last K1 coach. The player's own train keeps the benchmark balance.
+`check_passing_audio.gd` takes `--preset=0|1|2` (coach), `--head-out=-1|1` and
+`--probe=<train>`. Clack peaks now
 match or beat the roar along all 23 vehicles of B002. The check tool reports
 per-bus peaks and fails if any bogie has no rolling voice.
 
