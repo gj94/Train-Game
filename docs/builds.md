@@ -1,3 +1,14 @@
+## R52 — Lineside Life and Tunnel Sound (published 27 November 2026)
+
+R52 is available at **http://192.168.8.123:8765/** as a full Windows ZIP and signed incremental update, sequence **54**. Build: `TrainGame-Kerala-Coast-R52-Windows`, from local source aff93316. Nothing has been pushed to GitHub.
+
+The ZIP is **7,670,875,862 bytes**, SHA-256 **c03cb01fc980bb5b51d6299260799c765b3ff1b19ac7fd4d3ac75959075df0df**. It catalogues 525 files totalling 8,813,794,686 game bytes.
+
+What changed (render and sound only; railway, timetables and saves unchanged):
+- Mapped temples, shrines, churches and mosques get original Kerala-style models fitted to their OSM footprints.
+- Grazing zebu cattle with egrets, paddy egrets, goats and villagers along the line.
+- Tunnel acoustics and coursed block-masonry tunnel portals.
+- Road-surface input hash refreshed again (no road geometry change). Full suite: 1042 pass.
 ## R51 — Hills, Cuttings and Tunnels (published 27 November 2026)
 
 R51 is available at **http://192.168.8.123:8765/** as a full Windows ZIP and signed incremental update, sequence **53**. Build: `TrainGame-Kerala-Coast-R51-Windows`, from local source fbf11b86. Nothing has been pushed to GitHub.

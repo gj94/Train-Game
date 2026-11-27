@@ -1,3 +1,9 @@
+## 27 November 2026 (evening) - R52 published
+
+- R52 (Lineside Life and Tunnel Sound) is on the LAN share, update sequence 54, source aff93316. 1042 tests pass.
+- Long mapped compounds now keep landmark proportions. The km 208.9 "allah" mosque footprint (65 x 25 m) is still dropped by an earlier clearance filter (likely road or station overlap); not investigated further.
+- Lesson: never edit game scripts while the full suite runs (a temporary debug edit broke 14 tests mid-run).
+- Playtest R52: cattle/egrets/people/places of worship (km 30-45, Kayamkulam), tunnel sound and portals TVC-NCJ.
 ## 27 November 2026 (later) - more life: places of worship, cattle, egrets, villagers
 
 - Mapped temples, churches and mosques now show as Kerala-style temple compounds or shrines, white churches with stepped facades, and green-domed mosques, fitted to their OSM footprints and facing the road. Fields near the line have grazing zebu cattle with cattle egrets, egret flocks in farmland, goats by houses and villagers in mundu (some with black umbrellas) at house fronts and places of worship. See `docs/kerala-scenery.md`.
