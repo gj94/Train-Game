@@ -198,7 +198,7 @@ func _make_materials() -> void:
 	materials.station_boundary.set_shader_parameter("concrete_normal",ph_tex("brushed_concrete","nor_gl"))
 	materials.station_white=mat(Color(.78,.77,.69))
 	materials.station_drain=mat(Color(.075,.085,.08))
-	materials.road_shoulder=pbr("red_laterite_soil_stones",2.5,Color(.68,.56,.42))
+	materials.road_shoulder=pbr("gravel_floor_02",2.0,Color(.68,.61,.52)) # dusty laterite gravel; the saturated red strip read as a painted kerb
 	materials.ballast=pbr("gravel_floor_02",2.0,Color(.40,.39,.35))
 	materials.metal=steel()
 	materials.siding_steel=mat(Color(.27,.22,.18))

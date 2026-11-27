@@ -37,7 +37,7 @@ static func prepare(library) -> void:
 		mat.set_shader_parameter("centre_y",0.0)
 		mat.set_shader_parameter("view_count",float(entry.get("views",8)))
 		mat.set_shader_parameter("atlas_columns",float(entry.get("columns",4)))
-		mat.set_shader_parameter("blend_views",int(entry.get("views",8))>=64)
+		mat.set_shader_parameter("blend_views",true) # 8-view atlases snapped 45 degrees at a time
 		var name: String=kind.trim_prefix("tf3_")
 		mat.set_shader_parameter("colour_atlas",load(ROOT+"impostors/"+name+"_albedo.png"))
 		mat.set_shader_parameter("normal_atlas",load(ROOT+"impostors/"+name+"_normal.png"))
@@ -55,6 +55,8 @@ static func levels(kind: String) -> Array:
 	elif name in ["KR_U01","KR_U02","KR_U03"]:distance=650.0
 	elif name.begins_with("BLD_"):distance=380.0
 	return [{kind=kind,begin=0.0,end=distance}]
+
+const LOD_FADE:=3.0
 
 static func flush(library,kind: String) -> void:
 	var chain:=levels(kind)
@@ -82,7 +84,10 @@ static func flush(library,kind: String) -> void:
 			node.name=("Impostor_" if part.impostor else "Trackside_")+kind
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",part.impostor)
 			node.visibility_range_begin=part.begin;node.visibility_range_end=part.end
-			node.visibility_range_begin_margin=12;node.visibility_range_end_margin=12
+			# Godot fades visibility ranges with a screen-space dither, which
+			# sparkles on a moving camera (no TAA). Keep each LOD hand-over band
+			# short: the shimmer the user saw just before trees sharpened.
+			node.visibility_range_begin_margin=LOD_FADE;node.visibility_range_end_margin=LOD_FADE
 			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			if part.get("shadow",false):
 				node.name="TreeShadow_"+kind;node.set_meta("scenery_shadow",true)

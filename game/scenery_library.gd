@@ -11,6 +11,7 @@ var placements := {}
 var far_placements := {} # impostor-only canopy beyond the detailed corridor
 var counts := {}
 var impostors := {}
+const LOD_FADE := 6.0 # dithered fade band at the billboard/mesh switch; wide bands shimmered
 const TREES := {
 	"coconut_palm":Vector2(13.644375,6.201989),
 	"young_palm":Vector2(12.346182,3.796909),
@@ -209,7 +210,7 @@ func _flush_geometry() -> void:
 				batch.position=group.origin
 				batch.multimesh=mm
 				batch.visibility_range_end=_range(kind)
-				batch.visibility_range_end_margin=28 if TREES.has(kind) else 35
+				batch.visibility_range_end_margin=LOD_FADE if TREES.has(kind) else 35
 				if TREES.has(kind) or kind in ["verge_patch","coastal_grass","rice_green","rice_ripe","banana_clump"]: batch.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 				if kind in ["grass_tuft","verge_patch","coastal_grass","reeds","rice_green","rice_ripe"]: batch.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				if kind in ["mango_tree","rain_tree"]: batch.lod_bias=1.0
@@ -244,6 +245,10 @@ func _impostor_mesh(kind: String) -> QuadMesh:
 	var mat:=ShaderMaterial.new()
 	mat.shader=load("res://game/shaders/scenery_impostor.gdshader")
 	mat.set_shader_parameter("centre_y",0.0)
+	# Only 8 baked views (45 degrees apart): crossfade neighbouring views. Snapping
+	# made crowns jump as a train passed, which read as shimmer just before the
+	# billboard handed over to the full tree.
+	mat.set_shader_parameter("blend_views",true)
 	mat.set_shader_parameter("colour_atlas",load(ROOT+"impostors/"+kind+"_albedo.png"))
 	mat.set_shader_parameter("normal_atlas",load(ROOT+"impostors/"+kind+"_normal.png"))
 	mesh.material=mat
@@ -262,7 +267,8 @@ func _flush_tree(kind: String) -> void:
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",silhouette)
 			node.visibility_range_begin=_range(kind) if silhouette else 0
 			node.visibility_range_end=2700 if silhouette else _range(kind)
-			node.visibility_range_begin_margin=28;node.visibility_range_end_margin=180 if silhouette else 28
+			# Short dithered hand-over between billboard and tree (see LOD_FADE).
+			node.visibility_range_begin_margin=LOD_FADE;node.visibility_range_end_margin=180 if silhouette else LOD_FADE
 			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			if silhouette:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			view.root.add_child(node)
