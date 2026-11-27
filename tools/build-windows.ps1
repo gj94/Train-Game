@@ -81,10 +81,12 @@ try {
     }
     # Preserve exact exported resource bytes, but isolate stable bulk assets
     # from scripts/UI. The bootstrap mounts only the packs in its own index.
-    $sourcePack = Join-Path $projectRoot ".local/split-source-$BuildName.pck"
+    # The unsplit pack is ~8 GB. Stage it on the system temp drive so the
+    # project drive needs room for only one copy of the build.
+    $sourcePack = Join-Path ([IO.Path]::GetTempPath()) "split-source-$BuildName.pck"
     Move-Item -LiteralPath (Join-Path $buildRoot 'TrainGame.pck') -Destination $sourcePack -Force
     & node.exe (Join-Path $PSScriptRoot 'updater/split-packs.mjs') $sourcePack $buildRoot
-    if ($LASTEXITCODE -ne 0) { throw 'Stable pack partitioning failed. Original export remains in .local.' }
+    if ($LASTEXITCODE -ne 0) { throw "Stable pack partitioning failed. Original export remains at $sourcePack." }
     Remove-Item -LiteralPath $sourcePack
     & $engine --headless --path $projectRoot --script res://tools/write_export_notices.gd -- "res://export/$BuildName/ENGINE-LICENSES.txt"
     if ($LASTEXITCODE -ne 0) { throw 'Writing engine notices failed.' }
