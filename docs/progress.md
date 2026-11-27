@@ -1,3 +1,9 @@
+## 28 November 2026 (late night) - R55 playtest fixes: pass-by boom and clacks
+
+- User playtest of R55: the nose boom was too loud, and from a seat a passing train's clacks were only heard for its final 3 coaches.
+- Boom 9 dB quieter. Root cause of the missing sound: long rakes had no rolling voice past their 18th bogie (polyphony slots were still held by stopped voices at setup). Fixed. A train heard from inside another vehicle now has rolling −6 dB and clacks +4 dB, so the clatter is audible along the whole train. Details in `docs/journey-audio-and-comfort.md`. 1050 tests pass.
+- Playtest: sit in a K1 seat while a long train passes on the next track. Clacks should run from the loco to the last coach, and the boom should be a firm thump, not a bang.
+
 ## 28 November 2026 (night) - R54 published; pass-by sounds
 
 - R54 (real people + lighting) is on the LAN share as Update & Play sequence 55; no ZIP (user request). Build and publish took 5 minutes.

@@ -37,6 +37,11 @@ const MAX_SQUEAL_VOICES := 12
 # Native impacts already stop at 1.6 km. This guard also covers a fast listener
 # approaching during the ~4.7 s propagation delay and short start lookahead.
 const IMPACT_PREFETCH_DISTANCE := 2600.0
+# Another train heard from inside a coach or cab: the shell blocks its broadband
+# rolling roar more than the low, impulsive wheel-joint thumps, so the clatter
+# stays audible along the whole passing rake instead of drowning in the roar.
+const REMOTE_SHELL_ROLLING_DB := -6.0
+const REMOTE_SHELL_IMPACT_DB := 4.0
 var culled_impacts := 0
 var last_process_ms := 0.0
 signal contact_event(event: Dictionary)
@@ -95,11 +100,7 @@ func setup(t: Train,w: RailWorld,listener: Node3D,axles: Array) -> void:
 	# Desktop streaming ignores play_stream's per-substream bus argument.
 	# Route the owning AudioStreamPlayer so the shelf reaches the actual PCM.
 	_rolling.bus=rolling_bus
-	for i in _bogies.size():
-		var b: Dictionary=_bogies[i]
-		for id in b.ids: _roll_pb.stop_stream(id)
-		b.ids=[]
-		for side in 2: b.ids.append(_roll_pb.play_stream(_rolling_waves[side],fmod(i*.731,8),-100,1,0,rolling_bus))
+	_restart_rolling(rolling_bus)
 	for i in 4:
 		var pair := []
 		for side in ["left","right"]:
@@ -118,12 +119,19 @@ func set_axles(axles: Array) -> void:
 			if detail.car==b.car and absf(detail.x-b.x)<.00001: b.merge(detail,true); break
 	_bogies.sort_custom(func(a,b): return a.x<b.x)
 	# set_axles after setup must also preserve the rolling filter route.
-	if _hiss!=null:
-		for i in _bogies.size():
-			var b: Dictionary=_bogies[i]
-			for id in b.ids: _roll_pb.stop_stream(id)
-			b.ids=[]
-			for side in 2: b.ids.append(_roll_pb.play_stream(_rolling_waves[side],fmod(i*.731,8),-100,1,0,_buses[0]))
+	if _hiss!=null:_restart_rolling(_buses[0])
+
+## Starts one looping rolling voice per bogie side on a fresh playback. Stopped
+## polyphonic streams keep their slots until the next mix, so re-adding voices
+## after stop_stream() overflowed the pool and left long rakes silent past
+## their 18th bogie.
+func _restart_rolling(bus_name: String) -> void:
+	_rolling.stop();_rolling.stream.polyphony=maxi(128,_bogies.size()*2+8)
+	_rolling.play();_roll_pb=_rolling.get_stream_playback()
+	for i in _bogies.size():
+		var b: Dictionary=_bogies[i]
+		b.ids=[]
+		for side in 2: b.ids.append(_roll_pb.play_stream(_rolling_waves[side],fmod(i*.731,8),-100,1,0,bus_name))
 
 func reset_positions() -> void:
 	super.reset_positions()
@@ -172,6 +180,10 @@ func _onboard() -> bool:
 
 func _passenger() -> bool:
 	return "mode" in camera and (camera.mode==2 or (camera.mode==4 and camera.get_meta("passenger_interior",false)))
+
+## True while the listener sits inside another train's coach or cab.
+func remote_enclosed() -> bool:
+	return game!=null and game.train!=train and _onboard() and bool(listening.get("inside",false))
 
 func _enclosed_cab() -> bool:
 	return _onboard() and not _passenger() and not ("mode" in camera and camera.mode==3)
@@ -336,6 +348,7 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	var gain: float=identity.load*contact.strength*Data.MASTER*track_level
 	if identity.order==1: gain*=db_to_linear(clang_balance_db)
 	if _passenger(): gain*=sqrt(2)
+	if remote_enclosed(): gain*=db_to_linear(REMOTE_SHELL_IMPACT_DB)
 	if not _owner_context.is_empty() and _owner_context.owner==self and train.speed>.01:
 		var leading := -1
 		var balance := false
@@ -483,12 +496,13 @@ func _update_rolling(v: float,delta: float) -> void:
 	_hiss_db=lerpf(_hiss_db,mix.y,1-exp(-delta/.08))
 	# Godot's shelf gain is RBJ A=10^(dB/40), not the amplitude ratio.
 	if _hiss!=null: _hiss.gain=pow(10,_hiss_db/40)
+	var shell := db_to_linear(REMOTE_SHELL_ROLLING_DB) if remote_enclosed() else 1.0
 	for i in _bogies.size():
 		var b: Dictionary=_bogies[i]
 		b.position=b.position.lerp(b.target,1-exp(-delta/(.008 if _onboard() else .04))) if b.started else b.target
 		b.started=true
 		b.pitch=lerpf(b.pitch,source_pitch(b.target,b.velocity,true),1-exp(-delta/.04))
-		var gains := Acoustics.stereo(b.position,_ear.position,_ear.forward,_ear.up,600)*_roll_gain*Data.MASTER*track_level*received().x
+		var gains := Acoustics.stereo(b.position,_ear.position,_ear.forward,_ear.up,600)*_roll_gain*Data.MASTER*track_level*received().x*shell
 		for side in 2:
 			_roll_pb.set_stream_volume(b.ids[side],linear_to_db(maxf(gains[side],.000001)))
 			_roll_pb.set_stream_pitch_scale(b.ids[side],b.pitch)

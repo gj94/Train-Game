@@ -13,6 +13,8 @@ var duration:=240.0
 var view_mode:="passenger"
 var report:={events=[],bins=[],failures=[]}
 var air_capture: AudioEffectCapture
+const METERED:=["RailImpacts","RailRolling","TrainWind","PassingAir","CoachBody","Master"]
+var meter:={}
 
 func _initialize() -> void:call_deferred("run")
 func frames(count: int=5) -> void:
@@ -55,23 +57,55 @@ func run() -> void:
 			var last: Dictionary=seen.get(key,{pulses=0,sucks=0})
 			if node.pulses>last.pulses or node.sucks>last.sucks:
 				var listener: Vector3=game.cam.global_position
+				var cars:={}
+				var sound=game.train_audio.get(key)
+				if sound!=null and node.sucks>last.sucks:
+					# Wheel impacts of the passing train during its pass, per vehicle.
+					var span: float=node.view.train.length/maxf(1.0,absf(node.last_closing))+3.0
+					for e in sound.debug_events:
+						if sound._time-e.arrival>span:continue
+						var car:=str(sound._identities[e.axle].vehicle)
+						var c: Dictionary=cars.get(car,{heard=0,virtual=0})
+						c["virtual" if e.virtual else "heard"]+=1;cars[car]=c
 				report.events.append({clock=w.clock_text(),train=key,kind="pulse" if node.pulses>last.pulses else "suck",
 					pulse_db=node.last_pulse_db,other_speed_kmh=absf(node.view.train.speed)*3.6,own_speed_kmh=absf(game.train.speed)*3.6,
 					distance=node.view.motion.point(0).distance_to(listener),view=game.cam.mode,
-					lateral=node.last_lateral,closing_kmh=node.last_closing*3.6,inside_response=node.last_response,peak_hiss_db=node.peak_hiss_db})
+					lateral=node.last_lateral,closing_kmh=node.last_closing*3.6,inside_response=node.last_response,peak_hiss_db=node.peak_hiss_db,impacts_by_car=cars})
 				print("PASSING ",JSON.stringify(report.events[-1]))
 			seen[key]={pulses=node.pulses,sucks=node.sucks}
+		for name in METERED:
+			var bus_index:=AudioServer.get_bus_index(name)
+			if bus_index<0:continue
+			var peak:=maxf(AudioServer.get_bus_peak_volume_left_db(bus_index,0),AudioServer.get_bus_peak_volume_right_db(bus_index,0))
+			meter[name]=maxf(meter.get(name,-200.0),peak)
 		var wall:=(Time.get_ticks_msec()-began)*.001
 		if wall<next_bin:continue
-		next_bin=wall+.5
+		next_bin=wall+.25
 		var rms:=0.0
 		if air_capture!=null:
 			var pcm: PackedVector2Array=air_capture.get_buffer(air_capture.get_frames_available())
 			var total:=0.0
 			for sample in pcm:total+=sample.length_squared()*.5
 			rms=sqrt(total/maxi(1,pcm.size()))
-		report.bins.append({clock=w.clock_seconds(),air_rms=rms,own_speed_kmh=absf(game.train.speed)*3.6})
+		report.bins.append({clock=w.clock_seconds(),air_rms=rms,own_speed_kmh=absf(game.train.speed)*3.6,peak_db=meter.duplicate(),rolling=_rolling_probe(game)})
+		meter.clear()
 	if report.events.is_empty():report.failures.append("No pass-by cue fired in "+str(duration)+" s")
+	for id in game.train_audio:
+		var sound=game.train_audio[id]
+		var dead:=0
+		for b in sound._bogies:if -1 in b.ids:dead+=1
+		if dead>0:report.failures.append("%s: %d of %d bogies have no rolling voice"%[id,dead,sound._bogies.size()])
 	FileAccess.open(folder+"/report-"+view_mode+".json",FileAccess.WRITE).store_string(JSON.stringify(report,"\t"))
 	print("PASSING_END events=",report.events.size()," failures=",report.failures)
 	quit(0 if report.failures.is_empty() else 1)
+
+func _rolling_probe(game) -> Dictionary:
+	var sound=game.train_audio.get("B002")
+	if sound==null or sound._bogies.is_empty():return {}
+	var dead:=0;var near:=-1;var best:=INF
+	for i in sound._bogies.size():
+		var b: Dictionary=sound._bogies[i]
+		if -1 in b.ids:dead+=1
+		var d: float=b.position.distance_to(sound._ear.position)
+		if d<best:best=d;near=i
+	return {bogies=sound._bogies.size(),dead=dead,nearest=near,distance=best,roll_gain=sound._roll_gain,received=sound.received().x,car=sound._bogies[near].car}

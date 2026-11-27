@@ -65,6 +65,18 @@ gives about −17.6 / −21.6 dB. B012 meeting a moving K1 head-on (both 98.6 km
 197 km/h) gives −3.3 dB from a passenger seat. No recorded state has a same-direction
 overtake with both trains moving; unit tests cover its weaker pulse and softer rush.
 
+R55 playtest fixes (R56): the nose boom was too loud and a passing train's clacks
+were only heard for its last few coaches. The pulse is now 9 dB quieter
+(`PULSE_TRIM_DB`; B002 case about −14 dB at a seat, −22.5 dB in the cab). The
+clacks had two causes. First, setup restarted the rolling voices while the old ones
+still held polyphony slots, so only the first 18 bogies of a long rake had a rolling
+voice (`_restart_rolling` now uses a fresh playback). Second, with the roar restored,
+it sat 5–10 dB above the clack peaks. Another train heard from inside a coach or cab
+now gets rolling −6 dB and impacts +4 dB (`REMOTE_SHELL_*` in `platform_audio.gd`),
+because the shell blocks broadband roar more than low wheel thumps. Clack peaks now
+match or beat the roar along all 23 vehicles of B002. The check tool reports
+per-bus peaks and fails if any bogie has no rolling voice.
+
 
 The 26 October development changes make rail sound stronger and less muffled
 near coach ends and gangways, where the neighboring bogies are close. Closed

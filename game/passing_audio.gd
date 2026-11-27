@@ -9,6 +9,7 @@ const Layers := preload("res://game/audio_layers.gd")
 const Space := preload("res://game/listening_space.gd")
 const LATERAL_LIMIT := 14.0     # metres beside the passing train's path
 const HISS_LATERAL := 9.0
+const PULSE_TRIM_DB := 9.0       # R55 playtest: the nose boom was far too loud
 var game
 var view
 var track
@@ -93,7 +94,7 @@ func _process(delta: float) -> void:
 		var strength:=pulse_strength(closing,lateral)*shell_transmission(response.x)
 		if strength>.02:
 			pulse.global_position=nose+Vector3.UP*1.5
-			pulse.volume_db=linear_to_db(strength)
+			pulse.volume_db=linear_to_db(strength)-PULSE_TRIM_DB
 			last_lateral=lateral;last_closing=closing;last_response=response.x
 			pulse.pitch_scale=clampf(.85+absf(closing)/120.0,.85,1.25)
 			pulse.play();pulses+=1;last_pulse_db=pulse.volume_db
