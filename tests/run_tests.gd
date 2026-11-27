@@ -12,14 +12,29 @@ func _initialize() -> void:
 func run_tests() -> void:
 	var timings := []
 	var filter := ""
+	# --shard=i/n runs every n-th test file starting at i (0-based), so
+	# tools/run-tests-parallel.ps1 can spread files over several processes.
+	var shard := 0
+	var shards := 1
+	var files_arg := ""
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--filter="): filter=arg.trim_prefix("--filter=")
+		if arg.begins_with("--shard="):
+			var parts: PackedStringArray=arg.trim_prefix("--shard=").split("/")
+			shard=int(parts[0]);shards=maxi(1,int(parts[1]))
+		if arg.begins_with("--files="): files_arg=arg.trim_prefix("--files=")
 	var failures := 0
 	var passes := 0
 	var dir := DirAccess.open("res://tests")
-	for file in dir.get_files():
-		if not (file.begins_with("test_") and file.ends_with(".gd")):
-			continue
+	var names: Array=Array(dir.get_files()).filter(func(f):return f.begins_with("test_") and f.ends_with(".gd"))
+	names.sort()
+	if not files_arg.is_empty():
+		var wanted: Array=Array(files_arg.split(","))
+		names=names.filter(func(f):return f in wanted)
+	var index := -1
+	for file in names:
+		index += 1
+		if files_arg.is_empty() and index % shards != shard: continue
 		if not filter.is_empty() and not file.contains(filter): continue
 		var script = load("res://tests/" + file)
 		if script == null or not script.can_instantiate():

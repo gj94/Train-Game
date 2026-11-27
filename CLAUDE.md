@@ -31,7 +31,8 @@ a new random assignment or a solo fleet drive.
 
 ## Commands (run from project root, `$g` = Godot console exe above)
 - Import / refresh: `& $g --headless --path . --import`
-- Tests: `& $g --headless --path . --script res://tests/run_tests.gd` (exit code 0 = all pass)
+- Tests (parallel, ~1 min): `powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-tests-parallel.ps1` (exit 0 = all pass; logs in `.local/test-shards/`)
+- Tests (serial, ~8 min, or one file): `& $g --headless --path . --script res://tests/run_tests.gd [-- --filter=name]`
 - Open editor (user): `& "<...>_win64.exe" --path . -e`
 
 ## Git
