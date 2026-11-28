@@ -59,7 +59,7 @@ func finish(parent: Node3D,materials: Dictionary,label: String) -> void:
 		if kind=="wire_shadow":
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			node.set_meta("ohe_shadow",true)
-		elif kind=="wire" and surfaces.has("wire_shadow"):
+		elif kind=="wire":
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		parent.add_child(node)
 	surfaces.clear()

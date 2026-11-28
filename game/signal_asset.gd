@@ -54,7 +54,7 @@ static func build(parent: Node3D) -> Array:
 		# The central illuminated disc is approximately 125 mm across close up.
 		var lamp:=MeshInstance3D.new();var quad:=QuadMesh.new();quad.size=Vector2(.18,.18)
 		lamp.mesh=quad;lamp.rotation.y=PI;lamp.position=Vector3(0,6.1-i*.5,-.213)
-		lamp.custom_aabb=AABB(Vector3(-3.5,-3.5,-.1),Vector3(7,7,.2))
+		lamp.custom_aabb=AABB(Vector3(-14,-14,-.1),Vector3(28,28,.2))
 		lamp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		lamp.material_override=unlit;parent.add_child(lamp);lamps.append(lamp)
 	return lamps

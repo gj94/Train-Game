@@ -34,7 +34,9 @@ func build_station(index: int) -> Dictionary:
 	origin=Vector3(floorf(station.origin.x/256)*256,0,floorf(station.origin.z/256)*256)
 	root=Node3D.new(); root.name="Station_"+station.code
 	batch=MeshBuilder.new()
+	var furnished:={}
 	for face in preload("res://sim/platform_faces.gd").entries(station):
+		preload("res://game/station_furniture.gd").draw(batch,root,graph,station,face,origin,furnished)
 		var road: String=face.edge
 		var detail: Dictionary=face
 		var side: float=detail.platform_side
@@ -177,11 +179,9 @@ func build_ohe(eid: String,start: float,end: float,ohe_layout) -> Dictionary:
 		for j in range(1,span.contacts.size()):
 			batch.beam("wire",span.contacts[j-1],span.contacts[j],.012)
 			batch.beam("wire",span.messengers[j-1],span.messengers[j],.012)
-			# A 12 mm wire repeatedly falls between shadow-map samples. Use a
-			# small conservative caster, invisible to cameras, on the SAME path.
-			# This replaces its shadow draw, without widening the visible wire.
-			batch.beam("wire_shadow",span.contacts[j-1],span.contacts[j],.04)
-			batch.beam("wire_shadow",span.messengers[j-1],span.messengers[j],.04)
+			# No sun shadow: 6 m up, the sun's disc blurs a 12 mm wire's umbra
+			# away (penumbra ~5.6 cm), and any caster thin enough to match
+			# aliased into stair-stepped lines across platforms (Nov 2026).
 		for dropper in span.droppers:batch.beam("wire",dropper[0],dropper[1],.009)
 
 	for support in ohe_layout.plans(eid,start,end,origin):

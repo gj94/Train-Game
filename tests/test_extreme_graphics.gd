@@ -14,7 +14,8 @@ const LEGACY_HIGH := {
 	building_distance=1.0,mesh_detail=1.0,train_detail=1.0,passengers=1.0,
 	surface_detail=false,sky_detail=false,reflections=false,station_shadows=false,
 	distant_hills=true, # added 26 Nov 2026; old preference files lack it
-	gi=true,volumetric_fog=true # added 28 Nov 2026 (lighting rework)
+	gi=true,volumetric_fog=true, # added 28 Nov 2026 (lighting rework)
+	taa=true # added 29 Nov 2026 (fidelity pass); old preference files lack it
 }
 const LEGACY_OVERRIDES := {
 	High={},
@@ -155,7 +156,7 @@ func test_old_preferences_migrate_without_enabling_extreme():
 		var expected := legacy_values(label)
 		var config := ConfigFile.new()
 		for key in expected:
-			if key not in ["surface_detail","sky_detail","reflections","station_shadows","distant_hills","gi","volumetric_fog"]:config.set_value("graphics",key,expected[key])
+			if key not in ["surface_detail","sky_detail","reflections","station_shadows","distant_hills","gi","volumetric_fog","taa"]:config.set_value("graphics",key,expected[key])
 		if config.save(settings.settings_path)!=OK:
 			failure="Could not write isolated old-format preference fixture"
 			break
@@ -887,7 +888,7 @@ func test_station_shadow_properties_follow_physical_sites_across_rank_three_four
 	var per_site:={}
 	var initial_rank_three:=Vector3.ZERO
 	var initial_rank_four:=Vector3.ZERO
-	var ok:=pool.lights.size()==24
+	var ok:=pool.lights.size()==pool.MAX_LIGHTS
 	for pass_index in 4:
 		var observer:=Vector3(-.1 if pass_index%2==0 else .1,0,0)
 		pool.update(observer,Vector3.ZERO,1.0,Callable(),true)
@@ -903,8 +904,8 @@ func test_station_shadow_properties_follow_physical_sites_across_rank_three_four
 		for light in pool.lights:
 			ok=ok and light.shadow_enabled and is_equal_approx(light.light_size,.12)
 			ok=ok and is_equal_approx(light.shadow_blur,1.5) and light.distance_fade_shadow==20
-			ok=ok and light.distance_fade_enabled and light.distance_fade_begin==90
-			ok=ok and light.distance_fade_length==40 and light.omni_range==15
+			ok=ok and light.distance_fade_enabled and light.distance_fade_begin==pool.LIGHT_RADIUS-60
+			ok=ok and light.distance_fade_length==55 and light.omni_range==(17.0 if light.visible else 15.0)
 			if not light.visible:continue
 			var properties:=station_shadow_values(light)
 			properties.merge(station_lighting_values(light))

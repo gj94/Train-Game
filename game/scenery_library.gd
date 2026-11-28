@@ -11,7 +11,7 @@ var placements := {}
 var far_placements := {} # impostor-only canopy beyond the detailed corridor
 var counts := {}
 var impostors := {}
-const LOD_FADE := 6.0 # dithered fade band at the billboard/mesh switch; wide bands shimmered
+const LOD_FADE := 16.0 # dithered fade band at the billboard/mesh switch; temporal AA blends it (6 m without TAA shimmered less)
 const TREES := {
 	"coconut_palm":Vector2(13.644375,6.201989),
 	"young_palm":Vector2(12.346182,3.796909),

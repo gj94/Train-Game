@@ -14,7 +14,14 @@ uniform vec3 mortar_colour : source_color = vec3(.55, .52, .48);
 varying vec3 wpos;
 varying vec3 wnormal;
 
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+// Integer lattice hash: bit-identical for shared cell corners at any
+// coordinate size (sin-based hashes lose precision far from the origin).
+float hash(vec2 p) {
+	uvec2 q = uvec2(ivec2(floor(p + .5)) + ivec2(1 << 20));
+	uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+	h ^= h >> 16u; h *= 0x7feb352du; h ^= h >> 15u; h *= 0x846ca68bu; h ^= h >> 16u;
+	return float(h) * (1.0 / 4294967295.0);
+}
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

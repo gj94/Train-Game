@@ -6,6 +6,7 @@ const OPTIONS := {
 	"scale": {group="display",label="3D render scale",values=[0.5,0.67,0.75,0.85,1.0],labels=["50%","67%","75%","85%","100% / native"],default=1.0,help="Lower resolution reduces GPU pixel work. FSR spatial upscaling is used below native; menus stay sharp at full resolution."},
 	"msaa": {group="display",label="Edge anti-aliasing",values=[0,1,2,3],labels=["Off","2× MSAA","4× MSAA","8× MSAA"],default=3,help="Smooths rails, wires and silhouettes. 8× is expensive, particularly at high resolution."},
 	"fxaa": {group="display",label="FXAA",values=[false,true],labels=["Off","On"],default=true,help="A lightweight smoothing pass. Can soften small details; works alongside MSAA."},
+	"taa": {group="display",label="Temporal anti-aliasing",values=[false,true],labels=["Off","On"],default=true,help="Steadies shimmering foliage, fences and distant detail, and turns distance-based detail hand-overs into smooth blends instead of a sparkling dither. Slight softening in motion."},
 	"vsync": {group="display",label="V-sync",values=[false,true],labels=["Off","On"],default=true,help="Prevents screen tearing. Disable to measure uncapped performance."},
 	"fps": {group="display",label="Frame limit",values=[0,30,60,90,120,144],labels=["Unlimited","30 FPS","60 FPS","90 FPS","120 FPS","144 FPS"],default=0,help="Caps rendered frames to reduce heat and power use. Simulation speed is unchanged. V-sync may impose a lower limit."},
 	"shadows": {group="lighting",label="Shadow resolution",values=[0,2048,4096,8192],labels=["Off","2048 / Low","4096 / Medium","8192 / High"],default=8192,help="Higher resolution sharpens shadows but consumes more GPU time and memory. Off removes sun shadows."},
@@ -84,6 +85,7 @@ func apply() -> void:
 	vp.scaling_3d_scale=values.scale
 	vp.msaa_3d=values.msaa
 	vp.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA if values.fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.use_taa=values.taa
 	vp.mesh_lod_threshold=values.mesh_detail
 	Engine.max_fps=values.fps
 	if DisplayServer.get_name()!="headless":

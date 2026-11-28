@@ -56,7 +56,7 @@ static func levels(kind: String) -> Array:
 	elif name.begins_with("BLD_"):distance=380.0
 	return [{kind=kind,begin=0.0,end=distance}]
 
-const LOD_FADE:=3.0
+const LOD_FADE:=10.0 # dithered hand-over; temporal AA blends it (was 3 m without TAA)
 
 static func flush(library,kind: String) -> void:
 	var chain:=levels(kind)

@@ -1,18 +1,33 @@
 extends RefCounted
-## Two instanced fixture draws and a bounded pool of nearby, default shadow-free lights.
-## Absolute site datums follow platform/canopy geometry; no worker/scene searches.
-const MAX_LIGHTS := 24
-const MAX_FIXTURES := 96
-const RADIUS := 280.0
+## Station lighting: instanced canopy fittings and platform lamp posts, a bounded
+## pool of nearby shadow-free lights, and a far glow layer so a lit station reads
+## as one from kilometres away. Absolute site datums follow platform/canopy
+## geometry; no worker/scene searches.
+const MAX_LIGHTS := 48
+const MAX_FIXTURES := 640
+const MAX_GLOWS := 1400
+const RADIUS := 1300.0 # fittings and posts drawn
+const GLOW_RADIUS := 2800.0
+const LIGHT_RADIUS := 210.0
+const POST_SPACING := 22.0
+const POST_HEIGHT := 6.1 # lamp head above platform surface
+const ARM := .95
 var groups: Array=[]
 var lights: Array[OmniLight3D]=[]
 var housings: MultiMeshInstance3D
 var lenses: MultiMeshInstance3D
+var posts: MultiMeshInstance3D
+var post_lenses: MultiMeshInstance3D
+var glows: MultiMeshInstance3D
 var lens_material: StandardMaterial3D
+var glow_material: ShaderMaterial
 var active_lights:=0
 var visible_fixtures:=0
+var visible_posts:=0
+var visible_glows:=0
 var _last_wall:=-1000000
 var _origin:=Vector3(INF,0,0)
+var _observer:=Vector3(INF,0,0)
 var _night:=-1.0
 var _parent: Node3D
 
@@ -22,30 +37,52 @@ func _init(w: RailWorld,parent: Node3D) -> void:
 		if not station.get("passenger_open",true):continue
 		var sites:=[]
 		if w.scenery.get("geographic",false):
+			var Civil:=preload("res://game/station_platform_civil.gd")
 			for face: Dictionary in preload("res://sim/platform_faces.gd").entries(station):
 				var mid: float=w.graph.edges[face.edge].length*.5
 				var half:=48.0 if station.get("through_halt",false) else 180.0
-				if station.code=="VRLR":continue # Its authored shelters have other datums.
+				if station.code=="VRLR":half=0.0 # Its authored shelters have other datums.
 				var span:=preload("res://sim/berth_clearance.gd").platform_span(w,face.edge)
-				for s in range(ceili(mid-half),floori(mid+half),24):
-					if s<span.x or s>span.y:continue
-					if preload("res://game/station_platform_civil.gd").has_bridge(station) and s-mid>50 and s-mid<82:continue
+				var bridge:=func(s: float)->bool:return Civil.has_bridge(station) and s-mid>44 and s-mid<88
+				if half>0:
+					for s in range(ceili(mid-half),floori(mid+half),24):
+						if s<span.x or s>span.y or bridge.call(s):continue
+						var forward:=w.graph.tangent(face.edge,s,1)
+						var right:=forward.cross(Vector3.UP)
+						var at: Vector3=w.graph.position(face.edge,s)+right*face.platform_side*(2.02+face.platform_width*.5)
+						# Under the existing roof, beside its column, inside the platform.
+						at+=right*face.platform_side*minf(.65,face.platform_width*.2)+Vector3.UP*6.04
+						_add_site(sites,at,Basis.looking_at(forward))
+				# Lamp posts along the open platform beyond the shelters, as on any
+				# Indian Railways platform. Clear of the nameboards near each end.
+				var half_platform: float=(span.y-span.x)*.5
+				var boards:=[mid-maxf(0,half_platform-28),mid+maxf(0,half_platform-28)]
+				for s: float in post_positions(span,mid,half):
+					if bridge.call(s) or boards.any(func(b):return absf(s-b)<5.0):continue
 					var forward:=w.graph.tangent(face.edge,s,1)
 					var right:=forward.cross(Vector3.UP)
 					var at: Vector3=w.graph.position(face.edge,s)+right*face.platform_side*(2.02+face.platform_width*.5)
-					# Under the existing roof, beside its column, inside the platform.
-					at+=right*face.platform_side*minf(.65,face.platform_width*.2)+Vector3.UP*6.04
-					_add_site(sites,at,Basis.looking_at(forward))
+					at+=Vector3.UP*(1.26+POST_HEIGHT)
+					_add_site(sites,at,Basis.looking_at(forward),"post")
 		else:
 			for rect: Rect2 in station.get("platforms",[]):
 				for x in range(ceili(rect.position.x+24),floori(rect.end.x-24),24):
 					_add_site(sites,Vector3(x,station.origin.y+5.6,rect.get_center().y),Basis(Vector3.UP,PI*.5))
 		groups.append({code=station.get("code",station.name),origin=station.origin,sites=sites})
 	var metal:=StandardMaterial3D.new();metal.albedo_color=Color(.22,.25,.27);metal.metallic=.6;metal.roughness=.6
+	var galvanised:=StandardMaterial3D.new();galvanised.albedo_color=Color(.52,.54,.53);galvanised.metallic=.75;galvanised.roughness=.48
 	lens_material=StandardMaterial3D.new();lens_material.albedo_color=Color(.82,.86,.84)
 	lens_material.emission_enabled=true;lens_material.emission=Color(1.0,.89,.7)
-	housings=_instances("StationLightHousings",Vector3(.28,.12,1.15),metal)
-	lenses=_instances("StationLightLenses",Vector3(.21,.025,1.03),lens_material)
+	var box:=BoxMesh.new();box.size=Vector3(.28,.12,1.15)
+	housings=_instances("StationLightHousings",box,metal,MAX_FIXTURES)
+	box=BoxMesh.new();box.size=Vector3(.21,.025,1.03)
+	lenses=_instances("StationLightLenses",box,lens_material,MAX_FIXTURES)
+	posts=_instances("StationLampPosts",_post_mesh(),galvanised,MAX_FIXTURES)
+	post_lenses=_instances("StationLampPostLenses",_post_lens_mesh(),lens_material,MAX_FIXTURES)
+	glow_material=ShaderMaterial.new();glow_material.shader=preload("res://game/shaders/lamp_glow.gdshader")
+	var quad:=QuadMesh.new();quad.size=Vector2(1,1)
+	glows=_instances("StationLampGlows",quad,glow_material,MAX_GLOWS)
+	glows.custom_aabb=AABB(Vector3(-1e5,-1e4,-1e5),Vector3(2e5,2e4,2e5))
 	for i in MAX_LIGHTS:
 		var light:=OmniLight3D.new();light.name="StationLight%d" % i
 		# Presentation-only rank in the existing nearest-first light pool.
@@ -55,14 +92,47 @@ func _init(w: RailWorld,parent: Node3D) -> void:
 		# Pools of light under each fitting, not one even wash along the platform.
 		light.light_color=Color(1.0,.94,.84);light.omni_range=15;light.omni_attenuation=1.7
 		light.shadow_enabled=false;light.visible=false
-		light.distance_fade_enabled=true;light.distance_fade_begin=90;light.distance_fade_length=40
+		light.distance_fade_enabled=true;light.distance_fade_begin=LIGHT_RADIUS-60;light.distance_fade_length=55
 		parent.add_child(light);lights.append(light)
 
-static func _add_site(sites: Array,position: Vector3,basis: Basis) -> void:
+## Chainages of the lamp posts on the open platform beyond the shelters.
+static func post_positions(span: Vector2,mid: float,half: float) -> Array:
+	var result:=[]
+	var runs:=[[span.x+6,mid-half-8],[mid+half+8,span.y-6]] if half>0 else [[span.x+6,span.y-6]]
+	for run in runs:
+		var length: float=run[1]-run[0]
+		if length<4:continue
+		var count:=maxi(1,ceili(length/POST_SPACING))
+		for k in count+1:result.append(lerpf(run[0],run[1],float(k)/float(count)))
+	return result
+
+static func _add_site(sites: Array,position: Vector3,basis: Basis,kind: String="canopy") -> void:
 	# Opposite faces of an island platform must not double the fixtures.
 	for site in sites:
-		if site.position.distance_squared_to(position)<4.0:return
-	sites.append({position=position,basis=basis})
+		if site.position.distance_squared_to(position)<(16.0 if kind=="post" else 4.0):return
+	sites.append({position=position,basis=basis,kind=kind})
+
+## Galvanised tubular post with a T-bracket and two LED floodlight heads,
+## origin at the lamp heads. Local X runs across the platform.
+static func _post_mesh() -> ArrayMesh:
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pole:=CylinderMesh.new();pole.top_radius=.055;pole.bottom_radius=.085;pole.height=POST_HEIGHT+.1;pole.radial_segments=10;pole.rings=1
+	st.append_from(pole,0,Transform3D(Basis.IDENTITY,Vector3(0,-(POST_HEIGHT+.1)*.5+.18,0)))
+	var plinth:=CylinderMesh.new();plinth.top_radius=.16;plinth.bottom_radius=.19;plinth.height=.35;plinth.radial_segments=10;plinth.rings=1
+	st.append_from(plinth,0,Transform3D(Basis.IDENTITY,Vector3(0,-POST_HEIGHT+.17,0)))
+	var arm:=BoxMesh.new();arm.size=Vector3(ARM*2+.1,.06,.06)
+	st.append_from(arm,0,Transform3D(Basis.IDENTITY,Vector3(0,.18,0)))
+	for x in [-ARM,ARM]:
+		var head:=BoxMesh.new();head.size=Vector3(.32,.09,.52)
+		st.append_from(head,0,Transform3D(Basis(Vector3.FORWARD,x*.12),Vector3(x,.12,0)))
+	return st.commit()
+
+static func _post_lens_mesh() -> ArrayMesh:
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for x in [-ARM,ARM]:
+		var lens:=BoxMesh.new();lens.size=Vector3(.26,.02,.44)
+		st.append_from(lens,0,Transform3D(Basis(Vector3.FORWARD,x*.12),Vector3(x,.07,0)))
+	return st.commit()
 
 func add_forecourts(w: RailWorld,station_sites: Dictionary) -> void:
 	for i in groups.size():
@@ -76,38 +146,78 @@ func add_forecourts(w: RailWorld,station_sites: Dictionary) -> void:
 				for z in [plan.front-4,plan.outer+1]:
 					var at: Vector3=plan.building+plan.basis*Vector3(x,4.91,z+.3)
 					_add_site(groups[i].sites,at,plan.basis)
+			# Wall floodlights wash the frontage, so the building reads at night.
+			var width: float=plan.footprint.x
+			var bays:=maxi(1,roundi((width-8.0)/14.0))
+			for k in bays+1:
+				var x: float=lerpf(-width*.5+4,width*.5-4,float(k)/float(bays)) if bays>0 else 0.0
+				_add_site(groups[i].sites,plan.building+plan.basis*Vector3(x,5.6,plan.front-1.4),plan.basis,"facade")
 
-func _instances(label: String,size: Vector3,material: Material) -> MultiMeshInstance3D:
-	var mesh:=BoxMesh.new();mesh.size=size;mesh.material=material
+func _instances(label: String,mesh: Mesh,material: Material,count: int) -> MultiMeshInstance3D:
+	if mesh is ArrayMesh:mesh.surface_set_material(0,material)
+	else:mesh.set("material",material)
 	var node:=MultiMeshInstance3D.new();node.name=label
 	var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh
-	mm.instance_count=MAX_FIXTURES;mm.visible_instance_count=0;node.multimesh=mm
+	mm.instance_count=count;mm.visible_instance_count=0;node.multimesh=mm
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_parent.add_child(node)
 	return node
 
 func update(observer: Vector3,origin: Vector3,night: float,available: Callable=Callable(),force: bool=false) -> void:
 	var now:=Time.get_ticks_msec()
-	if not force and now-_last_wall<250 and origin==_origin and is_equal_approx(night,_night):return
-	_last_wall=now;_origin=origin;_night=night
+	if not force and now-_last_wall<250 and origin==_origin and is_equal_approx(night,_night) and observer.distance_squared_to(_observer)<4.0:return
+	_last_wall=now;_origin=origin;_night=night;_observer=observer
 	var candidates:=[]
+	var far:=[]
 	for group in groups:
-		if group.origin.distance_squared_to(observer)>1100*1100:continue
+		if group.origin.distance_squared_to(observer)>(GLOW_RADIUS+900)*(GLOW_RADIUS+900):continue
 		if available.is_valid() and not available.call(group.code):continue
 		for site in group.sites:
 			var distance: float=site.position.distance_squared_to(observer)
 			if distance<RADIUS*RADIUS:candidates.append({site=site,distance=distance})
+			elif distance<GLOW_RADIUS*GLOW_RADIUS:far.append(site)
 	candidates.sort_custom(func(a,b):return a.distance<b.distance)
-	visible_fixtures=mini(MAX_FIXTURES,candidates.size());active_lights=0
-	for i in visible_fixtures:
+	var shown:=mini(MAX_FIXTURES,candidates.size())
+	visible_fixtures=0;visible_posts=0;visible_glows=0;active_lights=0
+	for i in shown:
 		var site: Dictionary=candidates[i].site
 		var pose:=Transform3D(site.basis,site.position-origin)
-		housings.multimesh.set_instance_transform(i,pose)
-		pose.origin.y-=.07;lenses.multimesh.set_instance_transform(i,pose)
-		if i<MAX_LIGHTS and night>.001 and candidates[i].distance<130*130:
+		var post: bool=site.get("kind","canopy")=="post"
+		if post:
+			posts.multimesh.set_instance_transform(visible_posts,pose)
+			post_lenses.multimesh.set_instance_transform(visible_posts,pose)
+			visible_posts+=1
+			for x in [-ARM,ARM]:_glow(pose.origin+site.basis.x*x+Vector3.UP*.02)
+		else:
+			housings.multimesh.set_instance_transform(visible_fixtures,pose)
+			pose.origin.y-=.07;lenses.multimesh.set_instance_transform(visible_fixtures,pose)
+			visible_fixtures+=1
+			_glow(pose.origin-Vector3.UP*.05)
+		if active_lights<MAX_LIGHTS and night>.001 and candidates[i].distance<LIGHT_RADIUS*LIGHT_RADIUS:
 			var light: OmniLight3D=lights[active_lights]
-			light.position=pose.origin-Vector3.UP*.18;light.light_energy=6.5*night;light.visible=true
+			light.position=pose.origin-Vector3.UP*(.35 if post else .18)
+			# Posts throw a wider pool from their greater height.
+			# Platforms are evenly bright under LED fittings; a gentler falloff
+			# lights the floor and platform edge, not just the roof above.
+			var facade: bool=site.get("kind","")=="facade"
+			light.omni_range=24.0 if post else (20.0 if facade else 17.0)
+			light.omni_attenuation=1.25
+			light.light_energy=(9.0 if post else (8.0 if facade else 6.0))*night;light.visible=true
 			active_lights+=1
+	for site in far:
+		if visible_glows>=MAX_GLOWS:break
+		if site.get("kind","canopy")=="post":
+			for x in [-ARM,ARM]:_glow(site.position-origin+site.basis.x*x)
+		else:_glow(site.position-origin-Vector3.UP*.12)
 	for i in range(active_lights,MAX_LIGHTS):lights[i].visible=false
 	housings.multimesh.visible_instance_count=visible_fixtures;lenses.multimesh.visible_instance_count=visible_fixtures
+	posts.multimesh.visible_instance_count=visible_posts;post_lenses.multimesh.visible_instance_count=visible_posts
+	glows.multimesh.visible_instance_count=visible_glows if night>.02 else 0
+	glows.visible=night>.02
 	lens_material.emission_energy_multiplier=7.0*night
+	glow_material.set_shader_parameter("energy",2.4*night)
+
+func _glow(at: Vector3) -> void:
+	if visible_glows>=MAX_GLOWS:return
+	glows.multimesh.set_instance_transform(visible_glows,Transform3D(Basis.IDENTITY,at))
+	visible_glows+=1

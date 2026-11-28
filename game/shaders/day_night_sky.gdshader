@@ -19,7 +19,15 @@ float hash31(vec3 p) {
 	p+=dot(p,p.yzx+19.19);
 	return fract((p.x+p.y)*p.z);
 }
-float hash21(vec2 p) { p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
+// Integer hash: a float hash of lattice corners is not bit-identical between
+// neighbouring cells on the GPU (fused multiply-adds round differently), which
+// tore the cloud noise into hard-edged shards along cell borders.
+float hash21(vec2 p) {
+	uvec2 q = uvec2(ivec2(floor(p + .5)) + ivec2(1 << 20));
+	uint h = (q.x * 1597334677u) ^ (q.y * 3812015801u);
+	h ^= h >> 16u; h *= 0x7feb352du; h ^= h >> 15u; h *= 0x846ca68bu; h ^= h >> 16u;
+	return float(h) * (1.0 / 4294967295.0);
+}
 float noise(vec2 p) {
 	vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f);
 	return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y);

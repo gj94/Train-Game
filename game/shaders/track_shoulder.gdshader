@@ -25,7 +25,11 @@ void fragment() {
 	}
 	vec2 p = wpos.xz / 3.0;
 	float gravel_w = smoothstep(0.55, 0.35, across + n * 0.2);
-	ALBEDO = mix(texture(soil_albedo, p).rgb * vec3(1.0, 0.92, 0.86), texture(gravel_albedo, p).rgb * 0.95, gravel_w);
+	// Spilled aggregate matches the adjacent ballast's tone (the bare texture
+	// read as a bright white apron beside every track).
+	vec3 spilled = texture(gravel_albedo, p).rgb;
+	spilled = mix(vec3(dot(spilled, vec3(.3,.59,.11))), spilled, .4) * vec3(.62,.61,.59);
+	ALBEDO = mix(texture(soil_albedo, p).rgb * vec3(1.0, 0.92, 0.86), spilled, gravel_w);
 	NORMAL_MAP = texture(soil_normal, p).rgb;
 	ROUGHNESS = 0.95;
 	if(extreme_detail>0.0) {

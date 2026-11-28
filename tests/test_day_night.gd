@@ -90,7 +90,7 @@ func test_detailed_route_fixtures_follow_canopies_and_platforms():
 				root.free();return "Fixture outside station: "+group.code
 	var observer: Vector3=w.stations[0].origin
 	pool.update(observer,Vector3.ZERO,1,Callable(),true)
-	var ok: bool=sites>100 and pool.active_lights>0 and pool.active_lights<=24
+	var ok: bool=sites>100 and pool.active_lights>0 and pool.active_lights<=pool.MAX_LIGHTS
 	root.free();return ok
 
 func test_direct_shadow_light_moves_between_cached_sky_updates():

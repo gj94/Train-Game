@@ -1,25 +1,37 @@
 shader_type spatial;
 render_mode unshaded, cull_back, depth_draw_never;
+global uniform float train_night_glow;
 uniform vec4 light_color : source_color = vec4(1.0,0.04,0.01,1.0);
 uniform bool lit = false;
-varying float expansion;
+varying float core_frac;
+varying float night_k;
+varying float far_k;
 void vertex() {
 	// A bounded optical footprint preserves a small bright source through pixel
 	// sampling/TAA. It is depth-tested, directional and never drawn through scenery.
+	// Real LED signal heads are sighted from well over a kilometre: hold the
+	// lit aspect at >= 7 px across, and at night surround it with a halo.
 	float distance_m = length((MODELVIEW_MATRIX * vec4(0.0,0.0,0.0,1.0)).xyz);
 	float pixel_width = 2.0 * distance_m / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
-	expansion = lit ? clamp(pixel_width * 4.5 / 0.18,1.0,38.0) : 1.0;
-	VERTEX.xy *= expansion;
+	night_k = clamp(train_night_glow / 1.8, 0.0, 1.0);
+	far_k = smoothstep(150.0, 900.0, distance_m);
+	float core_world = lit ? max(0.18, pixel_width * 7.0) : 0.18;
+	float quad_world = lit ? core_world * (1.0 + 1.5 * night_k + 0.5 * far_k) : 0.18;
+	quad_world = min(quad_world, 0.18 * 140.0);
+	core_frac = core_world / quad_world;
+	VERTEX.xy *= quad_world / 0.18;
 }
 void fragment() {
 	float radius = length(UV-vec2(0.5))*2.0;
-	float core = 1.0-smoothstep(0.54,0.79,radius);
-	float halo = (1.0-smoothstep(0.28,1.0,radius))*0.14;
+	float rc = radius / core_frac;
+	float core = 1.0-smoothstep(0.54,0.79,rc);
+	float halo = exp(-radius*radius*5.0) * (0.08 + 0.28*night_k + 0.08*far_k) * (1.0-core);
 	float facing = smoothstep(0.40,0.80,dot(normalize(NORMAL),normalize(VIEW)));
-	if (radius>1.0 || facing<0.01) discard;
+	if (rc>1.0 && !lit) discard;
+	if (facing<0.01) discard;
 	// Ribbed lens is visible close up; the unlit aperture remains dark.
-	float ribs = 0.94+0.06*sin(UV.y*130.0);
+	float ribs = 0.94+0.06*sin(UV.y*130.0/max(core_frac,0.05));
 	ALBEDO = lit ? light_color.rgb*ribs : vec3(0.018,0.024,0.026)*ribs;
-	EMISSION = lit ? light_color.rgb*2.8*core : vec3(0.0);
+	EMISSION = lit ? light_color.rgb*(mix(7.5,3.6,night_k)*core + 2.0*halo) : vec3(0.0);
 	ALPHA = (lit ? max(core,halo) : core)*facing;
 }
