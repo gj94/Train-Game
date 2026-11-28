@@ -1,3 +1,13 @@
+## 28 November 2026 (night) - station crossovers, one timetable (R60, local)
+
+- User: at double-line stations the Up and Down lines never met (each fanned into its own roads); in reality every platform is reachable from both lines. Asked for realism, more capacity, updated timetable/dispatcher, and to ship only the latest timetable and best dispatcher.
+- Verified first: 0 connected components mixing Up and Down track across 16 double-line stations.
+- Layout: `_crossovers()` in `sim/layouts/kerala_coast.gd`, two non-overlapping crossovers per double-line station end (72), explicit switch registration with straight normal legs. All 87 passenger roads reachable from and leading onto both lines (`tools/check_crossovers.gd`, `tests/test_station_crossovers.gd`). See `docs/station-crossovers.md`.
+- Dispatcher: `choose_platform` prefers own side (`OTHER_SIDE_COST` 60; opposite-side road counts as a loop); `_passing_road_available` stays own-side. Rewrote three tests that asserted the old separation (AMPA exit roads).
+- Timetable: planner treats roads serving both directions as one shared pool. Re-authored Coastal Overtakes (booked waits 20.9 -> 19.7 h, 142 planned overtakes), ran both full days (70 + 40 min wall) and installed: 144/144 complete, no safety events, 135 overtakes at 19 stations, worst endpoint delay 74.9 -> 33.5 min, longest wait 32.2 -> 25.5 min. `tools/check_crossover_use.gd`: 26 crossover traversals and 13 opposite-side stops in 3 h from 11:50, including V003 twice (only when its own side is full).
+- Only Coastal Overtakes ships (`persistence/operating_days.gd`); retired days removed from the export filter, build verifiers, tests and disk (`git rm`, about 5 GB). Road profiles regenerated. 1047 tests pass.
+- Playtest: see `docs/r60-release-notes.md`.
+
 ## 28 November 2026 (evening) - WAP-7 cab lighting and wear (R59, local)
 
 - The R58 interior work missed the driving cab: the K1 cab is the ported WAP-7, lit by the shared four-fixture rig (two lamps in the cabs, two in the machine room), and R58 had made it darker by day.
