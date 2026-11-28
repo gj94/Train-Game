@@ -1,3 +1,7 @@
+## R61 — Through Speed and Steadier Interior Shadows (local, 28 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R61-Windows/TrainGame.exe`. Parallel suite passed 1047; `-SkipTests` for the long-broken native checks. Notes: `docs/r61-release-notes.md`.
+
 ## R60 — Every Platform from Both Lines (published 28 November 2026)
 
 Published to http://192.168.8.123:8765/ as Update & Play sequence **59** (no ZIP), rebuilt with -Publish. Play folder: `export/TrainGame-Kerala-Coast-R60-Windows/TrainGame.exe`, from 37c47220, in 78 s; 3.6 GB (R59 was 8.4 GB: only Coastal Overtakes ships). The build ran the road gate and the Coastal Overtakes verifier; `-SkipTests` after the parallel suite passed 1047 on this source, because the native build checks (controller, fleet finish and others) have been failing since before R49. Notes: `docs/r60-release-notes.md`.
