@@ -12,20 +12,30 @@ extends RefCounted
 ## blocks, which hold one train at a time.
 
 const HEADWAY := 180.0       # seconds between same-direction trains at a station
+## A Vande Bharat gets a clear road: a lower-ranked train must be this far
+## ahead of it at every station, or stand in a loop while it passes (Nov 2026).
+const VB_CLEAR := 330.0
+const LONG_STAND := 2700.0   # seconds; single booked waits beyond this cost extra
 const BLOCK_MARGIN := 60.0   # seconds a single-line block stays protected after clearing
 const MAX_ITERATIONS := 400
 
 var stations: Array = []     # {code, s, roads={1:n,-1:n}, total}
 var single: Array = []       # single[i] true when station i..i+1 is single line
-var speeds: Array = []       # m/s allowance for segment i
+var speeds: Array = []       # m/s allowance for segment i at its full line speed
+var lines: Array = []        # m/s line speed of segment i
+## Speed restrictions by running direction: {1: [[from, to, limit m/s]], -1: [...]}.
+var restrictions := {1: [], -1: []}
+var direction := 1           # running direction of the train being timed
+var accel := .3              # m/s² of the train being timed, for restriction losses
 var planned: Array = []      # fixed train plans
 var unresolved: Array = []
 var log: Array = []      # every resolved conflict, for authoring reports
 
-func _init(station_rows: Array, single_segments: Array, segment_speeds: Array) -> void:
+func _init(station_rows: Array, single_segments: Array, segment_speeds: Array, line_speeds: Array = []) -> void:
 	stations = station_rows
 	single = single_segments
 	speeds = segment_speeds
+	lines = line_speeds
 
 ## Departure slots tried around the authored time, nearest first (minutes).
 const SLOTS := [0, 5, -5, 10, -10, 15, -15, 20, -20, 30, -30, 45, -45, 60, -60, 75, -75, 90, -90]
@@ -46,7 +56,11 @@ func add(train: Dictionary) -> Dictionary:
 		# Overtake-led day: being passed in a loop is the point, so each planned
 		# pass earns fifteen minutes, while waits beyond the budget cost double.
 		attempt.passes = _passes(train.direction, attempt.nodes, attempt.plan)
-		attempt.cost = attempt.waited + 4.0 * maxf(0.0, attempt.waited - limit) + absf(slot) * 60.0 * .5 - 900.0 * attempt.passes + (0.0 if attempt.resolved else 1e9)
+		# One very long stand (over 45 min) is penalised on top: a booked
+		# sidelining should feel like a wait for a train, not an abandonment.
+		var long_stand := 0.0
+		for h in attempt.holds.values():long_stand += maxf(0.0, h - LONG_STAND)
+		attempt.cost = attempt.waited + 4.0 * maxf(0.0, attempt.waited - limit) + 4.0 * long_stand + absf(slot) * 60.0 * .5 - 900.0 * attempt.passes + (0.0 if attempt.resolved else 1e9)
 		if best.is_empty() or attempt.cost < best.cost:best = attempt
 	if not best.resolved:unresolved.append({train=train.id, conflict=best.conflict})
 	log.append_array(best.log)
@@ -129,13 +143,44 @@ func _segment_seconds(a: float, b: float) -> float:
 	for i in stations.size() - 1:
 		var metres := maxf(0.0, minf(high, stations[i + 1].s) - maxf(low, stations[i].s))
 		covered += metres
-		seconds += metres / speeds[i]
+		# A train capped below the line speed runs proportionally slower.
+		var factor := 1.0 if lines.is_empty() else minf(1.0, cap / lines[i])
+		seconds += metres / (speeds[i] * factor)
 	seconds += maxf(0.0, high - low - covered) / (70.0 / 3.6)
-	return seconds
+	# Curves and work sites: slower running through them, plus the time lost
+	# braking down to the limit and accelerating away again.
+	for r: Array in restrictions.get(direction, []):
+		var overlap := minf(high, r[1]) - maxf(low, r[0])
+		if overlap <= 0.0:continue
+		var i := _segment_at((maxf(low, r[0]) + minf(high, r[1])) * .5)
+		var share: float = speeds[i] / lines[i] if not lines.is_empty() else 1.0
+		var top := minf(cap, lines[i] if not lines.is_empty() else cap)
+		if r[2] >= top:continue
+		seconds += overlap / (share * r[2]) - overlap / (share * top)
+		seconds += (top - r[2]) * (top - r[2]) / (2.0 * top) * (1.0 / accel + 1.0 / .6)
+	return seconds * pace
+
+func _segment_at(s: float) -> int:
+	for i in stations.size() - 1:
+		if s <= stations[i + 1].s:return i
+	return stations.size() - 2
+
+## Running-time factor for the train being timed (VBs run nearer line speed).
+var pace := 1.0
+## Speed cap (m/s) of the train being timed.
+var cap := INF
+
+## Gap a lower-ranked train must keep ahead of a planned one.
+static func clearance(mine: int, theirs: int) -> float:
+	return VB_CLEAR if theirs >= 90 and mine < 90 else HEADWAY
 
 func _times(train: Dictionary, nodes: Array, holds: Dictionary, shift: float) -> Dictionary:
 	var arr := []; var dep := []
 	var t: float = float(train.departure) + shift
+	pace = float(train.get("pace", 1.0))
+	cap = float(train.get("cap", INF))
+	direction = int(train.direction)
+	accel = float(train.get("accel", .3))
 	for i in nodes.size():
 		var n: Dictionary = nodes[i]
 		if i > 0:
@@ -265,6 +310,11 @@ func _conflict_with(train: Dictionary, nodes: Array, plan: Dictionary, my_blocks
 				return {kind="headway", node=i, time=ma, delay=oa + HEADWAY - ma, other=other.id}
 			if absf(md - od) < HEADWAY and order_dep > 0 and i < nodes.size() - 1:
 				return {kind="headway", node=i, time=md, delay=od + HEADWAY - md, other=other.id}
+			# Running just ahead of a planned train: it would be checked by our
+			# signals. Stand aside earlier (a faster train) or keep the gap.
+			var gap := clearance(int(train.get("priority", 0)), int(other.get("priority", 0)))
+			if order_arr < 0 and order_dep < 0 and i > 0 and (oa - ma < gap or (i < nodes.size() - 1 and od - md < gap)):
+				return {kind="caught", node=i, time=ma, delay=0.0, other=other.id, need=gap}
 			if order_arr != order_dep:
 				# Passed here: we must be standing in a loop at a call.
 				if order_arr < 0 and not (nodes[i].call and _holdable(nodes[i].station, train.direction)):
@@ -299,7 +349,7 @@ func _hold_node(train: Dictionary, nodes: Array, plan: Dictionary, conflict: Dic
 			if i > 0 and not _holdable(n.station, train.direction):continue
 			var j: int = other.index.get(n.station, -1)
 			if j < 0:continue
-			var need: float = other.dep[j] + HEADWAY - plan.dep[i]
+			var need: float = other.dep[j] + clearance(int(train.get("priority", 0)), int(other.get("priority", 0))) - plan.dep[i]
 			if need > 0:
 				conflict.delay = need
 				if not n.call:

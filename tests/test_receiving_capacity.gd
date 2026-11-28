@@ -2,6 +2,13 @@ extends RefCounted
 const Kerala:=preload("res://sim/layouts/kerala_coast.gd")
 const Planner:=preload("res://sim/dispatch_planner.gd")
 
+
+## These scenarios fill or measure the mapped (R61) roads at Kumbalam, Turavur
+## and other single-line stations; run them without the R62 capacity loops.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 func fixture() -> RailWorld:
 	var w:=preload("res://tests/kerala_fixture.gd").historical_crossing()
 	w.dispatcher().future_clearances.enabled=false # exercise the conservative fallback separately

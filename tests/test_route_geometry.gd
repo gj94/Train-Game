@@ -1,5 +1,12 @@
 extends RefCounted
 const Layout:=preload("res://sim/layouts/kerala_coast.gd")
+
+## Station-data fidelity checks: compare the mapped (OSM/CSV) roads, without
+## the R62 capacity loops added for the game.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 var _layout
 var _world
 func layout():

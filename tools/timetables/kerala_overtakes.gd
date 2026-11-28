@@ -15,6 +15,11 @@ const INTERCITY := ["ERS","TUVR","SRTL","ALLP","AMPA","HAD","KYJ","KPY","STKT","
 const SUPERFAST := ["ERS","ALLP","KYJ","QLN","VAK","TVC","KZT","NCJ"]
 const VB := ["ERS","ALLP","KYJ","QLN","TVC","NCJ"]
 const PRIORITIES := {local=30,mail=55,superfast=75,vb=95}
+## Booked running-time factor by class (R62 calibration with curves and work
+## sites, 35-train trial): the shared allowance gave median actual/booked of
+## VB .98, superfast 1.01, mail .95, local .88. These factors leave about 5%
+## recovery margin for Vande Bharats (clear road) and 8% for everything else.
+const PACE := {vb=1.035, superfast=1.095, mail=1.04, local=.96}
 const KOTTAYAM := ["Kottayam","Chengannur","Thiruvalla","Guruvayur","Thrissur","Palakkad","Coimbatore","Chennai"]
 const NAMES := {
 	north=["Mangaluru","Kannur","Kozhikode","Shoranur","Thrissur","Bengaluru","Chennai","Mumbai","Pune","New Delhi","Hyderabad","Ahmedabad"],
@@ -25,7 +30,8 @@ const NAMES := {
 ## times for NORTH/SOUTH). Direction 1 runs ERS -> NCJ.
 const PATTERN := [
 	# Vande Bharat: daytime, whole map, both ends beyond the railway.
-	["vb","NORTH","SOUTH",["05:25","09:55","13:40","17:10"],["05:00","08:40","12:50","16:30"]],
+	# R62: six pairs. New pairs are appended so the first eight keep their numbers.
+	["vb","NORTH","SOUTH",["05:25","09:55","13:40","17:10","07:40","19:30"],["05:00","08:40","12:50","16:30","10:40","19:10"]],
 	# Superfast: long-distance, mostly overnight arrivals and evening departures.
 	["superfast","NORTH","TVC",["00:30","02:10","03:40","22:30"],["06:20","19:00","20:50","23:30"]],
 	["superfast","NORTH","SOUTH",["01:20","04:30","08:20","20:30"],["03:10","07:00","16:00","21:40"]],
@@ -41,12 +47,34 @@ const PATTERN := [
 	["intercity","ERS","TVC",["05:40","08:50","13:00","17:50"],["05:20","09:10","14:50","17:00"]],
 	# Locals and MEMUs (all stations). The first row's southbound train is K1.
 	["local","ERS","NCJ",["06:00"],["15:40"]],
-	["local","ERS","KYJ",["04:50","07:30","17:20"],["05:30","08:40","16:00"]],
+	["local","ERS","KYJ",["04:50","07:30","15:20"],["10:05","08:40","16:00"]],
 	
 	["local","KYJ","TVC",["05:10","07:50","09:30","11:40","13:20","15:40","17:30"],["06:10","08:20","10:30","12:10","14:40","15:50","19:40"]],
 	["local","KYJ","QLN",["06:15","11:10","16:10"],["07:40","12:40","18:30"]],
 	["local","QLN","TVC",["06:40","07:25","08:10","10:20","12:00","14:10","16:30","17:40","18:40"],["07:20","08:35","09:50","11:00","13:40","15:20","17:20","18:55","20:30"]],
-	["local","TVC","NCJ",["05:50","12:40","16:50","19:30"],["06:30","10:00","13:50","17:40"]]]
+	["local","TVC","NCJ",["05:50","12:40","17:30","19:30"],["06:30","10:00","13:50","17:40"]],
+	# R62 additions, appended so existing train numbers stay put: a midday
+	# superfast pair across the map, Alappuzha MEMUs (possible once every
+	# single-line halt became a crossing station) and more Kollam and Nagercoil
+	# locals.
+	["superfast","NORTH","SOUTH",["11:30"],["10:20"]],
+	["local","ERS","ALLP",["09:30","14:00","16:20"],["08:10","11:30","17:00"]],
+	["local","KYJ","QLN",["09:00","13:50"],["10:10","15:00"]],
+	["local","TVC","NCJ",["08:30","14:40"],["08:00","15:30"]],
+	# R62 (130 km/h line): daytime long-distance trains for slower trains to
+	# step aside for, and more locals between them.
+	["mail","NORTH","TVC",["08:00","16:40"],["07:30","15:10"]],
+	["superfast","NORTH","TVC",["12:20"],["13:30"]],
+	["kottayam","KYJ","TVC",["08:40"],["17:20"]],
+	["local","ERS","KYJ",["10:30","13:30"],["11:20","14:20"]],
+	["local","TVC","NCJ",["10:30"],["11:50"]],
+	# Denser single lines (every halt is now a crossing station): more
+	# Alappuzha MEMUs and Nagercoil locals, and a midday express each way on
+	# both single-line sections.
+	["local","ERS","ALLP",["07:05","12:10"],["09:40","15:10"]],
+	["local","TVC","NCJ",["07:15","13:30"],["09:10","16:40"]],
+	["mail","NORTH","TVC",["10:10"],["12:30"]],
+	["mail","TVC","SOUTH",["09:00"],["16:20"]]]
 
 static func definitions() -> Array:
 	var rows := []
@@ -122,16 +150,34 @@ static func _reachable(w, j: int, r: String, d: int, before: bool) -> bool:
 		if is_finite(w._stop_distance(a, d, w.graph.edges[a].length * .5, goal, [])):return true
 	return false
 static func planner_for(w) -> Planner:
-	var single := []; var speeds := []
+	var single := []; var speeds := []; var lines := []
+	var Layout := preload("res://sim/layouts/kerala_coast.gd")
 	for i in w.stations.size() - 1:
 		var tracks: int = w.scenery.route.sections[i].tracks
 		single.append(tracks == 1)
-		# Calibrated on the 26 Nov draft-3 trial: unimpeded trains ran their
-		# sections in about 0.85 of the shared 65/78 km/h allowance. Booking
-		# closer to real running keeps planned crossings where they happen;
-		# about 5% stays as recovery margin.
-		speeds.append((65.0 if tracks == 1 else 78.0) / .9 / 3.6)
-	return Planner.new(world_stations(w), single, speeds)
+		# R62: the allowance is a share of the section's line speed (130 double,
+		# 110 single), scaled down for a train capped below it. The shares came
+		# from the 26 Nov trial (0.867 of the 100 km/h double line, 0.80 of the
+		# 90 km/h single line) and are recalibrated in RUNNING_SHARE.
+		var line: float = (Layout.SINGLE_LINE_SPEED if tracks == 1 else Layout.DOUBLE_LINE_SPEED) / 3.6
+		lines.append(line)
+		speeds.append(line * (RUNNING_SHARE.single if tracks == 1 else RUNNING_SHARE.double))
+	var planner := Planner.new(world_stations(w), single, speeds, lines)
+	# Curves restrict both directions; a work site only its own line.
+	for z in w.scenery.get("curve_zones", []):
+		for d in [1, -1]:planner.restrictions[d].append([z.from, z.to, z.limit / 3.6])
+	for z in w.scenery.get("works", []):
+		for d in [1, -1]:
+			if z.lane == "M" or z.lane == ("D" if d > 0 else "U"):planner.restrictions[d].append([z.from, z.to, z.limit / 3.6])
+	return planner
+
+## Booked running speed as a share of line speed (includes recovery margin).
+## R62 calibration (35-train trial at 130/110): with .867/.80 trains ran their
+## legs in a median 0.84-0.87 of booking (VB 0.93), so the shares rise by 1/0.935.
+## Others keep about 8% recovery margin, Vande Bharats about 5%.
+const RUNNING_SHARE := {double=.927, single=.856}
+## Booked maximum permissible speeds (km/h) by class.
+const SPEED_CAP := {vb=130.0, superfast=110.0, mail=110.0, local=110.0}
 
 ## Build calls for a row: codes, roads and chainage, without times.
 static func calls(w, row: Dictionary, t: Train) -> Dictionary:
@@ -190,17 +236,19 @@ static func plan(w) -> Dictionary:
 		var t := Train.new(row.id, 1)
 		Stock.configure(t, row.stock, "fixed" if row.category == "vb" else ("passenger" if row.category == "local" else "express"))
 		var built := calls(w, row, t)
-		var cruise := 75.0 / 3.6
+		var cruise: float = SPEED_CAP[row.category] * .75 / 3.6
 		var acceleration := maxf(.05, minf(t.max_accel, t.max_power / (t.mass * cruise)) * .78 - .006 - .00004 * cruise * cruise)
 		entries.append({row=row, train=t, calls=built.calls, accel_s=cruise * .5 / acceleration, decel_s=cruise * .5 / (t.service_decel * .4) + 8.0})
 	# Precedence order: VB, superfast, mail, local; earlier departures first.
 	entries.sort_custom(func(a, b):
 		var pa: int = PRIORITIES[a.row.category]; var pb: int = PRIORITIES[b.row.category]
 		if pa != pb:return pa > pb
+		# K1, the default playable service, is booked first among locals (R62).
+		if (a.row.id == "K1") != (b.row.id == "K1"):return a.row.id == "K1"
 		return Clock.parse_time(a.row.departure) < Clock.parse_time(b.row.departure))
 	var plans := {}
 	for e in entries:
-		plans[e.row.id] = planner.add({id=e.row.id, direction=e.row.direction, priority=PRIORITIES[e.row.category],
+		plans[e.row.id] = planner.add({id=e.row.id, direction=e.row.direction, priority=PRIORITIES[e.row.category], pace=PACE[e.row.category], cap=SPEED_CAP[e.row.category] / 3.6, accel=.55 if e.row.category == "vb" else .28,
 			departure=Clock.parse_time(e.row.departure), fixed=e.row.id == "K1", calls=e.calls, accel_s=e.accel_s, decel_s=e.decel_s})
 	return {planner=planner, entries=entries, plans=plans}
 
@@ -263,5 +311,5 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 	elif row.pattern == "kottayam":category = "Express"
 	var hh := int(fposmod(start, 86400.0) / 3600.0); var mm := int(fposmod(start, 3600.0) / 60.0)
 	return {ok=true, data={id=row.id, name=origin + "–" + destination + " " + category, stock=row.stock, rake="fixed" if row.category == "vb" else ("passenger" if row.category == "local" else "express"),
-		priority=PRIORITIES[row.category], scheduled_entry=true, departure="%02d:%02d" % [hh, mm], day=1, stops=stops,
+		priority=PRIORITIES[row.category], speed_limit_kmh=SPEED_CAP[row.category], scheduled_entry=true, departure="%02d:%02d" % [hh, mm], day=1, stops=stops,
 		journey={origin=origin, destination=destination, category=row.category, representative=true}}}

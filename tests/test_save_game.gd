@@ -4,6 +4,13 @@ const Store:=preload("res://persistence/save_store.gd")
 const Traffic:=preload("res://sim/layouts/traffic_service.gd")
 const Fixture:=preload("res://tests/overtake_fixture.gd")
 
+
+## These scenarios fill or measure the mapped (R61) roads at Kumbalam, Turavur
+## and other single-line stations; run them without the R62 capacity loops.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 func _same(a,b) -> bool:
 	return var_to_bytes(a)==var_to_bytes(b)
 

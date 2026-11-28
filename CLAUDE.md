@@ -21,7 +21,7 @@ Full design: `docs/design-brief.md`. Current state: `docs/progress.md`.
 - PowerShell execution policy blocks `npm.ps1`/`npx.ps1`; call `npm.cmd` / `npx.cmd` instead.
 
 Fresh launches open Home, with journeys, saved games, time exploration and settings.
-Only one operating day ships: Coastal Overtakes (144 services, Predictive V2
+Only one operating day ships: Coastal Overtakes (190 services, Predictive V2
 dispatcher); the service browser defaults to K1. Every platform at a double-line
 station is reachable from both lines through station crossovers
 (`docs/station-crossovers.md`). Prepared service departures and the

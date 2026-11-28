@@ -5,6 +5,13 @@ const Prediction := preload("res://sim/dispatch_prediction.gd")
 const Resources := preload("res://sim/dispatch_resources.gd")
 const Planner := preload("res://sim/dispatch_planner.gd")
 
+
+## These scenarios fill or measure the mapped (R61) roads at Kumbalam, Turavur
+## and other single-line stations; run them without the R62 capacity loops.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 func test_world_owns_one_engine_without_reference_cycle():
 	var w:=Traffic.build()
 	var weak: WeakRef=weakref(w)

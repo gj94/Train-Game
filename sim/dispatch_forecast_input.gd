@@ -46,7 +46,7 @@ static func train(w: RailWorld,t: Train) -> Dictionary:
 		tail.append({behind=behind,limit=w.graph.edges[part.edge].speed_limit});behind+=w.graph.edges[part.edge].length
 	var current: Dictionary=tt.stops[tt.index]
 	return {id=t.id,edge=t.path[0].edge,head_s=t.head_s,direction=t.path[0].dir,chainage=chainage(w,t),clock=w.clock_seconds(),
-		speed=t.speed,length=t.length,max_speed=t.max_speed,accel=t.max_accel,power=t.max_power,mass=t.mass,decel=t.service_decel,
+		speed=t.speed,length=t.length,max_speed=t.max_speed,accel=t.max_accel,power=t.max_power,mass=t.mass,decel=t.service_decel,drag=t.drag_factor,
 		calls=calls,tail_limits=tail,priority=t.dispatch_priority,at_stop=tt.at_stop,release=tt.release_time() if tt.at_stop else w.clock_seconds(),
 		current_call={code=str(current.block).get_slice("_P",0),road=current.block,dwell=current.dwell_minutes*60,departure=tt.planned_departure(tt.index),final=tt.index==tt.stops.size()-1},
 		departure_allowance=maxf(0,t.horn_ready_at-w.time) if t.horn_ready_at>=0 else 5.0,

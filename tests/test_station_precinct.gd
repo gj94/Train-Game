@@ -4,6 +4,13 @@ const Sites:=preload("res://game/coastal_station_sites.gd")
 const Civil:=preload("res://game/station_platform_civil.gd")
 const Boundary:=preload("res://game/station_platform_boundary.gd")
 const Access:=preload("res://game/station_road_access.gd")
+
+## Station-data fidelity checks: compare the mapped (OSM/CSV) roads, without
+## the R62 capacity loops added for the game.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 static var _world
 static var _bins:={}
 func fixture():

@@ -3,6 +3,13 @@ const Life := preload("res://sim/service_lifecycle.gd")
 const Kerala := preload("res://sim/layouts/kerala_coast.gd")
 const Pack := preload("res://sim/service_pack.gd")
 
+
+## These scenarios fill or measure the mapped (R61) roads at Kumbalam, Turavur
+## and other single-line stations; run them without the R62 capacity loops.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 func fixture() -> RailWorld:
 	var w:=RailWorld.new()
 	w.graph.add_node("A",Vector3.ZERO);w.graph.add_node("B",Vector3(1200,0,0));w.graph.add_node("C",Vector3(2400,0,0))

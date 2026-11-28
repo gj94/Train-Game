@@ -82,6 +82,7 @@ static func restore(data) -> Dictionary:
 		var stock=preload("res://sim/stock/ported_stock.gd")
 		if stock.resolve_profile(entry.stock_kind.trim_prefix("ported:"),entry.rake_profile) not in stock.profiles(entry.stock_kind.trim_prefix("ported:")):return error("Invalid saved rake")
 		apply(t,entry,TRAIN)
+		t.drag_factor=stock.drag_for(entry.stock_kind.trim_prefix("ported:"))
 		var journey=entry.get("journey",{})
 		if not preload("res://sim/boundary_services.gd").journey_reason(journey).is_empty():return error("Invalid saved journey identity")
 		t.journey=journey.duplicate(true)

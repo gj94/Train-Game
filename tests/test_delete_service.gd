@@ -1,6 +1,13 @@
 extends RefCounted
 const Fixture:=preload("res://tests/test_receiving_capacity.gd")
 
+
+## These scenarios fill or measure the mapped (R61) roads at Kumbalam, Turavur
+## and other single-line stations; run them without the R62 capacity loops.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 func test_delete_rejects_missing_current_and_last_service():
 	var w:=Fixture.new().fixture();var e=w.dispatcher();e.manual_service="K1"
 	if e.delete_service("K1").ok or e.delete_service("missing").ok or e.delete_service("K2","K2").ok:return "Protected service deleted"

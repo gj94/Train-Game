@@ -3,6 +3,13 @@ const Kerala := preload("res://sim/layouts/kerala_coast.gd")
 const Planner := preload("res://sim/dispatch_planner.gd")
 const Berth := preload("res://sim/berth_clearance.gd")
 
+
+## These scenarios fill or measure the mapped (R61) roads at Kumbalam, Turavur
+## and other single-line stations; run them without the R62 capacity loops.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 func add(w, id: String, roads: Array, direction: int) -> Train:
 	var t:=Train.new(id,180)
 	preload("res://sim/stock/ported_stock.gd").configure(t,"icf","passenger")

@@ -77,6 +77,11 @@ static func length_of(choice: String, profile: String = "") -> float:
 	return last.center + last.pitch * .5 + (spec.front if last.reverse else spec.rear)
 
 
+const DRAG_VB := .6
+
+static func drag_for(choice: String) -> float:
+	return DRAG_VB if choice in ["vb8", "vb16"] else 1.0
+
 static func configure(train: Train, choice: String, profile: String = "") -> void:
 	train.stock_kind = "ported:" + choice
 	train.rake_profile = resolve_profile(choice, profile)
@@ -88,6 +93,7 @@ static func configure(train: Train, choice: String, profile: String = "") -> voi
 	train.max_power = 4500000.0
 	train.max_accel = 1.0
 	train.service_decel = .85
+	train.drag_factor = 1.0
 	match choice:
 		"wag9": train.mass = 123000.0
 		"wag12":
@@ -104,6 +110,9 @@ static func configure(train: Train, choice: String, profile: String = "") -> voi
 			train.mass = count * 48000.0
 			train.max_power = count * 750000.0
 			train.max_accel = .65
+			# Streamlined, gangwayed unit with regenerative + disc brakes (R62).
+			train.drag_factor = DRAG_VB
+			train.service_decel = 1.0
 	train.status = "Imported fleet test drive"
 
 

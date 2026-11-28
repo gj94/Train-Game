@@ -22,8 +22,8 @@ func fork() -> RailWorld:
 	var w:=RailWorld.new()
 	for node in [{id="A",p=Vector3.ZERO},{id="J",p=Vector3(2000,0,0)},
 		{id="M",p=Vector3(12000,0,0)},{id="D",p=Vector3(10000,0,80)}]:w.graph.add_node(node.id,node.p)
-	w.graph.add_edge("ERS_DEPOT_RD_ACCESS","A","J",[],100.0/3.6)
-	w.graph.add_edge("MAIN","J","M",[],100.0/3.6)
+	w.graph.add_edge("ERS_DEPOT_RD_ACCESS","A","J",[],Kerala.DOUBLE_LINE_SPEED/3.6)
+	w.graph.add_edge("MAIN","J","M",[],Kerala.DOUBLE_LINE_SPEED/3.6)
 	w.graph.add_edge("ERS_DEPOT_RD_LEAD","J","D",[],25.0/3.6)
 	w.graph.add_switch("J","ERS_DEPOT_RD_ACCESS","MAIN","ERS_DEPOT_RD_LEAD")
 	return w
@@ -34,14 +34,14 @@ func test_selected_branch_changes_braking_envelope_but_through_route_does_not():
 	var through:=Driver.speed_envelope(w,t)
 	w.graph.switches.J.reversed=true
 	var depot:=Driver.speed_envelope(w,t)
-	return is_equal_approx(through.target,100.0/3.6-Driver.LIMIT_MARGIN) and not through.must_brake and depot.target<60.0/3.6 and depot.must_brake
+	return is_equal_approx(through.target,Kerala.DOUBLE_LINE_SPEED/3.6-Driver.LIMIT_MARGIN) and not through.must_brake and depot.target<60.0/3.6 and depot.must_brake
 
 func test_full_rake_must_clear_depot_limit_when_rejoining_main():
 	var w:=fork();var t:=Train.new("TEST",200);w.graph.switches.J.reversed=true
 	w.place_train(t,"ERS_DEPOT_RD_ACCESS",1950,-1)
 	if t.path.size()!=2 or w.speed_limit_for(t)!=25.0/3.6:return "Tail on depot lead was released early"
 	t.advance(w.graph,160)
-	return t.path.size()==1 and w.speed_limit_for(t)==100.0/3.6
+	return t.path.size()==1 and w.speed_limit_for(t)==Kerala.DOUBLE_LINE_SPEED/3.6
 
 func test_depot_speed_board_is_explicitly_branch_qualified():
 	var w:=fork();var boards:=Boards.build(w)
@@ -55,8 +55,8 @@ func test_legacy_save_and_pack_migrate_only_the_access_limits():
 	for row in saved.trains:row.erase("horn_ready_at")
 	var result:=Snapshot.restore(saved)
 	if not result.ok:return result.reason
-	var road: String=w.graph.edges.keys().filter(func(id):return "_DEPOT_" in id and id.ends_with("_ACCESS") and w.graph.edges[id].speed_limit==100.0/3.6)[0]
-	if result.world.graph.edges[road].speed_limit!=100.0/3.6:return "Loaded save retained old access limit"
+	var road: String=w.graph.edges.keys().filter(func(id):return "_DEPOT_" in id and id.ends_with("_ACCESS") and w.graph.edges[id].speed_limit==Kerala.DOUBLE_LINE_SPEED/3.6)[0]
+	if result.world.graph.edges[road].speed_limit!=Kerala.DOUBLE_LINE_SPEED/3.6:return "Loaded save retained old access limit"
 	var data:=Pack.defaults("kerala_coast")
 	data.layout_signature=Pack.signature(w,true)
 	if not Pack.build(data).ok:return "Legacy service pack rejected"

@@ -59,16 +59,19 @@ func _node(w: RailWorld, id: String, s: float, offset: float) -> void:
 	w.graph.nodes[id].chainage = s
 	w.graph.nodes[id].lateral = offset
 
-func _edge(w: RailWorld, id: String, a: String, b: String, speed: float = 80, direction: int = 0, middle_offset: float = INF) -> void:
+func _edge(w: RailWorld, id: String, a: String, b: String, speed: float = 80, direction: int = 0, middle_offset: float = INF, parent: Array = []) -> void:
 	var sa: float = w.graph.nodes[a].chainage
 	var sb: float = w.graph.nodes[b].chainage
 	var oa: float = w.graph.nodes[a].lateral
 	var ob: float = w.graph.nodes[b].lateral
+	# Curves impose their permanent limit on any track laid through them.
+	speed = minf(speed, _zone_limit(sa, sb, "", true))
 	var middle := []
 	for sample in range(ceili(sa/2.5),floori(sb/2.5)+1):
 		var s: float=sample*2.5
 		if s<=sa+.001 or s>=sb-.001: continue
-		var off := lerpf(oa,ob,smoothstep(sa,sb,s))
+		# A piece of a split plain-line block follows its parent block's transition.
+		var off := lerpf(oa,ob,smoothstep(sa,sb,s)) if parent.is_empty() else lerpf(parent[2],parent[3],smoothstep(parent[0],parent[1],s))
 		if not is_inf(middle_offset):
 			off = lerpf(oa,middle_offset,smoothstep(sa,sa+195,s)) if s<(sa+sb)*.5 else lerpf(middle_offset,ob,smoothstep(sb-195,sb,s))
 		middle.append(point(s,off))
@@ -100,11 +103,12 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		st.track_z = []
 		st.building = st.origin
 		# Real station names/locations; road numbering here belongs to the game.
-		st.operating_roads=operations.stations[i].roads
+		st.operating_roads=operations.stations[i].roads.duplicate(true)
 		st.passenger_open=operations.stations[i].get("passenger_open",true)
 		st.name=operations.stations[i].get("register_name",st.name)
 		st.official_km=operations.stations[i].get("register_km",null)
 		st.through_halt=operations.stations[i].through
+		if capacity_loops and mapped_roads_requests==0 and _on_single_line(i) and st.through_halt:_capacity_loop(st)
 		st.roads=st.operating_roads.size()
 		# Extra ladder turnouts need extra throat length, not progressively shorter
 		# passenger roads. Retain a full 1 km road beyond the innermost turnouts.
@@ -160,6 +164,19 @@ func _build(boundary_network: bool=false) -> RailWorld:
 			var p:=w.graph.position(eid,float(k));points.append([p.x,p.y,p.z])
 		var end:=w.graph.position(eid,e.length);points.append([end.x,end.y,end.z])
 		data.depot_alignment.append({points=points,s=e.chainage_start})
+	# A shared depot access is running line: give it and the adjoining plain
+	# line one limit, so a curve split between them never reads as a depot limit.
+	for id: String in w.graph.edges.keys():
+		if "_DEPOT_" not in id or not id.ends_with("_ACCESS"):continue
+		var junction:=id.trim_suffix("_ACCESS")+"_J"
+		if not w.graph.nodes.has(junction):continue
+		for other: String in w.graph.nodes[junction].edges:
+			if "_DEPOT_" in other:continue
+			var limit: float=minf(w.graph.edges[id].speed_limit,w.graph.edges[other].speed_limit)
+			w.graph.edges[id].speed_limit=limit;w.graph.edges[other].speed_limit=limit
+	# Restrictions as data for planners and views: [{from, to, limit, lane?, work?}].
+	w.scenery.curve_zones=curve_zones()
+	w.scenery.works=WORKS
 	w._update_automatic_blocks()
 	return w
 
@@ -198,7 +215,7 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 			_node(w,c+"_L"+lane,s-500,offset)
 			_node(w,c+"_R"+lane,s+500,offset)
 			var id: String="%s_P%d" % [c,st.operating_roads[p-1].road]
-			_edge(w,id,c+"_L"+lane,c+"_R"+lane,90,0 if st.roads==1 else (1 if lane=="D" else -1))
+			_edge(w,id,c+"_L"+lane,c+"_R"+lane,_station_speed(index),0 if st.roads==1 else (1 if lane=="D" else -1))
 			st.platform_tracks.append(id)
 			st.track_z.append(offset)
 			st.platform_details[id]=st.operating_roads[p-1]
@@ -219,7 +236,7 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 				# the line) is plain track at line speed; only the diverging one is a
 				# turnout speed. A VB running through on the main must not slow.
 				var straight: bool=absf(float(st.operating_roads[0 if lane=="D" else 1].offset))<.5
-				_edge(w,c+"_"+end+"LEAD_"+lane,a,b,90 if straight else 60)
+				_edge(w,c+"_"+end+"LEAD_"+lane,a,b,SINGLE_LINE_SPEED if straight else 60)
 	for lane in ["D","U"]:
 		var roads: Array=st.operating_roads.filter(func(r):return r.lane==lane and not r.get("storage",false))
 		var left: String=c+"_L"+lane
@@ -228,7 +245,7 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 		for j in roads.size():
 			var road: Dictionary=roads[j]
 			var id: String="%s_P%d" % [c,road.road]
-			_edge(w,id,left,right,90 if road.road<=2 else 35,0,road.offset)
+			_edge(w,id,left,right,_station_speed(index) if road.road<=2 else 35,0,road.offset)
 			st.platform_tracks.append(id)
 			st.track_z.append(road.offset)
 			st.platform_details[id]=road
@@ -281,7 +298,7 @@ func _crossovers(w: RailWorld, st: Dictionary, end: String) -> void:
 		for k in 2:
 			var node: String="%s_X%s%s%d" % [c,end,lane,k]
 			_node(w,node,fan+signum*at[lane][k],offsets[lane])
-			_edge_between(w,"%s_X%s%s%d" % [c,end,lane,k],previous,node,90)
+			_edge_between(w,"%s_X%s%s%d" % [c,end,lane,k],previous,node,DOUBLE_LINE_SPEED)
 			previous=node
 		st.outer[end+lane]=previous
 	# Inner crossover: other lane (k=0 at 25+L) to arrive lane (k=0 at 25).
@@ -312,6 +329,170 @@ func _register_crossovers(w: RailWorld) -> void:
 				else:trunk=eid
 			crossover_switches[node]=[trunk,normal,diagonal]
 
+## Sectional speeds (R62): the double line is cleared for 130 km/h, the
+## single line for 110. Timetabled services carry their own caps (Vande
+## Bharat 130, everything else 110), as booked maximum permissible speeds.
+const DOUBLE_LINE_SPEED := 130.0
+const SINGLE_LINE_SPEED := 110.0
+
+## Single-line capacity (R62): as on Indian single lines, every station is a
+## crossing station. A halt gains one loop with its own platform; stations that
+## already have two or more roads keep their mapped layout. The loop goes on the side
+## whose outermost road has no platform outside it (5.3 m track spacing, new
+## platform outside); if both sides have one, it forms an island with the
+## outermost road (12.5 m). Mapped roads are unchanged; added roads carry
+## `added: "capacity loop"`.
+## Dispatcher scenario tests written for the mapped (R61) station roads turn
+## them off for their own suite by counting themselves in `mapped_roads_requests`.
+static var capacity_loops := true
+static var mapped_roads_requests := 0
+const LOOP_SPACING := 5.3
+const ISLAND_SPACING := 12.5
+
+func _on_single_line(index: int) -> bool:
+	for i in [index-1,index]:
+		if i>=0 and i<data.sections.size() and data.sections[i].tracks==1:return true
+	return false
+
+func _capacity_loop(st: Dictionary) -> void:
+	var roads: Array=st.operating_roads
+	var best: Dictionary={}
+	for side in [1.0,-1.0]:
+		var outer: Dictionary=roads[0]
+		for r in roads:
+			if float(r.offset)*side>float(outer.offset)*side:outer=r
+		var outward: bool=float(r_width(outer))>0 and int(outer.platform_side)==int(side)
+		var option:={side=side,outer=outer,island=outward}
+		if best.is_empty() or (best.island and not outward):best=option
+	var side: float=best.side
+	var outer: Dictionary=best.outer
+	var number:=0
+	for r in roads:number=maxi(number,int(r.road))
+	var lane: String="U" if roads.size()==1 else str(outer.lane)
+	roads.append({offset=float(outer.offset)+side*(ISLAND_SPACING if best.island else LOOP_SPACING),road=number+1,lane=lane,
+		service="loop",platform_side=int(-side if best.island else side),platform_width=3.43,added="capacity loop"})
+	st.through_halt=false
+
+static func r_width(road: Dictionary) -> float:
+	return float(road.get("platform_width",0))
+
+## Plain-line speed through station index: the slower adjacent section.
+func _station_speed(index: int) -> float:
+	var speed := DOUBLE_LINE_SPEED
+	for i in [index-1,index]:
+		if i>=0 and i<data.sections.size() and data.sections[i].tracks==1:speed=SINGLE_LINE_SPEED
+	return speed
+
+## Permanent restrictions on curves (Indian Railways broad gauge: V = 0.27 *
+## sqrt((cant 165 + deficiency 75 mm) * R) = 4.18 sqrt(R) km/h, posted in 5 km/h
+## steps) and temporary restrictions at engineering work sites (R62). A work
+## site restricts one line of a double line ("D"/"U"), or the single line ("M").
+const CANT_SPEED := 4.18
+const CURVE_STEP := 10.0
+const CURVE_CHORD := 50.0
+const WORKS := [
+	{from=29500.0,to=30300.0,lane="M",limit=30.0,work="track renewal"},
+	{from=84000.0,to=84700.0,lane="D",limit=45.0,work="deep screening"},
+	{from=103500.0,to=104300.0,lane="U",limit=30.0,work="sleeper renewal"},
+	{from=120000.0,to=120700.0,lane="D",limit=50.0,work="bridge strengthening"},
+	{from=120000.0,to=120700.0,lane="U",limit=50.0,work="bridge strengthening"},
+	{from=162500.0,to=163200.0,lane="D",limit=30.0,work="rail renewal"},
+	{from=194500.0,to=195200.0,lane="U",limit=45.0,work="deep screening"},
+	{from=210500.0,to=211200.0,lane="M",limit=50.0,work="formation repair"},
+	{from=268800.0,to=269500.0,lane="D",limit=30.0,work="track renewal"}]
+static var _curves: Array = []
+
+## Curve zones along the route: [{from, to, limit (km/h)}], computed once.
+func curve_zones() -> Array:
+	if not _curves.is_empty():return _curves
+	var runs := []
+	var run := {}
+	var s := CURVE_CHORD
+	while s < distance[-1] - CURVE_CHORD:
+		var p0: Array = point(s - CURVE_CHORD); var p1: Array = point(s); var p2: Array = point(s + CURVE_CHORD)
+		var a := Vector2(p0[0], p0[2]); var b := Vector2(p1[0], p1[2]); var c := Vector2(p2[0], p2[2])
+		var area := absf((b - a).cross(c - a)) * .5
+		var radius := INF if area < 1e-6 else a.distance_to(b) * b.distance_to(c) * c.distance_to(a) / (4.0 * area)
+		var limit := maxf(30.0, floorf(CANT_SPEED * sqrt(radius) / 5.0) * 5.0)
+		if limit < DOUBLE_LINE_SPEED:
+			if run.is_empty():run = {from=s, to=s, limit=limit}
+			run.to = s; run.limit = minf(run.limit, limit)
+		elif not run.is_empty():
+			runs.append(run); run = {}
+		s += CURVE_STEP
+	# Extend each over its transitions and merge curves in quick succession.
+	var merged := []
+	for r in runs:
+		var z := {from=r.from - 40.0, to=r.to + 40.0, limit=r.limit}
+		if not merged.is_empty() and z.from - merged[-1].to < 200.0:
+			merged[-1].to = z.to; merged[-1].limit = minf(merged[-1].limit, z.limit)
+		else:merged.append(z)
+	_curves = merged
+	return _curves
+
+## Lowest restriction over chainage sa..sb on a lane (curves only if asked).
+func _zone_limit(sa: float, sb: float, lane: String, curves_only: bool = false) -> float:
+	var limit := INF
+	var lo := minf(sa, sb); var hi := maxf(sa, sb)
+	for z in curve_zones():
+		if z.from < hi and z.to > lo:limit = minf(limit, z.limit)
+	if not curves_only:
+		for z in WORKS:
+			if z.lane == lane and z.from < hi and z.to > lo:limit = minf(limit, z.limit)
+	return limit
+
+## Plain-line block from node `from` to node `to`, split into pieces where a
+## curve or work site needs a lower limit. The piece carrying the block signal
+## (exit end in `direction`; both ends for the single line) keeps the block id.
+## Returns the piece ids in chainage order.
+func _plain(w: RailWorld, base: String, from: String, to: String, line: float, direction: int, lane: String) -> Array:
+	var sa: float = w.graph.nodes[from].chainage; var sb: float = w.graph.nodes[to].chainage
+	var parent := [sa, sb, w.graph.nodes[from].lateral, w.graph.nodes[to].lateral]
+	var cuts := [sa, sb]
+	var zones: Array = curve_zones() + WORKS.filter(func(z):return z.lane == lane)
+	for z in zones:
+		for x in [z.from, z.to]:
+			if x > sa + 1.0 and x < sb - 1.0:cuts.append(x)
+	cuts.sort()
+	var pieces := []
+	for k in cuts.size() - 1:
+		if cuts[k + 1] - cuts[k] < .5:continue
+		pieces.append([cuts[k], cuts[k + 1], minf(line, _zone_limit(cuts[k], cuts[k + 1], lane))])
+	# Join equal neighbours, then fold short pieces into a neighbour (keeping
+	# the lower limit), so a block has few pieces and none under 120 m.
+	var k := 0
+	while k < pieces.size() - 1:
+		if pieces[k][2] == pieces[k + 1][2]:
+			pieces[k][1] = pieces[k + 1][1]; pieces.remove_at(k + 1)
+		else:k += 1
+	var changed := true
+	while changed and pieces.size() > 1:
+		changed = false
+		for i in pieces.size():
+			if pieces[i][1] - pieces[i][0] >= 120.0:continue
+			var j := i - 1 if i == pieces.size() - 1 or (i > 0 and pieces[i - 1][2] <= pieces[i + 1][2]) else i + 1
+			var lo := mini(i, j)
+			pieces[lo] = [pieces[lo][0], pieces[lo + 1][1], minf(pieces[lo][2], pieces[lo + 1][2])]
+			pieces.remove_at(lo + 1)
+			changed = true
+			break
+	var ids := []
+	var previous := from
+	for i in pieces.size():
+		var last := i == pieces.size() - 1
+		var node: String = to if last else "%s_N%d" % [base, i]
+		if not last:_node(w, node, pieces[i][1], lerpf(parent[2], parent[3], smoothstep(sa, sb, pieces[i][1])))
+		var keeps: bool = (i == 0) if direction == -1 else last
+		var id: String = base if keeps else "%s_C%d" % [base, i]
+		_edge(w, id, previous, node, pieces[i][2], direction, INF, parent)
+		var works := ""
+		for z in WORKS:
+			if z.lane == lane and z.from < pieces[i][1] and z.to > pieces[i][0] and is_equal_approx(z.limit, pieces[i][2]):works = z.work
+		w.graph.edges[id].restriction = ("works:" + works) if not works.is_empty() else ("curve" if pieces[i][2] < line else "")
+		ids.append(id)
+		previous = node
+	return ids
+
 func _edge_between(w: RailWorld, id: String, a: String, b: String, speed: float) -> void:
 	if w.graph.nodes[a].chainage<=w.graph.nodes[b].chainage:_edge(w,id,a,b,speed)
 	else:_edge(w,id,b,a,speed)
@@ -322,8 +503,8 @@ func _section(w: RailWorld, section: Dictionary, index: int) -> void:
 	if section.tracks==1:
 		var start: String=a.code+"_RM"
 		var end: String=b.code+"_LM"
-		start=_depot_exit(w,a,start,1,"M",90)
-		end=_depot_exit(w,b,end,-1,"M",90)
+		start=_depot_exit(w,a,start,1,"M",SINGLE_LINE_SPEED)
+		end=_depot_exit(w,b,end,-1,"M",SINGLE_LINE_SPEED)
 		var sa: float=w.graph.nodes[start].chainage
 		var sb: float=w.graph.nodes[end].chainage
 		var blocks:=maxi(1,ceili((sb-sa)/1000))
@@ -332,20 +513,20 @@ func _section(w: RailWorld, section: Dictionary, index: int) -> void:
 			var node: String=end if block==blocks-1 else "%s_%s_M%d" % [a.code,b.code,block]
 			if node!=end:_node(w,node,lerpf(sa,sb,(block+1)/float(blocks)),0)
 			var id: String="%s_%s_M%d" % [a.code,b.code,block]
-			_edge(w,id,previous,node,90)
+			var pieces:=_plain(w,id,previous,node,SINGLE_LINE_SPEED,0,"M")
 			for direction in [1,-1]:
 				var destination: Dictionary=b if direction==1 else a
 				var automatic: bool=(block<blocks-1 if direction==1 else block>0) or destination.through_halt
 				var sid:=id+("-S" if direction==1 else "-N")+("A" if automatic else "H")
-				w.add_signal(sid,id,direction,60)
+				w.add_signal(sid,pieces[-1] if direction==1 else pieces[0],direction,60)
 				if automatic:w.automatic_signals.append(sid)
 			previous=node
 		return
 	for lane in ["D","U"]:
 		var start: String = _outer(a,"R",lane)
 		var end: String = _outer(b,"L",lane)
-		start=_depot_exit(w,a,start,1,lane,100)
-		end=_depot_exit(w,b,end,-1,lane,100)
+		start=_depot_exit(w,a,start,1,lane,DOUBLE_LINE_SPEED)
+		end=_depot_exit(w,b,end,-1,lane,DOUBLE_LINE_SPEED)
 		var sa: float = w.graph.nodes[start].chainage
 		var sb: float = w.graph.nodes[end].chainage
 		var blocks := maxi(1,ceili((sb-sa)/1000))
@@ -355,7 +536,7 @@ func _section(w: RailWorld, section: Dictionary, index: int) -> void:
 			if node!=end: _node(w,node,lerpf(sa,sb,(block+1)/float(blocks)),section.get("down_offset",0) if lane=="D" else section.get("up_offset",section.parallel_offset))
 			var id := "%s_%s_%s%d" % [a.code,b.code,lane,block]
 			var direction := 1 if lane=="D" else -1
-			_edge(w,id,previous,node,100,direction)
+			_plain(w,id,previous,node,DOUBLE_LINE_SPEED,direction,lane)
 			# Final block has its exit at the next station starter; all other
 			# blocks get an automatic signal, with no fictitious signal at halts.
 			var destination: Dictionary=b if direction==1 else a

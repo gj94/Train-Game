@@ -1,6 +1,12 @@
 extends RefCounted
 ## Bounded running-time estimates, in simulation seconds. No rendering or wall clock.
 
+## Typical running speed for estimates: about 85% of the train's own cap, up
+## to the 130 km/h line (R62). A Vande Bharat (130) is seen closing on a
+## 110 km/h train; before R62 every train was assumed to run at 90.
+static func cruise(t: Train) -> float:
+	return minf(t.max_speed, 130.0 / 3.6) * .85
+
 static func travel_seconds(distance: float, speed: float, limit: float, accel: float) -> float:
 	if not is_finite(distance): return INF
 	if distance <= 0: return 0.0
@@ -23,7 +29,7 @@ static func arrival_seconds(w, t: Train, target: float) -> float:
 	var distance := (target - at) * direction
 	if distance < -t.length - 500: return INF
 	if absf(target - at) < 500: return 0.0
-	var limit := minf(90.0 / 3.6, t.max_speed)
+	var limit := cruise(t)
 	var seconds := travel_seconds(maxf(0, distance), t.speed, limit, t.max_accel)
 	var tt = t.timetable
 	if tt == null: return seconds
@@ -45,7 +51,7 @@ static func next_call(w, t: Train) -> Dictionary:
 	var index: int = mini(tt.index + (1 if tt.at_stop else 0), tt.stops.size() - 1)
 	var stop: Dictionary = tt.stops[index]
 	var distance: float = w._stop_distance(t.path[0].edge, t.path[0].dir, t.head_s, stop, [])
-	var seconds := travel_seconds(distance, t.speed, minf(t.max_speed, 90.0 / 3.6), t.max_accel)
+	var seconds := travel_seconds(distance, t.speed, cruise(t), t.max_accel)
 	if tt.at_stop: seconds += maxf(0, tt.release_time() - w.clock_seconds())
 	return {name=stop.name, block=stop.block, index=index, distance=distance,
 		arrival=w.clock_seconds()+seconds, booked=tt.planned_arrival(index),

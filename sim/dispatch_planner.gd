@@ -402,6 +402,33 @@ func _preserve_arrival_exits(w,t: Train,st: Dictionary,roads: Array) -> Dictiona
 			blockers=[{train=other.id,kind="onward_capacity",resource=st.code}]+check.get("blockers",[])}
 	return {}
 
+## Trains standing at st, running against `direction`, that can go to the
+## station t is leaving. t frees a berth there by departing: either it stands
+## at that station now, or it has already left it into the single line towards
+## st. The judgement must be the same in both states, or t could be admitted
+## into the section and then refused at st's home signal, locking the line.
+func _vacating(w,t: Train,st: Dictionary,direction: int,here: Array) -> Dictionary:
+	var result:={}
+	var section:=_outbound_single(w,st,-direction)
+	if section.is_empty():return result
+	var behind:=_exit_station(w,section,-direction)
+	if behind.is_empty():return result
+	var at_behind: bool=t.timetable!=null and t.timetable.at_stop and t.path[0].edge in behind.platform_tracks
+	var in_section: bool=t.path.all(func(p):return w.single_line_sections.get(p.edge,"")==section or p.edge in behind.platform_tracks or p.edge in st.platform_tracks or not w.single_line_sections.has(p.edge))
+	in_section=in_section and t.path.any(func(p):return w.single_line_sections.get(p.edge,"")==section)
+	if not at_behind and not in_section:return result
+	var occ: Dictionary=w.occupancy()
+	var behind_claims:=_station_claims(w,behind).filter(func(c):return c.id!=t.id)
+	for claim in here:
+		var h: Train=w.trains.get(claim.id)
+		if h==null or h==t or h.path[0].dir!=-direction:continue
+		if h.path[0].edge not in st.platform_tracks:continue # standing here, not approaching
+		var free: Array=behind.platform_tracks.filter(func(r):return not occ.has(r) or occ[r]==t.id)
+		var roads:=_receiving_roads(w,h,behind,h.path[0].edge,-direction,free)
+		if roads.is_empty():continue
+		if _can_berth(behind_claims.filter(func(c):return c.id!=h.id)+[{id=h.id,roads=roads}]):result[h.id]=true
+	return result
+
 func _escape_capacity(w,t: Train,st: Dictionary,direction: int,own_roads: Array,proposed: Dictionary={},depth: int=0) -> Dictionary:
 	if own_roads.is_empty() or preload("res://sim/depot_workings.gd").active(t):return {}
 	var future=w.dispatcher().future_clearances
@@ -458,6 +485,11 @@ func _escape_capacity(w,t: Train,st: Dictionary,direction: int,own_roads: Array,
 		if not _can_berth(remaining+[onward]):continue
 		var escape:=_receiving_roads(w,other,st,other.path[0].edge,-direction,st.platform_tracks)
 		if _can_berth(here+[{id=other.id,roads=escape}]):return {}
+		# Exchange (R62): a train standing at st in the opponent's direction is
+		# bound for the station t is leaving, where t's departure frees a berth
+		# for it. Once t arrives it leaves, so it does not hold st indefinitely.
+		var leaving:=_vacating(w,t,st,direction,here)
+		if not leaving.is_empty() and _can_berth(here.filter(func(c):return not leaving.has(c.id))+[{id=other.id,roads=escape}]):return {}
 		blockers.append({train=other.id,kind="exit_capacity",resource=next.code})
 	if blockers.is_empty():
 		if blocked_away.is_empty():return {} # no proved opposing cycle

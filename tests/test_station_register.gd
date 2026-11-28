@@ -3,6 +3,13 @@ const Kerala:=preload("res://sim/layouts/kerala_coast.gd")
 const Faces:=preload("res://sim/platform_faces.gd")
 const Berth:=preload("res://sim/berth_clearance.gd")
 
+
+## Station-data fidelity checks: compare the mapped (OSM/CSV) roads, without
+## the R62 capacity loops added for the game.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 func test_every_csv_platform_count_matches_the_generated_world():
 	var w:=Kerala.build()
 	var file:=FileAccess.open("res://data/routes/kerala_coast/station-register.csv",FileAccess.READ)

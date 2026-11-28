@@ -2,6 +2,11 @@ extends RefCounted
 const Fixture := preload("res://tests/test_exit_capacity.gd")
 const Snapshot := preload("res://sim/world_snapshot.gd")
 
+## Uses the mapped (R61) single-line roads, like tests/test_exit_capacity.gd.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 func _received_world() -> RailWorld:
 	var f:=Fixture.new();var w: RailWorld=f.fixture()
 	f.add(w,"I",["NYY_P1","PASA_P1","NCJ_P1"],1)

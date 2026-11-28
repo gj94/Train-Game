@@ -23,6 +23,7 @@ var job_trace := []
 var geo
 var ohe_layout
 var speed_boards
+var work_sites # game/work_sites.gd: gangs at the temporary speed restrictions
 var materials := {}
 var assets
 var track_template
@@ -124,6 +125,9 @@ func build(w: RailWorld,parent: Node3D) -> void:
 	for board in speed_boards.jobs:
 		var p:=Vector2(board.point.x,board.point.z)
 		geo.vegetation_clearance.add_road(p,p,1.2)
+	work_sites=preload("res://game/work_sites.gd").new()
+	root.add_child(work_sites)
+	work_sites.setup(world,coordinate_origin,geo)
 	ohe_layout=preload("res://game/geographic_ohe_layout.gd").new(world)
 	performance=preload("res://game/performance_profile.gd").settings()
 	for i in performance.workers:
@@ -567,6 +571,7 @@ func rebase(origin: Vector3) -> void:
 	preload("res://game/extreme_visuals.gd").apply_route_origin(materials,origin)
 	if horizon!=null:horizon.rebase(origin)
 	for tunnel in tunnels:tunnel.node.position=tunnel.origin-origin
+	if work_sites!=null:work_sites.rebase(origin)
 	for chunk in loaded.values(): chunk.node.position=chunk.origin-origin
 	for pending in _activating.values():pending.holder.position=pending.result.origin-origin
 	if _joints_on: _make_joint_markers()

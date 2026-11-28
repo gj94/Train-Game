@@ -61,6 +61,7 @@ func cancel_departure_horns() -> void:
 var mass := 400000.0            # kg
 var max_power := 2400000.0      # W at the wheel
 var max_accel := 0.55           # m/s², traction limit at low speed
+var drag_factor := 1.0          # aerodynamic share of running resistance (streamlined units < 1)
 var max_speed := 105.0 / 3.6    # m/s
 var service_decel := 0.9        # m/s² at full service brake
 var emergency_decel := 1.3      # m/s²
@@ -91,7 +92,7 @@ func traction_acceleration() -> float:
 
 
 func running_resistance() -> float:
-	return 0.006 + 0.00004 * speed * speed
+	return 0.006 + 0.00004 * drag_factor * speed * speed
 
 
 func update_speed(dt: float) -> void:

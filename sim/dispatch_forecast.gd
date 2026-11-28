@@ -92,7 +92,7 @@ func running(train: Dictionary, sections: Array, start_speed: float, stop: bool,
 	var speed:=maxf(0,start_speed);var seconds:=0.0
 	for i in lengths.size():
 		var traction: float=minf(train.accel,train.power/maxf(1.0,train.mass*maxf(speed,5.0)))
-		var accel: float=maxf(.02,traction*(.78 if cautious else 1.0)-(.006+.00004*speed*speed))
+		var accel: float=maxf(.02,traction*(.78 if cautious else 1.0)-(.006+.00004*float(train.get("drag",1.0))*speed*speed))
 		var next:=minf(envelope[i+1],sqrt(speed*speed+2*accel*lengths[i]))
 		next=minf(next,ceilings[i])
 		# A low start/end speed interval still accelerates and brakes between its

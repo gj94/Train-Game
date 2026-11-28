@@ -64,7 +64,8 @@ func test_overtakes_day_is_available_and_every_vande_bharat_runs_the_whole_line(
 	var pack: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://art/timetables/kerala-coast-overtakes-v2.json"))
 	if pack.services.size()!=day.count:return "Roster differs from the registered count"
 	var vb: Array=pack.services.filter(func(s):return s.journey.category=="vb")
-	if vb.size()!=8:return "Expected eight Vande Bharat workings"
+	if vb.size()!=12:return "Expected six Vande Bharat pairs"
+	if pack.services.any(func(s):return s.get("speed_limit_kmh",0)!=(130 if s.journey.category=="vb" else 110)):return "Booked speeds: Vande Bharat 130, others 110"
 	for s in vb:
 		if s.stock!="vb16" or s.stops[0].get("boundary","")!="entry" or s.stops[-1].get("boundary","")!="exit":return s.id+" does not run boundary to boundary"
 	return true

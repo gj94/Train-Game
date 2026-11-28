@@ -7,6 +7,13 @@ const Kerala:=preload("res://sim/layouts/kerala_coast.gd")
 const Stock:=preload("res://sim/stock/ported_stock.gd")
 const Berth:=preload("res://sim/berth_clearance.gd")
 
+
+## These scenarios fill or measure the mapped (R61) roads at Kumbalam, Turavur
+## and other single-line stations; run them without the R62 capacity loops.
+func _init() -> void:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests+=1
+func _notification(what: int) -> void:
+	if what==NOTIFICATION_PREDELETE:preload("res://sim/layouts/kerala_coast.gd").mapped_roads_requests-=1
+
 func _long_line(next_loop_at: float) -> Dictionary:
 	var w:=RailWorld.new()
 	for i in 31:w.graph.add_node(str(i),Vector3(i*1000,0,0))
@@ -18,8 +25,10 @@ func _long_line(next_loop_at: float) -> Dictionary:
 	var here:={code="LOOP",s=10000.0,through_halt=false,platform_tracks=["A","B","C"]}
 	var next:={code="NEXT",s=next_loop_at,through_halt=false,platform_tracks=["A","B","C"]}
 	w.stations=[here,next]
-	var slow:=Train.new("LOCAL",100);slow.max_speed=15;slow.speed=15;slow.dispatch_priority=30
-	var fast:=Train.new("VB",100);fast.max_speed=40;fast.speed=25;fast.dispatch_priority=95
+	# Estimates assume 85% of each train's cap (R62): these caps keep the
+	# estimated running speeds at 15 and 25 m/s.
+	var slow:=Train.new("LOCAL",100);slow.max_speed=15/.85;slow.speed=15;slow.dispatch_priority=30
+	var fast:=Train.new("VB",100);fast.max_speed=25/.85;fast.speed=25;fast.dispatch_priority=95
 	w.place_train(slow,"E8",0,1)
 	w.place_train(fast,"E0",0,1)
 	return {w=w,slow=slow,fast=fast,st=here}

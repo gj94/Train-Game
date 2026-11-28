@@ -6,7 +6,7 @@ An authored operating day built around passing, on the predictive (V2) dispatche
 
 | Group | Pattern |
 |---|---|
-| Vande Bharat | 4 pairs, 16 cars, daytime. Every one enters beyond Ernakulam and leaves beyond Nagercoil, or the reverse. Calls: ERS, ALLP, KYJ, QLN, TVC, NCJ. |
+| Vande Bharat | 6 pairs, 16 cars, 130 km/h, daytime, on a clear road. Every one enters beyond Ernakulam and leaves beyond Nagercoil, or the reverse. Calls: ERS, ALLP, KYJ, QLN, TVC, NCJ. |
 | Superfast | Night-heavy long-distance via Alappuzha, plus via-Kottayam workings. |
 | Mail / express | Long-distance via Alappuzha, Thiruvananthapuram–south workings, Ernakulam–Thiruvananthapuram intercities, and via-Kottayam expresses. |
 | Locals / MEMU | K1 (all stations, Ernakulam–Nagercoil, about 06:00), plus peak MEMUs on Ernakulam–Kayamkulam, Kayamkulam–Kollam, Kayamkulam/Kollam–Thiruvananthapuram and Thiruvananthapuram–Nagercoil. |
@@ -29,6 +29,57 @@ Where a train does not normally call at the waiting station, the planner books a
 The planner uses the real railway to decide where waiting is possible. It counts roads long enough for 16 cars that are reachable from the previous station and lead on to the next. An overtake needs a platform loop that is not the main line; a crossing only needs a second road.
 
 Each train tries departure slots up to 90 minutes either side of its authored time, and keeps the best one. Every planned pass counts in a slot's favour, and booked waiting counts against it. Waiting beyond the class budget (VB 10, superfast 20, mail 40, local 60 min) counts four times over. K1 stays within 20 minutes of 06:00.
+
+## R62: 130 km/h line, Vande Bharats fastest
+
+**Line and train speeds.** The double line is cleared for 130 km/h and the single
+line for 110 (`DOUBLE_LINE_SPEED`, `SINGLE_LINE_SPEED` in
+`sim/layouts/kerala_coast.gd`), including station main roads, straight leads and
+the main line past the crossovers. Turnouts (60), loops (35) and crossovers (30)
+are unchanged. Every timetabled service carries a booked maximum speed
+(`speed_limit_kmh`, `SPEED_CAP`): Vande Bharat 130, every other train 110.
+
+**Vande Bharat stock.** A streamlined multiple unit: 0.6 of the aerodynamic drag
+of a loco-hauled rake (`Train.drag_factor`) and 1.0 m/s² service braking (others
+0.85). Acceleration is unchanged: 0–100 km/h in about 44 s against 120–160 s for
+WAP-7 hauled rakes.
+
+**Clear road.** A lower-ranked train must be at least 5.5 minutes (`VB_CLEAR`)
+ahead of a planned Vande Bharat at every station it passes, otherwise it is
+booked into a loop there until the VB has gone. Every other pair keeps the
+three-minute headway in both directions (before R62 the planner only checked the
+gap when the later train was behind, so a mail could be booked a minute in front
+of a VB and check it at every signal). Single booked stands over 45 minutes
+(`LONG_STAND`) cost extra when choosing a slot, and K1 is booked first among
+the locals.
+
+**Running times** are a share of each section's line speed, scaled for a train
+capped below it (`RUNNING_SHARE`, double .927, single .856), plus slower running
+through every curve and work site on the train's own line and the time lost
+braking down to it and accelerating away (`docs/speed-restrictions.md`). A class
+factor (`PACE`: VB 1.035, superfast 1.095, mail 1.04, local .96) comes from a
+35-train calibration trial with the restrictions in place: Vande Bharats keep
+about 5% recovery margin, other classes about 8%.
+
+**Dispatcher estimates** (`sim/dispatch_prediction.gd` `cruise()`) assume 85% of
+each train's own cap instead of a flat 90 km/h, so a VB closing on a 110 km/h
+train is seen sooner.
+
+**Single-line crossing stations.** Every halt on the single lines is now a
+two-road crossing station with its own signals (`docs/speed-restrictions.md`);
+stations that already had loops keep their mapped roads. This roughly halves the
+longest single-line blocks (Kumbalam–Turavur was 15.6 km with no crossing place).
+
+**Services.** Six VB pairs (two added), a midday superfast pair across the map,
+a midday superfast pair to Thiruvananthapuram, two daytime mail pairs, a Kottayam
+express pair, five Ernakulam–Alappuzha MEMU pairs, a midday express each way on
+both single lines, and more
+Ernakulam–Kayamkulam, Kayamkulam–Kollam and Thiruvananthapuram–Nagercoil locals:
+190 services, 212 planned overtakes at 37 stations, no unresolved conflicts, no
+booked stand over 45 minutes. K1 now runs Ernakulam–Nagercoil in 414 minutes
+(R61: 475). A few R61 locals were retimed where curves and work sites left no
+path. New services are appended to the pattern, so existing train numbers (K1,
+V001–V008 …) are unchanged.
 
 Running times are calibrated on measured trial runs: unimpeded trains needed about 0.85 of the old shared allowance. The booking uses 0.9, keeping a small recovery margin.
 

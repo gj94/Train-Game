@@ -6,6 +6,20 @@ const Layout:=preload("res://sim/layouts/kerala_coast.gd")
 const Stock:=preload("res://sim/stock/ported_stock.gd")
 const Berth:=preload("res://sim/berth_clearance.gd")
 
+## Plain-line blocks are split into pieces at curves and work sites (R62):
+## find the piece holding a position measured along the whole original block.
+static func at(w: RailWorld,block: String,head: float) -> Array:
+	var pieces: Array=w.graph.edges.keys().filter(func(id):return id==block or (id.begins_with(block+"_C") and id.get_slice("_C",1).is_valid_int()))
+	if pieces.size()<=1:return [block,head]
+	var start:=INF
+	for id in pieces:start=minf(start,w.graph.edges[id].chainage_start)
+	var target:=start+head
+	for id in pieces:
+		var e: Dictionary=w.graph.edges[id]
+		if target>=e.chainage_start and target<=e.chainage_end:
+			return [id,(target-e.chainage_start)/(e.chainage_end-e.chainage_start)*e.length]
+	return [block,head]
+
 static func build(clock: int=41700) -> RailWorld:
 	var w:=Layout.build();w.clock_start=28800;w.time=clock-w.clock_start
 	var late:=clock==42000
@@ -21,9 +35,9 @@ static func build(clock: int=41700) -> RailWorld:
 		t.timetable.index=1;t.timetable.at_stop=late and slow
 		var edge: String=("KPY_P1" if late else "OCR_KPY_D3") if slow else ("OCR_KPY_D2" if late else "KYJ_OCR_D0")
 		var head: float=(752.889088111752 if late else 835.163362598985) if slow else (781.524796446488 if late else 508.184523765986)
-		w.place_train(t,edge,head,1)
+		var spot:=at(w,edge,head)
+		w.place_train(t,spot[0],spot[1],1)
 		t.speed=(0.0 if late else 27.3777777777777) if slow else (27.3777777777771 if late else 20.6881080637241)
-		if not slow and not late:t.path=[{edge=edge,dir=1},{edge="KYJ_DEPOT_RD_ACCESS",dir=1}]
 		if slow and late:t.timetable.actual_arrivals[1]=41878.0499999499
 	var route:=w.set_route("OCR_KPY_D6-H","KPY-S4" if late else "KPY-S1");assert(route.ok,route.reason)
 	if late:w.dispatch_holds.K1={other="B002",station="KPY",chainage=114639.887,kind="overtake",direction=1,created=w.time-55.45,arrived=false}
