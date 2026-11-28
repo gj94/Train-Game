@@ -25,6 +25,11 @@ and simulation are as in R63.
   on by default) steadies shimmering foliage and fences. Tree and lineside LOD
   hand-overs now blend over 10-16 m instead of 3-6 m. Costs about 1.5-2 ms per
   frame at 4K.
+- **Overhead line beyond Ernakulam:** depot leads and diverging approaches no
+  longer share one support with the main line, so the ~100 m portal girders
+  spanning the open fields are gone; each track group has its own masts.
+- **Drinking-water stands** are now low stainless trough cabinets with taps and
+  a small blue sign.
 - **Track shoulders:** the spilled-ballast strip beside the track now matches
   the ballast instead of reading as a bright white apron.
 

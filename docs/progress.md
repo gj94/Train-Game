@@ -8,6 +8,7 @@
 - Stair-stepped platform shadows were the OHE wire shadow proxies (probe: hiding them removed the lines). Wires no longer cast sun shadows.
 - New `taa` graphics option (default on, all presets); LOD fade bands 3->10 m (trackside) and 6->16 m (billboards). 4K GPU cost of TAA ~1.5-2 ms (8-20 ms frames).
 - Track shoulder standard path: gravel tone matches ballast.
+- OHE: `section()` now plans supports per group of roads (gap > 20 m splits, `GROUP_GAP`); the ~100 m portal girders across fields beyond ERS are gone. Road surfaces regenerated (OHE clearance feeds their fingerprint). The deck with railings beside ERS_END_D is not a railway bridge (no spans at negative chainage); probably a mapped road culvert. Not fixed.
 - Not done: 4K texture sets (would need downloads), greenery to the horizon beyond the tree band, platform walls read dark in shade (SSAO radius 1.5 m).
 - 1048 tests pass. R64 built and copied to D:\Games. Playtest list in `docs/r64-release-notes.md`.
 
