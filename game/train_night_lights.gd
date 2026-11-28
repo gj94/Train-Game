@@ -3,7 +3,9 @@ extends RefCounted
 ## lens glare, and the pools of window light coaches throw onto the lineside.
 ## Window spill uses projected decals (no per-window lights), registered here
 ## so day_night can fade them with darkness in one pass.
-const BEAM_ENERGY:=[0.0,4.0,11.0]   # OFF, DIM, BRIGHT
+const BEAM_ENERGY:=[0.0,14.0,42.0]  # OFF, DIM, BRIGHT (R62: was 4 / 11, too weak to see the track)
+## Near flood: a wide, low beam lighting the ballast and rails just ahead.
+const FLOOD_ENERGY:=[0.0,2.5,7.0]
 static var spills: Array[Decal]=[]
 static var beams: Array[SpotLight3D]=[]
 static var _night:=0.0
@@ -18,9 +20,9 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	# A long, narrow main beam that picks out the rails far ahead, as on
 	# Indian electric locomotives; a softer edge so the pool is not a disc.
 	lamp.spot_range=320
-	lamp.spot_angle=13
-	lamp.spot_angle_attenuation=1.8
-	lamp.spot_attenuation=1.5
+	lamp.spot_angle=17
+	lamp.spot_angle_attenuation=1.6
+	lamp.spot_attenuation=1.0
 	lamp.light_color=Color("fff4e0")
 	lamp.set_meta("beam_mode",2)
 	lamp.light_energy=beam_energy(2)
@@ -44,6 +46,20 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	lens.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lens.material_override=_lens()
 	lamp.add_child(lens)
+	var flood:=SpotLight3D.new()
+	flood.name="HeadlightFlood"
+	flood.rotation.x=-.07                 # dipped onto the track ahead
+	flood.spot_range=85
+	flood.spot_angle=38
+	flood.spot_angle_attenuation=1.4
+	flood.spot_attenuation=1.3
+	flood.light_color=Color("fff4e0")
+	flood.light_energy=flood_energy(2)
+	flood.light_volumetric_fog_energy=.15
+	flood.light_specular=.2
+	flood.shadow_enabled=false
+	flood.distance_fade_enabled=true;flood.distance_fade_begin=250;flood.distance_fade_length=100
+	lamp.add_child(flood)
 	return lamp
 
 static func _lens() -> ShaderMaterial:
@@ -93,9 +109,14 @@ static func window_spill(car: Node3D, pitch: float) -> void:
 static func beam_energy(mode: int) -> float:
 	return BEAM_ENERGY[mode]*lerpf(.12,1.0,_night)
 
+static func flood_energy(mode: int) -> float:
+	return FLOOD_ENERGY[mode]*lerpf(.05,1.0,_night)
+
 static func set_mode(lamp: SpotLight3D, mode: int) -> void:
 	lamp.set_meta("beam_mode",mode)
 	lamp.light_energy=beam_energy(mode)
+	var flood: SpotLight3D=lamp.get_node_or_null("HeadlightFlood")
+	if flood!=null:flood.light_energy=flood_energy(mode)
 
 static func _energy() -> float:
 	return 1.4*_night
@@ -115,7 +136,7 @@ static func set_night(night: float) -> void:
 	for lamp in beams:
 		if not is_instance_valid(lamp):continue
 		lamp.shadow_enabled=night>.3
-		lamp.light_energy=beam_energy(int(lamp.get_meta("beam_mode",2)))
+		set_mode(lamp,int(lamp.get_meta("beam_mode",2)))
 		lit.append(lamp)
 	beams=lit
 

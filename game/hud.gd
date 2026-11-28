@@ -8,7 +8,7 @@ const ControllerMenus := preload("res://game/controller_menus.gd")
 const HELP := """[b]DRIVING[/b]
 W / ↑ more power · S / ↓ less power / more brake · X coast
 Space emergency brake (again at a stand to release)
-C next signal's route desk · R change ends when stopped · H horn
+C next signal's route desk · R change ends when stopped · H horn · L headlights off / dim / bright
 Tab cab / exterior · A selected train AI / manual
 
 [b]CAMERA & PASSENGERS[/b]

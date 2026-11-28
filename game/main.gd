@@ -606,6 +606,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				train.controller = 0.0
 			KEY_H:
 				audio.horn()
+			KEY_L:
+				# On foot L is the walking lamp (handled above); in the train it
+				# cycles the locomotive headlights.
+				if tv!=null and tv.has_method("cycle_headlights"):hud.toast("Headlights "+tv.cycle_headlights().to_lower())
 			KEY_BRACKETLEFT, KEY_BRACKETRIGHT:
 				var db: float = audio.adjust_track_level(-2.0 if event.physical_keycode == KEY_BRACKETLEFT else 2.0)
 				hud.toast("Track sound %+.0f dB" % db)

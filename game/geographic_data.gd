@@ -72,7 +72,11 @@ func install_railway(world: RailWorld) -> void:
 		if "_DEPOT_" in id:continue # already installed from route.depot_alignment
 		var lateral: float=maxf(absf(edge.lateral),maxf(absf(world.graph.nodes[edge.a].lateral),absf(world.graph.nodes[edge.b].lateral)))
 		var terminal: bool=world.graph.nodes[edge.a].edges.size()==1 or world.graph.nodes[edge.b].edges.size()==1
-		var include_all:=lateral>24 or terminal
+		# Track beyond the mapped alignment (the boundary approaches past ERS and
+		# NCJ) has no route segment, so the terrain would not be cut to it.
+		var route_end: float=world.scenery.route.chainage[-1]
+		var beyond: bool=minf(edge.chainage_start,edge.chainage_end)<0.0 or maxf(edge.chainage_start,edge.chainage_end)>route_end
+		var include_all:=lateral>24 or terminal or beyond
 		var count:=maxi(1,ceili(edge.length/25.0))
 		for i in count:
 			var start: float=edge.length*i/float(count)
