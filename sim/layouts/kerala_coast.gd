@@ -215,7 +215,11 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 			for lane in ["D","U"]:
 				var a: String = c+"_"+end+"M" if end=="L" else c+"_"+end+lane
 				var b: String = c+"_"+end+lane if end=="L" else c+"_"+end+"M"
-				_edge(w,c+"_"+end+"LEAD_"+lane,a,b,60)
+				# The lead continuing straight from the single line (same lateral as
+				# the line) is plain track at line speed; only the diverging one is a
+				# turnout speed. A VB running through on the main must not slow.
+				var straight: bool=absf(float(st.operating_roads[0 if lane=="D" else 1].offset))<.5
+				_edge(w,c+"_"+end+"LEAD_"+lane,a,b,90 if straight else 60)
 	for lane in ["D","U"]:
 		var roads: Array=st.operating_roads.filter(func(r):return r.lane==lane and not r.get("storage",false))
 		var left: String=c+"_L"+lane

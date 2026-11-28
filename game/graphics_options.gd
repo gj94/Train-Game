@@ -90,6 +90,16 @@ func apply() -> void:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values.vsync else DisplayServer.VSYNC_DISABLED)
 		RenderingServer.directional_shadow_atlas_set_size(maxi(2048,values.shadows),true)
 		RenderingServer.directional_soft_shadow_filter_set_quality(values.shadow_filter)
+		# Interior ceiling lights and headlights cast omni/spot shadows. The default
+		# atlas gave each a small slice: jagged, shimmering coach shadows. Give the
+		# nearest light a whole quadrant of a larger atlas and filter it well.
+		vp.positional_shadow_atlas_size=maxi(4096,values.shadows)
+		vp.positional_shadow_atlas_16_bits=true
+		vp.positional_shadow_atlas_quad_0=Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_1
+		vp.positional_shadow_atlas_quad_1=Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_4
+		vp.positional_shadow_atlas_quad_2=Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_16
+		vp.positional_shadow_atlas_quad_3=Viewport.SHADOW_ATLAS_QUADRANT_SUBDIV_64
+		RenderingServer.positional_soft_shadow_filter_set_quality(values.shadow_filter)
 	var haze:=_haze()
 	if game.cam!=null:game.cam.far=haze.far
 	if game.wv!=null and game.wv.get("horizon")!=null:game.wv.horizon.visible=values.distant_hills
