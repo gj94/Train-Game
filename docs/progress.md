@@ -1,3 +1,10 @@
+## 29 November 2026 - R62 playtest: headlights, terrain past ERS/NCJ (R63, local)
+
+- User: how to switch on headlights at night, or are they weak? Finding: `cycle_headlights()` (OFF/DIM/BRIGHT) had no binding since the controller-bumper rework, so lamps were stuck on BRIGHT, and the 13-degree beam at energy 11 lit almost nothing (night cab capture). Fixed: L cycles in the train (walker keeps L on foot), BEAM_ENERGY 0/14/42, 17 degrees, attenuation 1.0, plus a 38-degree non-shadowed near flood (`game/train_night_lights.gd`). Night capture now shows the track, masts and lineside.
+- User: extreme terrain clipping beyond NCJ and ERS towards the portals. Cause: `ERS_END_*`/`NCJ_END_*` (2 km each) lie outside the mapped route chainage, so no rail segment graded the terrain; ground stood up to 4.9 m above the rails. Fixed in `game/geographic_data.gd` (`install_railway` indexes every edge beyond the mapped ends). Probe and aerial captures (`tools/capture_portal_approaches.gd`) confirm.
+- Seen, not fixed: beyond ERS a bridge deck lies beside the down line, and one OHE wire run heads off across the grass.
+- 1048 tests pass; road profiles regenerated. R63 built locally.
+
 ## 29 November 2026 - VBs fastest, 130 km/h line, curve/work-site limits, single-line crossing stations (R62, local)
 
 - User asked for a timetable with VBs fastest and more trains, then: line 130 for VB / 110 others; slower track at work sites with workers; lower limits on sharp curves (e.g. out of Kollam); loops at single-line halts only (not at stations already with two roads); signals at the new stations; denser single lines; periodic progress checks during long runs.

@@ -1,3 +1,7 @@
+## R63 — Headlight Switch and Clean Approaches (local, 29 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R63-Windows/TrainGame.exe`. Parallel suite passed 1048; `-SkipTests` for the native checks. Notes: `docs/r63-release-notes.md`.
+
 ## R62 — Faster Line, Real Speed Limits and a Busier Day (local, 29 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R62-Windows/TrainGame.exe`. Parallel suite passed 1048; `-SkipTests` for the long-broken native checks. Notes: `docs/r62-release-notes.md`.
