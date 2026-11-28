@@ -49,7 +49,9 @@ func test_departed_vb_releases_a_second_passenger_berth_for_opposing_claims():
 func test_typed_berths_use_matching_instead_of_counting_all_roads():
 	return Planner._can_berth([{id="express",roads=["P1","P2"]},{id="local",roads=["P1"]}]) and not Planner._can_berth([{id="A",roads=["P2"]},{id="B",roads=["P2"]}])
 
-func test_arrival_road_must_allow_departure_toward_the_following_call():
+# Since the station crossovers (Nov 2026) every AMPA road leads out onto both
+# lines, so the Up-side roads are valid arrival roads for a Down call too.
+func test_arrival_roads_on_either_side_can_depart_toward_the_following_call():
 	var w:=Kerala.build_traffic()
 	var t: Train=w.trains.K1
 	for i in t.timetable.stops.size():
@@ -57,8 +59,9 @@ func test_arrival_road_must_allow_departure_toward_the_following_call():
 	t.timetable.at_stop=false
 	w.place_train(t,"PUPR_AMPA_M3",w.graph.edges.PUPR_AMPA_M3.length-90,1)
 	var choices:=Planner.new().candidates(w,t,w.next_signal(t).id)
-	var wrong:=choices.filter(func(o):return o.option.edges[-1].edge=="AMPA_P2")
-	return wrong.size()==1 and not wrong[0].available and wrong[0].reason.begins_with("Road cannot reach following call")
+	var other_side:=choices.filter(func(o):return o.option.edges[-1].edge=="AMPA_P2")
+	if other_side.size()!=1:return "AMPA P2 is not offered from the single-line approach"
+	return true if not other_side[0].reason.begins_with("Road cannot reach following call") else other_side[0].reason
 
 func test_early_arrival_does_not_wait_for_opponent_without_a_usable_platform():
 	var w:=fixture()
@@ -75,7 +78,7 @@ func test_crossing_hold_is_withdrawn_if_opponents_only_platform_becomes_unusable
 	preload("res://sim/priority_dispatch.gd").update(w)
 	return not w.dispatch_holds.has("K1")
 
-func test_nonstop_train_cannot_claim_roads_without_an_exit_to_its_next_call():
+func test_nonstop_train_may_claim_any_road_with_an_exit_to_its_next_call():
 	var w:=Kerala.build_traffic()
 	var t: Train=w.trains.K1
 	for i in t.timetable.stops.size():
@@ -84,22 +87,5 @@ func test_nonstop_train_cannot_claim_roads_without_an_exit_to_its_next_call():
 	w.place_train(t,"PUPR_AMPA_M3",w.graph.edges.PUPR_AMPA_M3.length-90,1)
 	var st: Dictionary=w.stations.filter(func(s):return s.code=="AMPA")[0]
 	var roads: Array=preload("res://sim/receiving_berths.gd").roads(w,t,st,"PUPR_AMPA_M3",1,st.platform_tracks)
-	return true if roads==["AMPA_P1"] else "Non-stop next-call reachability ignored: "+str(roads)
+	return true if roads==["AMPA_P1","AMPA_P2","AMPA_P3"] else "Expected every AMPA road through the crossovers: "+str(roads)
 
-func test_following_mail_cannot_consume_the_only_exit_road_of_an_admitted_nonstop_train():
-	var decoded: Dictionary=preload("res://sim/service_pack.gd").decode(FileAccess.get_file_as_string("res://art/timetables/kerala-coast-network.json"))
-	if not decoded.ok:return decoded.reason
-	var w: RailWorld=decoded.world
-	w.dispatcher().future_clearances.enabled=false
-	for id in w.trains.keys():
-		if id not in ["S001","M001","S002"]:w.trains.erase(id)
-	for row in [["S001","PUPR_AMPA_M3",1,"KYJ",false],["M001","ALLP_P1",1,"ALLP",true],["S002","AMPA_P2",-1,"ALLP",false]]:
-		var t: Train=w.trains[row[0]];t.lifecycle="active"
-		for i in t.timetable.stops.size():
-			if str(t.timetable.stops[i].block).get_slice("_P",0)==row[3]:t.timetable.index=i;break
-		t.timetable.at_stop=row[4]
-		w.place_train(t,row[1],w.graph.edges[row[1]].length-90 if row[2]>0 else 90,row[2])
-	var follower: Train=w.trains.M001
-	var option: Dictionary=w.route_options("ALLP-S1").filter(func(o):return o.destination=="ALLP_PUPR_M0-SA")[0]
-	var result:=Planner.new().admission_reason(w,follower,option)
-	return true if not result.is_empty() else "Admitted a second P1-only train behind the non-stop leader"

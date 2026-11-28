@@ -169,7 +169,11 @@ static func _passing_road_available(w: RailWorld,other: Train,st: Dictionary,hel
 	var direction: int=other.path[0].dir
 	var approach: float=(st.s-chainage(w,other))*direction
 	var future=w.dispatcher().future_clearances
-	var free: Array=st.platform_tracks.filter(func(r):return r!=held_edge and not occ.has(r) and future.owner(r) in ["",other.id])
+	# The passing train runs through on its own side: crossing over to the
+	# opposite line's roads would block the other main and crawl at 30 km/h.
+	var own_lane: String="D" if direction==1 else "U"
+	var both: bool=_single_both(w,st)
+	var free: Array=st.platform_tracks.filter(func(r):return r!=held_edge and not occ.has(r) and future.owner(r) in ["",other.id] and (both or str(st.platform_details[r].get("lane",own_lane))==own_lane))
 	var compatible:=preload("res://sim/receiving_berths.gd").roads(w,other,st,other.path[0].edge,direction,free)
 	for road: String in compatible:
 		var goal:={block=road,direction=direction,s=w.graph.edges[road].length*.5}
@@ -225,6 +229,10 @@ static func refresh_notices(w: RailWorld) -> void:
 			var action:="crosses" if blocker.path[0].dir!=t.path[0].dir else "clears the section"
 			w.dispatch_notices[t.id]="Expect a wait here until %s (%s) %s" % [blocker.service_name,blocker.id,action]
 
+## Extra preference cost for a road on the opposite line's side of a double-line
+## station: used when this side is full or blocked, never as a first choice.
+const OTHER_SIDE_COST := 60.0
+
 static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionary,signal_id: String="") -> Dictionary:
 	if not w.scenery.get("geographic",false) or options.is_empty():return {}
 	# Advance preparation can be several automatic signals beyond next_signal.
@@ -246,7 +254,12 @@ static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionar
 		if station(w,last.edge).get("code","")!=st.code:continue
 		var road: int=int(last.edge.get_slice("_P",1))
 		if stopping and st.platform_details[last.edge].platform_width<=0:continue
-		var is_loop: bool=road!=primary and (road>2 or _single_both(w,st))
+		# Every road is reachable from both lines through the station crossovers.
+		# Prefer this train's own side; a road on the opposite line's side means
+		# crossing the other main twice, so it counts as a loop and costs more.
+		var own_lane: String="D" if t.path[0].dir==1 else "U"
+		var other_side: bool=not _single_both(w,st) and str(st.platform_details[last.edge].get("lane",own_lane))!=own_lane
+		var is_loop: bool=other_side or (road!=primary and (road>2 or _single_both(w,st)))
 		if w.route_reason(signal_id,option.destination)!="":continue
 		var goal:=stop.duplicate()
 		if stopping:
@@ -254,7 +267,7 @@ static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionar
 			if not preload("res://sim/berth_clearance.gd").fits(w,t,last.edge,goal.s,last.dir):continue
 		var onward:=w._stop_distance(last.edge,last.dir,w.graph.entry_s(last.edge,last.dir),goal,[])
 		if is_inf(onward):continue
-		var score: float=option.cost*.001+(0 if road==primary else 20)
+		var score: float=option.cost*.001+(0 if road==primary else 20)+(OTHER_SIDE_COST if other_side else 0.0)
 		if not decision.is_empty():score+=-100 if is_loop else 100
 		if last.edge==forecast_road:score-=400
 		if score<cost:

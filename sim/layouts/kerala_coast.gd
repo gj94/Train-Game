@@ -9,6 +9,9 @@ static var _source := {}
 var data: Dictionary
 var distance := PackedFloat64Array()
 var operations: Dictionary
+## Crossover switches registered explicitly (straight road is always "normal").
+var crossover_switches := {}
+var crossover_diagonals: Array = []
 const DEPOT_STATIONS := ["ERS","ALLP","KYJ","QLN","TVCN","TVC","NCJ"]
 
 static func source() -> Dictionary:
@@ -122,7 +125,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 	for i in [0,data.stations.size()-1]:
 		var st: Dictionary = w.stations[i]
 		for lane in ["D","U"]:
-			var station_node: String = st.code+"_"+("L" if i==0 else "R")+lane
+			var station_node: String = _outer(st,"L" if i==0 else "R",lane)
 			station_node=_depot_exit(w,st,station_node,-1 if i==0 else 1,lane,80 if boundary_network else 30)
 			if boundary_network:
 				_boundary(w,st,station_node,i==0,lane)
@@ -130,10 +133,12 @@ func _build(boundary_network: bool=false) -> RailWorld:
 			var buffer: String = st.code+"_BUFFER_"+lane
 			_node(w,buffer,w.graph.nodes[station_node].chainage+(-300 if i==0 else 300),st.operating_roads[0 if lane=="D" else 1].offset)
 			_edge(w,st.code+"_END_"+lane,buffer if i==0 else station_node,station_node if i==0 else buffer,30)
+	_register_crossovers(w)
 	# Register all 3-edge station forks after connecting the adjacent sections.
 	for id in w.graph.nodes:
 		var roads: Array = w.graph.nodes[id].edges
 		if roads.size()!=3: continue
+		if crossover_switches.has(id): continue
 		var forward := []
 		var backward := []
 		for eid in roads:
@@ -143,6 +148,9 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		var branches: Array = backward if forward.size()==1 else forward
 		branches.sort_custom(func(a,b): return absf(w.graph.edges[a].lateral)<absf(w.graph.edges[b].lateral))
 		w.graph.add_switch(id,trunk,branches[0],branches[1],195)
+	for id in crossover_switches:
+		var legs: Array=crossover_switches[id]
+		w.graph.add_switch(id,legs[0],legs[1],legs[2],195)
 	data.depot_alignment=[]
 	for eid: String in w.graph.edges:
 		if "_DEPOT_" not in eid:continue
@@ -201,6 +209,7 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 		var single: bool = adjacent>=0 and adjacent<data.sections.size() and data.sections[adjacent].tracks==1
 		for lane in ["D","U"]:
 			_node(w,c+"_"+end+lane,s+signum*st.yard_half,st.operating_roads[0 if lane=="D" else 1].offset)
+		if not single:_crossovers(w,st,end)
 		if single:
 			_node(w,c+"_"+end+"M",s+signum*(st.yard_half+200),0)
 			for lane in ["D","U"]:
@@ -240,6 +249,69 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 		st.platform_tracks.append(id);st.track_z.append(road.offset);st.platform_details[id]=road
 	st.platform_tracks.sort_custom(func(a,b):return int(a.split("_P")[1])<int(b.split("_P")[1]))
 
+## Outermost node of a station's running line at one end (crossovers sit
+## between the platform fan and the line beyond).
+func _outer(st: Dictionary, end: String, lane: String) -> String:
+	return st.get("outer",{}).get(end+lane,st.code+"_"+end+lane)
+
+## Two crossovers between the Down and Up running lines outside the platform
+## fan at a double-line station end, so every platform road is reachable from
+## both lines (as on Indian Railways) without any diamond crossing:
+## - outer: the arriving line crosses over towards the station;
+## - inner: a train leaving from the other side's road regains its own line.
+## Arrivals at the L end run on D, at the R end on U.
+func _crossovers(w: RailWorld, st: Dictionary, end: String) -> void:
+	var c: String=st.code
+	var signum:=-1.0 if end=="L" else 1.0
+	var fan: float=st.s+signum*st.yard_half
+	var arrive:="D" if end=="L" else "U"
+	var other:="U" if end=="L" else "D"
+	var offsets:={D=float(st.operating_roads[0].offset),U=float(st.operating_roads[1].offset)}
+	var span:=_ladder_span(offsets.D,offsets.U)
+	var at:={}
+	# Distances outward from the fan: arrive lane at 25 and 45+2L, other at 25+L and 45+L.
+	at[arrive]=[25.0,45.0+2.0*span];at[other]=[25.0+span,45.0+span]
+	if not st.has("outer"):st.outer={}
+	for lane in ["D","U"]:
+		var previous: String=c+"_"+end+lane
+		for k in 2:
+			var node: String="%s_X%s%s%d" % [c,end,lane,k]
+			_node(w,node,fan+signum*at[lane][k],offsets[lane])
+			_edge_between(w,"%s_X%s%s%d" % [c,end,lane,k],previous,node,90)
+			previous=node
+		st.outer[end+lane]=previous
+	# Inner crossover: other lane (k=0 at 25+L) to arrive lane (k=0 at 25).
+	# Outer crossover: arrive lane (k=1 at 45+2L) to other lane (k=1 at 45+L).
+	var diagonals:=[["%s_X%s%s0" % [c,end,other],"%s_X%s%s0" % [c,end,arrive],"%s_XOVER_%s0" % [c,end]],
+		["%s_X%s%s1" % [c,end,arrive],"%s_X%s%s1" % [c,end,other],"%s_XOVER_%s1" % [c,end]]]
+	for pair in diagonals:
+		_edge_between(w,pair[2],pair[0],pair[1],30)
+		crossover_diagonals.append(pair)
+
+## After every edge exists: trunk is the straight leg on the side away from the
+## diagonal, normal the straight leg towards it, reverse the diagonal.
+func _register_crossovers(w: RailWorld) -> void:
+	for pair in crossover_diagonals:
+		for k in 2:
+			var node: String=pair[k]
+			var far: String=pair[1-k]
+			var diagonal: String=pair[2]
+			var toward_far: float=signf(w.graph.nodes[far].chainage-w.graph.nodes[node].chainage)
+			var straight:=[]
+			for eid in w.graph.nodes[node].edges:
+				if eid!=diagonal:straight.append(eid)
+			var normal: String="";var trunk: String=""
+			for eid in straight:
+				var e: Dictionary=w.graph.edges[eid]
+				var neighbour: String=e.b if e.a==node else e.a
+				if signf(w.graph.nodes[neighbour].chainage-w.graph.nodes[node].chainage)==toward_far:normal=eid
+				else:trunk=eid
+			crossover_switches[node]=[trunk,normal,diagonal]
+
+func _edge_between(w: RailWorld, id: String, a: String, b: String, speed: float) -> void:
+	if w.graph.nodes[a].chainage<=w.graph.nodes[b].chainage:_edge(w,id,a,b,speed)
+	else:_edge(w,id,b,a,speed)
+
 func _section(w: RailWorld, section: Dictionary, index: int) -> void:
 	var a: Dictionary = w.stations[index]
 	var b: Dictionary = w.stations[index+1]
@@ -266,8 +338,8 @@ func _section(w: RailWorld, section: Dictionary, index: int) -> void:
 			previous=node
 		return
 	for lane in ["D","U"]:
-		var start: String = a.code+"_R"+lane
-		var end: String = b.code+"_L"+lane
+		var start: String = _outer(a,"R",lane)
+		var end: String = _outer(b,"L",lane)
 		start=_depot_exit(w,a,start,1,lane,100)
 		end=_depot_exit(w,b,end,-1,lane,100)
 		var sa: float = w.graph.nodes[start].chainage
