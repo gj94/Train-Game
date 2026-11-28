@@ -4,6 +4,9 @@
 - User: extreme terrain clipping beyond NCJ and ERS towards the portals. Cause: `ERS_END_*`/`NCJ_END_*` (2 km each) lie outside the mapped route chainage, so no rail segment graded the terrain; ground stood up to 4.9 m above the rails. Fixed in `game/geographic_data.gd` (`install_railway` indexes every edge beyond the mapped ends). Probe and aerial captures (`tools/capture_portal_approaches.gd`) confirm.
 - Seen, not fixed: beyond ERS a bridge deck lies beside the down line, and one OHE wire run heads off across the grass.
 - User: a white bloom in the middle of the view at night. Cause: the headlight beam's volumetric fog energy (.45, now with the stronger beam) lit the haze just ahead of the lamp. Beam .04, flood 0. R63 rebuilt in place with this (tests skipped at the user's request; not yet seen on screen).
+- User: a pale haze over the far end of the line at night. Cause (by inspection, game running so no capture): night depth-fog colour lighter than the sky, fog_sun_scatter lighting a glow from the moon, 60 % aerial perspective. `day_night.gd`: night haze (.016,.022,.036), sun scatter .25 x daylight, aerial perspective .2-.6.
+- User: coach window light too strong, long and perfect. `train_night_lights.gd`: energy 1.4 -> .55, reach 4.6 -> 3 m, faster falloff, blur widening outward, per-window levels (15 % curtained), four variants per coach side.
+- R63 rebuilt in place with both (tests skipped; not yet seen on screen).
 - 1048 tests pass; road profiles regenerated. R63 built locally.
 
 ## 29 November 2026 - VBs fastest, 130 km/h line, curve/work-site limits, single-line crossing stations (R62, local)
