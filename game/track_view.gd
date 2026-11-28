@@ -487,7 +487,11 @@ func _sleeper_mesh(flat_bearer: bool = false) -> ArrayMesh:
 		var ring: Array = rings[end]
 		for j in range(1,ring.size()-1):
 			for k in ([0,j,j+1] if end==0 else [0,j+1,j]):
-				st.set_uv(Vector2(ring[k].x,ring[k].z))
+				# End faces lie at one x: UV (x, z) collapsed to a line, giving
+				# zero tangents and NaN normal-mapped shading that bloomed white
+				# over neighbouring tracks at night (R63 playtest). Map across
+				# the face instead.
+				st.set_uv(Vector2(ring[k].z,ring[k].y))
 				st.add_vertex(ring[k])
 	st.generate_normals()
 	st.generate_tangents()

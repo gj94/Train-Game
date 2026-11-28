@@ -65,6 +65,10 @@ func update(clock: float,force: bool=false) -> bool:
 	# Thicker humid air at night and at dawn makes beams and lamp halos read.
 	environment.volumetric_fog_density=lerpf(.0045,.0016,state.daylight)+.002*state.twilight
 	environment.volumetric_fog_ambient_inject=lerpf(0.0,.15,state.daylight)
+	# Global illumination lights the haze by day (sunlit air). At night its
+	# coarse probe grid put pale blobs in the mist over open track and a milky
+	# veil around the headlight's pool (R63 playtest), so it fades out.
+	environment.volumetric_fog_gi_inject=.6*state.daylight
 	return true
 
 const SUN_PEAK:=2.4
