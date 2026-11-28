@@ -1,3 +1,7 @@
+## R59 — Driving Cab Lighting (local, 28 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R59-Windows/TrainGame.exe`, from fbed4ec0, in 120 s. Includes everything in R58. The parallel suite passed 1055 on fbed4ec0. Notes: `docs/r59-release-notes.md`.
+
 ## R58 — Stopping Sounds and Livelier Interiors (local, 28 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R58-Windows/TrainGame.exe`, from d9759715, in 292 s. Tests skipped for the build; the parallel suite passed 1055 on 6bd41570. Notes: `docs/r58-release-notes.md`.
