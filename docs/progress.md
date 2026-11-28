@@ -1,3 +1,9 @@
+## 28 November 2026 (late) - R60 playtest: Turavur speed, interior shadows (in progress)
+
+- User: a VB running through Turavur on the middle (main) line slowed from 90 to 60; only loop entry (35) should slow it. Cause: both leads where a single line splits at a station end were built at 60 km/h, including the straight one onto the main. Fixed in `sim/layouts/kerala_coast.gd`: the straight lead runs at 90 (line speed), only the diverging one at 60 (22 of each). Loops stay 35, mains 90.
+- User: jagged, flickering shadows in VB passenger interiors, even when stationary. Cause (R58 shadowed ceiling fittings): default positional shadow atlas slices too small plus noisy soft-light sampling. Fixed: 8192-class atlas with a single-shadow first quadrant, high positional filter quality (`graphics_options.gd`), fittings use shadow_blur 1.6 and light_size 0 (`ported_train_view.gd`). Not yet viewed in a VB.
+- The speed change alters running times and the sim fingerprint, so Coastal Overtakes was re-authored (142 planned overtakes, 0 unresolved) and two full-day runs were started: `.local/overtakes/final2` (with snapshots) and `final2_delayed`. **Next:** when both finish, `node tools/install_overtake_day.mjs .local/overtakes/final2 .local/overtakes/final2_delayed data/timetables/overtakes_v2`, run the parallel tests, commit, then build/publish R61 (`-SkipTests -Publish -SkipZip -UpdateSequence 60`). Until then the installed day data does not match `sim/` and the build gate will refuse.
+
 ## 28 November 2026 (night) - station crossovers, one timetable (R60, local)
 
 - User: at double-line stations the Up and Down lines never met (each fanned into its own roads); in reality every platform is reachable from both lines. Asked for realism, more capacity, updated timetable/dispatcher, and to ship only the latest timetable and best dispatcher.
