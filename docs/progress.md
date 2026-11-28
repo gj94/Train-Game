@@ -7,6 +7,7 @@
 - User: a pale haze over the far end of the line at night. Cause (by inspection, game running so no capture): night depth-fog colour lighter than the sky, fog_sun_scatter lighting a glow from the moon, 60 % aerial perspective. `day_night.gd`: night haze (.016,.022,.036), sun scatter .25 x daylight, aerial perspective .2-.6.
 - User: coach window light too strong, long and perfect. `train_night_lights.gd`: energy 1.4 -> .55, reach 4.6 -> 3 m, faster falloff, blur widening outward, per-window levels (15 % curtained), four variants per coach side.
 - R63 rebuilt in place with both (tests skipped; not yet seen on screen).
+- User: a white glow over the other tracks (never their own), appearing and disappearing as the train moved. Diagnosed from the user's save (`tools/capture_save_lighting.gd`, `tools/find_glow_source.gd`): needs both SDFGI and glow; hiding scene groups isolated one track piece's Sleepers multimesh. Cause: `_sleeper_mesh()` end faces used UV (x, z) at constant x, collapsed UVs gave zero tangents and NaN normal-mapped shading; NaN pixels render black but explode in the glow buffer. Fixed (UV (z, y)); patch luminance 14.6 -> 3.1. Fog GI injection also fades out at night. 1048 tests pass; R63 rebuilt and copied to D:\Games.
 - 1048 tests pass; road profiles regenerated. R63 built locally.
 
 ## 29 November 2026 - VBs fastest, 130 km/h line, curve/work-site limits, single-line crossing stations (R62, local)

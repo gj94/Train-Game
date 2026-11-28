@@ -21,6 +21,14 @@ Fixes from the R62 playtest. Everything else is as in R62.
   from the coach instead of 4.6, with soft edges and uneven windows (some
   curtained). Before, it read as long, bright, identical stencils.
 
+- **White glow over other tracks at night:** a soft white halo hung over the
+  neighbouring lines, came and went as the train moved, and never appeared on
+  your own track. Cause: the small end faces of every concrete sleeper had
+  broken texture coordinates, which made their lighting invalid (not-a-number);
+  those pixels showed black but the bloom spread them into a white halo. Seen
+  only from the side, so only on other tracks. Fixed in the sleeper mesh; your
+  playtest save no longer shows it.
+
 Known, not yet fixed: beyond Ernakulam a bridge deck sits beside the down line
 instead of under it, and one set of overhead wires runs off across the grass.
 
