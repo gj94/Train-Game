@@ -48,6 +48,10 @@ func run() -> void:
 	game._set_paused(true);game.hud.show_modal("");game.hud.hide()
 	await settle()
 	var env: Environment=game.wv.day_night.environment
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--hour="):
+			game.world.time=float(arg.trim_prefix("--hour="))*3600-game.world.clock_start
+			game.wv.update_environment(true);await settle()
 	await shot("0-baseline")
 	if "--baseline-only" in OS.get_cmdline_user_args():
 		# Also a few hours either side, for a quick lighting review of this view.

@@ -5,7 +5,7 @@ shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, skip_vertex_transform, fog_disabled, shadows_disabled;
 uniform vec4 tint : source_color = vec4(1.0,.9,.72,1.0);
 uniform float energy = 0.0;
-uniform float min_pixels = 5.5;
+uniform float min_pixels = 6.5;
 uniform float near_fade = 28.0;
 varying float strength;
 void vertex() {
@@ -20,7 +20,7 @@ void vertex() {
 	NORMAL = vec3(0.0,0.0,1.0);
 	// Near: the real lens and light pool carry the look. Far: a point source's
 	// flux falls off, but never to nothing (it stays a visible pinpoint).
-	strength = smoothstep(near_fade * .6, near_fade, d) * clamp(pow(140.0 / max(d,1.0), .85), .10, 1.0);
+	strength = smoothstep(near_fade * .6, near_fade, d) * clamp(pow(140.0 / max(d,1.0), .7), .16, 1.0);
 }
 void fragment() {
 	float r = length(UV - vec2(.5)) * 2.0;
