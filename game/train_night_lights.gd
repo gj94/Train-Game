@@ -88,12 +88,16 @@ void fragment() {
 
 ## Window light on both sides of a passenger coach of length `pitch`.
 static func window_spill(car: Node3D, pitch: float) -> void:
-	var texture:=_spill_texture(pitch)
 	for side in [-1,1]:
+		# Each side of each coach gets its own pattern: curtains, passengers and
+		# frames make real window light uneven from window to window.
+		var texture:=_spill_texture(pitch,(car.get_instance_id()+side*7)%SPILL_VARIANTS)
 		var decal:=Decal.new()
 		decal.name="WindowSpill"
-		decal.size=Vector3(4.6,4.0,maxf(4.0,pitch-1.2))
-		decal.position=Vector3(side*(1.65+2.3),.2,0)
+		# R63 playtest: the light reached 4.6 m from the coach and read as
+		# too long and too bright. Window light falls off within 2-3 m.
+		decal.size=Vector3(SPILL_REACH,4.0,maxf(4.0,pitch-1.2))
+		decal.position=Vector3(side*(1.65+SPILL_REACH*.5),.2,0)
 		if side<0:decal.rotation.y=PI    # texture x=0 (bright) always toward the coach
 		decal.texture_emission=texture
 		decal.emission_energy=0.0
@@ -121,7 +125,7 @@ static func set_mode(lamp: SpotLight3D, mode: int) -> void:
 	if flood!=null:flood.light_energy=flood_energy(mode)
 
 static func _energy() -> float:
-	return 1.4*_night
+	return .55*_night
 
 static func set_night(night: float) -> void:
 	if is_equal_approx(night,_night):return
@@ -142,23 +146,35 @@ static func set_night(night: float) -> void:
 		lit.append(lamp)
 	beams=lit
 
-## Soft, slightly blurred window-shaped patches: bright beside the coach and
-## falling off away from it, one patch per window bay.
-static func _spill_texture(pitch: float) -> ImageTexture:
+const SPILL_REACH := 3.0
+const SPILL_VARIANTS := 4
+
+## Soft, blurred window-shaped patches: brightest just beside the coach and
+## falling off quickly away from it, one patch per window bay. Each bay has its
+## own brightness (curtains drawn, passengers in the way) and the patches widen
+## and blur as they spread, so they never read as a stencil.
+static func _spill_texture(pitch: float,variant: int=0) -> ImageTexture:
 	var bays:=maxi(4,roundi((pitch-3.0)/1.9))
-	var key:=bays
+	var key:=Vector2i(bays,variant)
 	if _textures.has(key):return _textures[key]
+	var rng:=RandomNumberGenerator.new();rng.seed=bays*131+variant*17+3
+	var level:=[]
+	for b in bays:
+		var curtain: bool=rng.randf()<.15
+		level.append(rng.randf_range(.1,.3) if curtain else rng.randf_range(.6,1.0))
 	var w:=64;var h:=bays*24
 	var image:=Image.create(w,h,false,Image.FORMAT_RGBA8)
 	for y in h:
+		var bay:=mini(y/24,bays-1)
 		var along: float=fposmod(float(y)/24.0,1.0)
-		var window: float=smoothstep(.06,.26,along)*(1.0-smoothstep(.74,.94,along))
 		for x in w:
-			# x=0 is beside the coach; the light spreads and fades outward.
+			# x=0 is beside the coach; the light spreads, blurs and fades outward.
 			var out: float=float(x)/float(w-1)
-			var reach: float=exp(-out*out*5.5)*(1.0-smoothstep(.85,1.0,out))
-			var spread: float=lerpf(window,.55,out*.8)
-			var v: float=clampf(reach*(.25+.75*spread),0,1)
+			var blur: float=.08+.22*out
+			var window: float=smoothstep(.22-blur,.22+blur,along)*(1.0-smoothstep(.78-blur,.78+blur,along))
+			var reach: float=exp(-out*out*7.0)*(1.0-smoothstep(.8,1.0,out))
+			var spread: float=lerpf(window,.45,out*.7)
+			var v: float=clampf(reach*spread*float(level[bay]),0,1)
 			image.set_pixel(x,y,Color(1.0*v,.93*v,.78*v,1.0))
 	var texture:=ImageTexture.create_from_image(image)
 	_textures[key]=texture
