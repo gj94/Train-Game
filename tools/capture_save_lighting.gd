@@ -49,6 +49,14 @@ func run() -> void:
 	await settle()
 	var env: Environment=game.wv.day_night.environment
 	await shot("0-baseline")
+	if "--baseline-only" in OS.get_cmdline_user_args():
+		# Also a few hours either side, for a quick lighting review of this view.
+		for hour in [19.0,23.0,5.6]:
+			game.world.time=hour*3600-game.world.clock_start
+			game.wv.update_environment(true)
+			await settle()
+			await shot("h%02d" % int(hour*10))
+		print("SAVE_LIGHTING_DONE");quit();return
 	var cases:=[["1-no-volfog","volumetric_fog_enabled"],["2-no-ssil","ssil_enabled"],["3-no-sdfgi","sdfgi_enabled"],["4-no-ssao","ssao_enabled"],["5-no-glow","glow_enabled"],["6-no-fog","fog_enabled"]]
 	cases.append_array([["9-glow-threshold-6","glow_hdr_threshold",6.0]])
 	for c in cases:
