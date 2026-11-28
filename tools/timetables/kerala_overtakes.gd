@@ -80,18 +80,25 @@ static func world_stations(w) -> Array:
 		var st: Dictionary = w.stations[i]
 		var roads := {1:0, -1:0}; var faces := {1:0, -1:0}; var loops := {1:0, -1:0}; var total := 0
 		var usable_any := {}
+		var usable := {1:{}, -1:{}}
 		for d in [1, -1]:
 			for r in st.platform_tracks:
 				var face: bool = st.platform_details[r].platform_width > 0 and Berth.capacity(w, r) >= 384.0
 				if not face and (st.platform_details[r].platform_width > 0 or w.graph.edges[r].length < 420.0):continue
 				if not w.graph.allows(r, d):continue
 				if not _reachable(w, i - d, r, d, true) or not _reachable(w, i + d, r, d, false):continue
-				roads[d] += 1; usable_any[r] = true
+				roads[d] += 1; usable_any[r] = true; usable[d][r] = true
 				if face:
 					faces[d] += 1
 					if r != _main_road(st, d):loops[d] += 1
 		total = usable_any.size()
-		out.append({code=st.code, s=st.s, roads=roads, faces=faces, loops=loops, total=total})
+		# Station crossovers (Nov 2026) let both directions use the same roads:
+		# then Up and Down trains draw on one shared pool, as at a single-line
+		# crossing station, instead of two separate ones.
+		var shared := false
+		for r in usable[1]:
+			if usable[-1].has(r):shared = true
+		out.append({code=st.code, s=st.s, roads=roads, faces=faces, loops=loops, total=total, shared=shared})
 	return out
 
 static func _main_road(st: Dictionary, direction: int) -> String:

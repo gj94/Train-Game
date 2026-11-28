@@ -204,7 +204,9 @@ func _first_conflict(train: Dictionary, nodes: Array, plan: Dictionary) -> Dicti
 	for i in range(1, nodes.size() - 1):
 		var n: Dictionary = nodes[i]
 		if n.station < 0:continue
-		var single_station := _is_single_station(n.station)
+		# Shared roads: a single-line station, or a double-line one whose
+		# crossovers let both directions use every road.
+		var single_station: bool = _is_single_station(n.station) or bool(stations[n.station].get("shared", false))
 		var a: float = plan.arr[i]; var d: float = plan.dep[i] if n.call else plan.arr[i] + 30.0
 		var present := []
 		for other in planned:
