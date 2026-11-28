@@ -1,3 +1,13 @@
+## 28 November 2026 (afternoon) - stopping sounds, squeal variety, interiors (R58, local)
+
+- User: no coach compressing/metal sounds when stopping, generic curve squeal, no brake release hiss, flat interiors.
+- With the user's approval, six BBC Sound Effects recordings were downloaded to `.local/bbc-sfx` (RemArc, personal use; `docs/assets.md`). `tools/audio-source/mine_bbc_clanks.py` found 58 clean clanks in 07006097 (coupling trucks); `cut_bbc_clips.py` cut ten into `assets/sounds/stopping/clank-*.wav`. **These must never go to the public GitHub remote** (memory note added). Air release/apply hiss and brake-block grind are synthesised (`brake_air_sounds.py`).
+- `game/stopping_audio.gd` (every train, via `traffic_presentation.ensure_audio`): front-to-rear slack run-in below 2.2 m/s while decelerating, rear-to-front settle at the stand, staggered per-coach release hiss when the doors close (or on moving off), front-to-rear run-out on departure, latched brake-apply hiss, grind loop under 4 m/s while braking. Slack per coupling: ICF/loco 1.0, LHB 0.55, MEMU/VB 0.22. Native check `tools/check_stopping_audio.gd --scale=8` saw the full cycle at three K1 stops. Not yet listened to by ear.
+- Curve squeal (`platform_audio.gd`): per-wheelset note (+-12 %), slow pitch wander and stick-slip bursts (`squeal_character`). The lab banks are unchanged; reference mode is unaffected.
+- Interiors (`ported_train_view.gd`): the two middle fittings cast soft shadows (light_size .2), lights moved 28 cm below the housings, tube lights 40 % by day to 115 % at night, specular stays 0 (a soft source mirrored as a big oval on partition glass), enclosure occlusion floor 0.55 to 0.38. GPU +1.0-1.3 ms in a coach (7.1 to 8.3 ms at the capture view).
+- 1055 tests pass. R58 built locally (not published).
+- Playtest: see `docs/r58-release-notes.md`.
+
 ## 28 November 2026 (morning) - world polish: platforms, bridges, roads, tree shimmer (R57)
 
 - The user said the world still had inconsistencies: sharp platform edges, weird roads, comical bridges, and trees shimmering just before they switch to high detail. Before/after captures are in `.local/world-audit/` (tools: `capture_platform_ends.gd`, `capture_rail_bridges.gd`, `capture_road_views.gd`, plus the existing `capture_road_structures.gd`).
