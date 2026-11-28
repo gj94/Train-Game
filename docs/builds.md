@@ -1,3 +1,7 @@
+## R58 — Stopping Sounds and Livelier Interiors (local, 28 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R58-Windows/TrainGame.exe`, from d9759715, in 292 s. Tests skipped for the build; the parallel suite passed 1055 on 6bd41570. Notes: `docs/r58-release-notes.md`.
+
 ## R57 — World Polish (published 28 November 2026)
 
 R57 is on **http://192.168.8.123:8765/** as a signed incremental update only (Update & Play), sequence **58**; no full ZIP. Build: `TrainGame-Kerala-Coast-R57-Windows`, from source at c1921bec, in 567 s. Tests skipped for the build; the parallel suite passed 1050 on the world changes. Notes: `docs/r57-release-notes.md`.
