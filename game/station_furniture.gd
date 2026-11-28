@@ -113,13 +113,19 @@ static func _tea_stall(batch,at: Dictionary) -> void:
 	batch.box("furniture",p+Vector3.UP*2.42,Vector3(1.6,.3,2.8),CREAM,b)
 
 static func _water_booth(batch,at: Dictionary) -> void:
+	# Stainless "drinking water" stand: a low trough cabinet along the platform
+	# with a row of push taps each side and a small blue sign on a post.
 	var b: Basis=at.basis
 	var p: Vector3=at.p
-	batch.box("furniture",p+Vector3.UP*.55,Vector3(.8,1.1,1.5),STEEL,b)
-	batch.box("furniture",p+Vector3.UP*1.13,Vector3(.86,.06,1.56),Color(.36,.38,.38),b)
-	batch.box("furniture",p+Vector3.UP*1.55,Vector3(.06,.8,1.3),BLUE,b)
-	for z in [-.45,0,.45]:
-		for x in [-.42,.42]:batch.box("furniture",p+b.x*x+b.z*z+Vector3.UP*.95,Vector3(.08,.04,.04),Color(.75,.76,.74),b)
+	var steel:=Color(.70,.72,.71)
+	batch.box("furniture",p+Vector3.UP*.42,Vector3(.62,.84,1.5),steel,b)
+	batch.box("furniture",p+Vector3.UP*.86,Vector3(.7,.04,1.56),Color(.80,.82,.81),b)
+	for x in [-.3,.3]:
+		batch.box("furniture",p+b.x*x+Vector3.UP*.75,Vector3(.02,.08,1.4),Color(.45,.47,.47),b)
+		for z in [-.5,0,.5]:
+			batch.box("furniture",p+b.x*x*1.12+b.z*z+Vector3.UP*.98,Vector3(.06,.22,.05),Color(.82,.83,.82),b)
+	batch.box("furniture",p+b.z*.7+Vector3.UP*1.3,Vector3(.05,.9,.05),DARK,b)
+	batch.box("furniture",p+b.z*.7+Vector3.UP*1.88,Vector3(.04,.32,.62),BLUE,b)
 
 static func _bench(batch,at: Dictionary) -> void:
 	var b: Basis=at.basis

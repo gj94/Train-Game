@@ -91,14 +91,19 @@ func section(eid: String,chain: float,origin: Vector3) -> Dictionary:
 	for candidate: String in bins.get(floori(chain/250),[]):
 		var e: Dictionary=graph.edges[candidate]
 		if chain>=e.chainage_start and chain<e.chainage_end:roads.append(candidate)
-	roads.sort()
-	if roads.is_empty() or roads[0]!=eid:return {} # exactly one owner, including chunk boundaries
+	if not roads.has(eid):return {}
 	var p:=at_chainage(eid,chain,origin)
 	var e: Dictionary=graph.edges[eid]
 	var along: float=(chain-e.chainage_start)/(e.chainage_end-e.chainage_start)*e.length
 	var forward:=graph.tangent(eid,along,1)
 	forward.y=0;forward=forward.normalized()
 	var right:=forward.cross(Vector3.UP)
+	# Only the group of roads around this one shares a support. Depot leads and
+	# diverging approaches tens of metres away get their own masts, instead of
+	# one portal girder (or bridge deck) spanning the open ground between them.
+	roads=group(roads,p,right,chain,origin,eid)
+	roads.sort()
+	if roads.is_empty() or roads[0]!=eid:return {} # exactly one owner, including chunk boundaries
 	var points: Array=[]
 	var anchors: Array=[]
 	var row:=roundi(chain/SPACING)
@@ -114,6 +119,7 @@ func section(eid: String,chain: float,origin: Vector3) -> Dictionary:
 	for st in stations:
 		if absf(chain-st.s)>330:continue
 		for road in st.platform_tracks:
+			if not roads.has(road):continue
 			var detail: Dictionary=st.platform_details[road]
 			if detail.platform_width<=0:continue
 			var offset: float=(at_chainage(road,chain,origin)-p).dot(right)
@@ -147,6 +153,21 @@ func section(eid: String,chain: float,origin: Vector3) -> Dictionary:
 		posts.push_front(base)
 	return {chainage=chain,points=points,anchors=anchors,posts=posts,right=right,forward=forward,
 		portal=portal}
+
+const GROUP_GAP := 20.0 # wider than an island platform between two roads
+
+func group(roads: Array,p: Vector3,right: Vector3,chain: float,origin: Vector3,eid: String) -> Array:
+	var placed:=[]
+	for road in roads:placed.append({road=road,offset=(at_chainage(road,chain,origin)-p).dot(right)})
+	placed.sort_custom(func(a,b):return a.offset<b.offset)
+	var clusters:=[[placed[0]]]
+	for i in range(1,placed.size()):
+		if placed[i].offset-placed[i-1].offset>GROUP_GAP:clusters.append([])
+		clusters[-1].append(placed[i])
+	for cluster in clusters:
+		var names: Array=cluster.map(func(entry):return entry.road)
+		if names.has(eid):return names
+	return []
 
 static func draw(batch,plan: Dictionary) -> void:
 	var points: Array=plan.points
