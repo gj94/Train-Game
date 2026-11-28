@@ -51,7 +51,10 @@ func run() -> void:
 	await shot("0-baseline")
 	if "--baseline-only" in OS.get_cmdline_user_args():
 		# Also a few hours either side, for a quick lighting review of this view.
-		for hour in [19.0,23.0,5.6]:
+		var hours:=[19.0,23.0,5.6]
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--hours="):hours=Array(arg.trim_prefix("--hours=").split(",")).map(func(h):return float(h))
+		for hour in hours:
 			game.world.time=hour*3600-game.world.clock_start
 			game.wv.update_environment(true)
 			await settle()

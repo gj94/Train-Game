@@ -37,7 +37,10 @@ func walk_back(g: TrackGraph,edge: String,s: float,dir: int,distance: float) -> 
 	return {}
 
 func run() -> void:
-	Engine.max_fps=30;root.size=Vector2i(1920,1080)
+	Engine.max_fps=0;root.size=Vector2i(1920,1080)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--size="):
+			var wh:=arg.trim_prefix("--size=").split("x");root.size=Vector2i(int(wh[0]),int(wh[1]))
 	change_scene_to_file("res://game/main.tscn")
 	await process_frame;await process_frame
 	game=current_scene;game.set_physics_process(false)
@@ -101,4 +104,15 @@ func _shot(label: String) -> void:
 	for i in 12:await process_frame
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(out+"/"+label+".png")
+	if "--gpu" in OS.get_cmdline_user_args():
+		RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
+		for taa in [true,false]:
+			root.use_taa=taa
+			var gpu:=[]
+			for i in 50:
+				await process_frame
+				gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(root.get_viewport_rid()))
+			gpu.sort()
+			print("GPU ",label," taa=",taa," median_ms=",snappedf(gpu[25],.01)," p90=",snappedf(gpu[45],.01))
+		root.use_taa=true
 	print("FIDELITY_SHOT ",label," draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," fps=",Performance.get_monitor(Performance.TIME_FPS))

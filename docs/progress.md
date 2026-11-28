@@ -1,3 +1,16 @@
+## 29 November 2026 - Graphics fidelity pass (R64, local)
+
+- User: focus on graphics fidelity for this PC: stations heavily improved and lit from a distance, stronger signals, smoother draw-distance transitions, lighting, textures, bugs. New review tool `tools/capture_fidelity.gd` (station approaches at 250-1800 m, platform, forecourt, overview; `--hours`, `--size`, `--gpu`, `--probe-shadow`).
+- `game/station_lighting.gd`: lamp posts along open platforms (`post_positions`, shared with furniture), facade floodlights, 48-light pool to 210 m, fittings to 1.3 km, far glow multimesh (`game/shaders/lamp_glow.gdshader`) to 2.8 km.
+- `game/station_furniture.gd` + `station_furniture.gdshader` (vertex colour, alpha<1 = lit at night): number boards, coach indicators, tea stalls, water booths, benches, bins. Island platforms furnished once.
+- `game/signal_lens.gdshader`: core >= 7 px, brighter day emission, night halo via `train_night_glow`; lamp AABB widened.
+- Cloud shards: float lattice hash not bit-stable across cells (FMA). Integer hash in the sky and seven lattice-noise shaders.
+- Stair-stepped platform shadows were the OHE wire shadow proxies (probe: hiding them removed the lines). Wires no longer cast sun shadows.
+- New `taa` graphics option (default on, all presets); LOD fade bands 3->10 m (trackside) and 6->16 m (billboards). 4K GPU cost of TAA ~1.5-2 ms (8-20 ms frames).
+- Track shoulder standard path: gravel tone matches ballast.
+- Not done: 4K texture sets (would need downloads), greenery to the horizon beyond the tree band, platform walls read dark in shade (SSAO radius 1.5 m).
+- 1048 tests pass. R64 built and copied to D:\Games. Playtest list in `docs/r64-release-notes.md`.
+
 ## 29 November 2026 - R62 playtest: headlights, terrain past ERS/NCJ (R63, local)
 
 - User: how to switch on headlights at night, or are they weak? Finding: `cycle_headlights()` (OFF/DIM/BRIGHT) had no binding since the controller-bumper rework, so lamps were stuck on BRIGHT, and the 13-degree beam at energy 11 lit almost nothing (night cab capture). Fixed: L cycles in the train (walker keeps L on foot), BEAM_ENERGY 0/14/42, 17 degrees, attenuation 1.0, plus a 38-degree non-shadowed near flood (`game/train_night_lights.gd`). Night capture now shows the track, masts and lineside.

@@ -1,3 +1,7 @@
+## R64 — Lit Stations, Stronger Signals and a Cleaner Picture (local, 29 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R64-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R64-Windows`. Parallel suite passed 1048; built with `-SkipTests -SkipZip`. Notes: `docs/r64-release-notes.md`.
+
 ## R63 — Headlight Switch and Clean Approaches (local, 29 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R63-Windows/TrainGame.exe`. Parallel suite passed 1048; `-SkipTests` for the native checks. Notes: `docs/r63-release-notes.md`.
