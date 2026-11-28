@@ -55,6 +55,9 @@ func ensure_audio(id: String) -> void:
 	var passing:=preload("res://game/passing_audio.gd").new()
 	passing.name="PassingAudio"
 	roots[id].add_child(passing);passing.setup(game,game.train_views[id],sound)
+	var stopping:=preload("res://game/stopping_audio.gd").new()
+	stopping.name="StoppingAudio"
+	roots[id].add_child(stopping);stopping.setup(game,game.train_views[id],sound)
 
 func distance_to(id: String) -> float:
 	if game.world.trains[id].lifecycle != "active": return INF

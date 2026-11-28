@@ -549,6 +549,13 @@ func _heard_state(bogie: Dictionary) -> Dictionary:
 	state.variant=posmod(bogie.car*3+bogie.index,4)
 	return state
 
+## Fixed per-wheelset squeal character: each wheel rings at its own note
+## (+-12 %), wanders slowly in pitch and drops to its own floor between bursts.
+static func squeal_character(id: String) -> Dictionary:
+	var h:=hash(id)
+	return {note=1.0+(float(posmod(h,25))-12.0)*.01,rate=.18+float(posmod(h>>5,9))*.06,
+		phase=float(posmod(h>>9,628))*.01,depth=.008+float(posmod(h>>13,5))*.004,floor=.05+float(posmod(h>>17,4))*.05}
+
 func _update_squeal(v: float,delta: float) -> void:
 	var candidates := []
 	var power := 0.0
@@ -586,7 +593,8 @@ func _update_squeal(v: float,delta: float) -> void:
 			var playback := player.get_stream_playback() as AudioStreamPlaybackPolyphonic
 			var ids := []
 			for side in 2: ids.append(playback.play_stream(_squeal_waves[state.variant][side],fposmod(state.emission+state.variant*.731,EnhancedData.SQUEAL_SECONDS),-100,1))
-			voice={id=state.id,ids=ids,bus=bus,player=player,playback=playback,filter=filter,texture=texture,edge_db=state.edge_db,gain=0.0,pitch=1.0,position=state.source,release=-1.0,cutoff=12000.0,wanted=true}
+			voice={id=state.id,ids=ids,bus=bus,player=player,playback=playback,filter=filter,texture=texture,edge_db=state.edge_db,gain=0.0,pitch=1.0,position=state.source,release=-1.0,cutoff=12000.0,wanted=true,
+				character=squeal_character(str(state.id)),burst=1.0,burst_on=true,burst_until=0.0,wander=0.0}
 			_squeals.append(voice)
 		voice.wanted=true; voice.state=state
 	for i in range(_squeals.size()-1,-1,-1):
@@ -596,10 +604,21 @@ func _update_squeal(v: float,delta: float) -> void:
 			_stop_squeal(voice); _squeals.remove_at(i); continue
 		var state: Dictionary=voice.get("state",{})
 		var goal: float=squeal_amount*state.get("level",0)*norm*(.85 if _enclosed_cab() else 1.0) if voice.wanted else 0.0
+		# Stick-slip: real squeal comes and goes in bursts; stronger demand keeps it singing longer.
+		var character: Dictionary=voice.get("character",{})
+		if not character.is_empty() and voice.wanted:
+			if _time>=voice.burst_until:
+				var demand: float=clampf(state.get("level",0)*6.0,0,1)
+				voice.burst_on=not voice.burst_on if randf()<.85 else voice.burst_on
+				voice.burst_until=_time+(lerpf(.25,1.6,demand)*randf_range(.6,1.4) if voice.burst_on else lerpf(.7,.12,demand)*randf_range(.5,1.5))
+			voice.burst=lerpf(voice.burst,1.0 if voice.burst_on else character.floor,1-exp(-delta/(.035 if voice.burst_on else .09)))
+			goal*=voice.burst
+			voice.wander=sin(_time*character.rate*TAU+character.phase)*character.depth
 		voice.gain=lerpf(voice.gain,goal,1-exp(-delta/(.075 if voice.wanted else .055)))
 		if not state.is_empty():
 			voice.position=voice.position.lerp(state.source,1-exp(-delta/.012))
-			voice.pitch=lerpf(voice.pitch,source_pitch(state.source,state.velocity),1-exp(-delta/.06))
+			var note: float=1.0 if character.is_empty() else character.note*(1.0+voice.wander)
+			voice.pitch=lerpf(voice.pitch,source_pitch(state.source,state.velocity)*note,1-exp(-delta/.06))
 			var cutoff: float=(3200 if _enclosed_cab() else 12000)/(1+maxf(0,state.distance-4)/30)
 			cutoff=minf(cutoff,received().y)
 			voice.cutoff=lerpf(voice.cutoff,cutoff,1-exp(-delta/.06))
