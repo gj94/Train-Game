@@ -1,3 +1,10 @@
+## 28 November 2026 (evening) - WAP-7 cab lighting and wear (R59, local)
+
+- The R58 interior work missed the driving cab: the K1 cab is the ported WAP-7, lit by the shared four-fixture rig (two lamps in the cabs, two in the machine room), and R58 had made it darker by day.
+- `ported_train_view.gd`: for `wap7`, the cab lamps sit at 3.28 m (below the diffuser, ceiling 3.6 m) with soft shadows (light_size .12) and run 15 % by day to 100 % at night; machine-room fittings never cast shadows. New per-end `WindscreenDaylight` spot (2.0 x daylight) and `CabDaylightBounce` omni above the desk (0.9 x daylight), layer 2 only, no shadows.
+- `game/shaders/cab_wear.gdshader`: multiplicative material_overlay on `Visual_CAB_*_INTERIOR` in car space: grime blotches, scuffed lower panels and floor, wall run marks. The WAP-7 cab used plain untextured StandardMaterial colours (fleet_surface path, not the authored detail shaders).
+- GPU at the cab capture view: about 8.3 to 8.8 ms by day, 7.3 to 7.9 ms at night. 1055 tests pass. MEMU/VB cabs unchanged.
+
 ## 28 November 2026 (afternoon) - stopping sounds, squeal variety, interiors (R58, local)
 
 - User: no coach compressing/metal sounds when stopping, generic curve squeal, no brake release hiss, flat interiors.

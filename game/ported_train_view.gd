@@ -49,6 +49,8 @@ var _last_odometer := 0.0
 var _wheel_angles: Array[float] = []
 var _interior_light: Node3D
 var _interior_fixtures: Array[OmniLight3D] = []
+var _window_fills: Array[SpotLight3D] = []   # daylight through a cab windscreen
+var _cab_bounce: Array[OmniLight3D] = []      # that daylight bounced off desk and floor
 var _lit_car := -1
 var _equipment_cab := 0
 var _build_parent: Node3D
@@ -115,6 +117,8 @@ func build_next_car() -> bool:
 		var shared_lining: bool=(entry.model.begins_with("icf_") and ("SHELL_SIDE" in part_name or "ROOF_ASSEMBLY" in part_name or "END_" in part_name)) or ((entry.model.begins_with("lhb_") or entry.model.begins_with("vb_")) and "BODY" in part_name)
 		if "INTERIOR" in part_name or "door" in part_name.to_lower() or shared_lining:
 			mesh.layers |= 2
+		if entry.model=="wap7" and part_name.begins_with("Visual_CAB_") and "INTERIOR" in part_name:
+			mesh.material_overlay=cab_wear(mesh,car)
 		car_shadows.append({node=mesh,mode=mesh.cast_shadow})
 		# Engine-generated mesh LODs handle distant views. Interior-only groups
 		# disappear beyond 100 m, keeping full detail for onboard cameras.
@@ -163,6 +167,19 @@ func finish_build() -> void:
 	update()
 
 
+## Grime/scuff pass over a locomotive cab interior (game/shaders/cab_wear.gdshader),
+## expressed in car space so floor height and wall runs line up with the cab.
+static func cab_wear(mesh: MeshInstance3D,car: Node3D) -> ShaderMaterial:
+	var to_car:=mesh.transform
+	var node: Node=mesh.get_parent()
+	while node!=null and node!=car:
+		if node is Node3D:to_car=(node as Node3D).transform*to_car
+		node=node.get_parent()
+	var wear:=ShaderMaterial.new()
+	wear.shader=preload("res://game/shaders/cab_wear.gdshader")
+	wear.set_shader_parameter("to_car",Projection(to_car))
+	return wear
+
 func _interior_setup(parent: Node3D) -> void:
 	_interior_light = Node3D.new()
 	_interior_light.name = "InteriorFixtures"
@@ -187,6 +204,29 @@ func _interior_setup(parent: Node3D) -> void:
 		fixture.light_cull_mask=2
 		_interior_light.add_child(fixture)
 		_interior_fixtures.append(fixture)
+	# A locomotive cab is lit by day mostly through its big windscreen. One
+	# sky-coloured spot per cab end stands in for that daylight; without it the
+	# cab ceiling and walls rendered black around a bright windscreen.
+	for i in 2:
+		var fill:=SpotLight3D.new()
+		fill.name="WindscreenDaylight%d"%i
+		fill.light_color=Color(.86,.91,1.0)
+		fill.light_specular=0.0
+		fill.light_volumetric_fog_energy=0.0
+		fill.shadow_enabled=false
+		fill.spot_range=4.2;fill.spot_angle=72.0;fill.spot_attenuation=.7
+		fill.light_cull_mask=2
+		fill.visible=false
+		_interior_light.add_child(fill)
+		_window_fills.append(fill)
+		var bounce:=OmniLight3D.new()
+		bounce.name="CabDaylightBounce%d"%i
+		bounce.light_color=Color(.96,.94,.9)
+		bounce.light_specular=0.0;bounce.light_volumetric_fog_energy=0.0
+		bounce.shadow_enabled=false;bounce.omni_range=2.6;bounce.omni_attenuation=.8
+		bounce.light_cull_mask=2;bounce.visible=false
+		_interior_light.add_child(bounce)
+		_cab_bounce.append(bounce)
 
 func update_interior_lighting() -> void:
 	if _interior_light==null:return
@@ -199,21 +239,41 @@ func update_interior_lighting() -> void:
 	for i in _interior_fixtures.size():
 		var fixture:=_interior_fixtures[i]
 		if key=="wap7":
-			fixture.position=Vector3(0,3.55,[-8.25,-5.0,5.0,8.25][i])
-			fixture.omni_range=3.8;fixture.light_energy=.50
+			# Cab lamps just below their diffusers (cab ceiling 3.6 m); the two
+			# machine-room fittings never cast shadows.
+			fixture.position=Vector3(0,3.28 if i in [0,3] else 3.55,[-8.3,-5.0,5.0,8.3][i])
+			fixture.omni_range=3.4 if i in [0,3] else 3.8;fixture.light_energy=.85 if i in [0,3] else .50
+			fixture.shadow_enabled=i in [0,3];fixture.light_size=.12
 		else:
+			fixture.shadow_enabled=i in [1,2];fixture.light_size=.2
 			# Just below the diffuser housings: a source inside them shadowed the saloon.
 			fixture.position=Vector3(0,(3.15 if key.begins_with("icf_") else 3.42)-.28,[-8.1,-2.7,2.7,8.1][i])
 			fixture.omni_range=6.6;fixture.light_energy=.95
 		fixture.set_meta("base_energy",fixture.light_energy)
+	for i in _window_fills.size():
+		var fill:=_window_fills[i]
+		fill.visible=key=="wap7"
+		# Just inside each windscreen, shining back into the cab and slightly down.
+		var end:=-1.0 if i==0 else 1.0
+		fill.position=Vector3(0,2.85,end*9.2)
+		fill.rotation=Vector3(deg_to_rad(-18),0.0 if end>0 else PI,0)
+		# Bounce source just above the desk, lighting ceiling and upper walls.
+		_cab_bounce[i].visible=key=="wap7"
+		_cab_bounce[i].position=Vector3(0,2.35,end*8.55)
 	tune_interior_lighting()
 
 ## Daylight through the windows dominates by day; the tube lights take over at
 ## dusk. Called every update while an interior is shown.
 func tune_interior_lighting() -> void:
 	var night: float=preload("res://game/train_night_lights.gd")._night
+	var cab: bool=not _window_fills.is_empty() and _window_fills[0].visible
 	for fixture in _interior_fixtures:
-		fixture.light_energy=float(fixture.get_meta("base_energy",.95))*lerpf(.4,1.15,night)
+		# Cab lamps are barely used by day; saloon tubes stay on but faint.
+		fixture.light_energy=float(fixture.get_meta("base_energy",.95))*(lerpf(.15,1.0,night) if cab else lerpf(.4,1.15,night))
+	for fill in _window_fills:
+		fill.light_energy=2.0*(1.0-night)
+	for bounce in _cab_bounce:
+		bounce.light_energy=.9*(1.0-night)
 
 
 func _point(back: float) -> Vector3:
