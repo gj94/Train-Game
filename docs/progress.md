@@ -1,3 +1,15 @@
+## 29 November 2026 - VBs fastest, 130 km/h line, curve/work-site limits, single-line crossing stations (R62, local)
+
+- User asked for a timetable with VBs fastest and more trains, then: line 130 for VB / 110 others; slower track at work sites with workers; lower limits on sharp curves (e.g. out of Kollam); loops at single-line halts only (not at stations already with two roads); signals at the new stations; denser single lines; periodic progress checks during long runs.
+- Layout (`sim/layouts/kerala_coast.gd`): DOUBLE_LINE_SPEED 130, SINGLE_LINE_SPEED 110; curve zones from the alignment (4.18 sqrt R, 5 km/h steps, Kollam 55); WORKS (nine sites); plain-line blocks split into pieces at restriction edges, signal piece keeps the block id; halts on single lines get one platform loop (`_capacity_loop`), signals generated as for other stations. Tests needing the mapped roads count into `mapped_roads_requests`. See `docs/speed-restrictions.md`.
+- Stock: VB drag 0.6, service braking 1.0; services carry speed_limit_kmh (VB 130, others 110). Dispatcher ETA uses 85 % of each train's cap.
+- Dispatcher fix: `_vacating()` exchange rule in `_escape_capacity` (Kumbalam/Aroor/Ezhupunna standoff in the delayed audit). Must apply in both the at-platform and in-section states (a first version broke `test_downstream_exit_chain`).
+- Planner: VB_CLEAR 5.5 min both ways, headway checked when the later train is ahead too, LONG_STAND penalty, per-class PACE from a 35-train calibration with restrictions, K1 booked first among locals; restrictions timed with braking/acceleration loss.
+- Coastal Overtakes: 190 services; both audits pass (190/190, 0 safety events, 204 overtakes at 36 stations, max wait 26 / 30 min). Actual VB legs: ERS-KYJ 75, KYJ-TVC 80, TVC-NCJ 52 min (superfasts 86/95/64).
+- Game: `game/work_sites.gd` renders gangs, materials and flag-men (captured: `tools/capture_work_sites.gd`; the approach view framing needs work and the tool timed out after 3 sites).
+- Simulation speed: each run is single-threaded (one of 32 threads); the snapshot run takes ~95 min, the delayed run ~55. Possible follow-up: profile the simulator.
+- Playtest: see `docs/r62-release-notes.md`.
+
 ## 28 November 2026 (late) - R60 playtest: Turavur speed, interior shadows (R61)
 
 - User: a VB running through Turavur on the middle (main) line slowed from 90 to 60; only loop entry (35) should slow it. Cause: both leads where a single line splits at a station end were built at 60 km/h, including the straight one onto the main. Fixed in `sim/layouts/kerala_coast.gd`: the straight lead runs at 90 (line speed), only the diverging one at 60 (22 of each). Loops stay 35, mains 90.

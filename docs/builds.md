@@ -1,3 +1,7 @@
+## R62 — Faster Line, Real Speed Limits and a Busier Day (local, 29 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R62-Windows/TrainGame.exe`. Parallel suite passed 1048; `-SkipTests` for the long-broken native checks. Notes: `docs/r62-release-notes.md`.
+
 ## R61 — Through Speed and Steadier Interior Shadows (local, 28 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R61-Windows/TrainGame.exe`. Parallel suite passed 1047; `-SkipTests` for the long-broken native checks. Notes: `docs/r61-release-notes.md`.
