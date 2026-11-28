@@ -1,3 +1,7 @@
+## R60 — Every Platform from Both Lines (local, 28 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R60-Windows/TrainGame.exe`, from 37c47220, in 78 s; 3.6 GB (R59 was 8.4 GB: only Coastal Overtakes ships). The build ran the road gate and the Coastal Overtakes verifier; `-SkipTests` after the parallel suite passed 1047 on this source, because the native build checks (controller, fleet finish and others) have been failing since before R49. Notes: `docs/r60-release-notes.md`.
+
 ## R59 — Driving Cab Lighting (local, 28 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R59-Windows/TrainGame.exe`, from fbed4ec0, in 120 s. Includes everything in R58. The parallel suite passed 1055 on fbed4ec0. Notes: `docs/r59-release-notes.md`.
