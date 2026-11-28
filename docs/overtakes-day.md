@@ -1,6 +1,6 @@
 # Coastal Overtakes day (Predictive V2 only)
 
-An authored operating day built around passing. It is optional and sits beside the other five timetables. It runs only on the predictive (V2) dispatcher.
+An authored operating day built around passing, on the predictive (V2) dispatcher. Since 28 November 2026 it is the only day that ships; it was re-authored for the station crossovers (`docs/station-crossovers.md`), where a double-line station's roads form one shared pool for both directions.
 
 ## What runs
 

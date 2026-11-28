@@ -8,17 +8,12 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const variants=[
-  {id:'intensive',folder:'data/timetables/intensive',count:140,mode:'classic',pack:'art/timetables/kerala-coast-intensive.json'},
-  {id:'standard_v2',folder:'data/timetables/standard_v2',count:100,mode:'predictive',pack:null},
-  {id:'intensive_v2',folder:'data/timetables/intensive_v2',count:140,mode:'predictive',pack:'art/timetables/kerala-coast-intensive-v2.json'},
-  {id:'network',folder:'data/timetables/network',count:208,mode:'classic',pack:'art/timetables/kerala-coast-network.json'},
-  {id:'network_v2',folder:'data/timetables/network_v2',count:187,mode:'predictive',pack:'art/timetables/kerala-coast-network-v2.json'},
-  // Lively overtake-led day (26 Nov 2026): complete and safe, waits recorded not gated.
+  // Only the latest day ships (Nov 2026, station crossovers): lively overtake-led
+  // day, complete and safe, waits recorded not gated. Older days are retired.
   {id:'overtakes_v2',folder:'data/timetables/overtakes_v2',count:144,mode:'predictive',pack:OVERTAKE_PACK,lively:true},
 ];
 const requested=process.argv.find(a=>a.startsWith('--day='))?.slice(6);
 if(requested)assert.ok(variants.some(v=>v.id===requested),'Unknown alternate operating day');
-assert.notEqual(requested,'network','Classic Network readiness is outside the requested scope');
 for(const variant of variants.filter(v=>v.id!=='network'&&(!requested||v.id===requested))){
 const {folder,mode,pack}=variant;
 let count=variant.count;

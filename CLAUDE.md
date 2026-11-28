@@ -21,8 +21,10 @@ Full design: `docs/design-brief.md`. Current state: `docs/progress.md`.
 - PowerShell execution policy blocks `npm.ps1`/`npx.ps1`; call `npm.cmd` / `npx.cmd` instead.
 
 Fresh launches open Home, with journeys, saved games, time exploration and settings.
-The service browser initially defaults to K1, the slow Kerala Coast
-passenger in a 100-service operating day. Prepared service departures and the
+Only one operating day ships: Coastal Overtakes (144 services, Predictive V2
+dispatcher); the service browser defaults to K1. Every platform at a double-line
+station is reachable from both lines through station crossovers
+(`docs/station-crossovers.md`). Prepared service departures and the
 five-minute baseline browser are described in `docs/service-selection.md`.
 Future trains enter from depot supply near departure; see `docs/busy-timetable.md`.
 Auto dispatch includes the selected manual driver. F1 explains the current

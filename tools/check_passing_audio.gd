@@ -5,9 +5,9 @@ extends SceneTree
 ## suction with closing speed and level, plus the PassingAir bus level.
 ## Usage (windowed or headless with --audio-driver Dummy):
 ##   <godot> --path . --script res://tools/check_passing_audio.gd -- [--view=cab] [--seconds=240]
-##     [--snapshot=res://data/timetables/intensive_v2/times/T042600.bin] [--output=res://.local/passing-audio]
+##     [--snapshot=res://data/timetables/overtakes_v2/times/T042600.bin] [--output=res://.local/passing-audio]
 const Snapshot:=preload("res://sim/world_snapshot.gd")
-var source:="res://data/timetables/intensive_v2/times/T042600.bin"
+var source:="res://data/timetables/overtakes_v2/times/T042600.bin"
 var folder:="res://.local/passing-audio"
 var duration:=240.0
 var view_mode:="passenger"
@@ -39,7 +39,7 @@ func run() -> void:
 	if not restored.ok:printerr(restored.reason);quit(1);return
 	var w: RailWorld=restored.world
 	set_meta("benchmark",true)
-	set_meta("prepared_start",{world=w,service="K1",mode="ride",timetable_id="intensive_v2",passenger_start=view_mode!="cab"})
+	set_meta("prepared_start",{world=w,service="K1",mode="ride",timetable_id="overtakes_v2",passenger_start=view_mode!="cab"})
 	root.size=Vector2i(1280,720);Engine.max_fps=60
 	change_scene_to_file("res://game/main.tscn");await frames()
 	var game=current_scene

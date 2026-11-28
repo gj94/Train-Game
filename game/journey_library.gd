@@ -5,7 +5,7 @@ const STOCK_LABELS:=["All trains","WAP-7 + ICF","WAP-7 + LHB","Vande Bharat · 8
 const Days:=preload("res://persistence/operating_days.gd")
 var favourites: Array[String]=[]
 var selections: Dictionary={}
-var timetable:="standard"
+var timetable:="overtakes_v2"
 var stock:=""
 var favourites_only:=false
 var through_only:=false
@@ -13,8 +13,8 @@ var through_only:=false
 func restore(path: String) -> void:
 	var config:=ConfigFile.new()
 	if config.load(path)!=OK:return
-	timetable=str(config.get_value("library","timetable","standard"))
-	if not Days.DAYS.any(func(day):return day.id==timetable):timetable="standard"
+	timetable=str(config.get_value("library","timetable","overtakes_v2"))
+	if not Days.DAYS.any(func(day):return day.id==timetable):timetable="overtakes_v2"
 	stock=str(config.get_value("library","stock",""))
 	if stock not in STOCK_KEYS:stock=""
 	favourites_only=config.get_value("library","favourites_only",false)==true

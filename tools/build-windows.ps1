@@ -52,14 +52,12 @@ Push-Location $projectRoot
 try {
     & node.exe (Join-Path $PSScriptRoot 'verify-road-surfaces.mjs')
     if ($LASTEXITCODE -ne 0) { throw 'Road elevations are stale or invalid. Regenerate render-only road surfaces before exporting.' }
-    & node.exe (Join-Path $PSScriptRoot 'verify-service-starts.mjs')
-    if ($LASTEXITCODE -ne 0) { throw 'Prepared service starts are missing, stale or invalid. Regenerate before exporting.' }
-    & node.exe (Join-Path $PSScriptRoot 'verify-railway-times.mjs')
-    if ($LASTEXITCODE -ne 0) { throw 'Five-minute railway states are missing, stale or invalid. Regenerate before exporting.' }
-    & node.exe (Join-Path $PSScriptRoot 'verify-service-traffic.mjs')
-    if ($LASTEXITCODE -ne 0) { throw 'Service traffic preview is missing, stale or invalid. Regenerate before exporting.' }
-    & node.exe (Join-Path $PSScriptRoot 'verify-timetable-variants.mjs')
-    if ($LASTEXITCODE -ne 0) { throw 'Alternate timetable is missing, stale or not fully validated.' }
+    # Only the latest timetable ships (Coastal Overtakes, Predictive V2). The
+    # Standard-day verifiers (service starts, railway times, traffic) retired
+    # with that day; the variant check covers the shipped day's starts, times
+    # and traffic preview.
+    & node.exe (Join-Path $PSScriptRoot 'verify-timetable-variants.mjs') '--day=overtakes_v2'
+    if ($LASTEXITCODE -ne 0) { throw 'Coastal Overtakes timetable is missing, stale or not fully validated.' }
     if (-not $SkipTests) {
         # Unit tests in parallel processes (about 1 minute instead of 8).
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-tests-parallel.ps1')

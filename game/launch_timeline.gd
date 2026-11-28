@@ -52,9 +52,9 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	Engine.max_fps=60;Input.mouse_mode=Input.MOUSE_MODE_VISIBLE;get_tree().auto_accept_quit=false
 	Input.joy_connection_changed.connect(func(_device,_connected):_pan=Vector2.ZERO;_zoom=0;_triggers=Vector2.ZERO;picker_input.reset())
-	dispatcher_mode=preload("res://persistence/operating_days.gd").definition(str(get_tree().get_meta("timetable_id","standard"))).dispatcher
+	dispatcher_mode=preload("res://persistence/operating_days.gd").definition(str(get_tree().get_meta("timetable_id","overtakes_v2"))).dispatcher
 	if directory==Times.DIRECTORY:
-		directory=preload("res://persistence/operating_days.gd").definition(str(get_tree().get_meta("timetable_id","standard"))).times
+		directory=preload("res://persistence/operating_days.gd").definition(str(get_tree().get_meta("timetable_id","overtakes_v2"))).times
 	_build()
 	picker_input.connect_pickers([station_picker])
 	_load_catalogue()
@@ -79,7 +79,7 @@ func _build() -> void:
 	for side in ["left","right","top","bottom"]:margin.add_theme_constant_override("margin_"+side,24)
 	var body:=VBoxContainer.new();body.add_theme_constant_override("separation",16);margin.add_child(body)
 	var header:=HBoxContainer.new();body.add_child(header)
-	var brand:=UI.label(header,"EXPLORE · "+preload("res://persistence/operating_days.gd").definition(str(get_tree().get_meta("timetable_id","standard"))).name,24);brand.size_flags_horizontal=SIZE_EXPAND_FILL
+	var brand:=UI.label(header,"EXPLORE · "+preload("res://persistence/operating_days.gd").definition(str(get_tree().get_meta("timetable_id","overtakes_v2"))).name,24);brand.size_flags_horizontal=SIZE_EXPAND_FILL
 	UI.button(header,"Back to departures",_back).size_flags_horizontal=SIZE_SHRINK_CENTER
 	UI.button(header,"Fullscreen",func():display.toggle()).size_flags_horizontal=SIZE_SHRINK_CENTER
 	UI.label(body,"Choose a time, inspect the dispatcher, then join a train or a station. Each start is a new journey from the AI-run baseline.",17,UI.MUTED)
