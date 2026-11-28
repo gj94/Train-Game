@@ -26,7 +26,9 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	lamp.light_color=Color("fff4e0")
 	lamp.set_meta("beam_mode",2)
 	lamp.light_energy=beam_energy(2)
-	lamp.light_volumetric_fog_energy=.45
+	# Only a trace of the beam in the haze: at .45 the air just ahead of the
+	# lamp glowed as a white bloom in the middle of the driver's view (R63).
+	lamp.light_volumetric_fog_energy=.04
 	lamp.light_specular=.3
 	# Real shadows of masts, signals and platforms in the beam, faded with
 	# distance so only nearby trains pay for a shadow map.
@@ -55,7 +57,7 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	flood.spot_attenuation=1.3
 	flood.light_color=Color("fff4e0")
 	flood.light_energy=flood_energy(2)
-	flood.light_volumetric_fog_energy=.15
+	flood.light_volumetric_fog_energy=0.0
 	flood.light_specular=.2
 	flood.shadow_enabled=false
 	flood.distance_fade_enabled=true;flood.distance_fade_begin=250;flood.distance_fade_length=100
