@@ -1,8 +1,8 @@
-## 28 November 2026 (late) - R60 playtest: Turavur speed, interior shadows (in progress)
+## 28 November 2026 (late) - R60 playtest: Turavur speed, interior shadows (R61)
 
 - User: a VB running through Turavur on the middle (main) line slowed from 90 to 60; only loop entry (35) should slow it. Cause: both leads where a single line splits at a station end were built at 60 km/h, including the straight one onto the main. Fixed in `sim/layouts/kerala_coast.gd`: the straight lead runs at 90 (line speed), only the diverging one at 60 (22 of each). Loops stay 35, mains 90.
 - User: jagged, flickering shadows in VB passenger interiors, even when stationary. Cause (R58 shadowed ceiling fittings): default positional shadow atlas slices too small plus noisy soft-light sampling. Fixed: 8192-class atlas with a single-shadow first quadrant, high positional filter quality (`graphics_options.gd`), fittings use shadow_blur 1.6 and light_size 0 (`ported_train_view.gd`). Not yet viewed in a VB.
-- The speed change alters running times and the sim fingerprint, so Coastal Overtakes was re-authored (142 planned overtakes, 0 unresolved) and two full-day runs were started: `.local/overtakes/final2` (with snapshots) and `final2_delayed`. **Next:** when both finish, `node tools/install_overtake_day.mjs .local/overtakes/final2 .local/overtakes/final2_delayed data/timetables/overtakes_v2`, run the parallel tests, commit, then build/publish R61 (`-SkipTests -Publish -SkipZip -UpdateSequence 60`). Until then the installed day data does not match `sim/` and the build gate will refuse.
+- The speed change alters running times and the sim fingerprint, so Coastal Overtakes was re-authored (142 planned overtakes, 0 unresolved) and two full-day runs were started: `.local/overtakes/final2` (with snapshots) and `final2_delayed`. Both runs done and installed: 144/144, no safety events, 133 overtakes at 20 stations, longest wait 23 min (was 25.5), worst endpoint delay 49 min (was 33.5). 1047 tests pass. R61 built locally; publishing needs `-SkipTests -Publish -SkipZip -UpdateSequence 60`.
 
 ## 28 November 2026 (night) - station crossovers, one timetable (R60, local)
 
