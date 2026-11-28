@@ -53,9 +53,15 @@ func update(clock: float,force: bool=false) -> bool:
 	RenderingServer.global_shader_parameter_set("train_night_glow",1.8*state.night)
 	preload("res://game/train_night_lights.gd").set_night(state.night)
 	environment.ambient_light_energy=lerpf(NIGHT_AMBIENT,DAY_AMBIENT,state.daylight)
-	var haze:=Color(.045,.06,.095).lerp(Color(.74,.80,.86),state.daylight)
+	# Night distance haze is near-black blue: a lighter one left a pale patch
+	# wherever the view opened down the line to the horizon (R63 playtest).
+	var haze:=Color(.016,.022,.036).lerp(Color(.74,.80,.86),state.daylight)
 	haze=haze.lerp(Color(.86,.55,.34),state.twilight*.45*state.daylight)
 	environment.fog_light_color=haze
+	# The scatter glow belongs to the sun; the moon must not light a halo in the
+	# distance fog, and the night sky is too dark to tint it much.
+	environment.fog_sun_scatter=.25*state.daylight
+	environment.fog_aerial_perspective=lerpf(.2,.6,state.daylight)
 	# Thicker humid air at night and at dawn makes beams and lamp halos read.
 	environment.volumetric_fog_density=lerpf(.0045,.0016,state.daylight)+.002*state.twilight
 	environment.volumetric_fog_ambient_inject=lerpf(0.0,.15,state.daylight)
