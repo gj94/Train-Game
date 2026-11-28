@@ -175,9 +175,15 @@ func _interior_setup(parent: Node3D) -> void:
 		fixture.name="CeilingLight%d"%i
 		fixture.light_color=Color("f4f0e6")
 		# Approximate a broad fluorescent diffuser, not a point-bulb glint.
-		fixture.light_specular=0.0
+		fixture.light_specular=0.0   # glossy partition glass mirrored the soft source as a large oval
 		fixture.light_volumetric_fog_energy=0.0  # no haze inside the coach
-		fixture.shadow_enabled=false
+		# The two middle fittings cast soft shadows (passengers, seat backs,
+		# luggage racks); the end ones stay cheap fill. Without any, the saloon
+		# read as flat, evenly painted surfaces.
+		fixture.shadow_enabled=i in [1,2]
+		fixture.light_size=.2
+		fixture.shadow_bias=.03;fixture.shadow_normal_bias=1.2
+		fixture.omni_attenuation=1.0
 		fixture.light_cull_mask=2
 		_interior_light.add_child(fixture)
 		_interior_fixtures.append(fixture)
@@ -196,8 +202,18 @@ func update_interior_lighting() -> void:
 			fixture.position=Vector3(0,3.55,[-8.25,-5.0,5.0,8.25][i])
 			fixture.omni_range=3.8;fixture.light_energy=.50
 		else:
-			fixture.position=Vector3(0,3.15 if key.begins_with("icf_") else 3.42,[-8.1,-2.7,2.7,8.1][i])
-			fixture.omni_range=6.1;fixture.light_energy=.95
+			# Just below the diffuser housings: a source inside them shadowed the saloon.
+			fixture.position=Vector3(0,(3.15 if key.begins_with("icf_") else 3.42)-.28,[-8.1,-2.7,2.7,8.1][i])
+			fixture.omni_range=6.6;fixture.light_energy=.95
+		fixture.set_meta("base_energy",fixture.light_energy)
+	tune_interior_lighting()
+
+## Daylight through the windows dominates by day; the tube lights take over at
+## dusk. Called every update while an interior is shown.
+func tune_interior_lighting() -> void:
+	var night: float=preload("res://game/train_night_lights.gd")._night
+	for fixture in _interior_fixtures:
+		fixture.light_energy=float(fixture.get_meta("base_energy",.95))*lerpf(.4,1.15,night)
 
 
 func _point(back: float) -> Vector3:
@@ -248,7 +264,7 @@ func update() -> void:
 			lamps[i][1].visible = leading and sign_dir < 0
 	_equipment_cab=train.cab_end
 	if gangways!=null:gangways.update()
-	if cab_on or passenger_on or walk_car>=0:update_interior_lighting()
+	if cab_on or passenger_on or walk_car>=0:update_interior_lighting();tune_interior_lighting()
 
 
 func _update_pantographs(index: int) -> void:

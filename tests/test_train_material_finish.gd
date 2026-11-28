@@ -34,8 +34,12 @@ func test_four_ceiling_lights_follow_car_not_camera_and_hide_outside():
 	ok=ok and view._interior_light.transform==local
 	view.cars[1].position=Vector3(30,2,40)
 	ok=ok and view._interior_light.global_position==view.cars[1].global_position
+	# Two middle fittings cast soft shadows (bounded cost); none mirror on glass.
+	var shadowed:=0
 	for light in view._interior_fixtures:
-		ok=ok and not light.shadow_enabled and light.light_cull_mask==2 and light.position.y<3.598
+		shadowed+=int(light.shadow_enabled)
+		ok=ok and light.light_cull_mask==2 and light.position.y<3.598 and light.light_specular==0.0
+	ok=ok and shadowed==2
 	view.walk_car=-1;view.set_passenger_view(false)
 	ok=ok and not view._interior_light.visible
 	holder.free()

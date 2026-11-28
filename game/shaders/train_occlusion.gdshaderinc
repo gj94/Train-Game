@@ -8,7 +8,7 @@ vec3 train_ceiling_emission(float author_height) {
 }
 float train_ambient_visibility(vec2 visibility) {
  float contact = mix(0.55, 1.0, visibility.r);
- float enclosure = mix(0.55, 1.0, visibility.g);
+ float enclosure = mix(0.38, 1.0, visibility.g); // inside the shell sees little open sky
  return mix(1.0, contact * enclosure, train_occlusion_strength);
 }
 // Night: lit coach windows seen from outside (opaque authored glass).
