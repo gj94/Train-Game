@@ -1,3 +1,9 @@
+## R57 — World Polish (published 28 November 2026)
+
+R57 is on **http://192.168.8.123:8765/** as a signed incremental update only (Update & Play), sequence **58**; no full ZIP. Build: `TrainGame-Kerala-Coast-R57-Windows`, from source at c1921bec, in 567 s. Tests skipped for the build; the parallel suite passed 1050 on the world changes. Notes: `docs/r57-release-notes.md`.
+
+Drive E: filled up during this build. With the user's approval, old Update & Play payloads R36–R55 (about 85 GB) were deleted from `export/update-payloads` (the share serves only the latest). The build now stages the 8 GB unsplit pack on the system temp drive. E: had 88 GB free afterwards. Each published release adds about 7 GB of payload, so prune old payloads now and then.
+
 ## R56 — Pass-by Sound Fixes (published 28 November 2026)
 
 R56 is on **http://192.168.8.123:8765/** as a signed incremental update only (Update & Play), sequence **57**; no full ZIP. Build: `TrainGame-Kerala-Coast-R56-Windows`, from 25ffe52a, in 350 s. Tests skipped for the build; the parallel suite on 25ffe52a passed 1050. Notes: `docs/r56-release-notes.md`.
