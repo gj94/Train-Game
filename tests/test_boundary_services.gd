@@ -8,7 +8,7 @@ const Berth := preload("res://sim/berth_clearance.gd")
 
 func definition(w, north: bool, entering: bool) -> Dictionary:
 	var direction:=1 if north==entering else -1
-	var code:="ERS" if north else "NCJ"
+	var code: String=w.stations[0].code if north else "NCJ"
 	var road:=code+"_PORTAL_"+("D" if direction>0 else "U")
 	var station:=code+"_P"+("1" if direction>0 else "2")
 	if code=="NCJ" and direction<0:station="NCJ_P4"

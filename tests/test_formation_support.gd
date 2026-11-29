@@ -83,7 +83,7 @@ func test_outer_approach_uses_its_actual_chainage_beyond_the_bridge():
 	return not rail.bridge and absf(geo.ground_at(q.x,q.z)-(p.y-.15))<.05
 func test_confirmed_bridge_end_and_terminal_gaps_have_terrain_or_abutment_support():
 	setup()
-	for sample in [["QLN_P4",qln_landward_position()],["AMY_P2",910],["TVC_P4",310],["TVC_P5",310],["TZH_KVTA_D3",310],["OCR_KPY_U3",685],["NYY_AMVA_M0",535],["KZTW_KZT_M0",910],["ERS_END_U",10],["ERS_END_U",85],["NCJ_END_D",235],["NCJ_END_U",235]]:
+	for sample in [["QLN_P4",qln_landward_position()],["AMY_P2",910],["TVC_P4",310],["TVC_P5",310],["TZH_KVTA_D3",310],["OCR_KPY_U3",685],["NYY_AMVA_M0",535],["KZTW_KZT_M0",910],["CLT_END_U",10],["CLT_END_U",85],["NCJ_END_D",235],["NCJ_END_U",235]]:
 		var edge: Dictionary=world.graph.edges[sample[0]]
 		var p: Vector3=world.graph.position(sample[0],sample[1]);var tile:=Vector2i(floori(p.x/512),floori(p.z/512))
 		var c=Chunk.new(geo,{},null);c.origin=Vector3(tile.x*512,0,tile.y*512)
