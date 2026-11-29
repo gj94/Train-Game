@@ -60,6 +60,7 @@ static func merged() -> Dictionary:
 		var copy:=bridge.duplicate(true);copy.start=float(bridge.start)+LINE_BASE;copy.end=float(bridge.end)+LINE_BASE;bridges.append(copy)
 	_merged={route=data,stations=operations.stations+line.operations.stations,signs=line.signs,bridges=bridges,
 		line={id=line.id,name=line.name,base=LINE_BASE,length=float(line.length_m),junctions=line.junctions,codes=line.stations.map(func(st):return st.code),
+			terminal_depots=line.get("terminal_depots",[]),
 			km_offset=float(line.stations[0].km_from_ers)*1000.0-float(line.stations[0].s)}}
 	data.frames=[{base=LINE_BASE,length=float(line.length_m),north=float(line.junctions.north.coast_s),south=float(line.junctions.south.coast_s)}]
 	return _merged
@@ -205,6 +206,10 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		_station(w,st,i)
 	if not branch.is_empty():
 		for key in ["north","south"]:_junction(w,branch.junctions[key],key=="north")
+		for depot: Dictionary in branch.get("terminal_depots",[]):
+			var station: Dictionary=by_code[depot.station]
+			station.line_depot=depot.end
+			station.no_depot=station.get("no_depot",[])+[str(depot.replaces)]
 	for i in data.sections.size():
 		_section(w,data.sections[i],i)
 	_single_line_groups(w)
@@ -429,7 +434,7 @@ func _junction(w: RailWorld, spec: Dictionary, north: bool) -> void:
 	_edge_between(w,c+"_KSTEM",anchor,joint,DOUBLE_LINE_SPEED)
 	if not st.has("outer"):st.outer={}
 	st.outer[key]=joint
-	st.junction_side=key
+	st.no_depot=st.get("no_depot",[])+[key]
 	var at: float=LINE_BASE+(0.0 if north else float(branch.length))
 	var point_node: String=c+"_KS"
 	_node(w,point_node,at,0)
@@ -635,6 +640,7 @@ func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
 	if section.tracks==1:
 		var start: String=a.code+"_RM"
 		var end: String=b.code+"_LM"
+		if a.get("line_depot","")=="R":start=_line_depot(w,a,start)
 		start=_depot_exit(w,a,start,1,"M",SINGLE_LINE_SPEED)
 		end=_depot_exit(w,b,end,-1,"M",SINGLE_LINE_SPEED)
 		var sa: float=w.graph.nodes[start].chainage
@@ -705,8 +711,9 @@ func _single_line_groups(w: RailWorld) -> void:
 
 func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: String, through_speed: float) -> String:
 	if st.code not in DEPOT_STATIONS:return start
-	# The second line leaves through this side of the throat instead.
-	if st.get("junction_side","")==("R" if dir==1 else "L")+lane:return start
+	# The second line leaves through this side of the throat, or this side has
+	# a line depot clear of the single line instead.
+	if ("R" if dir==1 else "L")+lane in st.get("no_depot",[]):return start
 	# Explicitly reconstructed depot approaches, separate from CSV passenger
 	# roads. Each reception has four finite, full-rake stabling roads.
 	var key: String=st.code+"_DEPOT_"+("R" if dir==1 else "L")+lane
@@ -722,6 +729,11 @@ func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: St
 	# Speed look-ahead follows the selected points, so it anticipates 25 km/h
 	# only when taking the depot branch; the full rake clears it on return.
 	_depot_edge(w,key+"_ACCESS",start,junction,dir,through_speed)
+	_depot_fan(w,st,key,junction,s,offset,side,dir,lane)
+	return junction
+
+## Four stabling roads fanning from a depot junction 220 m beyond chainage s.
+func _depot_fan(w: RailWorld, st: Dictionary, key: String, junction: String, s: float, offset: float, side: float, dir: int, lane: String) -> void:
 	var gate: String=key+"_G0"
 	_node(w,gate,s+dir*600,offset+side*80)
 	_depot_edge(w,key+"_LEAD",junction,gate,dir,25)
@@ -738,6 +750,21 @@ func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: St
 		_node(w,next,s+dir*(600+road*30),offset+side*80)
 		_depot_edge(w,key+"_FAN"+str(road),gate,next,dir,15)
 		gate=next
+
+## Stabling for trains of the second line that terminate here. They arrive
+## facing the coast single line; the ordinary depot on that side hangs off the
+## single line itself, so every empty-stock move would lock it against arriving
+## coast trains (the 30 Nov 2026 delayed-day gridlock). This fan leaves from a
+## short stem in the station throat instead, on the other side of the line,
+## and replaces the single-line depot.
+func _line_depot(w: RailWorld, st: Dictionary, anchor: String) -> String:
+	var key: String=st.code+"_DEPOT_RK"
+	var junction: String=key+"_J"
+	var s: float=w.graph.nodes[anchor].chainage
+	var offset: float=w.graph.nodes[anchor].lateral
+	_node(w,junction,s+60,offset)
+	_edge(w,st.code+"_RSTEM",anchor,junction,SINGLE_LINE_SPEED)
+	_depot_fan(w,st,key,junction,s+60-220,offset,-1.0,1,"K")
 	return junction
 
 func _depot_edge(w: RailWorld, id: String, a: String, b: String, dir: int, speed: float, offset: float=INF) -> void:

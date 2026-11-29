@@ -2,10 +2,14 @@ extends SceneTree
 ## Author the Coastal Overtakes day (predictive V2 only) from
 ## sim/timetables/kerala_overtakes.gd and print the booked plan summary.
 ## --check compares with the committed pack instead of writing it.
-const PATH := "res://art/timetables/kerala-coast-overtakes-v2.json"
+## --coast-services writes the fallback day (no trains on the Kottayam line) to --output.
+var PATH := "res://art/timetables/kerala-coast-overtakes-v2.json"
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
 	var check_only: bool = "--check" in OS.get_cmdline_user_args()
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--output="):PATH = arg.trim_prefix("--output=")
+	if "--coast-services" in OS.get_cmdline_user_args():load("res://tools/timetables/kerala_overtakes.gd").via_kottayam = false
 	var w = load("res://sim/layouts/kerala_coast.gd").build(true)
 	var day: Dictionary = load("res://tools/timetables/kerala_overtakes.gd").pack(w, true)
 	if not day.ok:printerr(day.reason);quit(1);return

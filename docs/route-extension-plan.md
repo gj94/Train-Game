@@ -4,6 +4,23 @@ Source: `kozhikode-extension.md` and `station-layouts.md` in
 [gj94/route-research-](https://github.com/gj94/route-research-) at `681ff87`. Part 5 there
 is the combined plan; this file is how we execute it.
 
+## Status (30 November 2026)
+
+| Milestone | State |
+|---|---|
+| M0 baseline, M1 lines and junctions | **Done.** The coast alone still builds R70's railway (same layout signature) |
+| M2 Kottayam geometry and scenery | **Done.** 112.8 km, 17 stations, 37 bridges, 1,780 scenery tiles |
+| M3 playable | **Done** |
+| M4 day re-authored on both lines | **Done** for R71: 218 services, 66 via Kottayam |
+| M5 North, M6 Palakkad Gap, M7 polish | Not started. Kozhikode is next (after new Amrit Bharat models) |
+
+How it was built, and where it differs from this plan: `docs/kottayam-line.md`. Two things
+changed against the plan below:
+- **The line leaves Ernakulam's north end**, not the south end as the research notes say. The
+  mapped track decided it. Trains between the two lines reverse at Ernakulam.
+- **The Kottayam tunnels are not built.** The mapped path uses them; the game draws that
+  stretch as an open cutting.
+
 ## The end state
 
 | Extension | What it adds |

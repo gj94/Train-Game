@@ -301,6 +301,9 @@ def plan():
     result = dict(id='kottayam', name='Ernakulam–Kottayam–Kayamkulam', length_m=round(float(chain[-1]), 3),
         mapped_length_m=round(float(rcum[-1]), 3), source=data['source'], source_md5=data['md5'],
         junctions=dict(north=NORTH, south=SOUTH),
+        # Trains from the line that terminate at Ernakulam face the coast single
+        # line: they stable in a fan off the south throat, clear of that line.
+        terminal_depots=[dict(station='ERS', end='R', replaces='RM')],
         reconstruction=dict(north_link_to_path_m=NORTH_JOIN_USED, north_arc_radius_m=n_radius, south_link_from_path_m=round(float(rs[b]), 1),
             note='Game station throats are longer than the real ones, so both junctions sit further out than the mapped points; smooth reconstructed links join them to the mapped track. 40 m Gaussian plan smoothing; SRTM-derived grade-limited rail profile. Not surveyed.'),
         stations=stations, sections=sections, spans=spans, bridges=merged, operations=dict(stations=operations), signs=signs,

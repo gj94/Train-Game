@@ -27,6 +27,9 @@ const Frames := preload("res://sim/line_frames.gd")
 const K_MAIL := ["ERS","TRTR","PVRD","ETM","KTYM","CGY","TRVL","CNGR","MVLK","KYJ"]
 const K_SUPERFAST := ["ERS","KTYM","TRVL","CNGR","KYJ"]
 const K_PATTERNS := ["kottayam","kottayam_sf","k_intercity","k_local"]
+## False builds the R70 pattern on the two-line map: nothing runs the Kottayam
+## line and "via Kottayam" trains start or end at Kayamkulam. A fallback day.
+static var via_kottayam := true
 ## Minutes a southbound via-Kottayam train now needs from Ernakulam to its old
 ## starting point at Kayamkulam: its Ernakulam departure is that much earlier.
 const K_LEAD_MINUTES := {kottayam=105, kottayam_sf=90}
@@ -96,6 +99,7 @@ static func definitions() -> Array:
 	var counts := {}
 	for p in PATTERN:
 		var category: String = {intercity="mail", kottayam="mail", kottayam_sf="superfast", k_intercity="mail", k_local="local"}.get(p[0], p[0])
+		if not via_kottayam and p[0].begins_with("k_"):continue
 		for i in p[3].size():
 			for direction in [1, -1]:
 				var prefix: String = {local="L",mail="M",superfast="S",vb="V"}[category]
@@ -103,9 +107,12 @@ static func definitions() -> Array:
 				var id := "%s%03d" % [prefix, counts[prefix]]
 				if category == "local" and rows.filter(func(r):return r.category == "local").is_empty():id = "K1"
 				var n: int = counts[prefix]
-				var north: String = NAMES.north[n % NAMES.north.size()] if p[1] == "NORTH" else p[1]
+				var first: String = p[1]
+				if not via_kottayam and p[0].begins_with("kottayam"):first = "KYJ"
+				var north: String = NAMES.north[n % NAMES.north.size()] if p[1] == "NORTH" else first
+				if not via_kottayam and p[0].begins_with("kottayam"):north = KOTTAYAM[n % KOTTAYAM.size()]
 				var departure: String = p[3][i] if direction > 0 else p[4][i]
-				if direction > 0 and K_LEAD_MINUTES.has(p[0]):
+				if via_kottayam and direction > 0 and K_LEAD_MINUTES.has(p[0]):
 					# The authored time was at Kayamkulam; keep that slot.
 					var at: int = maxi(5, int(Clock.parse_time(departure) / 60.0) - int(K_LEAD_MINUTES[p[0]]))
 					departure = "%02d:%02d" % [at / 60, at % 60]
@@ -113,7 +120,7 @@ static func definitions() -> Array:
 				var stock := "vb16" if category == "vb" else ("icf" if category == "local" or (category == "mail" and n % 3 == 1) else "lhb")
 				# The Kottayam intercities are Amrit Bharat push-pull rakes.
 				if p[0] == "k_intercity":stock = "ab2"
-				rows.append({id=id, category=category, pattern=p[0], first=p[1], last=p[2], direction=direction,
+				rows.append({id=id, category=category, pattern=p[0], first=first, last=p[2], direction=direction,
 					origin=north if direction > 0 else south, destination=south if direction > 0 else north,
 					departure=departure, stock=stock})
 	return rows
@@ -208,7 +215,7 @@ const SPEED_CAP := {vb=130.0, superfast=110.0, mail=110.0, local=110.0}
 ## Build calls for a row: codes, roads and chainage, without times.
 static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 	var codes: Array = w.stations.map(func(s):return s.code)
-	var via: bool = row.pattern in K_PATTERNS
+	var via: bool = via_kottayam and row.pattern in K_PATTERNS
 	var coast: Array = range(codes.size()).filter(func(i):return not w.stations[i].has("line"))
 	# Stations in north-to-south running order along this train's route.
 	var order: Array = coast
@@ -256,11 +263,12 @@ static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 ## `direction` is the running direction at this station on its own line;
 ## `onward` is the next station on the train's route ({} when the route ends
 ## here) with the direction there.
-static func choose_road(w, t: Train, code: String, direction: int, origin: bool, held: bool, previous: Dictionary, onward: Dictionary = {}) -> Dictionary:
+static func choose_road(w, t: Train, code: String, direction: int, origin: bool, held: bool, previous: Dictionary, onward: Dictionary = {}, side: String = "") -> Dictionary:
 	var index: int = w.stations.map(func(s):return s.code).find(code)
 	var st: Dictionary = w.stations[index]
 	var candidates: Array = st.platform_tracks.filter(func(r):return st.platform_details[r].platform_width > 0 and w.graph.allows(r, direction) and Berth.capacity(w, r) >= t.length)
 	var lane := "D" if direction > 0 else "U"
+	if not side.is_empty():lane = side
 	var score := func(r):
 		var x: Dictionary = st.platform_details[r]
 		var main: bool = r == _main_road(st, direction)
@@ -337,7 +345,7 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 		if c.is_empty():c = {code=w.stations[n.station].code, station=n.station, s=n.s, boundary="", dwell=0.0}
 		var held: float = p.holds.get(i, 0.0)
 		var road := ""; var marker := 0.0
-		var via: bool = row.pattern in K_PATTERNS
+		var via: bool = via_kottayam and row.pattern in K_PATTERNS
 		# Via Kottayam a train leaves Ernakulam northwards: the opposite sense
 		# on the coast line's axis to the rest of its run.
 		var here: int = -row.direction if via and c.code == "ERS" else row.direction
@@ -348,7 +356,9 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 			elif not via:
 				var beyond: Dictionary = Frames.neighbour(w, w.stations[n.station], row.direction)
 				if not beyond.is_empty():onward = {station=w.stations.find(beyond), direction=row.direction}
-			var choice := choose_road(w, t, c.code, here, i == 0, held >= 60.0, previous, onward)
+			# At Ernakulam the Kottayam line joins the Up side of the north
+			# throat: its trains use the Up-side platforms in both directions.
+			var choice := choose_road(w, t, c.code, here, i == 0, held >= 60.0, previous, onward, "U" if via and c.code == "ERS" else "")
 			if choice.is_empty() and n.get("technical", false):
 				dropped.append(row.id + "@" + c.code)
 				continue
@@ -368,7 +378,11 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 		stops.append(stop); previous = {block=road, position_m=marker, direction=here}
 	var origin := Network.station_name(w, row.origin); var destination := Network.station_name(w, row.destination)
 	var suffix := ""
-	if row.pattern in K_PATTERNS and row.pattern != "k_local":suffix = " via Kottayam"
+	if via_kottayam and row.pattern in K_PATTERNS and row.pattern != "k_local":suffix = " via Kottayam"
+	if not via_kottayam and row.pattern.begins_with("kottayam"):
+		# Journey names say the train runs via Kottayam; its map end is KYJ.
+		if row.direction > 0:origin += " (via Kottayam)"
+		else:destination += " (via Kottayam)"
 	var category: String = {local="Passenger", mail="Mail / Express", superfast="Superfast", vb="Vande Bharat"}[row.category]
 	if row.pattern == "intercity":category = "Intercity Express"
 	elif row.pattern == "k_intercity":category = "Amrit Bharat Express"

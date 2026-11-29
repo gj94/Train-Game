@@ -1,0 +1,78 @@
+# R71 release notes (30 November 2026)
+
+R70 plus **a second line: Ernakulam–Kottayam–Kayamkulam**, and the operating day
+re-authored across both lines.
+
+## The Kottayam line
+
+- **112.8 km, 17 new stations, double line**, from the same map data as the coast:
+  Tripunithura, Chottanikkara Road, Mulanturutti, Kanjiramittam, Piravom Road, Vaikom Road,
+  Kaduturutti, Kuruppanthara, Ettumanur, Kumaranallur, **Kottayam** (6 platforms),
+  Chingavanam, Changanassery, Tiruvalla, Chengannur, Cheriyanad and Mavelikara.
+- **It leaves Ernakulam Junction from the north end**, curving east, and joins Kayamkulam
+  at its north end. The research notes said the south end of Ernakulam; the mapped track
+  says north, and the game follows the map. A train between the coast line and the Kottayam
+  line reverses at Ernakulam.
+- **Scenery:** terrain, 1,780 map tiles of buildings, roads and water, 37 bridges, overhead
+  wires, kilometre posts and mast plates counting from Ernakulam. The laterite cutting south
+  of Kottayam is open (the old tunnels are not built).
+- **Speeds:** 130 km/h line. Curves post their own limits; the slowest is 65 km/h at Kottayam,
+  and 70 km/h on the curve out of Ernakulam.
+- **Stations** use the standard platforms, shelters and nameboards. There are no station
+  buildings on this line yet.
+
+## The day: Kerala Overtakes 218
+
+- **218 services, 66 via Kottayam** (R70: 190, none on the line).
+- Expresses and superfasts "via Kottayam" used to appear at Kayamkulam. They now start or end
+  at Ernakulam and run the whole line.
+- **New:** four Amrit Bharat Expresses Ernakulam–Thiruvananthapuram via Kottayam (M067–M070),
+  and all-stations MEMUs Ernakulam–Kottayam, Kottayam–Kollam and Ernakulam–Kayamkulam via Kottayam.
+- The coast line keeps its pattern: six Vande Bharat pairs, superfasts, mails and locals via
+  Alappuzha. K1 now leaves Ernakulam at 06:20.
+- Earlier train numbers are unchanged; new ones are added at the end of each series.
+
+Full-day check (both runs complete, zero safety events): RUNSUMMARY
+
+## Dispatcher
+
+- Distances between a train and a station, a call or another train are now measured through
+  the junction that joins their lines (`sim/line_frames.gd`). Before, the dispatcher assumed
+  one line with one distance axis.
+- Both junctions are single-lead, outside the station crossovers, so every platform at
+  Ernakulam and Kayamkulam reaches the Kottayam line.
+- JUNCTIONSUMMARY
+
+## Simulation cost as the map grows
+
+BENCHSUMMARY
+
+## Screens
+
+- **Dispatcher map:** the Kottayam line is its own strip after Nagercoil, labelled with
+  kilometres from Ernakulam. The two junctions are not drawn joined yet.
+- **Service Designer:** a service via Kottayam that starts or ends at Ernakulam gets that one
+  stop reversed automatically.
+
+## Not compatible with R70
+
+The railway changed, so **R70 saves and exported service files do not load in R71**.
+
+## Not in R71
+
+- Station buildings on the Kottayam line; level-crossing gates.
+- The C Cabin chord (trains from the north via Kottayam without entering Ernakulam Junction).
+- Kottayam-line Vande Bharats.
+
+## What to test
+
+1. **Ride or drive the line.** In the journey browser search "via Kottayam" or "Amrit
+   Bharat". M067 (06:55 from Ernakulam) is an Amrit Bharat; L083 (06:40) is the first
+   Ernakulam–Kottayam MEMU.
+2. **Leave Ernakulam northwards** and watch the junction: the train takes the crossovers, the
+   lead and then the curve east.
+3. **Kottayam:** six platforms, the cutting to the south, and trains passing each other.
+4. **Arrive at Kayamkulam** from the Kottayam side and carry on south with the coast traffic.
+5. **Dispatcher (D):** pan right past Nagercoil to find the Kottayam line strip.
+6. **Report:** frame rate on the new line against the coast, anything floating, sunk or
+   clipping near the two junctions, and any train that waits a long time at a junction.
