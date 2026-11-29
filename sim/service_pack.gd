@@ -109,7 +109,7 @@ static func build(data, expected_layout: String = "") -> Dictionary:
 		if world.trains.has(id): return _error("Duplicate service ID: " + id)
 		if not _text(definition.get("name",""),100): return _error(id + ": enter a service name")
 		var stock = definition.get("stock","")
-		if not stock is String or stock not in Stock.CHOICES: return _error(id + ": choose WAP-7 + LHB, WAP-7 + ICF, Vande Bharat 8/16 or Amrit Bharat")
+		if not stock is String or stock not in Stock.CHOICES: return _error(id + ": choose one of the train families in the fleet")
 		var profile = definition.get("rake", "")
 		if not profile is String or Stock.resolve_profile(stock, profile) not in Stock.profiles(stock):
 			return _error(id + ": invalid rake for this coach family")
