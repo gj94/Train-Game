@@ -94,7 +94,7 @@ The day now has **218 services, 65 of them via Kottayam**:
 | Kottayam MEMUs | Ernakulam–Kottayam (5 pairs), Kottayam–Kollam (4 pairs), Ernakulam–Kayamkulam via Kottayam (3 pairs). All stations. |
 | Coast line | **Every coast train keeps its R70 booked times, to the minute.** |
 
-**Why the coast is pinned.** The first R71 plan booked all 218 trains afresh. Most coast trains moved by a few minutes, and the delayed-day check then failed: a superfast stood 45 minutes at Ernakulam behind a run of northbound trains on the single line. The dispatcher is proven against R70's crossing pattern on that single line, so R71 keeps it (`plan_pinned` in `tools/timetables/kerala_overtakes.gd`):
+**Why the coast is pinned.** The first R71 plan booked all 218 trains afresh. Most coast trains moved by a few minutes, and the delayed-day check then failed: a superfast stood 45 minutes at Ernakulam behind a run of northbound trains on the single line. Small changes at Ernakulam snowball on that single line (see "Stabling fans" in `docs/kottayam-line.md`). The dispatcher is proven against R70's crossing pattern there, so R71 keeps it (`plan_pinned` in `tools/timetables/kerala_overtakes.gd`):
 1. The 190 R70 trains are booked first, in R70's order. Their plans come out as R70's.
 2. Each via-Kottayam train then gains a leg on the Kottayam line, attached to its unchanged Kayamkulam time. Southbound legs arrive at Kayamkulam about five minutes early; northbound legs leave two minutes after arriving.
 3. The line's own trains are booked last. Nothing booked later can move anything booked earlier.

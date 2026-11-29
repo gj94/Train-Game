@@ -50,8 +50,14 @@ The coast line is unchanged. Every coast chainage, edge and signal is what R70 h
   a station's crossovers: a short stem of the coast line worked in both directions, a 60 km/h
   lead to the junction point, and a turnout onto the line's Down and Up tracks. Every platform
   reaches the line through the existing station crossovers. Ernakulam's is on the Up line at
-  the north end; Kayamkulam's on the Down line at the north end. The depot fan that stood on
-  that side of each throat is not built when the line is on.
+  the north end; Kayamkulam's on the Down line at the north end.
+- **Stabling fans.** The fan on the junction's side of each throat starts 700–740 m further
+  out, beyond where the Kottayam line has curved clear of it (`depot_setback`). A first
+  version dropped those two fans. Terminating coast trains then crossed the throat to the fan
+  on the other side, departures from Ernakulam slipped by minutes, and by mid-afternoon the
+  single line had jammed around Cherthala. Trains from Kottayam that end at Ernakulam stable in
+  a new fan off the south throat, east of the coast line and clear of the single line
+  (`_line_depot`); the old south fan hung off the single line itself and is not built.
 - **Frames** (`sim/line_frames.gd`). Positions on different axes cannot be subtracted.
   `seen(frames, x, from)` re-expresses a position on the observer's axis, so that
   `(seen - from) * direction` is the distance ahead through the junction between them. The
