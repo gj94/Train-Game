@@ -39,8 +39,11 @@ SPACING = 5.3
 STEM = 60.0
 ERS_XLU1 = 744.044 - 792.460511501033 - (45.0 + 208.0)
 KYJ_XLD1 = 99977.3
-NORTH = dict(station='ERS', end='L', lane='U', stem=STEM, coast_s=round(ERS_XLU1 - STEM - 138.0, 3), coast_lateral=-16.0 - 2*SPACING, heading=-1)
-SOUTH = dict(station='KYJ', end='L', lane='D', stem=STEM, coast_s=round(KYJ_XLD1 - STEM - 185.0, 3), coast_lateral=-8.809 - SPACING, heading=1)
+# depot_setback: the stabling fan on the junction's side of each throat starts this
+# far beyond the junction, north of where the line has curved clear of it
+# (Ernakulam: the line is over 100 m east by 480 m on; Kayamkulam: by 300 m on).
+NORTH = dict(station='ERS', end='L', lane='U', stem=STEM, coast_s=round(ERS_XLU1 - STEM - 138.0, 3), coast_lateral=-16.0 - 2*SPACING, heading=-1, depot_setback=740.0)
+SOUTH = dict(station='KYJ', end='L', lane='D', stem=STEM, coast_s=round(KYJ_XLD1 - STEM - 185.0, 3), coast_lateral=-8.809 - SPACING, heading=1, depot_setback=700.0)
 ANCHORS = ['ERS', 'TRTR', 'PVRD', 'ETM', 'KTYM', 'CGY', 'TRVL', 'CNGR', 'MVLK', 'KYJ']
 # code: (register name, km from ERS, platforms, halt)
 STATIONS = {

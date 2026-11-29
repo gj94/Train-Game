@@ -434,7 +434,13 @@ func _junction(w: RailWorld, spec: Dictionary, north: bool) -> void:
 	_edge_between(w,c+"_KSTEM",anchor,joint,DOUBLE_LINE_SPEED)
 	if not st.has("outer"):st.outer={}
 	st.outer[key]=joint
-	st.no_depot=st.get("no_depot",[])+[key]
+	# The stabling fan on this side of the throat moves out beyond the point
+	# where the second line has curved clear of it (R71). Dropping it instead
+	# sent terminating trains across the throat and delayed departures.
+	if spec.has("depot_setback"):
+		if not st.has("depot_setback"):st.depot_setback={}
+		st.depot_setback[key]=float(spec.depot_setback)
+	else:st.no_depot=st.get("no_depot",[])+[key]
 	var at: float=LINE_BASE+(0.0 if north else float(branch.length))
 	var point_node: String=c+"_KS"
 	_node(w,point_node,at,0)
@@ -668,8 +674,9 @@ func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
 			if not a.has("line"):start=a.code+"_K"+lane
 			if not b.has("line"):end=b.code+"_K"+lane
 		else:
-			start=_depot_exit(w,a,start,1,lane,DOUBLE_LINE_SPEED)
-			end=_depot_exit(w,b,end,-1,lane,DOUBLE_LINE_SPEED)
+			var lane_offset: float=section.get("down_offset",0) if lane=="D" else section.get("up_offset",section.parallel_offset)
+			start=_depot_exit(w,a,start,1,lane,DOUBLE_LINE_SPEED,lane_offset)
+			end=_depot_exit(w,b,end,-1,lane,DOUBLE_LINE_SPEED,lane_offset)
 		var sa: float = w.graph.nodes[start].chainage
 		var sb: float = w.graph.nodes[end].chainage
 		var blocks := maxi(1,ceili((sb-sa)/1000))
@@ -709,7 +716,7 @@ func _single_line_groups(w: RailWorld) -> void:
 			if w.graph.edges.has(lead):w.single_line_sections[lead]=group
 		if st.through_halt:w.single_line_sections[st.platform_tracks[0]]=group
 
-func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: String, through_speed: float) -> String:
+func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: String, through_speed: float, lane_offset: float=INF) -> String:
 	if st.code not in DEPOT_STATIONS:return start
 	# The second line leaves through this side of the throat, or this side has
 	# a line depot clear of the single line instead.
@@ -724,12 +731,17 @@ func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: St
 		var other: float=st.operating_roads[1 if lane=="D" else 0].offset
 		side=signf(offset-other)
 	var junction: String=key+"_J"
-	_node(w,junction,s+dir*220,offset)
+	var back: float=float(st.get("depot_setback",{}).get(("R" if dir==1 else "L")+lane,220.0))
+	# A set-back junction sits out on the plain line, at that line's own
+	# lateral position: the access then eases in to the station's, clear of
+	# the other running line all the way.
+	var beside: float=lane_offset if back>220.0 and is_finite(lane_offset) else offset
+	_node(w,junction,s+dir*back,beside)
 	# This is the shared RUNNING line. Only the diverging lead/yard is slow.
 	# Speed look-ahead follows the selected points, so it anticipates 25 km/h
 	# only when taking the depot branch; the full rake clears it on return.
 	_depot_edge(w,key+"_ACCESS",start,junction,dir,through_speed)
-	_depot_fan(w,st,key,junction,s,offset,side,dir,lane)
+	_depot_fan(w,st,key,junction,s+dir*(back-220.0),beside,side,dir,lane)
 	return junction
 
 ## Four stabling roads fanning from a depot junction 220 m beyond chainage s.

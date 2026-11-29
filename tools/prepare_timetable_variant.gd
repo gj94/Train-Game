@@ -19,6 +19,9 @@ var network:=false
 ## Lively policy (24 Nov 2026): long category-dependent sidelining waits are
 ## expected; only stalls far beyond a category's hold budget stop the run.
 var lively:=false
+## Shortest stand that stops a run as a stall (seconds). 45 minutes by default;
+## --stall-floor raises it where a long stand is known not to be a deadlock.
+var stall_floor:=2700.0
 var disabled_rules:=[]
 var dispatch_interval:=-1.0
 var driver_slices:=-1
@@ -49,6 +52,7 @@ func run() -> void:
 		elif arg=="--predictive":predictive=true
 		elif arg=="--network":network=true
 		elif arg=="--lively":lively=true
+		elif arg.begins_with("--stall-floor="):stall_floor=maxf(2700.0,float(arg.trim_prefix("--stall-floor=")))
 		elif arg.begins_with("--disable-rule="):disabled_rules.append_array(arg.trim_prefix("--disable-rule=").split(","))
 		elif arg.begins_with("--driver-slices="):driver_slices=int(arg.trim_prefix("--driver-slices="))
 		elif arg.begins_with("--dispatch-interval="):dispatch_interval=float(arg.trim_prefix("--dispatch-interval="))
@@ -223,7 +227,7 @@ func observe_station_waits(w: RailWorld, held_id: String) -> void:
 
 func stall_seconds(t: Train) -> float:
 	if not lively:return 2700.0
-	return maxf(2700.0,2.0*preload("res://sim/precedence.gd").hold_budget(t.dispatch_priority))
+	return maxf(stall_floor,2.0*preload("res://sim/precedence.gd").hold_budget(t.dispatch_priority))
 
 static func parse_clock(text: String) -> float:
 	var parts:=text.split(":")
