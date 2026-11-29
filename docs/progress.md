@@ -1,3 +1,10 @@
+## 29 November 2026 - Graphics A: Kerala lineside density (local, no build)
+
+- User: work through the graphics revamp list one by one (A lineside density, B ground/vegetation, C lineside items/signage, D roads/towns, E station life, F sky/weather).
+- A done: homestead infill along lanes and on an off-lane lattice, home gardens, denser billboard canopy, trees to billboards at 95 m. Details and measurements in `docs/kerala-scenery.md` (Homestead infill). Worst view TUVR 700 m +2.6 ms GPU; three other views faster.
+- `check_scenery_playable` fails at line 20 (no `scenery_plan` on the geographic default route): pre-existing, builds skip it.
+- Playtest (next build): ride ERS-KYJ and around TUVR; look for houses on lanes, gardens, tree pop-in at ~95 m, and any house on a road, track or platform.
+
 ## 29 November 2026 - TSW-style Xbox camera controls (local, no build)
 
 - User: camera controls more like Train Sim World for Xbox controllers. Source: Dovetail's published gamepad guide (loco and camera-shift layouts).

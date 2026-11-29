@@ -129,4 +129,4 @@ func _shot(label: String) -> void:
 			gpu.sort()
 			print("GPU ",label," taa=",taa," median_ms=",snappedf(gpu[25],.01)," p90=",snappedf(gpu[45],.01))
 		root.use_taa=true
-	print("FIDELITY_SHOT ",label," draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," fps=",Performance.get_monitor(Performance.TIME_FPS))
+	print("FIDELITY_SHOT ",label," draw_calls=",Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)," primitives_m=",snappedf(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)/1e6,.1)," fps=",Performance.get_monitor(Performance.TIME_FPS))

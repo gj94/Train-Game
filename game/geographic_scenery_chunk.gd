@@ -41,6 +41,8 @@ var road_supports
 var shore_refinement_cache:={}
 var water_bank_roads
 
+const Homesteads := preload("res://game/kerala_homesteads.gd")
+const PLANTING_ATTEMPTS := 3200
 func _init(data, shared_materials: Dictionary, shared_assets) -> void:
 	geo=data
 	materials=shared_materials
@@ -91,7 +93,7 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 		library.impostors=assets.impostors
 		library.catalog=assets.catalog
 		_register_occupied(tile_features)
-		_outer_canopy(900)
+		_outer_canopy(1900)
 		library.flush()
 		library=null
 		return {node=root,origin=origin}
@@ -103,7 +105,10 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 	library.finishes=assets.finishes
 	library.catalog=assets.catalog
 	_register_occupied(tile.get("features",[]))
-	for feature in tile.get("features",[]):
+	# Kerala homestead infill where OSM has no outlines (registers its own plots).
+	var infill: Array=Homesteads.infill(self,tile_features)
+	_register_occupied(infill)
+	for feature in tile.get("features",[])+infill:
 		match feature.kind:
 			"water": _water(feature)
 			"road": _road(feature)
@@ -113,6 +118,7 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 	Kerala.dress(self,tile_features)
 	preload("res://game/trackside_dressing.gd").add(self)
 	batch.finish(root,materials,"Geography")
+	root.set_meta("homesteads",{infill=infill.size(),garden_trees=Homesteads.gardens(self)})
 	_planting()
 	var night_sites: Array=preload("res://game/night_windows.gd").porch_sites(library)
 	library.flush()
@@ -471,13 +477,19 @@ func _outer_canopy(attempts: int) -> void:
 func _planting() -> void:
 	# Full-mesh trees keep their measured density (clumping tripled the count:
 	# 52M vs 22M primitives at Neyyattinkara); the billboard canopy clumps.
-	for i in 1800:
+	# Home-garden density: the first 1800 attempts keep the measured near-line
+	# density; the rest plant only beyond 75 m, where trees are billboards
+	# (switch at 95 m, was 175 m).
+	for i in PLANTING_ATTEMPTS:
 		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
 		var kind:=_class_at(p.x,p.z)
 		if kind in [4,5,6,7,8]: continue
 		if StationSites.contains(geo.station_sites,p.x+origin.x,p.z+origin.z,12):continue
 		var rail: Dictionary=geo.nearest_rail(p.x+origin.x,p.z+origin.z)
 		if rail.distance<14 or rail.distance>Budget.CORRIDOR_WIDTH or _near_mapped_rail(Vector2(p.x,p.z),9):continue
+		# Extra garden canopy only beyond 75 m, where trees are billboards from
+		# the train. Extra full-mesh palms beside the line measured +6.7 ms at TUVR.
+		if i>=1800 and rail.distance<75:continue
 		# Thin the outer tree band so the corridor does not end in a square wall.
 		if rail.distance>160 and posmod(hash(Vector2i(roundi(p.x+origin.x),roundi(p.z+origin.z))),1000)*.001<smoothstep(160,Budget.CORRIDOR_WIDTH,rail.distance):continue
 		if geo.vegetation_clearance!=null and not geo.vegetation_clearance.clear(Vector2(p.x+origin.x,p.z+origin.z),5.5):continue
@@ -497,7 +509,7 @@ func _planting() -> void:
 		if choice=="coconut_palm" and i%3==0:choice="tf3_KL_LS_Coconut_Leaning_B"
 		var scale:=rng.randf_range(.72,1.28)
 		library.place(choice,p,rng.randf()*TAU,Vector3.ONE*scale)
-	_outer_canopy(1100)
+	_outer_canopy(2400)
 	for i in 2200:
 		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
 		var kind:=_class_at(p.x,p.z)

@@ -105,3 +105,31 @@ The full-mesh tree band still ends 220 m from the line (1,800 attempts per tile)
 - Models are built by `tools/blender/scenery_life.py` (through `build_scenery.py`). Cattle and goat bodies are single lofted meshes. Visibility: cattle 480 m, goats/egrets 260 m, villagers 350 m.
 - Cost (this PC, uncapped): Neyyattinkara landscape 7.75 ms and 21.96M primitives, the same as without life; +6–11 draw calls.
 - Check: `tools/capture_life.gd -- --km=41.77,165.24` frames the nearest cattle, egrets, goats, villagers and landmarks. Tests: `tests/test_lineside_life.gd`.
+
+## Homestead infill and denser gardens (29 November 2026)
+
+OSM maps only part of the lineside houses, so the corridor read as open lawn.
+`game/kerala_homesteads.gd` adds reconstructed homesteads (tagged
+`source=reconstructed_infill`; artistic, not surveyed):
+
+- Along every lane, track and road within the 220 m corridor, plots sit on a 27 m
+  lattice in absolute route metres, both sides, about 78% built, 3.5–9 m setback,
+  turned to face the lane. Off-lane homesteads fill an absolute 40 m lattice
+  (about half the cells), facing the nearest lane when one is close.
+- They are ordinary synthetic building features: the same foundations, fitted
+  Kerala house models, impostors and night windows as mapped buildings. A footprint
+  must lie wholly in its tile, off farmland/water/beach/platform classes, 30 m+ from
+  the railway, clear of stations, mapped rails, roads, other buildings and the
+  vegetation clearance, on ground with under 1.6 m of fall.
+- `gardens()` puts 3–6 coconut, banana, young palm or mango plants round every
+  detailed low house near the line.
+- Tree planting runs 3,200 attempts per tile (was 1,800); the extra 1,400 plant only
+  beyond 75 m from the line. Trees switch to billboards at 95 m (was 175 m;
+  broadleaf 75 m, was 115 m). Outer billboard canopy 2,400 attempts per detailed
+  tile (was 1,100) and 1,900 per landscape tile (was 900).
+
+Measured at 1600×900 on this PC (GPU ms, median, TAA): KUMM 700 m 12.3 → 10.9,
+KUMM 1,600 m 13.9 → 8.8, TUVR 700 m 8.4 → 11.0 (infill houses), TUVR 1,600 m
+10.2 → 7.9. Extra full-mesh palms beside the line were tried and dropped
+(+6.7 ms at TUVR). Broadleaf trees are about 63k triangles, palms 10k.
+Tests: `tests/test_kerala_homesteads.gd`.

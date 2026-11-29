@@ -18,7 +18,7 @@ const TREES := {
 	"mango_tree":Vector2(12.399399,3.950090),
 	"rain_tree":Vector2(15.785943,4.540256),
 	"tree_small_02":Vector2(6.295639,2.275827)}
-const TREE_DETAIL_DISTANCE := 175.0
+const TREE_DETAIL_DISTANCE := 95.0
 var bounds := []
 var catalog: Dictionary = {}
 var use_batches:=true
@@ -216,7 +216,7 @@ func _flush_geometry() -> void:
 				if kind in ["mango_tree","rain_tree"]: batch.lod_bias=1.0
 				view.root.add_child(batch)
 func _range(kind: String) -> float:
-	if kind in ["tree_small_02","mango_tree","rain_tree"]: return 115.0
+	if kind in ["tree_small_02","mango_tree","rain_tree"]: return 75.0
 	if TREES.has(kind): return TREE_DETAIL_DISTANCE
 	if kind.begins_with("passenger_") or kind.begins_with("villager_"): return 350.0
 	if kind.begins_with("cow_"): return 480.0
