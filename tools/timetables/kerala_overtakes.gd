@@ -14,6 +14,12 @@ const MAIL := ["ERS","SRTL","ALLP","AMPA","HAD","KYJ","KPY","QLN","PVU","VAK","K
 const INTERCITY := ["ERS","TUVR","SRTL","ALLP","AMPA","HAD","KYJ","KPY","STKT","QLN","PVU","VAK","KVU","KZK","TVCN","TVC"]
 const SUPERFAST := ["ERS","ALLP","KYJ","QLN","VAK","TVC","KZT","NCJ"]
 const VB := ["ERS","ALLP","KYJ","QLN","TVC","NCJ"]
+## Where a southbound train joins the day when it cannot leave Kozhikode after midnight.
+const NORTH_ORIGINS := ["CLT", "SRR", "TCR", "AWY"]
+## Calls north of Ernakulam (R73, the line continued to Kozhikode), by class.
+const N_MAIL := ["CLT","FK","PGI","TIR","KTU","PTB","SRR","WKI","TCR","IJK","CKI","AFK","AWY","ERN"]
+const N_SUPERFAST := ["CLT","TIR","SRR","TCR","AWY"]
+const N_VB := ["CLT","SRR","TCR"]
 const PRIORITIES := {local=30,mail=55,superfast=75,vb=95}
 ## Booked running-time factor by class (R62 calibration with curves and work
 ## sites, 35-train trial): the shared allowance gave median actual/booked of
@@ -263,6 +269,7 @@ static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 	var first: int = 0 if row.first == "NORTH" else order.find(codes.find(row.first))
 	var last: int = order.size() - 1 if row.last == "SOUTH" else order.find(codes.find(row.last))
 	var requested: Array = codes if row.category == "local" else ({mail=MAIL, intercity=INTERCITY, kottayam=K_MAIL + MAIL, kottayam_sf=K_SUPERFAST + SUPERFAST, k_intercity=K_MAIL + INTERCITY, superfast=SUPERFAST, vb=VB}[row.pattern])
+	if row.category != "local":requested = requested + {mail=N_MAIL, superfast=N_SUPERFAST, vb=N_VB}[row.category]
 	var list := []
 	var path := []
 	var frames: Array = Frames.of(w)
@@ -290,7 +297,7 @@ static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 		var code: String = list[i]
 		var boundary := ""
 		if code in ["NORTH", "SOUTH"]:
-			var road: String = ("ERS" if code == "NORTH" else "NCJ") + "_PORTAL_" + ("D" if row.direction > 0 else "U")
+			var road: String = str(w.stations[coast[0] if code == "NORTH" else coast[-1]].code) + "_PORTAL_" + ("D" if row.direction > 0 else "U")
 			boundary = "entry" if i == 0 else "exit"
 			var marker := Berth.marker(w, t, road, row.direction)
 			var edge: Dictionary = w.graph.edges[road]
@@ -478,6 +485,105 @@ static func pack(w, predictive: bool=true) -> Dictionary:
 
 static var dropped: Array = []
 
+## R73: the day on the map continued to Kozhikode. `base` is the R72 pack.
+## Every train keeps its booked times at and south of Ernakulam. A train that
+## entered or left by the old portal north of Ernakulam now runs to or from the
+## Kozhikode portal: its northern leg is booked against the other northern
+## legs only (the continuation is double line), ending at its unchanged
+## Ernakulam arrival or starting at its unchanged departure.
+static func north_pack(w, base: Dictionary) -> Dictionary:
+	var planner := planner_for(w)
+	var rows := {}
+	for row in definitions():rows[row.id] = row
+	var legs := []
+	for s: Dictionary in base.services:
+		var inbound: bool = s.stops[0].get("boundary", "") == "entry" and str(s.stops[0].block).begins_with("ERS_PORTAL")
+		var outbound: bool = s.stops[-1].get("boundary", "") == "exit" and str(s.stops[-1].block).begins_with("ERS_PORTAL")
+		if not inbound and not outbound:continue
+		var row: Dictionary = rows[s.id].duplicate()
+		row.first = "NORTH"; row.last = "ERS"
+		var e := _entry(w, row)
+		e.service = s; e.inbound = inbound
+		var at: Dictionary = s.stops[1] if inbound else s.stops[-2]
+		if not str(at.block).begins_with("ERS_P"):return {ok=false, reason=s.id + ": no Ernakulam call beside the old portal"}
+		# Seconds since midnight of its pinned Ernakulam arrival or departure.
+		e.pinned = Clock.parse_time(s.departure) + (float(at.minutes_from_origin) + (0.0 if inbound else float(at.dwell_minutes))) * 60.0
+		legs.append(e)
+	legs.sort_custom(_precedence)
+	var plans := {}; var late := []
+	for e in legs:
+		var request := _request(e, 0.0)
+		request.slots = [0]; request.fixed = false
+		if e.inbound:
+			var free: Dictionary = planner._times(request, planner._nodes(request), {}, 0.0)
+			request.departure = floorf((e.pinned - 60.0 - free.arr[-1]) / 60.0) * 60.0
+			# It would have to pass Kozhikode before the day begins: it joins the
+			# day at the furthest station it can leave after 00:10 instead.
+			for origin: String in NORTH_ORIGINS:
+				if request.departure >= 600.0:break
+				var shorter: Dictionary = e.row.duplicate(); shorter.first = origin
+				var again := _entry(w, shorter)
+				e.calls = again.calls; e.path = again.path; e.row = shorter
+				request = _request(e, 0.0); request.slots = [0]; request.fixed = false
+				free = planner._times(request, planner._nodes(request), {}, 0.0)
+				request.departure = floorf((e.pinned - 60.0 - free.arr[-1]) / 60.0) * 60.0
+			if request.departure < 600.0:
+				e.from_ernakulam = true
+				continue
+			var k: Dictionary = planner.add(request)
+			for attempt in 4:
+				if k.arr[-1] <= e.pinned:break
+				# Booked waits on the way used up the margin: start that much earlier.
+				planner.planned.pop_back()
+				request.departure -= ceilf((k.arr[-1] - e.pinned) / 60.0) * 60.0
+				k = planner.add(request)
+			if k.arr[-1] > e.pinned:late.append(e.row.id)
+			plans[e.row.id] = k
+		else:
+			request.departure = e.pinned
+			var k: Dictionary = planner.add(request)
+			if k.dep[0] > e.pinned + 1.0:late.append(e.row.id)
+			plans[e.row.id] = k
+	var by_id := {}
+	for e in legs:
+		if e.get("from_ernakulam", false):
+			# Its Ernakulam arrival is within minutes of midnight: it starts there.
+			var starts: Dictionary = e.service.duplicate(true)
+			var gone: float = float(starts.stops[1].minutes_from_origin) + float(starts.stops[1].dwell_minutes)
+			var at: float = Clock.parse_time(starts.departure) + gone * 60.0
+			starts.departure = "%02d:%02d" % [int(at / 3600.0), int(fposmod(at, 3600.0) / 60.0)]
+			starts.stops = starts.stops.slice(1)
+			for stop: Dictionary in starts.stops:stop.minutes_from_origin = snappedf(maxf(0.0, float(stop.minutes_from_origin) - gone), .1)
+			starts.stops[0].dwell_minutes = 0.0
+			by_id[starts.id] = starts
+			continue
+		var built := service(w, e, plans[e.row.id])
+		if not built.ok:return built
+		var s: Dictionary = e.service.duplicate(true)
+		var leg: Array = built.data.stops
+		var base_start: float = Clock.parse_time(s.departure)
+		var leg_start: float = plans[e.row.id].dep[0]
+		if e.inbound:
+			var shift: float = snappedf((base_start - leg_start) / 60.0, .1)
+			var stops: Array = leg.slice(0, leg.size() - 1)
+			for stop: Dictionary in s.stops.slice(1):
+				stop.minutes_from_origin = snappedf(float(stop.minutes_from_origin) + shift, .1); stops.append(stop)
+			s.stops = stops; s.departure = built.data.departure
+		else:
+			var stops: Array = s.stops.slice(0, s.stops.size() - 1)
+			var shift: float = snappedf((leg_start - base_start) / 60.0, .1)
+			# The northern leg could not leave at the pinned minute: a longer stand.
+			stops[-1].dwell_minutes = snappedf(maxf(float(stops[-1].dwell_minutes), shift - float(stops[-1].minutes_from_origin)), .1)
+			for stop: Dictionary in leg.slice(1):
+				stop.minutes_from_origin = snappedf(float(stop.minutes_from_origin) + shift, .1); stops.append(stop)
+			s.stops = stops
+		by_id[s.id] = s
+	var services := []
+	for s: Dictionary in base.services:services.append(by_id.get(s.id, s))
+	var data: Dictionary = base.duplicate(true)
+	data.services = services; data.layout_signature = Pack.signature(w)
+	return {ok=true, data=data, legs=legs.size(), late=late, overtakes=planner.overtakes(), unresolved=planner.unresolved, log=planner.log}
+
 static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 	var row: Dictionary = e.row; var t: Train = e.train
 	var nodes: Array = p.nodes
@@ -518,7 +624,7 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 		var minutes := 0.0 if stops.is_empty() else snappedf((arrival - start) / 60.0, .1)
 		if not stops.is_empty():minutes = maxf(minutes, stops[-1].minutes_from_origin + stops[-1].dwell_minutes + .1)
 		var dwell := 0.0 if stops.is_empty() or i == nodes.size() - 1 or not c.boundary.is_empty() else snappedf((departure - arrival) / 60.0, .1)
-		var name: String = Network.station_name(w, c.code) if c.boundary.is_empty() else ("Enters railway north of ERS" if c.code == "NORTH" and c.boundary == "entry" else ("Continues north beyond ERS" if c.code == "NORTH" else ("Enters railway south of NCJ" if c.boundary == "entry" else "Continues south beyond NCJ")))
+		var name: String = Network.station_name(w, c.code) if c.boundary.is_empty() else ("Enters railway north of %s" % w.stations[0].code if c.code == "NORTH" and c.boundary == "entry" else ("Continues north beyond %s" % w.stations[0].code if c.code == "NORTH" else ("Enters railway south of NCJ" if c.boundary == "entry" else "Continues south beyond NCJ")))
 		var stop := {name=name, block=road, direction=here, position_m=marker, minutes_from_origin=minutes, dwell_minutes=dwell}
 		if held >= 60.0 and i > 0:stop.booked_wait_minutes = snappedf(held / 60.0, .1)
 		if n.get("technical", false):stop.technical = true

@@ -13,7 +13,9 @@ A reconstructed link then joins the mapped track beyond the stabling roads.
 Outputs:
   data/routes/kerala_coast/lines/kozhikode.json   railway-defining data
   data/routes/kerala_north/{elevation,tiles}      scenery only (later steps)
-Steps: extract, plan.
+Steps: extract, plan, terrain, features, tiles. `plan` and `terrain` need the
+SRTM tiles N10E075, N10E076, N11E075 and N11E076 in the route cache; without
+them the rail profile is flat and no elevation tiles are written.
 """
 from __future__ import annotations
 import argparse, heapq, json, math, sys
@@ -27,10 +29,12 @@ import kottayam_line as kl
 import numpy as np
 from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter1d, percentile_filter
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString, Point, box
+from shapely.prepared import prep
 
 COAST = ROOT/'data/routes/kerala_coast'
 LINE = COAST/'lines/kozhikode.json'
+NORTH = ROOT/'data/routes/kerala_north'
 WORK = ROOT/'.local/north'
 BBOX = (75.55, 9.90, 77.05, 11.45)
 SPACING = 5.3
@@ -258,8 +262,74 @@ def plan():
     print('bridges over 150 m (km, length):', long)
 
 
+def terrain():
+    line_data = json.loads(LINE.read_text(encoding='utf-8'))
+    pts = np.asarray(line_data['alignment'], dtype=float)
+    line = LineString(pts[:, [0, 2]])
+    dem = kr.Elevation()
+    need = {(75, 10), (76, 10), (75, 11), (76, 11)}
+    assert need <= set(dem.tiles), f'SRTM tiles missing: {sorted(need-set(dem.tiles))}'
+    area = prep(line.buffer(11000, quad_segs=4))
+    (NORTH/'elevation').mkdir(parents=True, exist_ok=True)
+    lowx, lowz, highx, highz = line.buffer(11000).bounds; tiles = []
+    for tx in range(math.floor(lowx/4096), math.floor(highx/4096)+1):
+        for tz in range(math.floor(lowz/4096), math.floor(highz/4096)+1):
+            if not area.intersects(box(tx*4096, tz*4096, (tx+1)*4096, (tz+1)*4096)): continue
+            if (COAST/'elevation'/f'{tx}_{tz}.bin').exists() or (ROOT/'data/routes/kerala_inland/elevation'/f'{tx}_{tz}.bin').exists(): continue
+            xx, zz = np.meshgrid(np.arange(129)*32+tx*4096, np.arange(129)*32+tz*4096)
+            y = np.rint(dem.sample(xx, zz)*10).clip(-32767, 32767).astype('<i2')
+            (NORTH/'elevation'/f'{tx}_{tz}.bin').write_bytes(b'KDEM'+y.tobytes())
+            tiles.append([tx, tz])
+    index = json.loads((NORTH/'index.json').read_text(encoding='utf-8')) if (NORTH/'index.json').exists() else {}
+    index['elevation_tiles'] = tiles
+    kr.write_json(NORTH/'index.json', index)
+    print('TERRAIN', len(tiles), 'new elevation tiles', flush=True)
+
+
+def features():
+    """The coast's feature extraction over this line's corridor; near Ernakulam
+    it also covers the coast corridor, so a shared tile is complete."""
+    line_data = json.loads(LINE.read_text(encoding='utf-8'))
+    pts = np.asarray(line_data['alignment'], dtype=float)[:, [0, 2]]
+    route, cpts, cchain = kl.coast()
+    line = LineString(pts)
+    shared = LineString(cpts[:, [0, 2]]).buffer(1800, quad_segs=4).intersection(line.buffer(4500, quad_segs=4))
+    corridor = line.simplify(2).buffer(1800, quad_segs=4).union(shared)
+    original = kr.LineString
+    class Corridor:
+        def __init__(self, *_): pass
+        def simplify(self, *_): return self
+        def buffer(self, *_, **__): return corridor
+    cache, bbox = kr.CACHE, kr.BBOX
+    try:
+        kr.LineString = lambda coords: Corridor() if len(coords) > 10000 else original(coords)
+        (WORK/'alignment.json').write_text(json.dumps(dict(alignment=pts.tolist())), encoding='utf-8')
+        kr.CACHE = WORK; kr.BBOX = BBOX
+        kr.features()
+    finally:
+        kr.LineString = original; kr.CACHE = cache; kr.BBOX = bbox
+
+
+def tiles():
+    line_data = json.loads(LINE.read_text(encoding='utf-8'))
+    dem = kr.Elevation()
+    cache, out, elevation = kr.CACHE, kr.OUT, kr.Elevation
+    try:
+        kr.CACHE = WORK; kr.OUT = NORTH; kr.Elevation = lambda: dem
+        index = json.loads((NORTH/'index.json').read_text(encoding='utf-8')) if (NORTH/'index.json').exists() else {}
+        kr.write_json(NORTH/'route.json', dict(alignment=line_data['alignment']))
+        kr.tiles()
+        made = json.loads((NORTH/'route.json').read_text(encoding='utf-8'))
+        index['scenery_tiles'] = made['scenery_tiles']; index['feature_counts'] = made['feature_counts']
+        index['attribution'] = line_data['attribution']
+        kr.write_json(NORTH/'index.json', index)
+        (NORTH/'route.json').unlink()
+    finally:
+        kr.CACHE, kr.OUT, kr.Elevation = cache, out, elevation
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('step', choices=['extract', 'plan'])
+    parser.add_argument('step', choices=['extract', 'plan', 'terrain', 'features', 'tiles'])
     args = parser.parse_args()
-    {'extract': extract, 'plan': plan}[args.step]()
+    {'extract': extract, 'plan': plan, 'terrain': terrain, 'features': features, 'tiles': tiles}[args.step]()
