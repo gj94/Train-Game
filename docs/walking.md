@@ -7,8 +7,12 @@ prompt. The WAP-7 has no passenger gangway: use a passenger camera preset to ent
 its coaches, or step out onto a platform at a stop and board a coach doorway.
 The Kerala route supports platform walking beside your assigned train.
 
-D-pad Down/Up transfers to the next passenger carriage toward the tail/loco,
-including while moving. You arrive standing, free to move with LS and look with RS.
+Walk the whole length of a connected rake: gangways are crossed by simply
+walking, and Vande Bharat saloon doors are opened and closed by hand (below).
+On foot, D-pad Down/Up no longer jump-cuts between coaches that a gangway joins;
+it only crosses gaps you cannot walk (a WAP-7 to its first coach). From a seat
+or camera view, D-pad Down/Up still transfers to the next passenger carriage
+toward the tail/loco, including while moving. You arrive standing, free to move with LS and look with RS.
 AI drives whenever you get up or transfer to a carriage. Hold either vertical
 D-pad direction to return to the loco standing; Y sits at the nearby controls,
 then hold X to take over. Hold Left/Right to return directly to pilot, preserving AI.
@@ -31,6 +35,7 @@ alight, walk along the platform, and board a passenger coach.
 | Stand / sit at nearby driver controls | E | Y |
 | Use a private door / board / alight | Left click | A |
 | Cross a passenger gangway | Keep walking | Keep walking |
+| Open / close a VB saloon sliding door | Left click | A |
 | Headlamp | L | RB |
 | Dispatch / progress | 9 / F12 | View tap / hold |
 | Return to pilot | 4 | Hold Left/Right D-pad |
@@ -68,10 +73,28 @@ R12 animates platform-side passenger doors during scheduled exchanges. Interior
 doors and locomotive cab doors remain static artwork. Where a closed door or a
 narrow doorway blocks the body, a prompt takes you through with a short fade.
 Connected passenger gangways now support continuous walking without an interaction,
-fade or viewpoint reset. Their main passage doors are held open; the flexible floor
+fade or viewpoint reset. ICF/LHB end doors are held open; the flexible floor
 follows both moving coaches, including reversed VB cars. Private compartment and
 WAP machinery doors retain their prompted transition. Jumping and clickable cab instruments are not
 included. Cab controls remain available from the existing driving input/menu.
+
+## Vande Bharat sliding doors
+
+Each VB car has two touch-operated sliding glass doors between the saloon and the
+vestibules (the DTC's second one is behind the driving cab). They start closed
+and block you. Face one within about 1.5 m and use **A / left click**
+("Touch to open sliding door"); the leaf slides into the bulkhead pocket in about
+a second. Use it again to close it, but not while standing in the doorway. Doors
+stay as you leave them for the rest of the session on that train; they are not
+saved and do not move for animated passengers. WC doors are drawn closed again
+(earlier builds erased them).
+
+`game/passage_doors.gd` reads the doors from the baked passage boxes in
+`walkways_open.json` and answers blocking/facing; `passenger_portals.gd` builds
+the leaves; `train_walk.gd` keeps state, animation and the swept-step block.
+`tools/check_walk_full_length.gd -- --fleet=vb16` (also `vb8`, `icf`, `lhb`)
+walks a whole rake from the leading end with ordinary movement, opening every
+door it is stopped by; run it windowed for screenshots in `.local/`.
 
 ## Implementation and source
 

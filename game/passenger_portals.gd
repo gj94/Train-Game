@@ -1,5 +1,7 @@
 extends RefCounted
 ## Open only the platform-side passenger doors. Closed source geometry is retained.
+## Interior VB saloon doors are replaced by separate sliding leaves the walker opens.
+const Doors := preload("res://game/passage_doors.gd")
 static var _shaders:={}
 static var _materials:={}
 static var _doors:={}
@@ -8,6 +10,10 @@ var leaves:=[]
 var model_key:=""
 var last:=Vector2(INF,INF)
 var positions:=[]
+var passage_doors:=[]   # [{node, door}] VB saloon sliding glass leaves
+static var _glass: StandardMaterial3D
+static var _frame: StandardMaterial3D
+static var _frit: StandardMaterial3D
 
 func _init(model: Node3D, key: String, spec: Dictionary, connected: Array=[]) -> void:
 	model_key=key
@@ -16,12 +22,15 @@ func _init(model: Node3D, key: String, spec: Dictionary, connected: Array=[]) ->
 	var floor: float=spec.passengers[0].position[1]-.08
 	var passage: Dictionary=preload("res://game/gangway_connection.gd").load_profiles()[key]
 	var passage_low:=PackedVector4Array();var passage_high:=PackedVector4Array()
+	# WC doors were baked as passage boxes but are never walked through: keep them drawn.
+	var boxes: Array=passage.open_doors.filter(func(b):return not Doors.keep_drawn(b))
 	for i in 8:
-		var box: Dictionary=passage.open_doors[i] if i<passage.open_doors.size() else {}
+		var box: Dictionary=boxes[i] if i<boxes.size() else {}
 		var lo: Array=box.get("lo",[0,0,0]);var hi: Array=box.get("hi",[0,0,0])
 		var end: int=signi(lo[2]) if absf(lo[2])>passage.gangway_join-1.2 else 0
 		passage_low.append(Vector4(lo[0],maxf(lo[1],passage.gangway_floor+.035),lo[2],end))
 		passage_high.append(Vector4(hi[0],hi[1],hi[2],0))
+	_build_passage_doors(model,key)
 	positions=_doors.get(key,{}).get("doors",[]).filter(func(d):return not (key=="vb_dtc" and absf(d.point[0])>1.61))
 	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
 		if str(mesh.name).begins_with("Shadow_"):continue
@@ -47,7 +56,7 @@ func _init(model: Node3D, key: String, spec: Dictionary, connected: Array=[]) ->
 				material.set_shader_parameter("passenger_vertical",Vector2(floor,floor+1.93))
 				material.set_shader_parameter("passage_low",passage_low)
 				material.set_shader_parameter("passage_high",passage_high)
-				material.set_shader_parameter("passage_count",passage.open_doors.size())
+				material.set_shader_parameter("passage_count",boxes.size())
 				_materials[identity]=material
 			mesh.set_surface_override_material(i,_materials[identity])
 	for side in [-1,1]:
@@ -65,6 +74,40 @@ func _init(model: Node3D, key: String, spec: Dictionary, connected: Array=[]) ->
 			var glass:=StandardMaterial3D.new();glass.albedo_color=Color("344c56");glass.metallic=.4;glass.roughness=.22;pane.material_override=glass;hinge.add_child(pane)
 			hinge.visible=false
 			leaves.append({node=hinge,side=side,z=hinge.position.z})
+
+func _build_passage_doors(model: Node3D, key: String) -> void:
+	if _glass==null:
+		_glass=StandardMaterial3D.new();_glass.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		_glass.albedo_color=Color(.74,.84,.86,.24);_glass.roughness=.04;_glass.metallic=.1;_glass.metallic_specular=.7
+		_glass.cull_mode=BaseMaterial3D.CULL_DISABLED
+		_frame=StandardMaterial3D.new();_frame.albedo_color=Color("b8bdc1");_frame.metallic=.8;_frame.roughness=.34
+		_frit=StandardMaterial3D.new();_frit.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
+		_frit.albedo_color=Color(.93,.95,.96,.62);_frit.roughness=.6;_frit.cull_mode=BaseMaterial3D.CULL_DISABLED
+	for door in Doors.doors(key):
+		var lo: Vector3=door.lo;var hi: Vector3=door.hi
+		var leaf:=Node3D.new();leaf.name="PassageDoor"
+		model.add_child(leaf)
+		leaf.position=Vector3(0,lo.y,door.z)
+		var w: float=door.half*2.0;var h: float=hi.y-lo.y
+		var parts:=[[Vector3(w-.07,h-.1,.012),Vector3(0,h*.5,0),_glass],
+			[Vector3(.035,h,.032),Vector3(-door.half+.0175,h*.5,0),_frame],
+			[Vector3(.035,h,.032),Vector3(door.half-.0175,h*.5,0),_frame],
+			[Vector3(w,.05,.032),Vector3(0,.025,0),_frame],
+			[Vector3(w,.05,.032),Vector3(0,h-.025,0),_frame],
+			[Vector3(w-.07,.07,.016),Vector3(0,2.19-lo.y,0),_frit],
+			[Vector3(w-.07,.05,.016),Vector3(0,2.95-lo.y,0),_frit]]
+		for part in parts:
+			var mesh:=MeshInstance3D.new();var box:=BoxMesh.new();box.size=part[0]
+			mesh.mesh=box;mesh.position=part[1];mesh.material_override=part[2]
+			mesh.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mesh.visibility_range_end=60
+			leaf.add_child(mesh)
+		passage_doors.append({node=leaf,door=door})
+
+## Slide a saloon door leaf; 0 closed, 1 fully open.
+func set_passage_door(index: int, amount: float) -> void:
+	if index<0 or index>=passage_doors.size():return
+	passage_doors[index].node.position.x=Doors.SLIDE*clampf(amount,0,1)
 
 func indices(side: int) -> Array:
 	var found:=[]

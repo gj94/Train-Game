@@ -2,6 +2,7 @@ extends Node
 ## On-foot state lives in carriage coordinates; interpolated train poses carry it.
 const Navigation := preload("res://game/interior_navigation.gd")
 const Gangway := preload("res://game/gangway_connection.gd")
+const Doors := preload("res://game/passage_doors.gd")
 static var _profiles: Dictionary = {}
 static var _navigation := {}
 var game
@@ -25,6 +26,8 @@ var _lamp: SpotLight3D
 var lamp_enabled := false
 var bridge := {}
 var walked_metres := 0.0
+var passage := {}          # Vector2i(car, door) -> {target, amount}; VB saloon doors
+var _passage_train := ""
 
 func _ready() -> void:
 	if _profiles.is_empty():
@@ -113,6 +116,8 @@ func stand() -> bool:
 	crouched=false
 	eye_height=clampf(eye.y-nav.floor_height(position),1.0,1.58)
 	_train_id=game.train.id
+	if _passage_train!=_train_id:passage.clear();_passage_train=_train_id
+	for key in passage:_apply_door(key)
 	active=true
 	bridge.clear()
 	game.train.automatic=true
@@ -138,6 +143,7 @@ func stand() -> bool:
 func stop() -> void:
 	if not active: return
 	active=false
+	for key in passage:passage[key].amount=passage[key].target;_apply_door(key)
 	bridge.clear()
 	platform.outside=false
 	game.cam.set_meta("on_platform",false)
@@ -201,6 +207,7 @@ func update(delta: float) -> void:
 		var speed: float=.65 if crouched else (2.35 if running else 1.25)
 		var direction:=Basis(Vector3.UP,game.cam._look.x)*Vector3(input.x,0,input.y)
 		move_inside(Vector2(direction.x,direction.z)*speed*minf(delta,.1))
+	_animate_doors(delta)
 	eye_height=move_toward(eye_height,.94 if crouched else 1.58,delta*3.6)
 	game.tv.walk_car=car
 	game.tv.walk_eye=Vector3(position.x,nav.floor_height(position)+eye_height,position.y)
@@ -216,7 +223,7 @@ func update(delta: float) -> void:
 	var action: String=target.get("label",fallback)
 	if target.get("kind","")=="driver": action=control+" · "+action
 	elif target.get("kind","")=="seat":action=("A" if game.hud.controller_active else "E")+" · "+action
-	elif target.get("kind","") in ["alight","board","door","gangway"]: action=interact+" · "+action
+	elif target.get("kind","") in ["alight","board","door","gangway","passage_door"]: action=interact+" · "+action
 	_prompt.text=action
 
 func _refresh_exits() -> void:
@@ -277,7 +284,7 @@ func _move_inside(displacement: Vector2) -> void:
 			bridge.lateral=point.x*end
 			position=Vector2(position.x,end*join)
 			increment*=end
-		else:position=nav.move(position,increment,crouched)
+		else:position=_door_move(position,increment)
 
 func _seat_target(require_facing: bool=true) -> Dictionary:
 	var best:=1.65
@@ -302,6 +309,8 @@ func _seat_target(require_facing: bool=true) -> Dictionary:
 func _interaction() -> Dictionary:
 	if platform.outside: return platform.boarding_target()
 	if not bridge.is_empty():return {kind="notice",label="Walk through gangway"}
+	var passage_door:=_passage_target()
+	if not passage_door.is_empty():return passage_door
 	var door: Dictionary=platform.inside_target()
 	# A nearby closed/unsupported exterior exit must not mask an aligned interior
 	# doorway or gangway. Keep usable platform exits available as before.
@@ -331,6 +340,7 @@ func interact() -> void:
 		"board": platform.board(target)
 		"station_board": game.station_boards.open_panel(target.code,target.page)
 		"seat","driver": sit(target)
+		"passage_door": toggle_door(target.car,target.door)
 		"door":
 			var found: Dictionary=nav.nearest(target.point,crouched,.3)
 			if found.is_empty(): return
@@ -359,3 +369,56 @@ func sit(selected: Dictionary = {}) -> bool:
 	game.cam._blend=1
 	if game.controller!=null: game.controller.neutralize()
 	return true
+
+## --- VB saloon sliding doors -------------------------------------------------
+
+func door_amount(c: int, index: int) -> float:
+	return passage.get(Vector2i(c,index),{}).get("amount",0.0)
+
+func door_open(c: int, index: int) -> bool:
+	return passage.get(Vector2i(c,index),{}).get("target",0.0)>.5
+
+func toggle_door(c: int, index: int) -> bool:
+	var list:=Doors.doors(game.tv.formation[c].model)
+	if index<0 or index>=list.size():return false
+	var key:=Vector2i(c,index)
+	var state: Dictionary=passage.get(key,{target=0.0,amount=0.0})
+	if state.target>.5 and c==car and Doors.occupied(list[index],position):
+		game.hud.toast("Stand clear of the doorway to close it.")
+		return false
+	state.target=0.0 if state.target>.5 else 1.0
+	passage[key]=state
+	if "interior_sound" in game and game.interior_sound!=null:game.interior_sound.play("door",.4)
+	return true
+
+func _apply_door(key: Vector2i) -> void:
+	if key.x<game.tv.passenger_portals.size():
+		game.tv.passenger_portals[key.x].set_passage_door(key.y,passage[key].amount)
+
+func _animate_doors(delta: float) -> void:
+	for key in passage:
+		var state: Dictionary=passage[key]
+		if is_equal_approx(state.amount,state.target):continue
+		state.amount=move_toward(state.amount,state.target,delta/(Doors.OPEN_TIME if state.target>state.amount else Doors.CLOSE_TIME))
+		_apply_door(key)
+
+func _door_move(from: Vector2, increment: Vector2) -> Vector2:
+	var list:=Doors.doors(game.tv.formation[car].model)
+	var to: Vector2=nav.move(from,increment,crouched)
+	if list.is_empty():return to
+	for i in list.size():
+		if Doors.blocks(list[i],door_amount(car,i),from,to):
+			# Slide along the closed leaf instead of stopping dead.
+			var along: Vector2=nav.move(from,Vector2(increment.x,0),crouched)
+			for j in list.size():
+				if Doors.blocks(list[j],door_amount(car,j),from,along):return from
+			return along
+	return to
+
+func _passage_target() -> Dictionary:
+	var list:=Doors.doors(game.tv.formation[car].model)
+	if list.is_empty():return {}
+	var forward:=Basis(Vector3.UP,game.cam._look.x)*Vector3.FORWARD
+	var index:=Doors.facing(list,position,Vector2(forward.x,forward.z))
+	if index<0:return {}
+	return {kind="passage_door",car=car,door=index,label=("Close sliding door" if door_open(car,index) else "Touch to open sliding door")}

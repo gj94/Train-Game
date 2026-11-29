@@ -48,6 +48,18 @@ static func standing_loco(g) -> void:
 	g._pilot_camera()
 	g.walker.stand()
 
+## Every car between from and to (inclusive) is joined by a walkable gangway.
+static func walk_connected(formation: Array, from: int, to: int) -> bool:
+	if from<0 or to<0 or from==to:return false
+	var Link:=preload("res://game/gangway_connection.gd")
+	var step:=1 if to>from else -1
+	var at:=from
+	while at!=to:
+		var end: int=Link.end_for(formation,at,at+step)
+		if Link.neighbour(formation,at,end)!=at+step:return false
+		at+=step
+	return true
+
 static func step_coach(g, direction: int) -> void:
 	if not g._has_passengers():standing_loco(g);return
 	var coaches: Array=g.tv.passenger_coaches()
@@ -55,6 +67,10 @@ static func step_coach(g, direction: int) -> void:
 	var index: int=coaches.find(g.tv.passenger_coach) if g.cam.mode==2 or g._passenger_head_out() else -1
 	if g.walker.active:index=coaches.find(g.walker.car)
 	var next:=clampi(index+direction,-1,coaches.size()-1)
+	if g.walker.active and not g.walker.platform.outside and walk_connected(g.tv.formation,g.walker.car,coaches[maxi(next,0)] if next>=0 else -1):
+		# Physically connected coaches are reached on foot, not by a jump cut.
+		g.hud.toast("Walk through the gangway to reach that coach · A opens sliding doors")
+		return
 	if next<0:standing_loco(g);return
 	g.train.automatic=true
 	g.tv.passenger_coach=coaches[next];g.tv.passenger_bay=0

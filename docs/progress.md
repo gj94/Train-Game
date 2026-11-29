@@ -1,3 +1,13 @@
+## 29 November 2026 - Walk the whole train, VB sliding doors (local, no build)
+
+- User: no "weird transport" across coaches; walk the entire train and open/close the VB interconnecting doors.
+- Finding: gangway walking already joined every car (probe: a VB16 walks 367 m from the leading cab with plain movement), but the VB saloon sliding glass doors (and, by mistake, the WC doors) were erased by the passage shader discard, and D-pad Up/Down on foot jump-cut between coaches.
+- `game/passage_doors.gd`: door list from the baked `open_doors` boxes (`saloon_clear_sliding_glass`), swept-step block, doorway occupancy, facing target. `passenger_portals.gd` builds glass/aluminium/frit leaves that slide 0.86 m into the +x bulkhead pocket; WC door boxes are no longer discarded. `train_walk.gd`: per-train door state, 1.1 s open / 1.4 s close, A / left click "Touch to open sliding door" / "Close sliding door", refuses to close on you, slide-along when blocked. Not saved; animated passengers ignore them.
+- `controller_camera.step_coach`: on foot, a tap toward a coach joined by gangways shows a toast instead of jumping (`walk_connected`). WAP-7 -> first coach and seated/camera transfers unchanged; held D-pad shortcuts unchanged.
+- New harness `tools/check_walk_full_length.gd` (vb16 363 m / 30 doors, vb8, icf 473 m, lhb 513 m: 0 failures). `check_walking_playable` vb8/icf pass. Windowed screenshots show the closed, opening and open leaf.
+- Tests: `tests/test_passage_doors.gd` (5). 1058 pass.
+- Playtest: in a VB, stand (E/Y) in the cab and walk to the rear cab; open and close doors with A / left click from both sides; try closing while standing in the doorway; D-pad Down while walking should say to walk; check the leaf hides in the pocket and looks right at night.
+
 ## 29 November 2026 - Station departure and arrival boards (R65, local)
 
 - User: departure/arrival boards for each station on interactive TV screens. See `docs/station-boards.md`.
