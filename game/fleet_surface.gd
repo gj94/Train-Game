@@ -61,4 +61,7 @@ static func _kind(name: String) -> int:
 		if word in name: return 0
 	if name in ["memu_white","memu_blue","memu_orange","memu_yellow","wap7_ivory","wap7_red","lhb_red","lhb_grey","lhb_blue"]:
 		return 0
+	# Amrit Bharat 2.0 (gj94/Amrit-Bharat): plain-colour PBR livery materials.
+	for paint in ["_ab_coachgrey","_ab_orange","_ab_locogrey","_ab_locomid","_ab_locopanel","_ab_red","_ab_shutterred"]:
+		if name.ends_with(paint): return 0
 	return -1

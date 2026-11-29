@@ -1,15 +1,16 @@
 extends RefCounted
 ## Passenger navigation reads the formation and seat occupancy without reserving
 ## a seat or changing the simulated passenger manifest.
-const CLASSES:={"1a":"AC first class","2a":"AC two tier","3a":"AC three tier","2s":"Second seating","cc":"AC chair car","sl":"Sleeper","gs":"General seating"}
+const CLASSES:={"1a":"AC first class","2a":"AC two tier","3a":"AC three tier","2s":"Second seating","cc":"AC chair car","sl":"Sleeper","gs":"General seating","slrd":"Divyang, luggage and guard"}
 
 static func name(model: String,index: int) -> String:
 	if model=="wap7":return "WAP-7 locomotive"
-	return ("Coach %d" % index) if model.begins_with("icf_") or model.begins_with("lhb_") else "Car %d" % (index+1)
+	if model=="ab2_wap5":return "WAP-5 locomotive"
+	return ("Coach %d" % index) if model.begins_with("icf_") or model.begins_with("lhb_") or model.begins_with("ab2_") else "Car %d" % (index+1)
 
 static func description(model: String) -> String:
 	if model.begins_with("vb_"):return "Vande Bharat · "+("Executive chair" if "_ec" in model else "Chair car")
-	var family:=model.get_slice("_",0).to_upper()
+	var family:="Amrit Bharat" if model.begins_with("ab2_") else model.get_slice("_",0).to_upper()
 	return family+" · "+str(CLASSES.get(model.get_slice("_",1),model.to_upper()))
 
 static func available(view,train,index: int) -> Array:

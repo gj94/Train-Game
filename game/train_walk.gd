@@ -3,6 +3,7 @@ extends Node
 const Navigation := preload("res://game/interior_navigation.gd")
 const Gangway := preload("res://game/gangway_connection.gd")
 const Doors := preload("res://game/passage_doors.gd")
+const Stock := preload("res://sim/stock/ported_stock.gd")
 static var _profiles: Dictionary = {}
 static var _navigation := {}
 var game
@@ -136,7 +137,7 @@ func stand() -> bool:
 	neutralize()
 	if game.controller!=null: game.controller.neutralize()
 	_refresh_exits()
-	if game.tv.formation[car].model=="wap7":
+	if game.tv.formation[car].model in Stock.LOCOMOTIVES:
 		game.hud.toast("D-pad down selects a passenger coach, even while moving; LS moves inside, RS looks. At a stop, the cab side door leads to the platform.")
 	return true
 
@@ -219,7 +220,7 @@ func update(delta: float) -> void:
 	target=_interaction()
 	var control: String="Y" if game.hud.controller_active else "E"
 	var interact: String="A" if game.hud.controller_active else "Left click"
-	var fallback: String="WAP-7 has no coach gangway · use a cab side door at a platform" if game.tv.formation[car].model=="wap7" else "Look toward a seat or an interior doorway"
+	var fallback: String="The locomotive has no coach gangway · use a cab side door at a platform" if game.tv.formation[car].model in Stock.LOCOMOTIVES else "Look toward a seat or an interior doorway"
 	var action: String=target.get("label",fallback)
 	if target.get("kind","")=="driver": action=control+" · "+action
 	elif target.get("kind","")=="seat":action=("A" if game.hud.controller_active else "E")+" · "+action
@@ -324,7 +325,7 @@ func _interaction() -> Dictionary:
 		var reverse: int=-1 if game.tv.formation[car].reverse else 1
 		var next: int=car+entry.direction*reverse
 		if next<0 or next>=game.tv.cars.size(): continue
-		if game.tv.formation[car].model=="wap7" or game.tv.formation[next].model=="wap7":
+		if game.tv.formation[car].model in Stock.LOCOMOTIVES or game.tv.formation[next].model in Stock.LOCOMOTIVES:
 			return {kind="notice",label="No physical gangway · use Go to passenger coach, or the platform at a stop"}
 		# Do not label a short furniture alcove as the end of the carriage.
 		if absf(entry.point.y)<float(game.tv.specs[car].pitch)*.5-3.0: continue

@@ -1322,4 +1322,4 @@ func _passenger_seating_changed() -> void:
 
 func _has_passengers() -> bool:
 	if train.lifecycle!="active":return false
-	return train != null and train.stock_kind in ["lhb", "ported:icf", "ported:lhb", "ported:vb8", "ported:vb16"]
+	return train != null and train.stock_kind in ["lhb", "ported:icf", "ported:lhb", "ported:vb8", "ported:vb16", "ported:ab2"]

@@ -14,7 +14,7 @@ func check(ok: bool, message: String) -> void:
 
 func _check() -> void:
 	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/ported/manifest.json"))
-	check(catalog.size() == 25, "25 source masters")
+	check(catalog.size() == 29, "29 source masters (25 archived/current + 4 Amrit Bharat)")
 	for id in catalog:
 		var spec: Dictionary = catalog[id]
 		var scene := load("res://assets/models/ported/%s.glb" % id) as PackedScene
@@ -90,7 +90,7 @@ func _check() -> void:
 		view.update()
 		check_view(view, train, curved, .02)
 		parent.free()
-	print("Imported assets: 25 archived/current masters, 4 playable formations; %d failures" % failures)
+	print("Imported assets: %d masters, %d playable formations; %d failures" % [catalog.size(), Stock.CHOICES.size(), failures])
 	quit(1 if failures else 0)
 
 func check_view(view, train: Train, world: RailWorld, tolerance: float = .003) -> void:
@@ -109,7 +109,7 @@ func check_view(view, train: Train, world: RailWorld, tolerance: float = .003) -
 			check(head.global_basis.y.dot(Vector3.UP) > .999, choice + " level pantograph head")
 			check(head.global_position.y < 6.101 and head.global_position.y > 4.0, choice + " pantograph range")
 	check(view.cab_transform().origin.is_finite(), choice + " cab camera")
-	if choice in ["icf", "lhb", "vb8", "vb16"]:
+	if choice in ["icf", "lhb", "vb8", "vb16", "ab2"]:
 		for i in view.cars.size():
 			if view.specs[i].passengers.is_empty(): continue
 			view.passenger_coach = i

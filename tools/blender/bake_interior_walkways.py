@@ -79,11 +79,18 @@ def bake(entry, folder, pin):
         faces.extend(tuple(offset+i for i in t.vertices) for t in mesh.loop_triangles)
         owners.append((len(faces),ob.name))
         # Use named structural walking surfaces, not seat tops, as the floor.
-        if any(s in ob.name.lower() for s in ['floor', 'walkway', 'footplate', 'anti-slip mat']+(['bridge'] if OPEN else [])):
+        # Amrit Bharat shells carry the floor as AB_Floor/AB_FloorAisle faces;
+        # its WAP-5 cab and machine-room floor is the deck at 1.75 m.
+        ab2 = key.startswith('ab2_')
+        if ab2 or any(s in ob.name.lower() for s in ['floor', 'walkway', 'footplate', 'anti-slip mat']+(['bridge'] if OPEN else [])):
             offset = len(floor_verts)
             floor_verts.extend(world)
             for t in mesh.loop_triangles:
                 pts = [world[i] for i in t.vertices]
+                if ab2 and key != 'ab2_wap5':
+                    slot = mesh.materials[t.material_index] if t.material_index < len(mesh.materials) else None
+                    if not slot or 'floor' not in slot.name.lower(): continue
+                elif key == 'ab2_wap5' and not all(1.70 <= p.z <= 1.80 for p in pts): continue
                 normal = (pts[1]-pts[0]).cross(pts[2]-pts[0]).normalized()
                 # Some source slabs have reversed winding; floor support is two-sided.
                 if abs(normal.z) > .6 and all(1.20 <= p.z <= 1.95 for p in pts):
@@ -92,7 +99,7 @@ def bake(entry, folder, pin):
     assert floor_faces, key + ': no floor geometry'
     hull = BVHTree.FromPolygons(verts, faces, all_triangles=True)
     floor = BVHTree.FromPolygons(floor_verts, floor_faces, all_triangles=True)
-    length = 19.0 if key == 'wap7' else ((22.08 if key.startswith('icf_') else 24.0) if OPEN else (21.12 if key.startswith('icf_') else 23.52))
+    length = 19.0 if key in ('wap7', 'ab2_wap5') else 24.0 if key.startswith('ab2_') and OPEN else 23.52 if key.startswith('ab2_') else ((22.08 if key.startswith('icf_') else 24.0) if OPEN else (21.12 if key.startswith('icf_') else 23.52))
     width, rows = round(2.96/STEP) | 1, math.ceil(length/STEP)
     # Godot local (x,z) = Blender (-y,-x).
     origin = [-width*STEP/2, -rows*STEP/2]
@@ -147,10 +154,13 @@ def bake(entry, folder, pin):
             group['hi']=[max(a,b) for a,b in zip(group['hi'],part['hi'])]
             group['parts'].append(part['name'])
         result['open_doors']=[dict(lo=[-g['hi'][1]-.003,g['lo'][2]-.003,-g['hi'][0]-.003],hi=[-g['lo'][1]+.003,g['hi'][2]+.003,-g['lo'][0]+.003],parts=sorted(set(g['parts']))) for g in groups]
-        result['gangway_ends']=[] if key=='wap7' else ([1] if key=='vb_dtc' else [-1,1])
+        # Amrit Bharat SLRD: only its vestibule (front) end leads to a passage;
+        # the luggage room and guard cabin are closed off from the saloon.
+        result['gangway_ends']=[] if key in ('wap7','ab2_wap5') else ([1] if key=='vb_dtc' else ([-1] if key=='ab2_slrd' else [-1,1]))
         result['gangway_floor']=1.296 if key.startswith('icf_') else (1.325 if key.startswith('vb_') else 1.34)
-        result['gangway_join']=10.80 if key.startswith('icf_') else (11.76 if key.startswith('lhb_') else 11.65)
-        if key!='wap7':
+        # Amrit Bharat floors stop at the 11.5 m body end; the bellows has none.
+        result['gangway_join']=10.80 if key.startswith('icf_') else (11.76 if key.startswith('lhb_') else (11.30 if key.startswith('ab2_') else 11.65))
+        if key not in ('wap7','ab2_wap5'):
             row=int((result['gangway_join']-origin[1])/STEP);col=int(-origin[0]/STEP)
             result['gangway_floor']=floor_rows[row][col]*.001
             assert 1.2<result['gangway_floor']<1.95
@@ -162,8 +172,22 @@ def bake(entry, folder, pin):
 
 selected = [arg for arg in sys.argv[sys.argv.index('--')+1:] if not arg.startswith('--')] if '--' in sys.argv else []
 result = json.loads(OUT.read_text(encoding='utf-8')) if OUT.exists() else {}
-for family, folder in [('coach','.local/coach-v02-source'),('vb','.local/vb-v02-source'),('wap7','.local/wap7-v02-source')]:
-    pin = json.loads((ROOT/f'tools/{family}_v02_sources.json').read_text())
+def ab2_pin():
+    """Amrit Bharat bakes from the normalized copies port_amrit_bharat.py writes."""
+    upstream = json.loads((ROOT/'tools/ab2_sources.json').read_text())
+    models, files = [], []
+    for entry in upstream['models']:
+        path = ROOT/'.local/ab2-normalized'/(entry['id']+'.blend')
+        if not path.exists(): continue
+        raw = path.read_bytes()
+        models.append(dict(id=entry['id'], path=path.name))
+        files.append(dict(path=path.name, sha=hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()))
+    return dict(revision=upstream['revision'], models=models, files=files)
+
+
+for family, folder in [('coach','.local/coach-v02-source'),('vb','.local/vb-v02-source'),('wap7','.local/wap7-v02-source'),('ab2','.local/ab2-normalized')]:
+    if selected and family != 'ab2' and all(i.startswith('ab2_') for i in selected): continue
+    pin = ab2_pin() if family == 'ab2' else json.loads((ROOT/f'tools/{family}_v02_sources.json').read_text())
     for entry in pin['models']:
         if selected and entry['id'] not in selected: continue
         result[entry['id']] = bake(entry,folder,pin)

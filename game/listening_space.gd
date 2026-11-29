@@ -5,7 +5,7 @@ const Gangway := preload("res://game/gangway_connection.gd")
 # Per family, in the gangway: [own-track gain boost, cutoff to, wind leak].
 # ICF: open bellows and loose footplates right over the bogies' neighbours.
 # LHB: tighter bellows, still a steel floor bridge. VB: sealed, mostly brighter.
-const GANGWAY := {"icf":[1.0,15000.0,.40],"lhb":[.65,12500.0,.18],"vb":[.30,10000.0,.04]}
+const GANGWAY := {"icf":[1.0,15000.0,.40],"lhb":[.65,12500.0,.18],"vb":[.30,10000.0,.04],"ab2":[.65,12500.0,.18]}
 
 ## 0..1 how far into the inter-car gangway a carriage-local position is.
 static func gangway_weight(model: String, position: Vector3) -> float:
@@ -18,6 +18,7 @@ static func gangway_weight(model: String, position: Vector3) -> float:
 	return smoothstep(join-.55,join+.15,absf(position.z))
 
 static func gangway_family(model: String) -> String:
+	if model in preload("res://sim/stock/ported_stock.gd").LOCOMOTIVES:return ""
 	return model.get_slice("_",0) if model.get_slice("_",0) in GANGWAY else ""
 static func doppler(source: Vector3, ear: Vector3, velocity: Vector3, receiver_velocity: Vector3) -> float:
 	var away := (source-ear).normalized()
@@ -28,10 +29,12 @@ static func compartment(model: String, position: Vector3, pitch: float, doors: f
 	var end := absf(position.z)
 	var vestibule := smoothstep(pitch*.5-3.0,pitch*.5-1.0,end)
 	var window := smoothstep(.35,1.35,absf(position.x))*smoothstep(1.2,1.8,position.y)*(1-smoothstep(3.1,3.5,position.y))
-	var open_stock := model.begins_with("icf_") and model.get_slice("_",1) in ["gs","2s","sl"]
+	# Non-AC coaches run with their windows open (ICF and Amrit Bharat).
+	var open_stock := (model.begins_with("icf_") or model.begins_with("ab2_")) and model.get_slice("_",1) in ["gs","2s","sl","slrd"]
+	var loco: bool=model in preload("res://sim/stock/ported_stock.gd").LOCOMOTIVES
 	var exposure := .04 + (.46*window if open_stock else .03*window)
-	exposure=maxf(exposure,(0.0 if model=="wap7" else doors)*vestibule*.92)
-	var machinery := (1-smoothstep(5,7,end)) if model=="wap7" else 0.0
+	exposure=maxf(exposure,(0.0 if loco else doors)*vestibule*.92)
+	var machinery := (1-smoothstep(5,7,end)) if loco else 0.0
 	var gangway:=gangway_weight(model,position) if gangway_family(model)!="" else 0.0
 	return {inside=true,exposure=clampf(exposure,0,1),room=lerpf(lerpf(.055,.025,vestibule),.012,gangway),model=model,position=position,machinery=machinery,vestibule=vestibule,gangway=gangway}
 
@@ -51,7 +54,7 @@ static func response(space: Dictionary, own: bool, layer: String) -> Vector2:
 		# Bellows gaps and footplates let the slipstream into an ICF gangway.
 		open=maxf(open,float(space.get("gangway",0.0))*float(GANGWAY.get(gangway_family(str(space.model)),[0,0,0.0])[2]))
 	var sealed: bool=str(space.model).begins_with("vb_")
-	var vestibule: float=space.get("vestibule",0.0) if str(space.model)!="wap7" else 0.0
+	var vestibule: float=space.get("vestibule",0.0) if str(space.model) not in preload("res://sim/stock/ported_stock.gd").LOCOMOTIVES else 0.0
 	if layer=="traction" and own:
 		return Vector2(lerpf(.36,.85,float(space.get("machinery",0))),lerpf(2300,6500,float(space.get("machinery",0))))
 	if own and layer=="track":

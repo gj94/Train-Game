@@ -38,10 +38,11 @@ func test_all_rakes_connect_only_real_passenger_ends():
 				var next:=Link.neighbour(formation,i,end)
 				if next<0:continue
 				links+=1
-				if formation[i].model=="wap7" or formation[next].model=="wap7":return "WAP connected to passenger gangway"
+				if formation[i].model in Stock.LOCOMOTIVES or formation[next].model in Stock.LOCOMOTIVES:return "Locomotive connected to passenger gangway"
 				if Link.neighbour(formation,next,Link.end_for(formation,next,i))!=i:return "Asymmetric gangway connection"
 		if Link.neighbour(formation,0,-1)!=-1:return "Front of rake is open"
-		if links!=2*(formation.size()-(2 if family in ["icf","lhb"] else 1)):return "Missing passenger connections: "+family
+		# A locomotive at one end (WAP-7 rakes) or both (Amrit Bharat push-pull).
+		if links!=2*(formation.size()-(3 if family=="ab2" else 2 if family in ["icf","lhb"] else 1)):return "Missing passenger connections: "+family
 	return true
 
 func test_walk_crosses_moving_coach_boundary_without_position_or_look_jump():
@@ -122,20 +123,28 @@ func test_separated_coaches_cannot_be_crossed_as_a_gangway():
 	return safe
 
 func test_every_passenger_model_has_a_continuous_supported_main_passage():
+	var catalog: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/ported/manifest.json"))
 	for model in Link.load_profiles():
-		if model=="wap7":continue
+		if model in Stock.LOCOMOTIVES:continue
 		var profile: Dictionary=Link.load_profiles()[model]
 		var nav:=preload("res://game/interior_navigation.gd").new(profile)
-		var entry:=Vector2(0,profile.gangway_join)
+		# Enter from a real gangway end (the Amrit Bharat SLRD has only its front).
+		var side:=1 if 1 in profile.gangway_ends else -1
+		var entry:=Vector2(0,profile.gangway_join*side)
 		if not nav.allowed(entry):return model+" bridge is not on a supported floor"
 		var cells:=nav.component(entry)
 		var reaches_saloon:=false;var reaches_other:=false
+		# The saloon is the car's middle, or for a car whose middle is a closed
+		# luggage room (Amrit Bharat SLRD), its seats.
+		var seats: Array=catalog[model].passengers if catalog.has(model) and model=="ab2_slrd" else []
 		for index in cells:
 			var point:=nav.center(index)
-			if absf(point.y)<1.0:reaches_saloon=true
-			if point.y< -profile.gangway_join:reaches_other=true
+			if absf(point.y)<1.0 and seats.is_empty():reaches_saloon=true
+			for seat in seats:
+				if point.distance_to(Vector2(seat.position[0],seat.position[2]))<.9:reaches_saloon=true
+			if point.y*side< -profile.gangway_join:reaches_other=true
 		if not reaches_saloon:return model+" saloon is disconnected from its gangway"
-		if -1 in profile.gangway_ends and not reaches_other:return model+" lacks a continuous route between both ends"
+		if profile.gangway_ends.size()==2 and not reaches_other:return model+" lacks a continuous route between both ends"
 		for index in cells:
 			if not nav.valid(index,true) or nav.floor_height(nav.center(index))<1.2:return model+" passage is not supported"
 	return true

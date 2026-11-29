@@ -87,7 +87,7 @@ func build_next_car() -> bool:
 	if entry.model != "wap7" and spec.get("detailed_materials",false):
 		preload("res://game/authored_vehicle_materials.gd").apply(model,entry.model)
 	else:
-		preload("res://game/fleet_surface.gd").apply(model, entry.model.begins_with("vb_"))
+		preload("res://game/fleet_surface.gd").apply(model, entry.model.begins_with("vb_") or entry.model.begins_with("ab2_"))
 	models.append(model)
 	passenger_portals.append(preload("res://game/passenger_portals.gd").new(model,entry.model,spec,preload("res://game/gangway_connection.gd").connected_ends(formation,cars.size()-1)))
 	var car_bogies := []
@@ -114,7 +114,7 @@ func build_next_car() -> bool:
 		# the inner lining; LHB/VB body batches also hold the floor. Keep lamps
 		# off bogies and exterior locomotive paint.
 		var part_name:=str(mesh.name)
-		var shared_lining: bool=(entry.model.begins_with("icf_") and ("SHELL_SIDE" in part_name or "ROOF_ASSEMBLY" in part_name or "END_" in part_name)) or ((entry.model.begins_with("lhb_") or entry.model.begins_with("vb_")) and "BODY" in part_name)
+		var shared_lining: bool=(entry.model.begins_with("icf_") and ("SHELL_SIDE" in part_name or "ROOF_ASSEMBLY" in part_name or "END_" in part_name)) or ((entry.model.begins_with("lhb_") or entry.model.begins_with("vb_") or entry.model.begins_with("ab2_")) and "BODY" in part_name)
 		if "INTERIOR" in part_name or "door" in part_name.to_lower() or shared_lining:
 			mesh.layers |= 2
 		if entry.model=="wap7" and part_name.begins_with("Visual_CAB_") and "INTERIOR" in part_name:
@@ -163,7 +163,7 @@ func finish_build() -> void:
 	_interior_setup(_build_parent)
 	gangways=preload("res://game/gangway_view.gd").new(self,_build_parent)
 	_build_parent=null;_build_catalog={}
-	passenger_coach = 1 if choice in ["icf", "lhb"] else 0
+	passenger_coach = 1 if choice in ["icf", "lhb", "ab2"] else 0
 	update()
 
 
@@ -239,7 +239,7 @@ func update_interior_lighting() -> void:
 	var key: String=formation[active].model
 	for i in _interior_fixtures.size():
 		var fixture:=_interior_fixtures[i]
-		if key=="wap7":
+		if key in Stock.LOCOMOTIVES:
 			# Cab lamps just below their diffusers (cab ceiling 3.6 m); the two
 			# machine-room fittings never cast shadows.
 			fixture.position=Vector3(0,3.28 if i in [0,3] else 3.55,[-8.3,-5.0,5.0,8.3][i])
@@ -253,13 +253,13 @@ func update_interior_lighting() -> void:
 		fixture.set_meta("base_energy",fixture.light_energy)
 	for i in _window_fills.size():
 		var fill:=_window_fills[i]
-		fill.visible=key=="wap7"
+		fill.visible=key in Stock.LOCOMOTIVES
 		# Just inside each windscreen, shining back into the cab and slightly down.
 		var end:=-1.0 if i==0 else 1.0
 		fill.position=Vector3(0,2.85,end*9.2)
 		fill.rotation=Vector3(deg_to_rad(-18),0.0 if end>0 else PI,0)
 		# Bounce source just above the desk, lighting ceiling and upper walls.
-		_cab_bounce[i].visible=key=="wap7"
+		_cab_bounce[i].visible=key in Stock.LOCOMOTIVES
 		_cab_bounce[i].position=Vector3(0,2.35,end*8.55)
 	tune_interior_lighting()
 
@@ -331,6 +331,14 @@ func update() -> void:
 func _update_pantographs(index: int) -> void:
 	for j in pantographs[index].size():
 		var mechanism: Dictionary = specs[index].pantographs[j]
+		if mechanism.has("rotations"):
+			# Solved poses from the converter (raised to the wire / housed).
+			# Each locomotive raises the pantograph trailing in the direction
+			# of travel, so both push-pull WAP-5s run on their rear one.
+			var up: bool = bool(mechanism.rear) == (_direction(index) > 0)
+			var pose: Array = mechanism.rotations[0 if up else 1]
+			for k in 3:pantographs[index][j][k].rotation.x = float(pose[k])
+			continue
 		var raised := true
 		if pantographs[index].size() == 2:
 			raised = ("REAR" in mechanism.nodes[0]) == (train.cab_end == 1)
@@ -428,7 +436,8 @@ func change_passenger_bay(delta: int) -> void:
 func passenger_transform() -> Transform3D:
 	var model: String = formation[passenger_coach].model
 	var aisle := 0.0
-	if model.ends_with("_1a"): aisle = -1.05
+	if specs[passenger_coach].has("aisle"): aisle = float(specs[passenger_coach].aisle)
+	elif model.ends_with("_1a"): aisle = -1.05
 	elif model.right(2) in ["2a", "3a", "sl"]: aisle = -.60
 	var eye := Vector3(aisle, 2.65, 6.5 - passenger_bay * 1.6)
 	var look := Vector3(0, -.02, -1)

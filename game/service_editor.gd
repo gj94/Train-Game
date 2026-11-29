@@ -269,7 +269,7 @@ func _refresh_rakes() -> void:
 	rake_field.disabled=rake_field.item_count==1
 
 func _stock_speed() -> float:
-	return 110.0 if _service().stock=="icf" else (140.0 if _service().stock=="lhb" else 180.0)
+	return 110.0 if _service().stock=="icf" else (140.0 if _service().stock=="lhb" else (130.0 if _service().stock=="ab2" else 180.0))
 
 func _service() -> Dictionary:
 	return draft.services[selected]

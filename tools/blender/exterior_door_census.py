@@ -1,10 +1,24 @@
 import bpy, json, hashlib
 from pathlib import Path
 from mathutils import Vector
+import sys
 ROOT=Path(__file__).resolve().parents[2]
-result={}
-for family,folder in [('coach','.local/coach-v02-source'),('vb','.local/vb-v02-source'),('wap7','.local/wap7-v02-source')]:
-    pin=json.loads((ROOT/f'tools/{family}_v02_sources.json').read_text())
+OUT=ROOT/'data/interiors/exterior_doors.json'
+# `-- ab2` (etc.) recounts only those families and keeps the other entries.
+families=[a for a in sys.argv[sys.argv.index('--')+1:]] if '--' in sys.argv else []
+result=json.loads(OUT.read_text()) if families and OUT.exists() else {}
+def ab2_pin():
+    upstream=json.loads((ROOT/'tools/ab2_sources.json').read_text())
+    models,files=[],[]
+    for entry in upstream['models']:
+        path=ROOT/'.local/ab2-normalized'/(entry['id']+'.blend')
+        raw=path.read_bytes()
+        models.append(dict(id=entry['id'],path=path.name))
+        files.append(dict(path=path.name,sha=hashlib.sha1(f'blob {len(raw)}\0'.encode()+raw).hexdigest()))
+    return dict(revision=upstream['revision'],models=models,files=files)
+for family,folder in [('coach','.local/coach-v02-source'),('vb','.local/vb-v02-source'),('wap7','.local/wap7-v02-source'),('ab2','.local/ab2-normalized')]:
+    if families and family not in families: continue
+    pin=ab2_pin() if family=='ab2' else json.loads((ROOT/f'tools/{family}_v02_sources.json').read_text())
     for entry in pin['models']:
         path=ROOT/folder/entry['path']
         raw=path.read_bytes()
@@ -33,4 +47,4 @@ for family,folder in [('coach','.local/coach-v02-source'),('vb','.local/vb-v02-s
         assert len(doors)>=4,(entry['id'],candidates)
         result[entry['id']]=dict(doors=doors,source_sha256=hashlib.sha256(raw).hexdigest(),revision=pin['revision'])
         print('DOORS',entry['id'],len(doors),flush=True)
-(ROOT/'data/interiors/exterior_doors.json').write_text(json.dumps(result,indent=2)+'\n')
+OUT.write_text(json.dumps(result,indent=2)+'\n')

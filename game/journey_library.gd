@@ -1,7 +1,7 @@
 extends RefCounted
 ## Local browsing preferences only. Never writes authored services or railway state.
-const STOCK_KEYS:=["","icf","lhb","vb8","vb16"]
-const STOCK_LABELS:=["All trains","WAP-7 + ICF","WAP-7 + LHB","Vande Bharat · 8","Vande Bharat · 16"]
+const STOCK_KEYS:=["","icf","lhb","vb8","vb16","ab2"]
+const STOCK_LABELS:=["All trains","WAP-7 + ICF","WAP-7 + LHB","Vande Bharat · 8","Vande Bharat · 16","Amrit Bharat 2.0"]
 const Days:=preload("res://persistence/operating_days.gd")
 var favourites: Array[String]=[]
 var selections: Dictionary={}
@@ -48,6 +48,7 @@ func accepts(row: Dictionary, day: String, query: String) -> bool:
 	var haystack: String=(row.get("name","")+" "+row.id+" "+row.get("origin","")+" "+row.get("destination","")+" "+row.get("stock","")).to_lower()
 	# Match visible stock names and station calls as independent search words.
 	if row.get("stock","") in ["vb8","vb16"]:haystack+=" vande bharat"
+	elif row.get("stock","")=="ab2":haystack+=" amrit bharat wap-5 wap5 push-pull"
 	elif row.get("stock","") in ["icf","lhb"]:haystack+=" wap-7 wap7"
 	for call in row.get("calls",[]):haystack+=" "+str(call.get("name","")).to_lower()
 	for word in query.to_lower().replace("\t"," ").replace("\n"," ").replace("+"," ").split(" ",false):

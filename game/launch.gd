@@ -8,7 +8,7 @@ const Briefing:=preload("res://persistence/service_briefing.gd")
 const Traffic:=preload("res://persistence/service_traffic.gd")
 const Days:=preload("res://persistence/operating_days.gd")
 const SORTS:=["Departure · earliest first","Average speed · fastest first","Average speed · slowest first","Service name · A–Z"]
-const STOCK:={icf="WAP-7 + ICF",lhb="WAP-7 + LHB",vb8="Vande Bharat · 8 cars",vb16="Vande Bharat · 16 cars"}
+const STOCK:={icf="WAP-7 + ICF",lhb="WAP-7 + LHB",vb8="Vande Bharat · 8 cars",vb16="Vande Bharat · 16 cars",ab2="Amrit Bharat 2.0 · 2 × WAP-5"}
 const FILTERS:=["All departures","Morning","Afternoon","Evening","Night"]
 var directory:=Starts.DIRECTORY
 var timetable_id:="overtakes_v2"

@@ -22,8 +22,9 @@ between Kerala Coast and the shorter Southern corridor.
 | LHB express / seated passenger | WAP-7 + 22 / 20 red-grey LHB coaches | 548.560 / 500.560 m |
 | Vande Bharat 8 | Full-size v02, DTC–MC–TC_EC–MC2 + mirrored half | 191.560 m (192 m coupling pitch) |
 | Vande Bharat 16 | Full-size v02, CC trailers and two central EC cars | 383.560 m (384 m coupling pitch) |
+| Amrit Bharat 2.0 | User's gj94/Amrit-Bharat: WAP-5 + SLRD + 8 GS + 12 SL + SLRD + WAP-5, push-pull | 565.002 m |
 
-Only these four stock families are selectable, with two WAP rake profiles in the Service Designer. The detailed WAP-7 retains both cabs
+Only these five stock families are selectable (Amrit Bharat: see [amrit-bharat.md](amrit-bharat.md)), with two WAP rake profiles in the Service Designer. The detailed WAP-7 retains both cabs
 and its machinery room. Historical WAG masters remain in source history/catalogue
 for integrity comparison, but are excluded from the playable package.
 See [rakes and research](rakes.md) for class grouping, physical lengths and the

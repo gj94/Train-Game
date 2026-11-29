@@ -9,7 +9,8 @@ static func clearance_length(world: RailWorld) -> float:
 	for choice in Stock.CHOICES:
 		for profile in Stock.profiles(choice):longest=maxf(longest,Stock.length_of(choice,profile))
 	for train: Train in world.trains.values():longest=maxf(longest,train.length)
-	return ceilf(longest/50.0)*50.0+50.0
+	# At least 25 m beyond the longest train, rounded up to the next 50 m.
+	return ceilf((longest+25.0)/50.0)*50.0
 
 ## Legal continuations independent of the current position of the points.
 ## Reverse search returns predecessors in their actual forward travel direction.

@@ -1,3 +1,22 @@
+## 30 November 2026 - Amrit Bharat 2.0 added (local, no build)
+- The user's gj94/Amrit-Bharat (WAP-5 push-pull + SL/GS/SLRD coaches) is the fifth
+  imported formation `ab2`: WAP-5 + SLRD + 4 GS + 12 SL + 4 GS + SLRD + WAP-5, 565 m,
+  130 km/h, R changes ends. F9 solo fleet, Service Designer, journey filter, `--fleet=ab2`.
+  Full write-up: `docs/amrit-bharat.md`.
+- No performance penalty: 113-199k triangles per vehicle (LHB SL 854k). In the same views
+  the rake draws faster than the WAP-7 + 22 LHB express on both CPU and GPU. A test guards
+  the triangle/mesh-group budget.
+- Walk grids, doors, boarding paths, seat markers, cab eyes, pantograph poses, audio
+  families and coach directory all cover it.
+  `check_ported_assets` and `check_ported_playable -- --only=ab2` pass.
+- Speed-board clearance is now "25 m beyond the longest train, rounded up to 50 m". It stays
+  600 m with the 565 m rake, so the route's T/P boards do not move.
+- Not in the shipped 190-service day: adding services means regenerating its prepared starts.
+- Playtest: F9 → Amrit Bharat 2.0. Drive from the WAP-5 cab and check the pantographs
+  (trailing one up on each loco). Stop, press R, drive back from the other WAP-5. Press V and
+  page through SLRD/GS/SL, walk the aisle and through gangways, look out the barred windows.
+  Report the cab eye position, livery shade and frame rate.
+
 ## 29 November 2026 - R68 freeze investigation, hang watchdog (local, no build)
 - R68 froze ~20 min into a V012 run (head-out view, through PYD P1 at 103 km/h,
   21:37). Process "Not responding": main thread waiting (0 CPU), GPU idle, RAM
