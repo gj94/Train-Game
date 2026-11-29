@@ -43,6 +43,7 @@ var _pending_pack := {}
 var _pending_service := ""
 var save_path := "user://services-draft.json"
 var _file_mode := ""
+var _world: RailWorld
 var _stock_choices := Stock.CHOICES
 
 func _ready() -> void:
@@ -229,6 +230,7 @@ func _button(parent: Node, text: String, action: Callable) -> Button:
 
 func open(world: RailWorld, active_pack: Dictionary = {}) -> void:
 	layout = Pack.layout_id(world)
+	_world = world
 	if draft.is_empty() or draft.layout != layout:
 		draft = active_pack.duplicate(true) if not active_pack.is_empty() else Pack.defaults(layout,layout=="kerala_coast")
 		if active_pack.is_empty() and FileAccess.file_exists(save_path):
@@ -319,7 +321,25 @@ func _load_stop() -> void:
 	marker_field.text=str(stop.position_m) if stop.has("position_m") else ""
 	_loading=false
 
+## The Kottayam line leaves Ernakulam northwards and arrives there southwards,
+## the opposite sense to the rest of such a service. One running direction is
+## chosen for the whole service; correct the first or last stop where only the
+## opposite sense connects.
+func _junction_directions() -> void:
+	if _world==null or _world.scenery.get("frames",[]).is_empty():return
+	var stops: Array=_service().stops
+	for i in stops.size()-1:
+		var a: Dictionary=stops[i];var b: Dictionary=stops[i+1]
+		if not _world.graph.edges.has(a.block) or not _world.graph.edges.has(b.block) or a.block==b.block:continue
+		if _connects(a.block,int(a.direction),b.block,int(b.direction)):continue
+		if i==0 and _world.graph.allows(a.block,-int(a.direction)) and _connects(a.block,-int(a.direction),b.block,int(b.direction)):a.direction=-int(a.direction)
+		elif i==stops.size()-2 and _world.graph.allows(b.block,-int(b.direction)) and _connects(a.block,int(a.direction),b.block,-int(b.direction)):b.direction=-int(b.direction)
+
+func _connects(from: String,from_direction: int,to: String,to_direction: int) -> bool:
+	return is_finite(_world._stop_distance(from,from_direction,_world.graph.edges[from].length*.5,{block=to,direction=to_direction,s=_world.graph.edges[to].length*.5},[]))
+
 func _changed() -> void:
+	_junction_directions()
 	_trial=null
 	_tested_json=""
 	_save_delay=.8

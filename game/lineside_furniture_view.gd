@@ -20,20 +20,27 @@ func _init(world: RailWorld, geo=null, exclusion=null) -> void:
 		var edge: Dictionary=world.graph.edges[id]
 		var a: float=edge.get("chainage_start",0.0);var b: float=edge.get("chainage_end",0.0)
 		if is_equal_approx(a,b):continue
-		for km in range(ceili(minf(a,b)/1000.0),floori(maxf(a,b)/1000.0)+1):
-			var s: float=edge.length*(km*1000.0-a)/(b-a)
+		# Posts count kilometres from Ernakulam along each line. The second
+		# line's chainage axis starts at its base, not at Ernakulam.
+		var datum:=0.0;var group:=0
+		for line: Dictionary in world.scenery.get("lines",[]):
+			if minf(a,b)>=float(line.base)-20000.0:datum=float(line.base)-float(line.get("km_offset",0.0));group=1000
+		for number in range(ceili((minf(a,b)-datum)/1000.0),floori((maxf(a,b)-datum)/1000.0)+1):
+			var at: float=datum+number*1000.0
+			var s: float=edge.length*(at-a)/(b-a)
 			if s<0 or s>edge.length:continue
 			var lateral: float=absf(edge.get("lateral",0.0))
-			if not best.has(km) or lateral>best[km].lateral:best[km]={edge=id,s=s,lateral=lateral}
+			var km: int=group+number
+			if not best.has(km) or lateral>best[km].lateral:best[km]={edge=id,s=s,lateral=lateral,chainage=at,number=number}
 	for km: int in best:
 		var pick: Dictionary=best[km]
-		if geo!=null and not geo.bridge_at(km*1000.0).is_empty():continue
+		if geo!=null and not geo.bridge_at(pick.chainage).is_empty():continue
 		var point: Vector3=world.graph.position(pick.edge,pick.s)
 		if geo!=null and StationSites.contains(geo.station_sites,point.x,point.z,25):continue
 		var forward: Vector3=world.graph.tangent(pick.edge,pick.s,1)
 		var spot:=_clear_spot(clearance,exclusion,point,forward,3.4)
 		if spot.is_empty():continue
-		jobs.append({id="km-post:%d" % km,kind="lineside",item="km_post",km=km,point=spot.point,forward=forward,rail_y=point.y})
+		jobs.append({id="km-post:%d" % km,kind="lineside",item="km_post",km=pick.number,point=spot.point,forward=forward,rail_y=point.y})
 	for sid in world.signals:
 		var sig: Dictionary=world.signals[sid]
 		if "_DEPOT_" in str(sig.edge):continue

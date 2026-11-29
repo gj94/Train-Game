@@ -111,6 +111,8 @@ static func definitions() -> Array:
 					departure = "%02d:%02d" % [at / 60, at % 60]
 				var south: String = NAMES.south[n % NAMES.south.size()] if p[2] == "SOUTH" else p[2]
 				var stock := "vb16" if category == "vb" else ("icf" if category == "local" or (category == "mail" and n % 3 == 1) else "lhb")
+				# The Kottayam intercities are Amrit Bharat push-pull rakes.
+				if p[0] == "k_intercity":stock = "ab2"
 				rows.append({id=id, category=category, pattern=p[0], first=p[1], last=p[2], direction=direction,
 					origin=north if direction > 0 else south, destination=south if direction > 0 else north,
 					departure=departure, stock=stock})
@@ -285,7 +287,7 @@ static func plan(w) -> Dictionary:
 	var entries := []
 	for row in definitions():
 		var t := Train.new(row.id, 1)
-		Stock.configure(t, row.stock, "fixed" if row.category == "vb" else ("passenger" if row.category == "local" else "express"))
+		Stock.configure(t, row.stock, "fixed" if row.category == "vb" or row.stock == "ab2" else ("passenger" if row.category == "local" else "express"))
 		var built := calls(w, row, t)
 		var cruise: float = SPEED_CAP[row.category] * .75 / 3.6
 		var acceleration := maxf(.05, minf(t.max_accel, t.max_power / (t.mass * cruise)) * .78 - .006 - .00004 * cruise * cruise)
@@ -368,11 +370,12 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 	var suffix := ""
 	if row.pattern in K_PATTERNS and row.pattern != "k_local":suffix = " via Kottayam"
 	var category: String = {local="Passenger", mail="Mail / Express", superfast="Superfast", vb="Vande Bharat"}[row.category]
-	if row.pattern in ["intercity", "k_intercity"]:category = "Intercity Express"
+	if row.pattern == "intercity":category = "Intercity Express"
+	elif row.pattern == "k_intercity":category = "Amrit Bharat Express"
 	elif row.pattern == "kottayam":category = "Express"
 	elif row.pattern == "k_local":category = "MEMU"
 	category += suffix
 	var hh := int(fposmod(start, 86400.0) / 3600.0); var mm := int(fposmod(start, 3600.0) / 60.0)
-	return {ok=true, data={id=row.id, name=origin + "–" + destination + " " + category, stock=row.stock, rake="fixed" if row.category == "vb" else ("passenger" if row.category == "local" else "express"),
+	return {ok=true, data={id=row.id, name=origin + "–" + destination + " " + category, stock=row.stock, rake="fixed" if row.category == "vb" or row.stock == "ab2" else ("passenger" if row.category == "local" else "express"),
 		priority=PRIORITIES[row.category], speed_limit_kmh=SPEED_CAP[row.category], scheduled_entry=true, departure="%02d:%02d" % [hh, mm], day=1, stops=stops,
 		journey={origin=origin, destination=destination, category=row.category, representative=true}}}

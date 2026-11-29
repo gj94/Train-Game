@@ -1,6 +1,9 @@
 extends RefCounted
 ## Read-only geographic data adapter. Each scenery worker owns its DEM cache.
 const ROOT := "res://data/routes/kerala_coast/"
+## Scenery for the second line (terrain and 512 m tiles). A tile here replaces
+## the coast's tile of the same key: it holds both corridors' features.
+const INLAND := "res://data/routes/kerala_inland/"
 const CELL := 256.0
 const Earthworks := preload("res://game/geographic_earthworks.gd")
 var route: Dictionary
@@ -21,11 +24,22 @@ var bridge_bins := {}
 var bridges: Array = []
 var formation_support
 var shore_context:=preload("res://game/geographic_shore_context.gd").new()
+var inland_keys := {}
+var line_start := 0 # first alignment sample of the second line; 0 when absent
 
 func _init(data: Dictionary = {}) -> void:
 	route = data if not data.is_empty() else preload("res://sim/layouts/kerala_coast.gd").source()
 	for key in route.get("scenery_tiles",[]): tile_keys[Vector2i(key[0],key[1])] = true
 	var operations: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"operations.json"))
+	line_start=int(route.get("line_start",0))
+	var extra_bridges:=[]
+	if line_start>0:
+		var lines: Dictionary=preload("res://sim/layouts/kerala_coast.gd").merged()
+		operations.stations=lines.stations
+		extra_bridges=lines.bridges
+		var index: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(INLAND+"index.json"))
+		for key in index.get("scenery_tiles",[]):
+			tile_keys[Vector2i(key[0],key[1])]=true;inland_keys[Vector2i(key[0],key[1])]=true
 	formation_regions=Earthworks.regions(route,operations)
 	formation_bins=Earthworks.index(formation_regions)
 	for i in operations.stations.size():
@@ -36,15 +50,17 @@ func _init(data: Dictionary = {}) -> void:
 		var s: float=route.stations[i].s
 		for key in range(floori((s-850)/500),ceili((s+850)/500)+1):
 			station_bins[key]=maxf(station_bins.get(key,32),width)
-	bridges=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"structures.json")).bridges
+	bridges=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"structures.json")).bridges+extra_bridges
 	for span in bridges:
 		for key in range(floori(span.start/500),floori(span.end/500)+1):
 			if not bridge_bins.has(key):bridge_bins[key]=[]
 			bridge_bins[key].append(span)
 	var points: Array = route.alignment
 
-	for i in range(0,points.size()-1,5):
-		var j := mini(i+5,points.size()-1)
+	# Never join the last sample of one line to the first of the next.
+	var samples:=range(0,points.size()-1,5) if line_start==0 else range(0,line_start-1,5)+range(line_start,points.size()-1,5)
+	for i in samples:
+		var j := mini(i+5,points.size()-1 if line_start==0 or i>=line_start else line_start-1)
 		var a := Vector3(points[i][0],points[i][1],points[i][2])
 		var b := Vector3(points[j][0],points[j][1],points[j][2])
 		var chain: float = route.chainage[i]
@@ -74,8 +90,13 @@ func install_railway(world: RailWorld) -> void:
 		var terminal: bool=world.graph.nodes[edge.a].edges.size()==1 or world.graph.nodes[edge.b].edges.size()==1
 		# Track beyond the mapped alignment (the boundary approaches past ERS and
 		# NCJ) has no route segment, so the terrain would not be cut to it.
-		var route_end: float=world.scenery.route.chainage[-1]
-		var beyond: bool=minf(edge.chainage_start,edge.chainage_end)<0.0 or maxf(edge.chainage_start,edge.chainage_end)>route_end
+		var chain: Array=world.scenery.route.chainage
+		var low: float=minf(edge.chainage_start,edge.chainage_end);var high: float=maxf(edge.chainage_start,edge.chainage_end)
+		var beyond: bool=low<0.0 or high>float(chain[-1])
+		if line_start>0:
+			# Each line has its own axis: beyond the coast's end, or before the
+			# second line's first sample.
+			beyond=low<0.0 or (high>float(chain[line_start-1]) and low<float(chain[line_start])) or high>float(chain[-1])
 		var include_all:=lateral>24 or terminal or beyond
 		var count:=maxi(1,ceili(edge.length/25.0))
 		for i in count:
@@ -110,13 +131,14 @@ func share_railway(source) -> void:
 
 func tile(key: Vector2i) -> Dictionary:
 	if not tile_keys.has(key): return {}
-	var file := ROOT+"tiles/%d_%d.json" % [key.x,key.y]
+	var file := (INLAND if inland_keys.has(key) else ROOT)+"tiles/%d_%d.json" % [key.x,key.y]
 	return JSON.parse_string(FileAccess.get_file_as_string(file))
 
 func height_at(x: float, z: float) -> float:
 	var key := Vector2i(floori(x/4096),floori(z/4096))
 	if not elevation.has(key):
 		var path := ROOT+"elevation/%d_%d.bin" % [key.x,key.y]
+		if not FileAccess.file_exists(path): path = INLAND+"elevation/%d_%d.bin" % [key.x,key.y]
 		if not FileAccess.file_exists(path): return 0.0
 		var bytes := FileAccess.get_file_as_bytes(path)
 		if bytes.size()!=4+129*129*2: return 0.0

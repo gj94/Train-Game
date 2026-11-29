@@ -18,6 +18,12 @@ export class TrafficEncounters {
       const extentOrder = Math.min(a[2], a[3]) > Math.max(b[2], b[3]) + 1 ? 1
         : Math.max(a[2], a[3]) < Math.min(b[2], b[3]) - 1 ? -1 : 0;
       let state = old;
+      // Each line has its own chainage axis (the Kottayam line starts 400 km up).
+      // Trains on different axes cannot be compared, and a train changing line
+      // jumps axis: start the pair afresh instead of reading that as a pass.
+      const axis = r => Math.floor((Math.min(r[1], r[2], r[3]) + 20000) / 400000) === Math.floor((Math.max(r[1], r[2], r[3]) + 20000) / 400000)
+        ? Math.floor((r[1] + 20000) / 400000) : -1;
+      if (axis(a) < 0 || axis(a) !== axis(b)) { this.pairs.delete(key); continue; }
       if (!state || a[4] !== state.a[4] || b[4] !== state.b[4]) {
         state = {a, b, clock, order: extentOrder, candidate: null, crossed: false};
         this.pairs.set(key, state);
@@ -54,6 +60,7 @@ export function locationAt(chainage, stations) {
   const nearest = [...stations].sort((a, b) => Math.abs(a.s - chainage) - Math.abs(b.s - chainage))[0];
   if (nearest && Math.abs(nearest.s - chainage) <= nearest.half) return {station: nearest.code, location: nearest.name};
   const before = stations.findLast(s => s.s <= chainage), after = stations.find(s => s.s > chainage);
-  if (before && after) return {station: '', location: `Between ${before.name} and ${after.name}`};
+  // Only stations on the same line (chainage axis) bound a stretch of track.
+  if (before && after && Math.abs(after.s - before.s) < 100000) return {station: '', location: `Between ${before.name} and ${after.name}`};
   return {station: '', location: `Near ${nearest?.name ?? 'route boundary'}`};
 }

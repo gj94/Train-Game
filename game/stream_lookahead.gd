@@ -26,8 +26,23 @@ static func points(route: Dictionary, edge: Dictionary, head_s: float, direction
 	var travel:=signf(float(edge.chainage_end)-float(edge.chainage_start))*direction
 	if travel==0:return result
 	var last:=start
+	# Each line has its own chainage axis: stay on this one...
+	var low: float=float(route.chainage[0]);var high: float=float(route.chainage[-1])
+	var split: int=int(route.get("line_start",0))
+	if split>0:
+		if start>=float(route.chainage[split])-20000.0:low=float(route.chainage[split])
+		else:high=float(route.chainage[split-1])
 	for i in range(1,ceili(ahead/STEP)+1):
-		var next:=clampf(start+travel*minf(i*STEP,ahead),float(route.chainage[0]),float(route.chainage[-1]))
-		if absf(next-last)<1:break
+		var wanted: float=start+travel*minf(i*STEP,ahead)
+		var next:=clampf(wanted,low,high)
+		if absf(next-last)<1:
+			# ...and where the second line ends at a junction, look on along the
+			# coast line towards the station it joins.
+			if split>0 and low>float(route.chainage[0]) and not route.get("frames",[]).is_empty():
+				var frame: Dictionary=route.frames[0]
+				var over: float=absf(wanted-next)
+				result.append(position(route,(float(frame.south) if travel>0 else float(frame.north))+over))
+				continue
+			break
 		result.append(position(route,next));last=next
 	return result

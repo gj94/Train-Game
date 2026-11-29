@@ -375,7 +375,16 @@ func _build_traffic() -> void:
 		_label(heading,Traffic.time_text(event.time),17,Color("86e4be"))
 		var kind:=_label(heading,event.role,14,Color("efc382") if event.kind=="overtake" else Color("a8bdc6"));kind.size_flags_horizontal=SIZE_EXPAND_FILL;kind.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 		note=_label(lines,event.other+" · "+names.get(event.other,event.other),16);note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		note=_label(lines,event.location+(" · route km %.1f" % (event.chainage_m/1000.0) if event.station.is_empty() else ""),14,Color("a8bdc6"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		note=_label(lines,event.location+(" · "+_route_km(event.chainage_m) if event.station.is_empty() else ""),14,Color("a8bdc6"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+
+## Kilometre text for a prepared traffic event: the second line counts from
+## Ernakulam along its own axis.
+static func _route_km(chainage: float) -> String:
+	var layout=preload("res://sim/layouts/kerala_coast.gd")
+	if layout.branch_lines:
+		var line: Dictionary=layout.merged().line
+		if chainage>=float(line.base)-20000.0:return "Kottayam line km %.1f" % ((chainage-float(line.base)+float(line.km_offset))/1000.0)
+	return "route km %.1f" % (chainage/1000.0)
 
 func _saved_entries() -> Array:
 	var entries:=[]

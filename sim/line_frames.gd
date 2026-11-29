@@ -65,3 +65,17 @@ static func neighbour(w, station: Dictionary, direction: int) -> Dictionary:
 	if index < 0 or index >= w.stations.size(): return {}
 	var next: Dictionary = w.stations[index]
 	return next if next.has("line") == station.has("line") else {}
+
+## Kilometres from Ernakulam Junction along the position's own line.
+static func km(scenery: Dictionary, x: float) -> float:
+	for line: Dictionary in scenery.get("lines", []):
+		if x >= float(line.base) - 20000.0: return (x - float(line.base) + float(line.get("km_offset", 0.0))) / 1000.0
+	var stations: Array = scenery.get("route", {}).get("stations", [])
+	return (x - (float(stations[0].s) if not stations.is_empty() else 0.0)) / 1000.0
+
+## A single strip for schematic maps: the second line follows the coast line
+## after a short gap, instead of 120 km of empty chainage.
+static func strip(frames: Array, coast_end: float, x: float) -> float:
+	if frames.is_empty() or x < float(frames[0].base) - 20000.0: return x
+	return x - float(frames[0].base) + coast_end + STRIP_GAP
+const STRIP_GAP := 6000.0

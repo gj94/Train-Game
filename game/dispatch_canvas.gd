@@ -54,17 +54,29 @@ func _ready() -> void:
 func _index() -> void:
 	if world==null:return
 	full_start=INF;full_end=-INF
+	_frames=world.scenery.get("frames",[])
+	_coast_end=0.0
+	if not _frames.is_empty():
+		for e: Dictionary in world.graph.edges.values():
+			var far: float=maxf(e.get("chainage_start",0.0),e.get("chainage_end",0.0))
+			if far<float(_frames[0].base)-20000.0:_coast_end=maxf(_coast_end,far)
 	for id in world.graph.edges:
 		var e: Dictionary=world.graph.edges[id]
 		var a: Vector3=world.graph.position(id,0)
 		var b: Vector3=world.graph.position(id,e.length)
-		var start: float=e.get("chainage_start",a.x)
-		var end: float=e.get("chainage_end",b.x)
+		var start: float=_d(e.get("chainage_start",a.x))
+		var end: float=_d(e.get("chainage_end",b.x))
 		var lateral: float=e.get("lateral",(a.z+b.z)*.5)
 		var la: float=world.graph.nodes[e.a].get("lateral",a.z)
 		var lb: float=world.graph.nodes[e.b].get("lateral",b.z)
 		_edges[id]={start=start,end=end,lateral=lateral,la=la,lb=lb}
 		full_start=minf(full_start,minf(start,end));full_end=maxf(full_end,maxf(start,end))
+
+## Second line: drawn as its own strip after the coast line (line_frames.strip).
+var _frames: Array=[]
+var _coast_end:=0.0
+func _d(x: float) -> float:
+	return preload("res://sim/line_frames.gd").strip(_frames,_coast_end,x)
 
 func _s(edge: String,position_m: float) -> float:
 	return lerpf(_edges[edge].start,_edges[edge].end,position_m/world.graph.edges[edge].length)
@@ -117,7 +129,7 @@ func focus_station(index: int) -> void:
 		center_s=(full_start+full_end)*.5;span=(full_end-full_start)*1.06
 	elif index<world.stations.size():
 		var st: Dictionary=world.stations[index]
-		center_s=st.get("s",st.origin.x);span=3000
+		center_s=_d(st.get("s",st.origin.x));span=3000
 	queue_redraw();view_changed.emit()
 
 func focus_train(id: String) -> void:
@@ -193,10 +205,10 @@ func _draw() -> void:
 				_text(midpoint+Vector2(-30,-14),name,RAIL,11)
 	for index in world.stations.size():
 		var st: Dictionary=world.stations[index]
-		var p:=_p(st.get("s",st.origin.x))
+		var p:=_p(_d(st.get("s",st.origin.x)))
 		if p.x<0 or p.x>size.x:continue
 		if span>18000 and not st.get("major",true):continue
-		if span>100000 and not st.code in ["ERS","ALLP","QLN","TVC","NCJ"]:continue
+		if span>100000 and not st.code in ["ERS","ALLP","QLN","TVC","NCJ","KTYM"]:continue
 		var caption: String=st.get("display_code",st.code) if span>18000 else st.name
 		var width: float=ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
 		var x:=clampf(p.x-width*.5,8,maxf(8,size.x-width-8))
@@ -211,7 +223,7 @@ func _draw() -> void:
 	if span<10000:
 		for id in world.graph.switches:
 			var node: Dictionary=world.graph.nodes[id]
-			var p:=_p(node.get("chainage",node.pos.x),node.get("lateral",node.pos.z))
+			var p:=_p(_d(node.get("chainage",node.pos.x)),node.get("lateral",node.pos.z))
 			if not Rect2(Vector2.ZERO,size).has_point(p):continue
 			var locked: bool=world.switch_lock_reason(id)!=""
 			var diamond:=PackedVector2Array([p+Vector2(-4,0),p+Vector2(0,-4),p+Vector2(4,0),p+Vector2(0,4)])
@@ -239,7 +251,7 @@ func _draw() -> void:
 		if span>18000:break
 		var node: Dictionary=world.graph.nodes[id]
 		if node.edges.size()!=1:continue
-		var p:=_p(node.get("chainage",node.pos.x),node.get("lateral",node.pos.z))
+		var p:=_p(_d(node.get("chainage",node.pos.x)),node.get("lateral",node.pos.z))
 		if not Rect2(Vector2(8,60),size-Vector2(16,128)).has_point(p):continue
 		draw_line(p-Vector2(0,8),p+Vector2(0,8),TEXT,3)
 		var target: String="BUFFER:"+id

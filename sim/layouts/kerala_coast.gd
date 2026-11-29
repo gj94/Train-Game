@@ -59,7 +59,9 @@ static func merged() -> Dictionary:
 	for bridge: Dictionary in line.bridges:
 		var copy:=bridge.duplicate(true);copy.start=float(bridge.start)+LINE_BASE;copy.end=float(bridge.end)+LINE_BASE;bridges.append(copy)
 	_merged={route=data,stations=operations.stations+line.operations.stations,signs=line.signs,bridges=bridges,
-		line={id=line.id,name=line.name,base=LINE_BASE,length=float(line.length_m),junctions=line.junctions,codes=line.stations.map(func(st):return st.code)}}
+		line={id=line.id,name=line.name,base=LINE_BASE,length=float(line.length_m),junctions=line.junctions,codes=line.stations.map(func(st):return st.code),
+			km_offset=float(line.stations[0].km_from_ers)*1000.0-float(line.stations[0].s)}}
+	data.frames=[{base=LINE_BASE,length=float(line.length_m),north=float(line.junctions.north.coast_s),south=float(line.junctions.south.coast_s)}]
 	return _merged
 
 static func build(boundary_network: bool=false) -> RailWorld:
@@ -164,7 +166,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 	if not branch.is_empty():
 		# Chainage frames for comparing positions on different lines (sim/line_frames.gd).
 		var north: Dictionary=branch.junctions.north;var south: Dictionary=branch.junctions.south
-		w.scenery.frames=[{base=LINE_BASE,length=branch.length,north=float(north.coast_s),south=float(south.coast_s)}]
+		w.scenery.frames=data.frames
 		w.scenery.lines=[branch]
 		w.scenery.extra_bridges=merged().bridges
 	if boundary_network:

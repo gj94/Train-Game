@@ -38,8 +38,13 @@ func _draw() -> void:
 	if state.is_empty() or layout.is_empty():
 		_text(Vector2(24,40),"Preparing your live railway view…",RAIL,17);return
 	var left: float=state.center.x-SPAN*.5;var right: float=state.center.x+SPAN*.5
-	for km in range(floori(left/1000),ceili(right/1000)+1):
-		var x:=_p(km*1000,0).x
+	# Kilometres count from Ernakulam along each line; the second line's axis
+	# starts at its own base.
+	var datum:=0.0
+	var lines=preload("res://sim/layouts/kerala_coast.gd")
+	if lines.branch_lines and state.center.x>=lines.LINE_BASE-20000.0:datum=lines.LINE_BASE-float(lines.merged().line.km_offset)
+	for km in range(floori((left-datum)/1000),ceili((right-datum)/1000)+1):
+		var x:=_p(datum+km*1000,0).x
 		draw_line(Vector2(x,48),Vector2(x,size.y-32),Color("1c3040"))
 		_text(Vector2(x+4,size.y-12),"%d km" % km,RAIL,12)
 	for id in layout.edges:

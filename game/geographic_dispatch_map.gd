@@ -3,9 +3,14 @@ extends "res://game/dispatch_map.gd"
 func _p(s: float, lateral: float=0) -> Vector2:
 	var start:=0.0
 	var span: float=world.scenery.route.length_m
+	var frames: Array=world.scenery.get("frames",[])
 	if focus_index>=0:
 		start=world.stations[focus_index].s-1600
 		span=3200
+	elif not frames.is_empty():
+		# The second line follows the coast line as its own strip.
+		s=preload("res://sim/line_frames.gd").strip(frames,span,s)
+		span+=preload("res://sim/line_frames.gd").STRIP_GAP+float(frames[0].length)
 	return Vector2(30+(s-start)/span*(size.x-60),160+lateral*(6.0 if focus_index>=0 else 1.5))
 
 func _edge_p(id: String,fraction: float) -> Vector2:
@@ -33,7 +38,7 @@ func _draw() -> void:
 		if focus_index>=0 and index!=focus_index: continue
 		var p:=_p(st.s)
 		_text(Vector2(clampf(p.x-35,0,size.x-110),28),st.code,GOLD,14)
-		_text(Vector2(clampf(p.x-35,0,size.x-110),45),"%.1f km" % ((st.s-world.stations[0].s)/1000),INK,11)
+		_text(Vector2(clampf(p.x-35,0,size.x-110),45),"%.1f km" % preload("res://sim/line_frames.gd").km(world.scenery,st.s),INK,11)
 		if focus_index>=0: _text(Vector2(20,68),st.name+" · reconstructed operating yard",GOLD,15)
 		draw_line(Vector2(p.x,55),Vector2(p.x,130),Color("24404c"),1)
 	for id in world.graph.edges:
