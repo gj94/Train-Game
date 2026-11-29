@@ -23,6 +23,7 @@ var job_trace := []
 var geo
 var ohe_layout
 var speed_boards
+var lineside
 var work_sites # game/work_sites.gd: gangs at the temporary speed restrictions
 var materials := {}
 var assets
@@ -125,6 +126,10 @@ func build(w: RailWorld,parent: Node3D) -> void:
 	for board in speed_boards.jobs:
 		var p:=Vector2(board.point.x,board.point.z)
 		geo.vegetation_clearance.add_road(p,p,1.2)
+	lineside=preload("res://game/lineside_furniture_view.gd").new(world,geo,geo.vegetation_clearance)
+	for item in lineside.jobs:
+		var p:=Vector2(item.point.x,item.point.z)
+		geo.vegetation_clearance.add_road(p,p,1.0)
 	work_sites=preload("res://game/work_sites.gd").new()
 	root.add_child(work_sites)
 	work_sites.setup(world,coordinate_origin,geo)
@@ -314,6 +319,8 @@ func _index_static() -> void:
 		_index_job({id="signal:"+sid,kind="signal",sid=sid,point=world.graph.position(sig.edge,sig.s),bias=0.0,radius=Budget.RAIL_RADIUS})
 	for board in speed_boards.jobs:
 		var job: Dictionary=board.duplicate();job.bias=0.0;job.radius=Budget.RAIL_RADIUS;_index_job(job)
+	for item in lineside.jobs:
+		var job: Dictionary=item.duplicate();job.bias=0.0;job.radius=Budget.RAIL_RADIUS;_index_job(job)
 
 func _index_job(job: Dictionary) -> void:
 	var cell:=Vector2i(floori(job.point.x/512),floori(job.point.z/512))
@@ -529,8 +536,8 @@ func update() -> void:
 				else: result.node.free()
 		if worker.runner.job.is_empty() and not queue.is_empty() and _activating.size()<workers.size()*2:
 			var job: Dictionary=queue.pop_front()
-			if job.kind in ["signal","speed_board"]:
-				var result: Dictionary=_signal(job) if job.kind=="signal" else speed_boards.build(job,geo)
+			if job.kind in ["signal","speed_board","lineside"]:
+				var result: Dictionary=_signal(job) if job.kind=="signal" else (lineside.build(job,geo) if job.kind=="lineside" else speed_boards.build(job,geo))
 				result.node.position=result.origin-coordinate_origin
 				result.node.visible=not wanted[job.id].get("prefetch",false)
 				result.prefetched=not result.node.visible

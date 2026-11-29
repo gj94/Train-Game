@@ -4,7 +4,8 @@
 - A done: homestead infill along lanes and on an off-lane lattice, home gardens, denser billboard canopy, trees to billboards at 95 m. Details and measurements in `docs/kerala-scenery.md` (Homestead infill). Worst view TUVR 700 m +2.6 ms GPU; three other views faster.
 - `check_scenery_playable` fails at line 20 (no `scenery_plan` on the geographic default route): pre-existing, builds skip it.
 - B (ground and undergrowth) done: coastal sand instead of red blotches, leaf-litter clumps, mid-distance canopy shade, denser undergrowth beside the line (~+0.3 ms). See `docs/kerala-scenery.md`.
-- Playtest (next build): ride ERS-KYJ and around TUVR; ground colour from cab and free camera; look for houses on lanes, gardens, tree pop-in at ~95 m, and any house on a road, track or platform.
+- C (lineside furniture) done: kilometre posts, signal location boxes, OHE mast number plates. See `docs/kerala-scenery.md`.
+- Playtest (next build): ride ERS-KYJ and around TUVR; read km posts and mast plates from the cab; ground colour from cab and free camera; look for houses on lanes, gardens, tree pop-in at ~95 m, and any house on a road, track or platform.
 
 ## 29 November 2026 - TSW-style Xbox camera controls (local, no build)
 

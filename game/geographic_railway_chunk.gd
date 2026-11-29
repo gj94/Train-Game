@@ -171,6 +171,29 @@ func _label(text: String,position: Vector3,basis: Basis,pixel: float,color: Colo
 	label.visibility_range_end=distance
 	root.add_child(label)
 
+## Indian Railways mast numbers: a white plate "km/n" on each OHE mast, facing
+## the track, n counting the masts (rows) within that route kilometre.
+func _mast_numbers(plan: Dictionary,ohe_layout) -> void:
+	var chain: float=plan.chainage
+	var km:=floori(chain/1000.0)
+	var row:=roundi(chain/ohe_layout.SPACING)-ceili(km*1000.0/ohe_layout.SPACING)+1
+	var text:="%d/%d" % [km,maxi(1,row)]
+	for base: Vector3 in plan.posts:
+		var toward: Vector3=plan.points[0]-base;toward.y=0
+		if plan.points.size()>1 and (plan.points[-1]-base).length()<toward.length():toward=plan.points[-1]-base;toward.y=0
+		var facing: Vector3=toward.normalized() if toward.length()>.1 else plan.right
+		# Turned towards oncoming trains so the driver can read it on approach.
+		facing=(facing-plan.forward*.85).normalized()
+		var at: Vector3=base+Vector3.UP*2.7+facing*.16
+		var b:=Basis.looking_at(-facing,Vector3.UP)
+		batch.box("furniture",at,Vector3(.42,.22,.02),Color(.93,.92,.86),b)
+		var label:=Label3D.new()
+		label.text=text;label.font_size=48;label.pixel_size=.0036
+		label.modulate=Color("121514");label.outline_size=0;label.double_sided=false;label.shaded=true
+		label.position=at+facing*.012;label.basis=b
+		label.visibility_range_end=140
+		root.add_child(label)
+
 func build_ohe(eid: String,start: float,end: float,ohe_layout) -> Dictionary:
 	origin=graph.position(eid,(start+end)*.5)
 	origin=Vector3(floorf(origin.x/256)*256,0,floorf(origin.z/256)*256)
@@ -187,6 +210,7 @@ func build_ohe(eid: String,start: float,end: float,ohe_layout) -> Dictionary:
 
 	for support in ohe_layout.plans(eid,start,end,origin):
 		ohe_layout.draw(batch,support)
+		_mast_numbers(support,ohe_layout)
 	preload("res://game/geographic_bridges.gd").draw(batch,graph,geo,ohe_layout,eid,start,end,origin)
 
 	batch.finish(root,materials,"OHE")

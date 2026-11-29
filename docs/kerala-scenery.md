@@ -144,3 +144,16 @@ lit lawn) until the far canopy blend at 700 m. Values are scaled to the ground's
 real albedo (~0.1); brighter "dark" litter washed the land beige in early tries.
 Undergrowth: 4,200 attempts (was 2,200), the extra ones only 12–65 m from the line.
 Cost: ~+0.3 ms GPU at 1600×900 (same four views as above).
+
+## Lineside furniture (29 November 2026)
+
+`game/lineside_furniture_view.gd`, streamed as `lineside` jobs beside signals and
+speed boards: a white concrete kilometre post (route km, black numbers both faces)
+at each whole kilometre beside the outermost running line (265 on the route;
+none on bridges or within 25 m of a station site), and a grey relay/location
+cabinet on a plinth 3 m in rear of each signal (931 items in all). Both use the
+speed-board clearance search (3.05 m envelope, vegetation clearance), so they never
+stand in the track, on platforms or on decks. OHE masts carry white "km/n" number
+plates (n = mast row within the kilometre), turned towards oncoming trains
+(`geographic_railway_chunk._mast_numbers`). Labels end at 140–260 m.
+Tests: `tests/test_lineside_furniture.gd`.
