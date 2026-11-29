@@ -65,7 +65,7 @@ func test_abutment_checks_the_whole_road_overlap_on_a_gradient():
 	return not preload("res://game/geographic_bridge_clearance.gd").clear(g,ring,7,1)
 func test_existing_terminal_extensions_receive_ground_at_their_actual_position():
 	setup()
-	for id in ["ERS_END_D","ERS_END_U","NCJ_END_D","NCJ_END_U"]:
+	for id in ["CLT_END_D","CLT_END_U","NCJ_END_D","NCJ_END_U"]:
 		for fraction in [.05,.25,.5,.75,.95]:
 			var p: Vector3=world.graph.position(id,world.graph.edges[id].length*fraction)
 			if absf(geo.ground_at(p.x,p.z)-(p.y-.15))>.15:return "Unsupported terminal "+id

@@ -113,5 +113,5 @@ func test_outward_portal_is_running_but_emergency_and_operator_holds_still_win()
 	t.emergency=false;engine.operator_holds[t.id]=true
 	if engine._evaluate(w,t,false).status!="held":return "Boundary hid operator hold"
 	engine.operator_holds.clear()
-	w.place_train(t,"ERS_END_U",100,-1)
+	w.place_train(t,"CLT_END_U",100,-1)
 	return engine._evaluate(w,t,false).status=="attention"
