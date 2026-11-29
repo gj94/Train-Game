@@ -225,6 +225,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		w.stations.append(st)
 		by_code[st.code]=st
 		_station(w,st,i)
+	if not northern.is_empty():by_code[northern.join.station].north_join=true
 	if not branch.is_empty():
 		for key in ["north","south"]:_junction(w,branch.junctions[key],key=="north")
 		for depot: Dictionary in branch.get("terminal_depots",[]):
