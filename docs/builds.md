@@ -1,3 +1,16 @@
+## R70 — Amrit Bharat 2.0, distant AI train detail (local, 30 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R70-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R70-Windows` (502 files, 4.24 GB, verified). Parallel suite passed 1079; `-SkipTests`, 77 s.
+
+- **Fingerprint refresh:** the four `sim/` edits (Amrit Bharat stock) were re-recorded with
+  `tools/refresh-prepared-fingerprints.mjs` instead of a full replay. No shipped service uses
+  the new stock. The reason is logged in `starts/catalogue.json` → `fingerprint_refreshes`.
+- **MCP bridge workaround:** a stray Godot MCP bridge bound to another project made the
+  export log an error. The export ran with `GODOT_MCP_PORT=6599` (an unused port) so the
+  editor plugin stays quiet.
+
+Notes: `docs/r70-release-notes.md`.
+
 ## R69 — Hang watchdog (local, 29 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R69-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R69-Windows` (502 files, 4.21 GB, verified). Built from bf5b8447; parallel suite passed 1072; `-SkipTests -SkipZip`. Notes: `docs/r69-release-notes.md`.

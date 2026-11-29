@@ -437,6 +437,10 @@ func _render_trains(fraction: float,ride_delta: float=0.0) -> void:
 				if train_audio[id]._paused!=quiet: train_audio[id].set_paused(quiet)
 			if not nearby: continue
 		var view=train_views[id]
+		if "distant" in view:
+			# Far trains keep exact body poses; bogie steering and wheel spin
+			# are invisible beyond the far-parts range.
+			view.distant=view.far_detail_enabled and cam!=null and not (id==train.id and cam.mode!=0) and traffic_presentation.distance_to(id)>preload("res://game/ported_train_view.gd").FAR_PARTS_RANGE
 		if "ride" in view and view.ride!=null and train_audio.has(id):
 			view.ride.update(ride_delta,train_audio[id].layout)
 		view.update()

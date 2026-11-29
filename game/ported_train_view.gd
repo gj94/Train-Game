@@ -26,6 +26,14 @@ var shadow_detail: Array = []
 static var _shadow_box: BoxMesh
 var lamps: Array = []
 var headlight_mode := 2
+## Beyond this camera distance wheelsets and couplers are not drawn (engine
+## visibility range): a 0.9 m wheel is ~3 px at 1080p; bogie frames remain.
+const FAR_PARTS_RANGE := 300.0
+## Set each frame by main: far from the camera, skip bogie steering and wheel
+## spin. Bodies still follow the track exactly.
+var distant := false
+## Only an in-process A/B benchmark turns this off.
+static var far_detail_enabled := true
 
 func cycle_headlights() -> String:
 	headlight_mode=(headlight_mode+1)%3
@@ -120,6 +128,9 @@ func build_next_car() -> bool:
 		if entry.model=="wap7" and part_name.begins_with("Visual_CAB_") and "INTERIOR" in part_name:
 			mesh.material_overlay=cab_wear(mesh,car)
 		car_shadows.append({node=mesh,mode=mesh.cast_shadow})
+		if far_part(mesh):
+			mesh.visibility_range_end = FAR_PARTS_RANGE
+			mesh.visibility_range_end_margin = 10.0
 		# Engine-generated mesh LODs handle distant views. Interior-only groups
 		# disappear beyond 100 m, keeping full detail for onboard cameras.
 		if "INTERIOR" in str(mesh.name) and not str(mesh.name).begins_with("Shadow_"):
@@ -165,6 +176,18 @@ func finish_build() -> void:
 	_build_parent=null;_build_catalog={}
 	passenger_coach = 1 if choice in ["icf", "lhb", "ab2"] else 0
 	update()
+
+
+## Wheelsets, axle-driven alternators and couplers (incl. their shadow-only
+## copies): small rotating/underframe parts that vanish into a few pixels.
+static func far_part(mesh: MeshInstance3D) -> bool:
+	var node: Node = mesh
+	for i in 3:
+		if node == null: break
+		var label := str(node.name).to_upper()
+		if "AXLE" in label or "COUPLING" in label or "SCREW_" in label or "ALTERNATOR" in label: return true
+		node = node.get_parent()
+	return false
 
 
 ## Grime/scuff pass over a locomotive cab interior (game/shaders/cab_wear.gdshader),
@@ -307,6 +330,7 @@ func update() -> void:
 		var pose:=Transform3D(Basis.looking_at((front - rear) * sign_dir, Vector3.UP), (front + rear) * .5 + Vector3.UP * RAIL_TOP)
 		if ride!=null:pose*=ride.offset(i)
 		if cars[i].global_transform!=pose:cars[i].global_transform=pose
+		if distant and not equipment_changed: continue
 		for j in bogies[i].size():
 			var position := _v(specs[i].bogies[j].position)
 			var bogie_back := back + sign_dir * position.z

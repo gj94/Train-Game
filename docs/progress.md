@@ -17,6 +17,16 @@
   down: dirt 35%, paint blotch contrast 50%, normal map 30%. Textures are VRAM-compressed.
   Still cheaper to draw than the LHB express.
 - Not in the shipped 190-service day: adding services means regenerating its prepared starts.
+- AI train cost: four AI trains (82 vehicles) at ERS add up to ~5.7 ms per frame, mostly CPU and draw calls.
+  - **Triangles don't matter much:** interiors already hide beyond 32 m and shadows become boxes beyond 65 m.
+  - **New:** wheelsets and couplers are visibility-ranged to 300 m (`FAR_PARTS_RANGE`), and trains
+    beyond 300 m skip bogie and wheel updates. This saves 0.9-1.5 ms at 150-700 m.
+  - **Bigger win, not done:** simplified far-coach stand-in meshes.
+  - **Benchmark flaw found:** `traffic_benchmark.gd` leaves its four AI trains "scheduled", so
+    they are hidden. The crowded benchmark has only been measuring the player's train.
+- R70 built and copied to D:\Games. Shipped-day fingerprints refreshed (not replayed) with
+  `tools/refresh-prepared-fingerprints.mjs`. The export needs `GODOT_MCP_PORT=6599` while a
+  foreign MCP bridge is running.
 - Playtest: F9 → Amrit Bharat 2.0. Drive from the WAP-5 cab and check the pantographs
   (trailing one up on each loco). Stop, press R, drive back from the other WAP-5. Press V and
   page through SLRD/GS/SL, walk the aisle and through gangways, look out the barred windows.
