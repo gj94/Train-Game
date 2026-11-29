@@ -1,3 +1,7 @@
+## R66 — Walk the whole train, VB sliding doors, gangway sound (local, 29 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R66-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R66-Windows` (502 files, 4.21 GB, verified). Parallel suite passed 1061; built with `-SkipTests -SkipZip`. Notes: `docs/r66-release-notes.md`.
+
 ## R65 — Station Departure and Arrival Boards (local, 29 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R65-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R65-Windows`. Parallel suite passed 1053; built with `-SkipTests -SkipZip`. Notes: `docs/r65-release-notes.md`.
