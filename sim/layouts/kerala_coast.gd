@@ -77,6 +77,12 @@ static func merged() -> Dictionary:
 	data.frames=[{base=LINE_BASE,length=float(line.length_m),north=float(line.junctions.north.coast_s),south=float(line.junctions.south.coast_s)}]
 	return _merged
 
+## A station of the original coast line, Ernakulam to Nagercoil: not on the
+## Kottayam line and not on the continuation north of Ernakulam. The earlier
+## scenarios (K1-K7, the busy and network days) run on these.
+static func coastal(station: Dictionary) -> bool:
+	return not station.has("line") and not station.get("north",false)
+
 static func build(boundary_network: bool=false) -> RailWorld:
 	var builder = load("res://sim/layouts/kerala_coast.gd").new()
 	return builder._build(boundary_network)
@@ -807,7 +813,7 @@ func _depot_edge(w: RailWorld, id: String, a: String, b: String, dir: int, speed
 
 static func build_traffic(busy: bool = false) -> RailWorld:
 	var w := build()
-	var calls: Array=w.stations.filter(func(s):return s.passenger_open and not s.has("line")).map(func(s):return s.code)
+	var calls: Array=w.stations.filter(func(s):return s.passenger_open and coastal(s)).map(func(s):return s.code)
 	var definitions := [
 		["K1","Coastal Stopping Passenger · Ernakulam to Nagercoil","icf",1,calls,1,1],
 		["K2","Northbound Morning LHB","lhb",-1,["TUVR","ERS"],3,4],

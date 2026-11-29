@@ -16,7 +16,7 @@ const PROFILES := {
 	"vb": {priority=100,formation="fixed",single=70.0,double=85.0,stop_allowance=1.3}}
 
 static func definitions(w) -> Array:
-	var all_calls: Array=w.stations.filter(func(s):return s.passenger_open and not s.has("line")).map(func(s):return s.code)
+	var all_calls: Array=w.stations.filter(func(s):return s.passenger_open and not s.has("line") and not s.get("north",false)).map(func(s):return s.code)
 	var rows := [["K1","Coastal Stopping Passenger · Ernakulam to Nagercoil","icf",1,all_calls,1,1,"08:00",20,"passenger"]]
 	add(rows,"Coastal Vande Bharat · Ernakulam to Nagercoil","vb8",1,VB_CALLS,"08:35","vb")
 	# Long-distance workings enter/leave the model at ERS/NCJ. Their names and
@@ -63,7 +63,7 @@ static func add_group(rows: Array, label: String, times: Array, direction: int, 
 		add(rows,"%s %02d · %s" % [label,i+1,endpoints],"icf" if i%4==2 else "lhb",direction,stops,times[i],fast_profile if limited else profile)
 
 static func add_locals(rows: Array, w, label: String, origin: String, destination: String, south: Array, north: Array, profile: String="passenger") -> void:
-	var stops: Array=within(w,w.stations.filter(func(s):return s.passenger_open and not s.has("line")).map(func(s):return s.code),origin,destination)
+	var stops: Array=within(w,w.stations.filter(func(s):return s.passenger_open and not s.has("line") and not s.get("north",false)).map(func(s):return s.code),origin,destination)
 	for direction in [1,-1]:
 		var times: Array=south if direction>0 else north
 		for i in times.size():
