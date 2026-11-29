@@ -12,6 +12,7 @@ var _clock:=-INF
 var _wall:=-1000000
 var _sky_clock:=-INF
 var light_updates:=0
+var weather:=preload("res://game/weather.gd").preset("clear")
 
 func _init(env: Environment, daylight: DirectionalLight3D, parent: Node3D) -> void:
 	environment=env;sun=daylight
@@ -33,7 +34,7 @@ func update(clock: float,force: bool=false) -> bool:
 	# sun is bright, slightly warm white. Shade stays cooler (sky ambient).
 	var elevation: float=state.elevation
 	var strength:=smoothstep(-.8,9.0,elevation)*lerpf(.45,1.0,smoothstep(2.0,35.0,elevation))
-	sun.light_energy=SUN_PEAK*strength;sun.visible=sun.light_energy>.0001
+	sun.light_energy=SUN_PEAK*strength*float(weather.sun);sun.visible=sun.light_energy>.0001
 	sun.light_color=sun_colour(elevation)
 	moon.basis=Basis.looking_at(-state.moon,Vector3.UP)
 	moon.light_energy=MOON_PEAK*state.night;moon.visible=moon.light_energy>.0001
@@ -48,22 +49,25 @@ func update(clock: float,force: bool=false) -> bool:
 	sky_material.set_shader_parameter("daylight",state.daylight)
 	sky_material.set_shader_parameter("twilight",state.twilight)
 	sky_material.set_shader_parameter("night",state.night)
+	sky_material.set_shader_parameter("cloud_cover",float(weather.cover))
+	sky_material.set_shader_parameter("overcast",float(weather.overcast))
 	var tint:=sun_colour(state.elevation)
 	sky_material.set_shader_parameter("sun_tint",Vector3(tint.r,tint.g,tint.b))
 	RenderingServer.global_shader_parameter_set("train_night_glow",1.8*state.night)
 	preload("res://game/train_night_lights.gd").set_night(state.night)
-	environment.ambient_light_energy=lerpf(NIGHT_AMBIENT,DAY_AMBIENT,state.daylight)
+	environment.ambient_light_energy=lerpf(NIGHT_AMBIENT,DAY_AMBIENT,state.daylight)*lerpf(1.0,float(weather.ambient),state.daylight)
 	# Night distance haze is near-black blue: a lighter one left a pale patch
 	# wherever the view opened down the line to the horizon (R63 playtest).
 	var haze:=Color(.016,.022,.036).lerp(Color(.74,.80,.86),state.daylight)
-	haze=haze.lerp(Color(.86,.55,.34),state.twilight*.45*state.daylight)
+	haze=haze.lerp(Color(.86,.55,.34),state.twilight*.45*state.daylight*(1.0-float(weather.overcast)))
+	haze=haze.lerp(Color(.62,.65,.68)*maxf(state.daylight,.03),float(weather.overcast)*.8)
 	environment.fog_light_color=haze
 	# The scatter glow belongs to the sun; the moon must not light a halo in the
 	# distance fog, and the night sky is too dark to tint it much.
 	environment.fog_sun_scatter=.25*state.daylight
 	environment.fog_aerial_perspective=lerpf(.2,.6,state.daylight)
 	# Thicker humid air at night and at dawn makes beams and lamp halos read.
-	environment.volumetric_fog_density=lerpf(.0045,.0016,state.daylight)+.002*state.twilight
+	environment.volumetric_fog_density=(lerpf(.0045,.0016,state.daylight)+.002*state.twilight)*float(weather.haze)
 	environment.volumetric_fog_ambient_inject=lerpf(0.0,.15,state.daylight)
 	# Global illumination lights the haze by day (sunlit air). At night its
 	# coarse probe grid put pale blobs in the mist over open track and a milky

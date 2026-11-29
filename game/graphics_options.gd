@@ -19,6 +19,7 @@ const OPTIONS := {
 	"station_shadows": {group="lighting",label="Nearby station lamp shadows",values=[false,true],labels=["Standard","Epic / distance-faded"],default=false,help="Adds real nearby station-lamp shadows, fading from 20 to 60 metres. Uses the existing bounded light pool without adding lamps or changing brightness. Can be expensive at dense stations."},
 	"sky_detail": {group="lighting",label="Sky reflection detail",values=[false,true],labels=["Standard","Epic / sharper sky"],default=false,help="Uses a sharper 512-pixel sky reflection map on reflective surfaces. Uses more GPU memory. Independent of screen-space reflections and anti-aliasing."},
 	"reflections": {group="lighting",label="Screen-space reflections (advanced)",values=[false,true],labels=["Off","On / experimental"],default=false,help="Optional Forward+ reflections for water and polished surfaces. Godot 4.7.2 MSAA may prevent a visible response; this option does not change anti-aliasing. Expensive at high resolution and cannot reflect off-screen objects. Not enabled by Epic."},
+	"weather": {group="lighting",label="Weather",values=["clear","hazy","overcast","monsoon"],labels=["Clear","Humid haze","Overcast","Monsoon rain"],default="clear",help="Presentation only: sky, sunlight, haze, wet roads and ground, and rain outside (hidden under roofs). Never changes the railway or timetable."},
 	"glow": {group="lighting",label="Light bloom",values=[false,true],labels=["Off","On"],default=true,help="Adds a subtle halo around bright lights."},
 	"view_distance": {group="scenery",label="Maximum view distance",values=[1500.0,1800.0,2200.0],labels=["1.5 km","1.8 km","2.2 km"],default=2200.0,help="Moves the far clip and matching haze together. Terrain remains continuous and the 60 m free-camera ceiling stays in place."},
 	"distant_hills": {group="scenery",label="Distant hills",values=[false,true],labels=["Off","On / 40 km"],default=true,help="Draws coarse real terrain (SRTM) beyond the detailed world, so the Western Ghats and nearby ridges show on the horizon through a long humid haze. Render only."},
@@ -104,6 +105,7 @@ func apply() -> void:
 		RenderingServer.positional_soft_shadow_filter_set_quality(values.shadow_filter)
 	var haze:=_haze()
 	if game.cam!=null:game.cam.far=haze.far
+	preload("res://game/weather.gd").apply(game,values.weather,haze)
 	if game.wv!=null and game.wv.get("horizon")!=null:game.wv.horizon.visible=values.distant_hills
 	if game.wv!=null and game.wv.root!=null:apply_tree(game.wv.root)
 	# Train visibility re-evaluates camera distance on each presentation update.
@@ -123,7 +125,8 @@ func _apply_tree(node: Node) -> void:
 		env.ssao_enabled=values.ssao;env.ssil_enabled=values.ssil;env.glow_enabled=values.glow
 		env.sdfgi_enabled=values.gi;env.volumetric_fog_enabled=values.volumetric_fog
 		var haze:=_haze()
-		env.fog_depth_begin=haze.begin;env.fog_depth_end=haze.end
+		var weather_range:=preload("res://game/weather.gd").haze_range(haze,values.weather)
+		env.fog_depth_begin=weather_range.x;env.fog_depth_end=weather_range.y
 		env.fog_depth_curve=haze.curve;env.fog_density=haze.density
 		EpicVisuals.apply_environment(env,values.reflections,values.sky_detail)
 	elif node is DirectionalLight3D:

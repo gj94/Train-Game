@@ -1,5 +1,6 @@
 shader_type spatial;
 global uniform float extreme_detail;
+global uniform float weather_wetness;
 uniform vec3 extreme_route_origin = vec3(0.0);
 uniform sampler2D surface_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D surface_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -66,4 +67,8 @@ void fragment() {
    +(fines.x-.5)*.055+dust*.12,.76,.98);
   ROUGHNESS=mix(ROUGHNESS,dry_rough,strength);
  }
+ // Monsoon: dark wet asphalt with a sky sheen; dusty shoulders less so.
+ ALBEDO*=mix(1.0,mix(.55,.72,dust),weather_wetness);
+ ROUGHNESS=mix(ROUGHNESS,mix(.16,.45,dust),weather_wetness);
+ SPECULAR=mix(SPECULAR,.5,weather_wetness);
 }

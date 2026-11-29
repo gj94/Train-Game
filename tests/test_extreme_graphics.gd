@@ -15,7 +15,8 @@ const LEGACY_HIGH := {
 	surface_detail=false,sky_detail=false,reflections=false,station_shadows=false,
 	distant_hills=true, # added 26 Nov 2026; old preference files lack it
 	gi=true,volumetric_fog=true, # added 28 Nov 2026 (lighting rework)
-	taa=true # added 29 Nov 2026 (fidelity pass); old preference files lack it
+	taa=true, # added 29 Nov 2026 (fidelity pass); old preference files lack it
+	weather="clear" # added 29 Nov 2026 (weather presets); presentation only
 }
 const LEGACY_OVERRIDES := {
 	High={},
@@ -156,7 +157,7 @@ func test_old_preferences_migrate_without_enabling_extreme():
 		var expected := legacy_values(label)
 		var config := ConfigFile.new()
 		for key in expected:
-			if key not in ["surface_detail","sky_detail","reflections","station_shadows","distant_hills","gi","volumetric_fog","taa"]:config.set_value("graphics",key,expected[key])
+			if key not in ["surface_detail","sky_detail","reflections","station_shadows","distant_hills","gi","volumetric_fog","taa","weather"]:config.set_value("graphics",key,expected[key])
 		if config.save(settings.settings_path)!=OK:
 			failure="Could not write isolated old-format preference fixture"
 			break

@@ -1,6 +1,7 @@
 shader_type spatial;
 render_mode diffuse_burley;
 global uniform float extreme_detail;
+global uniform float weather_wetness;
 uniform sampler2D grass_albedo : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D grass_normal : hint_normal,filter_linear_mipmap_anisotropic,repeat_enable;
 uniform sampler2D soil_albedo : source_color,filter_linear_mipmap_anisotropic,repeat_enable;
@@ -85,6 +86,9 @@ void fragment(){
  }
  NORMAL_MAP_DEPTH=.65;
  ROUGHNESS=mix(.94,.84,bare);
+ // Monsoon: soaked soil and grass are darker and catch the grey sky.
+ ALBEDO*=mix(1.0,.62,weather_wetness);
+ ROUGHNESS=mix(ROUGHNESS,mix(.62,.38,bare),weather_wetness);
  SPECULAR=.15;
  if(extreme_detail>0.0) {
   float strength=clamp(extreme_detail,0.0,1.0);

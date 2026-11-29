@@ -12,6 +12,7 @@ uniform float twilight = 0.0;
 uniform float night = 0.0;
 uniform float brightness = 1.0;
 uniform float cloud_cover = 0.45;
+uniform float overcast = 0.0; // weather: grey cloud deck, sun hidden
 uniform vec3 ground_colour = vec3(.075,.068,.052);
 
 float hash31(vec3 p) {
@@ -89,13 +90,20 @@ void sky() {
 		colour = mix(colour, cloud, cover * (.9 - .5 * night));
 	}
 
+	// Overcast deck: flat grey, brighter towards the zenith; no blue, no sun.
+	if (overcast > 0.0) {
+		float lum = dot(clear_sky(vec3(0.0,1.0,0.0), sun, e), vec3(.33));
+		vec3 deck = vec3(.58,.61,.64) * clamp(lum * 1.35, .0, 1.2) * mix(.78, 1.0, smoothstep(-.05, .6, dir.y));
+		deck = mix(deck, colour, night * .7);
+		colour = mix(colour, deck, overcast * smoothstep(-.12, .05, dir.y));
+	}
 	if (AT_CUBEMAP_PASS) {
 		vec3 ground = mix(vec3(.0015,.002,.003), ground_colour, daylight);
 		colour = mix(colour, ground, 1.0 - smoothstep(-.15, .035, dir.y));
 	}
 	float sun_dot = dot(dir, sun);
 	float disc = smoothstep(cos(.0050), cos(.0041), sun_dot);
-	colour += sun_tint * 24.0 * disc * smoothstep(-.018, .015, sun.y);
+	colour += sun_tint * 24.0 * disc * smoothstep(-.018, .015, sun.y) * (1.0 - overcast);
 	if (!AT_CUBEMAP_PASS && night > .001 && dir.y > 0.0) {
 		vec3 cell = floor(dir * 650.0);
 		float stars = step(.9988, hash31(cell)) * pow(max(0.0, 1.0 - length(fract(dir * 650.0) - .5) * 2.0), 3.0);

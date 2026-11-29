@@ -59,3 +59,7 @@ extreme_detail={
 "type": "float",
 "value": 0.0
 }
+weather_wetness={
+"type": "float",
+"value": 0.0
+}
