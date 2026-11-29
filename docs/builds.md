@@ -1,3 +1,7 @@
+## R69 — Hang watchdog (local, 29 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R69-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R69-Windows` (502 files, 4.21 GB, verified). Built from bf5b8447; parallel suite passed 1072; `-SkipTests -SkipZip`. Notes: `docs/r69-release-notes.md`.
+
 ## R68 — Graphics revamp A–F (local, 29 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R68-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R68-Windows` (502 files, 4.21 GB, verified). Parallel suite passed 1070; `-SkipTests -SkipZip`. Road-surface input hashes refreshed (profiles unchanged). Notes: `docs/r68-release-notes.md`.
