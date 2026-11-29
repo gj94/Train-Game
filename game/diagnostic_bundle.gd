@@ -10,7 +10,7 @@ static func write(job: Dictionary) -> Dictionary:
 	var files:={"journey.bin":var_to_bytes(job.checkpoint),"report.json":JSON.stringify(job.report,"  ").to_utf8_buffer(),"README.txt":"Local diagnostic bundle: saved railway, settings and bounded recent logs. It is not sent anywhere automatically. Logs may contain local paths. Share it only when you choose to.\n".to_utf8_buffer()}
 	for name in ["audio.cfg","graphics.cfg","controller.cfg"]:
 		if FileAccess.file_exists("user://"+name):files[name]=FileAccess.get_file_as_bytes("user://"+name)
-	for name in ["godot.log","journey-current.jsonl","journey-previous.jsonl"]:
+	for name in ["godot.log","journey-current.jsonl","journey-previous.jsonl","hang.jsonl"]:
 		var file:=FileAccess.open("user://logs/"+name,FileAccess.READ)
 		if file!=null:
 			file.seek(maxi(0,file.get_length()-2*1024*1024));files["logs/"+name]=file.get_buffer(file.get_length()-file.get_position());file.close()

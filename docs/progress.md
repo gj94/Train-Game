@@ -1,3 +1,22 @@
+## 29 November 2026 - R68 freeze investigation, hang watchdog (local, no build)
+- R68 froze ~20 min into a V012 run (head-out view, through PYD P1 at 103 km/h,
+  21:37). Process "Not responding": main thread waiting (0 CPU), GPU idle, RAM
+  and disk fine, no driver reset logged, no script errors. Rendering runs on the
+  main thread (thread_model 1), so the hang was in the engine/driver or an
+  engine wait, not a script loop. Not caused by the backup push.
+- Not reproduced: `tools/repro_save_freeze.gd` resumes a copied autosave with the
+  player's graphics and a watchdog; the 21:36 save ran past the freeze point
+  cleanly, and a 15-min camera-cycling soak from 21:26 did not hang either. The
+  player's run included a time skip at NCJ ~7 min earlier (not reproduced).
+- New `game/hang_watchdog.gd`: the main loop marks its stage (physics, process,
+  trains, walker, stream_take/build/activate <tile>/trim/points, hud, idle) and
+  RenderingServer pre/post-draw; a watchdog thread appends stall/recovered lines
+  to `user://logs/hang.jsonl` (also in diagnostic bundles). "draw" without
+  "drawn" = renderer/driver; any other stage = that game step. Release builds only.
+- Next: ship it in the next build; on another freeze read hang.jsonl. If the
+  stage is "draw", a native dump (Task Manager > Create memory dump) would show
+  the driver frame.
+
 ## 29 November 2026 - Graphics A: Kerala lineside density (local, no build)
 
 - User: work through the graphics revamp list one by one (A lineside density, B ground/vegetation, C lineside items/signage, D roads/towns, E station life, F sky/weather).

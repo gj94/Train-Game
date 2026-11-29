@@ -13,6 +13,7 @@ var performance := {}
 var _asset_worker
 var _prepared_stations := {}
 var _activating := {}
+var hang_watch # main.gd sets it: stall breadcrumbs for streaming stages
 var _warm := {} # Hidden scene trees retain uploaded buffers for nearby revisits.
 var residential_lights
 var cache_hits := 0
@@ -437,6 +438,7 @@ func _activate() -> void:
 	for id in pending_ids:
 		var pending: Dictionary=_activating[id]
 		var result: Dictionary=pending.result
+		if hang_watch!=null:hang_watch.at("stream_activate",id)
 		if not wanted.has(id):
 			result.node.free();pending.holder.queue_free();_activating.erase(id)
 			continue
@@ -517,6 +519,7 @@ func update() -> void:
 		var cell:=Vector2i(floori(camera_absolute.x/512),floori(camera_absolute.z/512))
 		if _travel_dirty or cell!=_last_cell or Vector2(camera_absolute.x-_last_focus.x,camera_absolute.z-_last_focus.z).length_squared()>220*220:
 			_request(camera_absolute)
+	if hang_watch!=null:hang_watch.at("stream_take")
 	var prepared: Dictionary=_asset_worker.take()
 	if not prepared.is_empty():
 		_prepared_stations[prepared.job.id]=true
@@ -537,6 +540,7 @@ func update() -> void:
 		if worker.runner.job.is_empty() and not queue.is_empty() and _activating.size()<workers.size()*2:
 			var job: Dictionary=queue.pop_front()
 			if job.kind in ["signal","speed_board","lineside"]:
+				if hang_watch!=null:hang_watch.at("stream_build",job.id)
 				var result: Dictionary=_signal(job) if job.kind=="signal" else (lineside.build(job,geo) if job.kind=="lineside" else speed_boards.build(job,geo))
 				result.node.position=result.origin-coordinate_origin
 				result.node.visible=not wanted[job.id].get("prefetch",false)
@@ -549,7 +553,9 @@ func update() -> void:
 					queue.append(job)
 				else:worker.runner.submit(job)
 	_activate()
+	if hang_watch!=null:hang_watch.at("stream_trim")
 	_trim_warm()
+	if hang_watch!=null:hang_watch.at("stream_points")
 	for id in loaded:
 		if not loaded[id].node.visible:continue
 		var chunk: Dictionary=loaded[id]

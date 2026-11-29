@@ -84,6 +84,7 @@ var profiling := false
 var frame_costs := {}
 var simulation_ms := 0.0
 var journey_diagnostics:=preload("res://game/journey_diagnostics.gd").new()
+var hang_watch:=preload("res://game/hang_watchdog.gd").new()
 
 
 func _ready() -> void:
@@ -329,11 +330,14 @@ func _ready() -> void:
 			engine=Engine.get_version_info().string,adapter=RenderingServer.get_video_adapter_name(),
 			render_thread=ProjectSettings.get_setting("rendering/driver/threads/thread_model",1),
 			started=Time.get_datetime_string_from_system(),graphics=graphics_options.values})
+		hang_watch.start({build=preload("res://game/build_version.gd").current(),started=Time.get_datetime_string_from_system()})
+		if geographic_drive:wv.hang_watch=hang_watch
 
 
 func _exit_tree() -> void:
 	if journey_tools!=null:journey_tools.close()
 	journey_diagnostics.close()
+	hang_watch.close()
 
 func _start_as_passenger() -> void:
 	# View selection after all controllers/bookmarks exist. Preserve baseline AI.
@@ -364,6 +368,7 @@ func _prepared_platform(spot: Dictionary) -> void:
 var _boundary_notice_for:=""
 
 func _physics_process(delta: float) -> void:
+	hang_watch.at("physics")
 	simulation_ms=0.0
 	if paused or (geographic_drive and wv.loading):
 		return
@@ -440,14 +445,18 @@ func _render_trains(fraction: float,ride_delta: float=0.0) -> void:
 
 
 func _process(delta: float) -> void:
+	hang_watch.at("process")
 	journey_diagnostics.sample(self,Time.get_ticks_msec())
 	var began:=Time.get_ticks_usec() if profiling else 0
 	var stamp:=began
 	if geographic_drive: _geographic_frame()
+	hang_watch.at("traffic")
 	traffic_presentation.update(delta)
+	hang_watch.at("trains")
 	_render_trains(1.0 if paused else Engine.get_physics_interpolation_fraction(),0.0 if paused or _geographic_loading else delta*time_scale)
 	if profiling:
 		frame_costs.trains=(Time.get_ticks_usec()-stamp)*.001;stamp=Time.get_ticks_usec()
+	hang_watch.at("walker")
 	if walker!=null: walker.update(delta)
 	audio_space=preload("res://game/listening_space.gd").sample(self,delta)
 	if passenger_crowd!=null:passenger_crowd.update()
@@ -466,8 +475,10 @@ func _process(delta: float) -> void:
 		if not traffic_presentation.followed_service.is_empty():stream_train=world.trains.get(traffic_presentation.followed_service,train)
 		if (cam.mode==CameraRig.Mode.OVERVIEW and not cam.follow) or (walker.active and walker.platform.outside):stream_train=null
 		wv.set_travel_context(stream_train,time_scale)
+	hang_watch.at("stream")
 	wv.update()
 	wv.update_joints(delta)
+	hang_watch.at("hud")
 	if profiling:
 		frame_costs.world=(Time.get_ticks_usec()-stamp)*.001;stamp=Time.get_ticks_usec()
 	for e in world.events:
@@ -510,6 +521,7 @@ func _process(delta: float) -> void:
 	if profiling:
 		frame_costs.hud=(Time.get_ticks_usec()-stamp)*.001
 		frame_costs.total=(Time.get_ticks_usec()-began)*.001
+	hang_watch.at("idle")
 
 
 func _input(event: InputEvent) -> void:
