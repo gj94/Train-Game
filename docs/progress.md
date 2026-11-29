@@ -1,3 +1,12 @@
+## 29 November 2026 - Gangway acoustics (local, no build)
+
+- User: sounds should be realistic walking through a train; in an ICF/LHB gangway they should be elevated with clanks from both wheelsets.
+- Before: the gangway got only the vestibule response (own track x1.5, 8 kHz); joints from both neighbouring bogies were already positioned by real distance.
+- `listening_space.gd`: `gangway_weight` (last 0.55 m before the join and the bridge), per-family boost/cutoff/wind leak (`GANGWAY`: ICF 1.0/15 kHz/.40, LHB .65/12.5 kHz/.18, VB .30/10 kHz/.04), drier room. `interior_audio.gd`: footplate clatter from the coach-rattle PCM (speed-paced, jolt-triggered, Coach rattles slider) and a `rush` draught loop (Train wind slider). No new assets.
+- Probe, ICF at 97 km/h: saloon track (.73, 3.8 kHz) vs gangway (2.19, 15 kHz); wind .09 -> .32; ~3 clatters/s; draught -14 dB. Not listened to.
+- `tests/test_gangway_acoustics.gd` (3). 1061 pass.
+- Playtest: walk an ICF and an LHB rake at speed through several gangways and back; compare with a VB; check the clatter rate and draught are not overdone, and that nothing changes while seated.
+
 ## 29 November 2026 - Walk the whole train, VB sliding doors (local, no build)
 
 - User: no "weird transport" across coaches; walk the entire train and open/close the VB interconnecting doors.

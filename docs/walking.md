@@ -96,6 +96,25 @@ the leaves; `train_walk.gd` keeps state, animation and the swept-step block.
 walks a whole rake from the leading end with ordinary movement, opening every
 door it is stopped by; run it windowed for screenshots in `.local/`.
 
+## Gangway sound
+
+Standing in the gangway between two coaches (`listening_space.gangway_weight`,
+the last ~0.5 m before the coach join and the bridge itself) changes the mix on
+top of the vestibule response:
+
+| Stock | Own wheels/joints | Wind leak | Footplate clatter |
+| --- | --- | --- | --- |
+| ICF (open bellows) | about 2x the vestibule, up to 15 kHz | 40% of outside | full |
+| LHB | about 1.65x, up to 12.5 kHz | 18% | 60% |
+| VB (sealed) | about 1.3x, up to 10 kHz | 4% | 22% |
+
+Joint clacks still come from every axle at its real distance, so mid-gangway you
+hear the trailing bogie of one coach and the leading bogie of the next about
+equally. Clatter reuses the original coach-rattle PCM (`coach_rattle/`, on the
+Coach rattles mixer slider), faster and harder with speed and fired by body
+jolts. The draught reuses the journey `rush` loop on the Train wind slider.
+No new audio assets; the approved rolling/joint banks are unchanged.
+
 ## Implementation and source
 
 `train_walk.gd` stores position inside the individual articulated vehicle. The

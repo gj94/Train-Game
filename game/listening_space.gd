@@ -1,6 +1,24 @@
 extends RefCounted
 ## Cheap moving acoustic compartments. No render geometry ray casts or sim writes.
 const Tunnels := preload("res://game/geographic_tunnels.gd")
+const Gangway := preload("res://game/gangway_connection.gd")
+# Per family, in the gangway: [own-track gain boost, cutoff to, wind leak].
+# ICF: open bellows and loose footplates right over the bogies' neighbours.
+# LHB: tighter bellows, still a steel floor bridge. VB: sealed, mostly brighter.
+const GANGWAY := {"icf":[1.0,15000.0,.40],"lhb":[.65,12500.0,.18],"vb":[.30,10000.0,.04]}
+
+## 0..1 how far into the inter-car gangway a carriage-local position is.
+static func gangway_weight(model: String, position: Vector3) -> float:
+	var profile: Dictionary=Gangway.load_profiles().get(model,{})
+	if profile.is_empty() or profile.gangway_ends.is_empty():return 0.0
+	var join: float=profile.gangway_join
+	var end:=signi(position.z)
+	if end==0 or end not in profile.gangway_ends:return 0.0
+	if absf(position.x)>.75:return 0.0
+	return smoothstep(join-.55,join+.15,absf(position.z))
+
+static func gangway_family(model: String) -> String:
+	return model.get_slice("_",0) if model.get_slice("_",0) in GANGWAY else ""
 static func doppler(source: Vector3, ear: Vector3, velocity: Vector3, receiver_velocity: Vector3) -> float:
 	var away := (source-ear).normalized()
 	return clampf((343.0+receiver_velocity.dot(away))/maxf(200,343.0+velocity.dot(away)),.65,1.5)
@@ -14,7 +32,8 @@ static func compartment(model: String, position: Vector3, pitch: float, doors: f
 	var exposure := .04 + (.46*window if open_stock else .03*window)
 	exposure=maxf(exposure,(0.0 if model=="wap7" else doors)*vestibule*.92)
 	var machinery := (1-smoothstep(5,7,end)) if model=="wap7" else 0.0
-	return {inside=true,exposure=clampf(exposure,0,1),room=lerpf(.055,.025,vestibule),model=model,position=position,machinery=machinery,vestibule=vestibule}
+	var gangway:=gangway_weight(model,position) if gangway_family(model)!="" else 0.0
+	return {inside=true,exposure=clampf(exposure,0,1),room=lerpf(lerpf(.055,.025,vestibule),.012,gangway),model=model,position=position,machinery=machinery,vestibule=vestibule,gangway=gangway}
 
 static func directional_cutoff(source: Vector3, ear: Vector3, forward: Vector3) -> float:
 	# Modest front/back coloration for headphones, not a measured HRTF.
@@ -28,6 +47,9 @@ static func response(space: Dictionary, own: bool, layer: String) -> Vector2:
 		return Vector2(plain.x*lerpf(1.0,1.45 if space.get("inside",false) else 1.7,bore),lerpf(plain.y,maxf(plain.y,5000),bore*.6))
 	if not space.get("inside",false):return Vector2(1,18000)
 	var open: float=space.exposure
+	if layer=="wind":
+		# Bellows gaps and footplates let the slipstream into an ICF gangway.
+		open=maxf(open,float(space.get("gangway",0.0))*float(GANGWAY.get(gangway_family(str(space.model)),[0,0,0.0])[2]))
 	var sealed: bool=str(space.model).begins_with("vb_")
 	var vestibule: float=space.get("vestibule",0.0) if str(space.model)!="wap7" else 0.0
 	if layer=="traction" and own:
@@ -36,7 +58,9 @@ static func response(space: Dictionary, own: bool, layer: String) -> Vector2:
 		# Thin end floors/bellows transmit the nearby pair of bogies more readily
 		# than a saloon. Keep their actual source distances and contact timing;
 		# a closed gangway is not an open side door or a new wind source.
-		return Vector2(lerpf(.72,1.0,open)*lerpf(1.0,1.5,vestibule),lerpf(lerpf(3300,8000,vestibule),16500,open))
+		var g: float=space.get("gangway",0.0)
+		var family: Array=GANGWAY.get(gangway_family(str(space.model)),[0.0,8000.0,0.0])
+		return Vector2(lerpf(.72,1.0,open)*lerpf(1.0,1.5,vestibule)*(1.0+family[0]*g),lerpf(lerpf(lerpf(3300,8000,vestibule),family[1],g),16500,open))
 	var response:=Vector2(lerpf(.12 if sealed else .20,1,open),lerpf(1050 if sealed else 1700,18000,open))
 	if layer=="wind":
 		# Airborne rush is sheltered by the occupied coach; rail impacts must
