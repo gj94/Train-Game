@@ -62,3 +62,25 @@ test('location distinguishes station yard and interstation pass', () => {
   assert.equal(locationAt(1400, stations).station, 'A');
   assert.deepEqual(locationAt(3000, stations), {station: '', location: 'Between Alpha and Beta'});
 });
+test('a train changing line (another chainage axis) cannot fabricate a pass or crossing', () => {
+  // The Kottayam line's axis starts 400 km up. A train arriving at Kayamkulam
+  // from it jumps from about 512 km to about 100 km of coast chainage.
+  const d = new TrafficEncounters();
+  d.sample([0, [row('coast', 150000), row('via', 512000)]]);
+  d.sample([2, [row('coast', 150050), row('via', 512060)]]);
+  d.sample([4, [row('coast', 150100), row('via', 99900)]]);
+  d.sample([6, [row('coast', 150150), row('via', 99960)]]);
+  d.sample([8, [row('coast', 150200), row('opposing', 512000, -1)]]);
+  d.sample([10, [row('coast', 150250), row('opposing', 99000, -1)]]);
+  assert.equal(d.events.length, 0);
+  // Straddling the junction (head on one axis, tail on the other) is not comparable either.
+  const s = new TrafficEncounters();
+  s.sample([0, [row('coast', 99000), ['via', 512700, 99950, 512400, 1]]]);
+  s.sample([2, [row('coast', 99050), ['via', 100000, 100100, 512500, 1]]]);
+  s.sample([4, [row('coast', 99100), row('via', 100300)]]);
+  assert.equal(s.events.length, 0);
+});
+test('locations between stations stay on one line', () => {
+  const stations = [{code: 'NCJ', name: 'Nagercoil Junction', s: 277329, half: 600}, {code: 'TRTR', name: 'Thrippunithura', s: 409130, half: 600}];
+  assert.equal(locationAt(402000, stations).location, 'Near Thrippunithura');
+});

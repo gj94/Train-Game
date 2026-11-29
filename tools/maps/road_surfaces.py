@@ -47,6 +47,21 @@ def station_walkway(tags, geometry, station_tree):
             and len(station_tree.query(geometry, predicate="intersects")) > 0)
 
 
+PASSES = 64
+# Scenery of the second line. A tile there replaces the coast's of the same key.
+INLAND = ROOT/"data/routes/kerala_inland"
+
+
+def tile_paths(source):
+    inland = {p.name: p for p in (INLAND/"tiles").glob("*.json")} if source == ROOT/"data/routes/kerala_coast" and INLAND.exists() else {}
+    return [p for p in sorted((source/"tiles").glob("*.json")) if p.name not in inland] + sorted(inland.values())
+
+
+def elevation_path(source, tx, tz):
+    path = source / f"elevation/{tx}_{tz}.bin"
+    return path if path.exists() or source != ROOT/"data/routes/kerala_coast" else INLAND / f"elevation/{tx}_{tz}.bin"
+
+
 class Ground:
     def __init__(self, context, source):
         self.source = source
@@ -71,7 +86,7 @@ class Ground:
     def dem(self, x, z):
         key = (math.floor(x/4096), math.floor(z/4096))
         if key not in self.tiles:
-            path = self.source / f"elevation/{key[0]}_{key[1]}.bin"
+            path = elevation_path(self.source, key[0], key[1])
             self.tiles[key] = path.read_bytes() if path.exists() else b""
         data = self.tiles[key]
         if not data:
@@ -209,7 +224,7 @@ def prepare(context, source, output, report_path, context_path):
     station_walkways = defaultdict(set)
     digest = hashlib.sha256()
     inputs = {}
-    paths = sorted((source/"tiles").glob("*.json"))
+    paths = tile_paths(source)
     for path in paths:
         tx, tz = map(int, path.stem.split("_"))
         # Include approach connections well outside the visible 220 m strip.
@@ -333,7 +348,9 @@ def prepare(context, source, output, report_path, context_path):
     water_edge_nodes = set()
     railway_edge_nodes = set()
     junction_nodes = set()
-    for iteration in range(16):
+    # Sixteen passes settled the coast alone; the hillier inland corridor
+    # (R71) chains more bridge approaches together.
+    for iteration in range(PASSES):
         extra = water_edge_seeds(edges, base, heights, waters, water_heights, water_tree)
         water_edge_nodes.update(extra)
         level_junctions = junction_seeds(aprons, base, heights, profile_boundaries)
@@ -342,6 +359,7 @@ def prepare(context, source, output, report_path, context_path):
             extra[node] = max(extra.get(node, -math.inf), height)
         railway = railway_edge_seeds(edges, base, rail_lifts, rail_tree, rail_heights, overhead_tree, overhead_heights)
         railway_edge_nodes.update(railway)
+        print(f"clearance pass {iteration+1}: {len(extra)} water/junction and {len(railway)} railway corrections", flush=True)
         if not extra and not railway:
             break
         for node, height in railway.items():
@@ -352,7 +370,7 @@ def prepare(context, source, output, report_path, context_path):
         heights = propagate(nodes, links, base, seeds)
         rail_lifts = propagate(nodes, links, base, rail_seeds)
     else:
-        raise RuntimeError("Road clearance constraints did not settle in sixteen passes; no profile was written.")
+        raise RuntimeError(f"Road clearance constraints did not settle in {PASSES} passes; no profile was written.")
     rows, biggest = [], 0
     for edge in edges:
         a, b = edge["a"], edge["b"]
@@ -362,7 +380,7 @@ def prepare(context, source, output, report_path, context_path):
         biggest = max(biggest, ha-base[a], hb-base[b])
         rows.append([edge["way"], *nodes[a], round(ha,4), *nodes[b], round(hb,4), int(edge.get("structure", False))])
     for tx, tz in ground.tiles:
-        path = source / f"elevation/{tx}_{tz}.bin"
+        path = elevation_path(source, tx, tz)
         inputs[path.relative_to(ROOT).as_posix()] = file_digest(path) if path.exists() else None
     for name in ["tools/maps/road_surfaces.py", "tools/maps/road_network.py", "tools/export_scenery_context.gd", "game/geographic_data.gd",
                  "game/geographic_scenery_chunk.gd",
@@ -376,7 +394,8 @@ def prepare(context, source, output, report_path, context_path):
         inputs[name] = file_digest(ROOT/name)
     result = dict(revision=1, source_sha256=digest.hexdigest(), grade=GRADE,
                   context_sha256=file_digest(context_path), inputs=inputs,
-                  tile_names_sha256=hashlib.sha256("\n".join(p.name for p in paths).encode()).hexdigest(),
+                  tile_names_sha256=hashlib.sha256("\n".join(sorted(p.name for p in (source/"tiles").glob("*.json"))).encode()).hexdigest(),
+                  inland_tile_names_sha256=hashlib.sha256("\n".join(sorted(p.name for p in (INLAND/"tiles").glob("*.json"))).encode()).hexdigest(),
                   note="OSM/SRTM rendering reconstruction; no railway/simulation inputs changed",
                   station_pedestrian_ways=sorted(station_walkways),
                   support_posts=sorted({(round(o[key][0],3),round(o[key][1],3))

@@ -10,7 +10,7 @@ const sha=b=>createHash('sha256').update(b).digest('hex');
 const variants=[
   // Only the latest day ships (Nov 2026, station crossovers): lively overtake-led
   // day, complete and safe, waits recorded not gated. Older days are retired.
-  {id:'overtakes_v2',folder:'data/timetables/overtakes_v2',count:190,mode:'predictive',pack:OVERTAKE_PACK,lively:true},
+  {id:'overtakes_v2',folder:'data/timetables/overtakes_v2',count:218,mode:'predictive',pack:OVERTAKE_PACK,lively:true},
 ];
 const requested=process.argv.find(a=>a.startsWith('--day='))?.slice(6);
 if(requested)assert.ok(variants.some(v=>v.id===requested),'Unknown alternate operating day');

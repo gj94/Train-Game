@@ -78,6 +78,9 @@ var _coast_end:=0.0
 func _d(x: float) -> float:
 	return preload("res://sim/line_frames.gd").strip(_frames,_coast_end,x)
 
+func _strip_start() -> float:
+	return _coast_end+preload("res://sim/line_frames.gd").STRIP_GAP
+
 func _s(edge: String,position_m: float) -> float:
 	return lerpf(_edges[edge].start,_edges[edge].end,position_m/world.graph.edges[edge].length)
 
@@ -170,7 +173,17 @@ func _draw() -> void:
 	for s in range(floori((center_s-span*.5)/tick),ceili((center_s+span*.5)/tick)+1):
 		var p:=_p(s*tick)
 		draw_line(Vector2(p.x,0),Vector2(p.x,size.y-56),Color("#152635"))
-		_text(Vector2(p.x+5,size.y-67),"%.1f km" % ((s*tick-full_start)/1000),RAIL,11)
+		var km: float=(s*tick-full_start)/1000
+		# On the second line's strip, kilometres count from Ernakulam along it.
+		if not _frames.is_empty() and s*tick>=_strip_start()-1.0:km=(s*tick-_strip_start()+float(world.scenery.lines[0].get("km_offset",0.0)))/1000
+		elif not _frames.is_empty() and s*tick>_coast_end+500.0:continue
+		_text(Vector2(p.x+5,size.y-67),"%.1f km" % km,RAIL,11)
+	if not _frames.is_empty():
+		# The strip's ends are junctions with the coast line, drawn elsewhere.
+		var from:=_p(_strip_start());var to:=_p(_strip_start()+float(_frames[0].length))
+		var name: String=str(world.scenery.lines[0].get("name","Second line"))
+		if from.x>-260 and from.x<size.x:_text(Vector2(maxf(8,from.x-4),size.y*.48-92),"From Ernakulam Jn (north end)  ·  "+name,RAIL,12)
+		if to.x>0 and to.x<size.x+200:_text(Vector2(minf(size.x-170,to.x-150),size.y*.48+104),"To Kayamkulam Jn",RAIL,12)
 	var reserved:={}
 	var preview:={}
 	for sig in world.signals.values():

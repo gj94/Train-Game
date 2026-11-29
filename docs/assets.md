@@ -436,3 +436,14 @@ licence is inferred. Its reference photos are not in the repo and nothing photog
 is bundled; only the converted geometry, PBR colours and the repo's own generated
 detail textures are. See
 `amrit-bharat.md`.
+
+2026-11-30 Kottayam line (R71): `data/routes/kerala_coast/lines/kottayam.json` and
+`data/routes/kerala_inland/tiles/*.json` are adapted OpenStreetMap databases,
+**© OpenStreetMap contributors, ODbL 1.0**, from the same Geofabrik Southern Zone
+2026-10-06 extract as the coast (MD5 `3abbf0e71cd2e79efbc8ed58d85c4468`). Terrain in
+`data/routes/kerala_inland/elevation` is NASA/USGS SRTM GL1 (public domain), tiles
+N09E076 and N09E077. Station names, platform counts and official kilometres are facts
+from the user's [gj94/route-research-](https://github.com/gj94/route-research-) notes
+(India Rail Info, Southern Railway maps); station roads and junction approaches are
+reconstructed. No imagery, tiles or third-party artwork were added. See
+`docs/kottayam-line.md` and the two data folders' READMEs.

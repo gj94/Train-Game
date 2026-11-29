@@ -53,6 +53,11 @@ func run() -> void:
 		["bridge_pamba",base+91815.0,"D",-240.0,-80.0,30.0,60.0,0.0],
 		["kayamkulam_junction",base+length-250.0,"D",-320.0,-60.0,60.0,200.0,0.0],
 		["kayamkulam_junction_cab",base+length-420.0,"D",0.0,0.0,3.0,150.0,2.5]]
+	if "sweep" in only:
+		# A driver's-eye frame every few kilometres, to spot gaps and glitches.
+		views.clear();only.clear()
+		for metres in range(1500,int(length)-1000,6000):
+			views.append(["sweep_%03d" % int(metres/1000),base+float(metres),"D",0.0,0.0,3.2,160.0,2.4])
 	for view: Array in views:
 		if not only.is_empty() and view[0] not in only:continue
 		var found:=edge_at(view[1],view[2])

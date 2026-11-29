@@ -13,6 +13,9 @@ export async function verifyRoadSurfaces(root, data, contextPath) {
   assert(data.inputs && Object.keys(data.inputs).length, 'Missing road-profile input hashes. Regenerate road surfaces.');
   const tileNames = (await readdir(join(root, 'data/routes/kerala_coast/tiles'))).filter(n => n.endsWith('.json')).sort();
   assert.equal(sha(tileNames.join('\n')), data.tile_names_sha256, 'Scenery tile inventory changed. Regenerate road surfaces.');
+  // Second line (R71): its own tile folder, same rule.
+  const inlandNames = (await readdir(join(root, 'data/routes/kerala_inland/tiles'))).filter(n => n.endsWith('.json')).sort();
+  assert.equal(sha(inlandNames.join('\n')), data.inland_tile_names_sha256, 'Inland scenery tile inventory changed. Regenerate road surfaces.');
   const context = await readFile(contextPath);
   assert.equal(sha(normalized(context, contextPath)), data.context_sha256, 'Rendered railway/precinct geometry changed. Regenerate road surfaces.');
   for (const [path, hash] of Object.entries(data.inputs)) {

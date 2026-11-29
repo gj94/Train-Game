@@ -21,8 +21,10 @@ Full design: `docs/design-brief.md`. Current state: `docs/progress.md`.
 - PowerShell execution policy blocks `npm.ps1`/`npx.ps1`; call `npm.cmd` / `npx.cmd` instead.
 
 Fresh launches open Home, with journeys, saved games, time exploration and settings.
-Only one operating day ships: Coastal Overtakes (190 services, Predictive V2
-dispatcher); the service browser defaults to K1. Every platform at a double-line
+Only one operating day ships: Kerala Overtakes (218 services on both lines,
+Predictive V2 dispatcher); the service browser defaults to K1. The map has two
+lines since R71: the coast line and Ernakulam–Kottayam–Kayamkulam
+(`docs/kottayam-line.md`); `Kerala.branch_lines = false` builds the coast alone. Every platform at a double-line
 station is reachable from both lines through station crossovers
 (`docs/station-crossovers.md`). Prepared service departures and the
 five-minute baseline browser are described in `docs/service-selection.md`.

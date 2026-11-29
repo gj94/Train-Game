@@ -62,6 +62,13 @@ func run() -> void:
 			p95_ms=snappedf(sorted[int(sorted.size() * .95)], .001), p99_ms=snappedf(sorted[int(sorted.size() * .99)], .001),
 			worst_ms=snappedf(sorted[-1], .01), simulated_per_wall_second=snappedf(steps / 60.0 / wall, .1),
 			micro_ms_per_train=snappedf(mean * 1000.0 / maxi(1, active), .1), events=w.events.size()}
+		# Where the time goes: a second, profiled pass (its own timer calls cost
+		# a little, so shares are indicative, not additive with the figures above).
+		w.profile_enabled = true; w.profile_usec = {}
+		for i in 1200: w.step(1.0 / 60.0)
+		var shares := {}
+		for phase: String in w.profile_usec: shares[phase] = snappedf(float(w.profile_usec[phase]) / 1000.0 / 1200.0, .001)
+		run.profile_ms_per_step = shares
 		report.runs.append(run)
 		print("RUN ", JSON.stringify(run))
 	FileAccess.open(output, FileAccess.WRITE).store_string(JSON.stringify(report, "\t") + "\n")

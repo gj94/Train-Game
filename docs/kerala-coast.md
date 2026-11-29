@@ -6,6 +6,9 @@ Alappuzha, then Kayamkulam, Kollam, Thiruvananthapuram Central and Nagercoil.
 The full alignment is 278.048 km including terminal approaches; station centres
 are 276.585 km apart. It is not compressed. There are 56 mapped station locations.
 
+**Since R71 the map has a second line:** Ernakulam–Kottayam–Kayamkulam, 112.8 km and
+17 more stations. See `docs/kottayam-line.md`. This page describes the coast line.
+
 ## Driving and exploring
 
 The route is **mixed single and double line**, not single throughout. Current

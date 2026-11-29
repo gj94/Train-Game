@@ -11,7 +11,7 @@ An authored operating day built around passing, on the predictive (V2) dispatche
 | Mail / express | Long-distance via Alappuzha, Thiruvananthapuram–south workings, Ernakulam–Thiruvananthapuram intercities, and via-Kottayam expresses. |
 | Locals / MEMU | K1 (all stations, Ernakulam–Nagercoil, about 06:00), plus peak MEMUs on Ernakulam–Kayamkulam, Kayamkulam–Kollam, Kayamkulam/Kollam–Thiruvananthapuram and Thiruvananthapuram–Nagercoil. |
 
-The Kottayam line is not on the map. Trains that would run via Kottayam join the coast line at Kayamkulam, so they start or end there and share the double line to Thiruvananthapuram. Their journey names say "via Kottayam".
+Since R71 the Kottayam line is on the map (`docs/kottayam-line.md`). Trains via Kottayam run from Ernakulam through Kottayam to Kayamkulam and on south; their journey names say "via Kottayam". Before R71 they started or ended at Kayamkulam. See "R71: both lines" below.
 
 The day is authored for the game and is not a published Indian Railways timetable. Vande Bharat through running beyond Thiruvananthapuram is fictional.
 
@@ -82,6 +82,30 @@ path. New services are appended to the pattern, so existing train numbers (K1,
 V001–V008 …) are unchanged.
 
 Running times are calibrated on measured trial runs: unimpeded trains needed about 0.85 of the old shared allowance. The booking uses 0.9, keeping a small recovery margin.
+
+## R71: both lines
+
+The day now has **218 services, 66 of them via Kottayam**:
+
+| Group | Pattern |
+|---|---|
+| Express / superfast via Kottayam | The 19 pairs that used to appear at Kayamkulam now start or end at Ernakulam and run the whole line. Southbound ones leave Ernakulam 90–105 minutes before their old Kayamkulam time, so they keep their slots south of Kayamkulam. |
+| Amrit Bharat Express via Kottayam | 2 pairs, Ernakulam–Thiruvananthapuram, on the Amrit Bharat push-pull rake. |
+| Kottayam MEMUs | Ernakulam–Kottayam (5 pairs), Kottayam–Kollam (4 pairs), Ernakulam–Kayamkulam via Kottayam (3 pairs). All stations. |
+| Coast line | Unchanged pattern: 6 Vande Bharat pairs, superfasts, mails, intercities and locals via Alappuzha. |
+
+Calls via Kottayam: expresses at Tripunithura, Piravom Road, Ettumanur, Kottayam, Changanassery, Tiruvalla, Chengannur and Mavelikara; superfasts at Kottayam, Tiruvalla and Chengannur.
+
+A train via Kottayam leaves Ernakulam from the north end and reverses sense there. In a service file its Ernakulam stop has the opposite `direction` to its other stops.
+
+**No Kottayam-line Vande Bharat and no trains from the north via Kottayam yet.** Every Vande Bharat still runs portal to portal on the coast. Trains from beyond Ernakulam cannot reach the Kottayam line without reversing; the chord that lets them skip Ernakulam Junction comes with the line to Shoranur.
+
+The planner (`path_planner.gd`) gained three things for this:
+- a train may list every station on its path instead of running between two chainages;
+- a hop through a junction is timed on the second line's own axis;
+- two trains that ran by different lines between shared stations are not counted as having overtaken each other.
+
+New train numbers are appended, so K1 and every earlier number keep their trains. K1 now leaves at 06:20.
 
 ## Rebuilding
 

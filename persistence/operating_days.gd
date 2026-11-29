@@ -4,8 +4,8 @@ extends RefCounted
 ## Predictive V2 dispatcher. Older days were retired with the station crossovers;
 ## their data and authoring tools remain in git history.
 const DAYS := [
-	{id="overtakes_v2",name="Coastal Overtakes 190",description="A busy day built around passing: locals, MEMUs and mails are booked into loops while expresses and Vande Bharats go by. Every platform serves both lines through station crossovers. Six Vande Bharat pairs run the whole line, beyond Ernakulam to beyond Nagercoil, on a clear road, and trains via Kottayam join at Kayamkulam. Long booked waits are part of the timetable; your driving changes the outcome.",
-		starts="res://data/timetables/overtakes_v2/starts",times="res://data/timetables/overtakes_v2/times",count=190,dispatcher="predictive"}]
+	{id="overtakes_v2",name="Kerala Overtakes 218",description="A busy day on both lines, built around passing: locals, MEMUs and mails are booked into loops while expresses and Vande Bharats go by. Sixty-six trains run via Kottayam, from Ernakulam through Kottayam to Kayamkulam and on south, including four Amrit Bharat expresses and the line's own MEMUs. Six Vande Bharat pairs run the whole coast line, beyond Ernakulam to beyond Nagercoil, on a clear road. Long booked waits are part of the timetable; your driving changes the outcome.",
+		starts="res://data/timetables/overtakes_v2/starts",times="res://data/timetables/overtakes_v2/times",count=218,dispatcher="predictive"}]
 
 static func index_of(id: String) -> int:
 	for i in DAYS.size():
