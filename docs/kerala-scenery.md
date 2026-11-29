@@ -133,3 +133,14 @@ KUMM 1,600 m 13.9 → 8.8, TUVR 700 m 8.4 → 11.0 (infill houses), TUVR 1,600 m
 10.2 → 7.9. Extra full-mesh palms beside the line were tried and dropped
 (+6.7 ms at TUVR). Broadleaf trees are about 63k triangles, palms 10k.
 Tests: `tests/test_kerala_homesteads.gd`.
+
+## Ground and undergrowth (29 November 2026)
+
+`geographic_ground.gdshader`: bare ground is grey-beige coastal sand (the laterite
+texture's luminance, so its grain stays without red blotches); red laterite only in
+broad patches and on cut faces. Garden-floor clumps of dark leaf litter, and canopy
+shade mottling from 110 m (past the sun-shadow range, where the ground was evenly
+lit lawn) until the far canopy blend at 700 m. Values are scaled to the ground's
+real albedo (~0.1); brighter "dark" litter washed the land beige in early tries.
+Undergrowth: 4,200 attempts (was 2,200), the extra ones only 12–65 m from the line.
+Cost: ~+0.3 ms GPU at 1600×900 (same four views as above).

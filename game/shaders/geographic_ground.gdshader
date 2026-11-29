@@ -32,7 +32,17 @@ void fragment(){
  float litter=smoothstep(.45,.75,detail*.55+patches*.45);
  vegetation=mix(vegetation,vec3(dot(vegetation,vec3(.299,.587,.114))),.24)*.86;
  vegetation=mix(vegetation,vegetation*vec3(1.18,.96,.66),litter*.45);
- ALBEDO=mix(vegetation,soil*vec3(.39,.35,.27),bare);
+ // Kerala coastal lowland soil is grey-beige sand under the home gardens; red
+ // laterite shows only in occasional broad patches (and on cut faces below).
+ // Using the laterite texture's luminance keeps its grain without red blotches.
+ float soil_grain=dot(soil,vec3(.299,.587,.114));
+ vec3 sand=vec3(.155,.140,.110)*mix(.8,1.15,clamp(soil_grain*2.2,0.0,1.0));
+ float laterite_patch=smoothstep(.62,.80,broad);
+ vec3 ground_soil=mix(sand,soil*vec3(.39,.35,.27)*1.15,laterite_patch);
+ // Shaded garden floor: dark leaf litter and moss in irregular clumps.
+ float garden=smoothstep(.42,.70,texture(macro_noise,uv/21.0+vec2(.57,.13)).r);
+ vegetation=mix(vegetation,mix(vec3(.050,.046,.028),vec3(.085,.070,.042),detail),garden*.45);
+ ALBEDO=mix(vegetation,ground_soil,bare);
  NORMAL_MAP=mix(texture(grass_normal,uv).rgb,texture(soil_normal,uv*.7).rgb,bare);
  // Laterite cut faces (vertex alpha >= .98): project the soil texture side-on
  // and add the horizontal banding of weathered laterite.
@@ -57,6 +67,13 @@ void fragment(){
   ALBEDO=mix(laterite,vegetation*.8,cover);
   NORMAL_MAP=mix(texture(soil_normal,face_uv).rgb,texture(grass_normal,face_uv).rgb,cover);
   bare=1.0-cover;
+ }
+ // Past the sun-shadow range the ground is lit evenly and reads as lawn. Mottle
+ // it with canopy shade at the scale of tree clumps until the far canopy takes over.
+ float mid=smoothstep(110.0,240.0,eye_distance)*(1.0-smoothstep(700.0,1400.0,eye_distance));
+ if(mid>0.0){
+  float shade=smoothstep(.40,.72,texture(macro_noise,uv/9.0+vec2(.21,.83)).r*.65+broad*.35);
+  ALBEDO*=1.0-mid*shade*.38;
  }
  // Beyond the planted band, read the land as home-garden canopy seen from afar,
  // matching the distant-hills colours (game/geographic_horizon.gd).

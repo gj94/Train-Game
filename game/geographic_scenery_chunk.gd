@@ -43,6 +43,7 @@ var water_bank_roads
 
 const Homesteads := preload("res://game/kerala_homesteads.gd")
 const PLANTING_ATTEMPTS := 3200
+const UNDERGROWTH_ATTEMPTS := 4200
 func _init(data, shared_materials: Dictionary, shared_assets) -> void:
 	geo=data
 	materials=shared_materials
@@ -510,7 +511,9 @@ func _planting() -> void:
 		var scale:=rng.randf_range(.72,1.28)
 		library.place(choice,p,rng.randf()*TAU,Vector3.ONE*scale)
 	_outer_canopy(2400)
-	for i in 2200:
+	# Undergrowth: the extra attempts (past 2200) fill only the 12-65 m strip
+	# beside the line, which otherwise reads as mown lawn from the cab.
+	for i in UNDERGROWTH_ATTEMPTS:
 		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
 		var kind:=_class_at(p.x,p.z)
 		if kind in [5,6,7,8,4]: continue
@@ -518,6 +521,7 @@ func _planting() -> void:
 		if StationSites.contains(geo.station_sites,p.x+origin.x,p.z+origin.z,2):continue
 		var rail: Dictionary=geo.nearest_rail(p.x+origin.x,p.z+origin.z)
 		if rail.distance<8 or rail.distance>130:continue
+		if i>=2200 and (rail.distance<12 or rail.distance>65):continue
 		if geo.vegetation_clearance!=null and not geo.vegetation_clearance.clear(Vector2(p.x+origin.x,p.z+origin.z),2.5):continue
 		if not occupancy.clear(Vector2(p.x,p.z),2.5) or _near_mapped_rail(Vector2(p.x,p.z),5):continue
 		p.y=preload("res://game/geographic_planting_site.gd").height(self,Vector2(p.x,p.z),.35)
