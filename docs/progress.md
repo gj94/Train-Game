@@ -6,7 +6,9 @@
 - B (ground and undergrowth) done: coastal sand instead of red blotches, leaf-litter clumps, mid-distance canopy shade, denser undergrowth beside the line (~+0.3 ms). See `docs/kerala-scenery.md`.
 - C (lineside furniture) done: kilometre posts, signal location boxes, OHE mast number plates. See `docs/kerala-scenery.md`.
 - D (lanes) done: compound walls with gates, electricity poles and lines, parked motorcycles along lanes. Road surfaces/markings were already in place; OSM corner angularity unchanged.
-- Playtest (next build): ride ERS-KYJ and around TUVR; walk a lane at a stop; read km posts and mast plates from the cab; ground colour from cab and free camera; look for houses on lanes, gardens, tree pop-in at ~95 m, and any house on a road, track or platform.
+- E (station life) done: grouped waiting crowd with luggage and bench sitters, shared with walking navigation.
+- `check_walking_playable --kerala` fails 3 checks (passenger acoustics from seat, aisle LS movement, keyboard brake vs controller power) both with and without today's camera and crowd changes: older, not investigated yet.
+- Playtest (next build): ride ERS-KYJ and around TUVR; step off at KYJ and walk among the waiting crowd; walk a lane at a stop; read km posts and mast plates from the cab; ground colour from cab and free camera; look for houses on lanes, gardens, tree pop-in at ~95 m, and any house on a road, track or platform.
 
 ## 29 November 2026 - TSW-style Xbox camera controls (local, no build)
 

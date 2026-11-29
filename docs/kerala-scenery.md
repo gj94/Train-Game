@@ -168,3 +168,16 @@ inside each low house's plot along its lane, split by a 3.2 m gate between two
 pillars; a motorcycle behind about one gate in four. Walls need dry, flat, clear
 ground and keep 1.2 m from the house. Ten tiles around ERS at start: 462 wall runs,
 376 poles, 14 motorcycles. Cost +0.2–0.8 ms GPU at 1600×900.
+
+## Station life: waiting crowd, luggage, bench sitters (29 November 2026)
+
+`game/platform_crowd_plan.gd` plans each platform surface once (island platforms
+are deduplicated): 12 groups (26 at major stations, +6 on platforms 6 m wide) of
+1–4 people, mostly under the shelter, standing between the yellow line and 0.35 m
+short of the centre-line columns (rear band too on platforms ≥4.4 m), facing the
+track with some turned to each other; about half the groups have one or two bags;
+seated passengers on the open-platform benches. The renderer and the walker's
+`platform_navigation.gd` read the same plan, so the people you see are the people
+you cannot walk through (previously navigation blocked different, random spots).
+Route total over 600 people; GPU cost unchanged within noise.
+Tests: `tests/test_platform_crowd.gd`.

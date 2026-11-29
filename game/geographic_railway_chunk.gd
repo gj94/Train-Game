@@ -139,17 +139,28 @@ func build_station(index: int) -> Dictionary:
 
 	var context:=Context.new(); context.root=root
 	var props:=Library.new(context); props.meshes=assets.meshes; props.finishes=assets.finishes;props.impostors=assets.impostors
-	var rng:=RandomNumberGenerator.new(); rng.seed=hash(station.code)
+	# Waiting crowd, luggage and bench sitters from the shared plan (the walker's
+	# platform navigation blocks exactly these positions).
+	var crowd: Dictionary=preload("res://game/platform_crowd_plan.gd").plan(graph,station)
+	for eid in crowd:
+		var detail: Dictionary=station.platform_details[eid]
+		var side: float=detail.platform_side
+		for item in crowd[eid]:
+			var forward:=graph.tangent(eid,item.s,1)
+			var across_dir:=forward.cross(Vector3.UP)
+			var out:=across_dir*side
+			var at: Vector3=graph.position_relative(eid,item.s,origin)+out*(2.02+detail.platform_width*.5+item.across)+Vector3.UP*1.27
+			var d: Vector3=-across_dir if item.get("seated",false) else forward*cos(item.angle)+out*sin(item.angle)
+			props.place(item.kind,at+(Vector3.UP*.0 if not item.get("seated",false) else Vector3.UP*-.02),atan2(d.x,d.z)+PI)
+			for bag in item.bags:
+				var bf:=graph.tangent(eid,bag.s,1)
+				var bp: Vector3=graph.position_relative(eid,bag.s,origin)+bf.cross(Vector3.UP)*side*(2.02+detail.platform_width*.5+bag.across)+Vector3.UP*(1.27+bag.size.y*.5)
+				batch.box("furniture",bp,bag.size,bag.colour,Basis.looking_at(bf))
 	for eid in station.platform_tracks:
 		var edge: Dictionary=graph.edges[eid]
 		var detail: Dictionary=station.platform_details[eid]
 		if detail.platform_width<=0:continue
 		var side: float=detail.platform_side
-		for i in (8 if station.major else 4):
-			var s: float=edge.length*.5+(-160+i*38 if station.major else -75+i*45)
-			var forward:=graph.tangent(eid,s,1)
-			var at:=graph.position_relative(eid,s,origin)+forward.cross(Vector3.UP)*side*(2.02+maxf(.8,detail.platform_width-.9))+Vector3.UP*1.27
-			props.place(["passenger_man","passenger_sari","passenger_phone","passenger_sari_blue"][i%4],at,rng.randf()*TAU)
 		var at:=graph.position_relative(eid,edge.length*.5-110,origin)
 		var forward:=graph.tangent(eid,edge.length*.5-110,1)
 		if detail.platform_width>=4.4:
