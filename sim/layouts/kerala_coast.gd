@@ -145,6 +145,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		var all: Dictionary=merged()
 		data=all.route.duplicate(false)
 		station_operations=all.stations
+		operations.stations=station_operations
 		signs=signs.duplicate();signs.merge(all.signs)
 		line_start=data.line_start
 		branch=all.line
@@ -196,6 +197,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 			ladder_length=maxf(ladder_length,length)
 		st.yard_half=maxf(520.0+ladder_length,station_operations[i].get("minimum_yard_half",0.0))
 		st.platform_details={}
+		st.adjacent_tracks=adjacent[st.code]
 		w.stations.append(st)
 		by_code[st.code]=st
 		_station(w,st,i)

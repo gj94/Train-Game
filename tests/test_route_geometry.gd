@@ -48,10 +48,15 @@ func test_ladder_transitions_are_long_enough_for_lateral_displacement():
 func test_double_running_lines_keep_their_physical_sides():
 	var route=layout()
 	var paired:={}
+	var on_line:={}
+	for station in world().stations:on_line[station.code]=station.has("line")
 	for section in route.data.sections:
 		if section.tracks!=2:continue
 		if section.up_offset-section.down_offset<4.2:return "Pinched double line "+section.a+"–"+section.b
-		paired[section.a]=true;paired[section.b]=true
+		# A junction station keeps its own line's sides: the second line joins
+		# through a junction outside its roads.
+		for code in [section.a,section.b]:
+			if section.has("line")==on_line[code]:paired[code]=true
 	for station in world().stations:
 		if not paired.has(station.code):continue
 		var roads: Array=station.operating_roads

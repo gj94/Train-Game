@@ -2,6 +2,7 @@ extends RefCounted
 ## Geographic dispatch decisions use actual progress, booked departure and priority.
 ## They only choose/withhold ordinary interlocked routes, never override protection.
 const Precedence := preload("res://sim/precedence.gd")
+const Frames := preload("res://sim/line_frames.gd")
 const LOOKAHEAD_SECONDS := 240.0
 const MAX_HOLD_ETA := 300.0
 const STATION_WAIT_TARGET := 600.0
@@ -46,12 +47,14 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary) -> Dictionary:
 	var direction: int=t.path[0].dir
 	var own_eta:=eta(w,t,st.s)
 	var at:=chainage(w,t)
+	var frames: Array=w.scenery.get("frames",[])
+	var st_at: float=Frames.seen(frames,st.s,at)
 	var best:={}
 	var best_eta:=INF
 	var waited:=ready_wait(w,t,st.code)
 	for other: Train in w.active_trains():
 		if other==t or other.service_complete:continue
-		var other_at:=chainage(w,other)
+		var other_at:=Frames.seen(frames,chainage(w,other),at)
 		var other_eta:=eta(w,other,st.s)
 		if other_eta>best_eta:continue
 		var opposing: bool=other.path[0].dir!=direction
@@ -64,10 +67,8 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary) -> Dictionary:
 			if own_eta>other_eta+10.0:continue # the first arrival takes the loop
 			if w.dispatch_holds.get(other.id,{}).get("station","")==st.code:continue
 			# Crossing applies only where the onward approach is single line.
-			var sections: Array=w.scenery.route.sections
-			var index: int=w.stations.find(st)+(0 if direction==1 else -1)
-			if index<0 or index>=sections.size() or sections[index].tracks!=1:continue
-			if (other_at-st.s)*direction<500:continue # already in/past this station
+			if Frames.tracks_beyond(w,st,direction)!=1:continue
+			if (other_at-st_at)*direction<500:continue # already in/past this station
 		var window:=LOOKAHEAD_SECONDS
 		if not opposing:
 			var forecast: int=w.dispatcher().predictive.choice(w,t,other,st) if w.dispatcher().predictive.enabled else -1
@@ -90,11 +91,10 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary) -> Dictionary:
 
 static func next_loop(w: RailWorld,st: Dictionary,direction: int) -> Dictionary:
 	# The next station beyond st where a same-direction train can be sidelined.
-	var index: int=w.stations.find(st)+direction
-	while index>=0 and index<w.stations.size():
-		var next: Dictionary=w.stations[index]
+	var next: Dictionary=Frames.neighbour(w,st,direction)
+	while not next.is_empty():
 		if not next.get("through_halt",false) and (next.platform_tracks.size()>=3 or _single_both(w,next)):return next
-		index+=direction
+		next=Frames.neighbour(w,next,direction)
 	return {}
 
 static func _catches_before_next_loop(w: RailWorld,t: Train,other: Train,st: Dictionary) -> bool:
@@ -111,12 +111,11 @@ static func _crossing_window(w: RailWorld,t: Train,other: Train,st: Dictionary) 
 	# A single-line meet must be considered across the entire next section, not
 	# just a four-minute radius. Otherwise the first arrival takes the main and
 	# is trapped there when its opposing train has a long approach through halts.
-	var index: int=w.stations.find(st)+t.path[0].dir
-	while index>=0 and index<w.stations.size():
-		var next: Dictionary=w.stations[index]
+	var next: Dictionary=Frames.neighbour(w,st,t.path[0].dir)
+	while not next.is_empty():
 		if not next.get("through_halt",false):
 			return maxf(LOOKAHEAD_SECONDS,absf(next.s-st.s)/minf(t.max_speed,other.max_speed)+120)
-		index+=t.path[0].dir
+		next=Frames.neighbour(w,next,t.path[0].dir)
 	return LOOKAHEAD_SECONDS
 
 static func update(w: RailWorld) -> void:
@@ -139,7 +138,7 @@ static func update(w: RailWorld) -> void:
 			# after its head leaves the station but before its whole train clears.
 			hold.created=hold.get("created",w.time)
 			hold.arrived=hold.get("arrived",false) or station(w,other.path[0].edge).get("code","")==hold.station
-		var passed: bool=(chainage(w,other)-hold.chainage)*other.path[0].dir>other.length+500
+		var passed: bool=(chainage(w,other)-Frames.seen(w.scenery.get("frames",[]),hold.chainage,chainage(w,other)))*other.path[0].dir>other.length+500
 		var withdrawn: bool=eta(w,other,hold.chainage)>maxf(MAX_HOLD_ETA,hold.get("window",0.0)+60.0)
 		if hold.kind=="overtake" and w.dispatcher().predictive.enabled and w.dispatcher().predictive.maintains(w,t,hold):withdrawn=false
 		if withdrawn and hold.kind=="crossing":
@@ -167,7 +166,7 @@ static func update(w: RailWorld) -> void:
 static func _passing_road_available(w: RailWorld,other: Train,st: Dictionary,held_edge: String) -> bool:
 	var occ:=w.occupancy()
 	var direction: int=other.path[0].dir
-	var approach: float=(st.s-chainage(w,other))*direction
+	var approach: float=(Frames.seen(w.scenery.get("frames",[]),st.s,chainage(w,other))-chainage(w,other))*direction
 	var future=w.dispatcher().future_clearances
 	# The passing train runs through on its own side: crossing over to the
 	# opposite line's roads would block the other main and crawl at 30 km/h.
@@ -192,9 +191,7 @@ static func overtake_in_progress(w: RailWorld, hold: Dictionary) -> bool:
 	return true
 
 static func _single_both(w: RailWorld,st: Dictionary) -> bool:
-	var index: int=w.stations.find(st)
-	var sections: Array=w.scenery.route.sections
-	return (index==0 or sections[index-1].tracks==1) and (index==sections.size() or sections[index].tracks==1)
+	return Frames.tracks_beyond(w,st,-1)<2 and Frames.tracks_beyond(w,st,1)<2
 
 static func hold_reason(w: RailWorld,t: Train,approaching: bool=false) -> String:
 	if approaching and t.timetable!=null and t.timetable.missed_stop:

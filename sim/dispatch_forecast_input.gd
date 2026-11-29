@@ -4,7 +4,7 @@ extends RefCounted
 const Berths:=preload("res://sim/berth_clearance.gd")
 
 static func topology(w: RailWorld) -> Dictionary:
-	var result:={edges={},stations=[]}
+	var result:={edges={},stations=[],frames=w.scenery.get("frames",[])}
 	for id: String in w.graph.edges:
 		if w.depots.has(id):continue
 		var e: Dictionary=w.graph.edges[id];var adjacent:={"1":[],"-1":[]}
@@ -37,9 +37,11 @@ static func chainage(w: RailWorld,t: Train) -> float:
 
 static func train(w: RailWorld,t: Train) -> Dictionary:
 	var tt=t.timetable;var calls:=[]
+	# Calls on another line are expressed on this train's present axis.
+	var frames: Array=w.scenery.get("frames",[]);var here:=chainage(w,t)
 	for i in range(tt.index+(1 if tt.at_stop else 0),tt.stops.size()):
 		var stop: Dictionary=tt.stops[i];var e: Dictionary=w.graph.edges[stop.block]
-		calls.append({code=str(stop.block).get_slice("_P",0),road=stop.block,s=stop.s,chainage=lerpf(e.get("chainage_start",0.0),e.get("chainage_end",0.0),stop.s/e.length),
+		calls.append({code=str(stop.block).get_slice("_P",0),road=stop.block,s=stop.s,chainage=preload("res://sim/line_frames.gd").seen(frames,lerpf(e.get("chainage_start",0.0),e.get("chainage_end",0.0),stop.s/e.length),here),
 			arrival=tt.planned_arrival(i),departure=tt.planned_departure(i),dwell=stop.dwell_minutes*60,final=i==tt.stops.size()-1})
 	var tail:=[];var behind: float=t.head_s if t.path[0].dir==1 else w.graph.edges[t.path[0].edge].length-t.head_s
 	for part: Dictionary in t.path.slice(1):

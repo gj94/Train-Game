@@ -163,7 +163,7 @@ func _working_reaches(w,t: Train,destination: Dictionary) -> bool:
 		if int(stop.direction)!=direction:return false
 		if stop.block in destination.platform_tracks:return true
 		var edge: Dictionary=w.graph.edges[stop.block]
-		var at: float=lerpf(edge.get("chainage_start",0),edge.get("chainage_end",0),stop.s/edge.length)
+		var at: float=preload("res://sim/line_frames.gd").seen(w.scenery.get("frames",[]),lerpf(edge.get("chainage_start",0),edge.get("chainage_end",0),stop.s/edge.length),float(destination.s))
 		if (at-float(destination.s))*direction>0:return true
 	return false
 

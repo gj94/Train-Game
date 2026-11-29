@@ -112,7 +112,7 @@ func arrival(train: Dictionary, road: String, at_s: float, stop: bool, cautious:
 	var leg_train:=train.duplicate(false)
 	if train.get("at_stop",false):clock=maxf(clock,train.release)+train.get("departure_allowance",5.0)
 	var target: Dictionary=topology.edges[road]
-	var target_chainage: float=lerpf(target.start,target.end,at_s/target.length)
+	var target_chainage: float=preload("res://sim/line_frames.gd").seen(topology.get("frames",[]),lerpf(target.start,target.end,at_s/target.length),train.chainage)
 	# A passenger working terminates at its final call. Its eventual depot
 	# movement is a separate working, not continued progress along the corridor.
 	for call: Dictionary in train.calls:

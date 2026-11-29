@@ -25,6 +25,8 @@ static func chainage(w, t: Train) -> float:
 
 static func arrival_seconds(w, t: Train, target: float) -> float:
 	var at := chainage(w, t)
+	var frames: Array = w.scenery.get("frames", [])
+	target = preload("res://sim/line_frames.gd").seen(frames, target, at)
 	var direction: int = t.path[0].dir
 	var distance := (target - at) * direction
 	if distance < -t.length - 500: return INF
@@ -39,7 +41,7 @@ static func arrival_seconds(w, t: Train, target: float) -> float:
 	for i in range(tt.index + (1 if tt.at_stop else 0), tt.stops.size()):
 		var stop: Dictionary = tt.stops[i]
 		var e: Dictionary = w.graph.edges[stop.block]
-		var s: float = lerpf(e.get("chainage_start", 0), e.get("chainage_end", 0), stop.s / e.length)
+		var s: float = preload("res://sim/line_frames.gd").seen(frames, lerpf(e.get("chainage_start", 0), e.get("chainage_end", 0), stop.s / e.length), at)
 		if (target - s) * direction <= 500: break
 		if (s - at) * direction <= 100: continue
 		seconds += stop.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5

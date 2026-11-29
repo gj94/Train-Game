@@ -6,9 +6,7 @@ const UNLOAD_SECONDS := 90.0
 
 static func terminal_road_compatible(w, station: Dictionary, road: String, direction: int) -> bool:
 	if w.depots.is_empty() or not w.scenery.get("geographic",false):return true
-	var sections: Array=w.scenery.route.sections
-	var index: int=w.stations.find(station)+(0 if direction>0 else -1)
-	if index<0 or index>=sections.size() or sections[index].tracks==1:return true
+	if preload("res://sim/line_frames.gd").tracks_beyond(w,station,direction)<2:return true
 	# A terminal still needs its forward empty-stock exit. Putting a northbound
 	# arrival on the D side at TVC traps it against an approaching southbound
 	# train on the same lead. Preserve the outgoing lane on a double line;

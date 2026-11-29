@@ -18,10 +18,14 @@ func solve(frame: Dictionary) -> Dictionary:
 		if not plan.is_empty():plans.append(plan)
 	return {clock=frame.clock,time=frame.time,plans=plans}
 
+## A chainage expressed on the axis of an observer on another line.
+func _seen(x: float,from: float) -> float:
+	return preload("res://sim/line_frames.gd").seen(forecast.topology.get("frames",[]),x,from)
+
 func for_train(frame: Dictionary,slow: Dictionary) -> Dictionary:
 	if slow.emergency or slow.missed or slow.operator_hold or slow.crossing or slow.platform_override:return {}
-	var contenders: Array=frame.trains.filter(func(fast):return fast.id!=slow.id and fast.direction==slow.direction and fast.priority>slow.priority and not fast.emergency and not fast.operator_hold and not fast.crossing and not fast.missed and (slow.chainage-fast.chainage)*slow.direction>=0 and (slow.chainage-fast.chainage)*slow.direction<MAX_AHEAD)
-	contenders.sort_custom(func(a,b):return a.chainage>b.chainage if slow.direction==1 else a.chainage<b.chainage)
+	var contenders: Array=frame.trains.filter(func(fast):return fast.id!=slow.id and fast.direction==slow.direction and fast.priority>slow.priority and not fast.emergency and not fast.operator_hold and not fast.crossing and not fast.missed and (slow.chainage-_seen(fast.chainage,slow.chainage))*slow.direction>=0 and (slow.chainage-_seen(fast.chainage,slow.chainage))*slow.direction<MAX_AHEAD)
+	contenders.sort_custom(func(a,b):return _seen(a.chainage,slow.chainage)>_seen(b.chainage,slow.chainage) if slow.direction==1 else _seen(a.chainage,slow.chainage)<_seen(b.chainage,slow.chainage))
 	var alternatives:=[]
 	var unresolved:=[]
 	# A slower service must be able to get clear before EVERY nearby higher
@@ -44,8 +48,8 @@ func pair(frame: Dictionary,slow: Dictionary,fast: Dictionary) -> Dictionary:
 	# A manual driver at a stand has no known departure time. Never manufacture
 	# a moving express or promise a later loop on assumed player acceleration.
 	if fast.manual and fast.speed<.1:return {}
-	var stations: Array=forecast.topology.stations.filter(func(st):return not st.halt and (st.s-slow.chainage)*slow.direction>=-st.half and (st.s-slow.chainage)*slow.direction<MAX_AHEAD)
-	stations.sort_custom(func(a,b):return a.s<b.s if slow.direction==1 else a.s>b.s)
+	var stations: Array=forecast.topology.stations.filter(func(st):return not st.halt and (_seen(st.s,slow.chainage)-slow.chainage)*slow.direction>=-st.half and (_seen(st.s,slow.chainage)-slow.chainage)*slow.direction<MAX_AHEAD)
+	stations.sort_custom(func(a,b):return _seen(a.s,slow.chainage)<_seen(b.s,slow.chainage) if slow.direction==1 else _seen(a.s,slow.chainage)>_seen(b.s,slow.chainage))
 	var choices:=[];var checked:=0
 	for station: Dictionary in stations:
 		if checked>=MAX_STATIONS:break
@@ -104,7 +108,7 @@ func evaluate(slow: Dictionary,fast: Dictionary,station: Dictionary,loop: Dictio
 	var penalty:=0.0 if main.main else (25.0 if not express_stop.is_empty() else 90.0)
 	var order:=compare_orders(slow,fast,station,loop,main,ready,passed,wait,penalty,stop)
 	if order.is_empty():return {}
-	var cost: float=-order.gain-absf(station.s-slow.chainage)*.001
+	var cost: float=-order.gain-absf(_seen(station.s,slow.chainage)-slow.chainage)*.001
 	return {train=slow.id,other=fast.id,station=station.code,chainage=station.s,direction=slow.direction,road=loop.id,passing_road=main.id,
 		slow_clear=own.arrival,fast_entry=incoming.arrival,fast_clear=passed,margin=margin,wait=wait,cost=cost,at_station=here,
 		stop=not stop.is_empty(),express_stop=not express_stop.is_empty(),created=slow.clock,origin_edge=slow.edge,call_index=slow.call_index,
@@ -116,7 +120,7 @@ func compare_orders(slow: Dictionary,fast: Dictionary,station: Dictionary,loop: 
 	# With no later call in range, compare exit from this station instead.
 	var target: Dictionary={}
 	for call: Dictionary in fast.calls:
-		var ahead: float=(call.chainage-station.s)*fast.direction
+		var ahead: float=(call.chainage-_seen(station.s,fast.chainage))*fast.direction
 		if ahead>station.half and ahead<=MAX_AHEAD:target=call;break
 	var follow_eta:=0.0;var pass_eta:=passed+penalty;var booked:=passed
 	if not target.is_empty():
@@ -158,7 +162,7 @@ func free_by(frame: Dictionary,road: String,requester: String,deadline: float) -
 		if t.emergency or t.operator_hold or t.crossing or t.get("advisory_held",false) or t.get("inhibited",false) or t.manual:return false
 		var edge: Dictionary=forecast.topology.edges[road]
 		var end: float=edge.end if t.direction==1 else edge.start
-		var past: float=(t.chainage-end)*t.direction
+		var past: float=(t.chainage-_seen(end,t.chainage))*t.direction
 		if past>0:
 			if t.speed<2 or frame.clock+maxf(0,t.length-past)/t.speed+30>deadline:return false
 		else:

@@ -44,3 +44,24 @@ static func sense(frames: Array, x: float, from: float, direction: int) -> int:
 
 static func of(w) -> Array:
 	return w.scenery.get("frames", [])
+
+## Tracks of the section beyond a station in a direction along its own line
+## (1 single, 2 double); 0 where the line ends or another line begins.
+static func tracks_beyond(w, station: Dictionary, direction: int) -> int:
+	if station.has("adjacent_tracks"): return station.adjacent_tracks.R if direction > 0 else station.adjacent_tracks.L
+	var sections: Array = w.scenery.route.sections
+	if sections.is_empty() or not sections[0].has("a"):
+		# Layouts that only list sections in station order.
+		var index: int = w.stations.find(station) + (0 if direction > 0 else -1)
+		return int(sections[index].tracks) if index >= 0 and index < sections.size() else 0
+	for section: Dictionary in sections:
+		if section.has("line") != station.has("line"): continue
+		if (section.a if direction > 0 else section.b) == station.code: return int(section.tracks)
+	return 0
+
+## Next station along the same line, or {} at its end.
+static func neighbour(w, station: Dictionary, direction: int) -> Dictionary:
+	var index: int = w.stations.find(station) + direction
+	if index < 0 or index >= w.stations.size(): return {}
+	var next: Dictionary = w.stations[index]
+	return next if next.has("line") == station.has("line") else {}

@@ -128,10 +128,10 @@ func valid(w: RailWorld,engine,p: Dictionary) -> bool:
 		if newcomer.service_complete or newcomer.timetable==null or newcomer.emergency or newcomer.timetable.missed_stop:continue
 		if newcomer.path[0].dir!=p.direction or newcomer.dispatch_priority<=slow.dispatch_priority:continue
 		if engine.operator_holds.has(newcomer.id) or engine.future_clearances.controls_order(newcomer.id):continue
-		var behind: float=(slow_chainage-InputData.chainage(w,newcomer))*p.direction
+		var behind: float=(slow_chainage-_seen(w,InputData.chainage(w,newcomer),slow_chainage))*p.direction
 		if behind>=0 and behind<Solver.MAX_AHEAD:return false
-	if (InputData.chainage(w,slow)-p.chainage)*p.direction>600:return false
-	if (InputData.chainage(w,fast)-p.chainage)*p.direction>fast.length+500:return false
+	if (InputData.chainage(w,slow)-_seen(w,p.chainage,InputData.chainage(w,slow)))*p.direction>600:return false
+	if fast.path[0].dir==p.direction and (InputData.chainage(w,fast)-_seen(w,p.chainage,InputData.chainage(w,fast)))*p.direction>fast.length+500:return false
 	var occ: Dictionary=w.occupancy()
 	if _claims_dirty:
 		_road_owners=InputData.claims(w);_claims_dirty=false
@@ -168,6 +168,9 @@ static func overlap(a: Dictionary,b: Dictionary) -> bool:
 func plan(w: RailWorld,t: Train) -> Dictionary:
 	var p: Dictionary=plans.get(t.id,{})
 	return p if not p.is_empty() and valid(w,w.dispatcher(),p) else {}
+
+static func _seen(w: RailWorld,x: float,from: float) -> float:
+	return preload("res://sim/line_frames.gd").seen(w.scenery.get("frames",[]),x,from)
 
 func choice(w: RailWorld,t: Train,other: Train,st: Dictionary) -> int:
 	# -1 Classic fallback; 0 do not detain here; 1 planned pass here.

@@ -28,6 +28,7 @@ var restrictions := {1: [], -1: []}
 var direction := 1           # running direction of the train being timed
 var accel := .3              # m/s² of the train being timed, for restriction losses
 var planned: Array = []      # fixed train plans
+var axis_limit := INF        # chainages from here on belong to the second line
 var unresolved: Array = []
 var log: Array = []      # every resolved conflict, for authoring reports
 
@@ -119,6 +120,19 @@ func _attempt(train: Dictionary, slot: float, give_up: float) -> Dictionary:
 # Every station passed between the first and last call, in running order.
 func _nodes(train: Dictionary) -> Array:
 	var calls: Array = train.calls
+	if train.has("path"):
+		# A train via the second line names every station it passes, in order.
+		var called := {}
+		for c in calls:
+			if c.station >= 0:called[c.station] = c
+		var listed := []
+		for p: Dictionary in train.path:
+			var c = called.get(p.station)
+			var end: bool = p.station == train.path[0].station or p.station == train.path[-1].station
+			var node := {station=p.station, s=p.s, call=c != null, dwell=0.0 if c == null or end else float(c.dwell), boundary=""}
+			if p.has("s_k"):node.s_k = p.s_k
+			listed.append(node)
+		return listed
 	var first: float = calls[0].s
 	var last: float = calls[-1].s
 	var low := minf(first, last); var high := maxf(first, last)
@@ -146,7 +160,12 @@ func _segment_seconds(a: float, b: float) -> float:
 		# A train capped below the line speed runs proportionally slower.
 		var factor := 1.0 if lines.is_empty() else minf(1.0, cap / lines[i])
 		seconds += metres / (speeds[i] * factor)
-	seconds += maxf(0.0, high - low - covered) / (70.0 / 3.6)
+	# Beyond the last listed station: the second line's final section when
+	# the layout has one, otherwise a portal approach at 70 km/h.
+	if speeds.size() >= stations.size() and low >= axis_limit:
+		seconds += maxf(0.0, high - low - covered) / (speeds[-1] * (1.0 if lines.is_empty() else minf(1.0, cap / lines[-1])))
+	else:
+		seconds += maxf(0.0, high - low - covered) / (70.0 / 3.6)
 	# Curves and work sites: slower running through them, plus the time lost
 	# braking down to the limit and accelerating away again.
 	for r: Array in restrictions.get(direction, []):
@@ -184,7 +203,12 @@ func _times(train: Dictionary, nodes: Array, holds: Dictionary, shift: float) ->
 	for i in nodes.size():
 		var n: Dictionary = nodes[i]
 		if i > 0:
-			t += _segment_seconds(nodes[i - 1].s, n.s)
+			# Across a junction both ends are measured on the second line's axis.
+			var a: float = nodes[i - 1].s; var b: float = n.s
+			if (a >= axis_limit) != (b >= axis_limit):
+				if a < axis_limit:a = nodes[i - 1].get("s_k", a)
+				else:b = n.get("s_k", b)
+			t += _segment_seconds(a, b)
 			if nodes[i - 1].call and nodes[i - 1].boundary.is_empty():t += train.accel_s
 			if n.call and n.boundary.is_empty():t += train.decel_s
 		arr.append(t)
@@ -225,6 +249,8 @@ func _is_single_station(station: int) -> bool:
 func _seg_single(nodes: Array, i: int) -> bool:
 	var a: int = nodes[i].station; var b: int = nodes[i + 1].station
 	if a < 0 or b < 0:return false
+	# Stations that are not neighbours are joined through a junction (double).
+	if absi(a - b) != 1:return false
 	return single[mini(a, b)]
 
 func _blocks(nodes: Array, plan: Dictionary) -> Array:
@@ -288,6 +314,7 @@ func _first_conflict(train: Dictionary, nodes: Array, plan: Dictionary) -> Dicti
 func _conflict_with(train: Dictionary, nodes: Array, plan: Dictionary, my_blocks: Array, other: Dictionary) -> Dictionary:
 	if other.direction == train.direction:
 		var previous := 0
+		var last_i := -1; var last_j := -1
 		for i in nodes.size():
 			var j: int = other.index.get(nodes[i].station, -1) if nodes[i].station >= 0 else -1
 			if j < 0:
@@ -298,6 +325,10 @@ func _conflict_with(train: Dictionary, nodes: Array, plan: Dictionary, my_blocks
 				if j < 0:continue
 			var ma: float = plan.arr[i]; var md: float = plan.dep[i]
 			var oa: float = other.arr[j]; var od: float = other.dep[j]
+			# The two ran by different lines since their last shared station:
+			# their order there says nothing about this one.
+			if last_i >= 0 and (i - last_i != 1 or absi(j - last_j) != 1):previous = 0
+			last_i = i; last_j = j
 			# Order is judged by arrival; a stopped train may be passed.
 			var order_arr := 1 if ma > oa else -1   # 1: we are behind
 			var order_dep := 1 if md > od else -1

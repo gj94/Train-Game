@@ -17,8 +17,10 @@ func test_every_passenger_road_serves_both_lines():
 		for road: String in st.platform_tracks:
 			if st.platform_details[road].get("platform_width",0)<=0:continue
 			for d in [1,-1]:
-				if i-d>=0 and i-d<w.stations.size() and not _connects(w,w.stations[i-d],road,d,true):return "%s not reachable in direction %d" % [road,d]
-				if i+d>=0 and i+d<w.stations.size() and not _connects(w,w.stations[i+d],road,d,false):return "%s cannot leave in direction %d" % [road,d]
+				var before: Dictionary=preload("res://sim/line_frames.gd").neighbour(w,st,-d)
+				var after: Dictionary=preload("res://sim/line_frames.gd").neighbour(w,st,d)
+				if not before.is_empty() and not _connects(w,before,road,d,true):return "%s not reachable in direction %d" % [road,d]
+				if not after.is_empty() and not _connects(w,after,road,d,false):return "%s cannot leave in direction %d" % [road,d]
 	return true
 
 func test_crossovers_have_straight_normal_legs_and_no_diamond():

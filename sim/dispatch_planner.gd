@@ -197,13 +197,13 @@ func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination
 		if o.path[0].dir!=-dir:continue
 		# Already inside or committed to this section: the direction lock rules.
 		if (o.path+_committed_routes(w,o)).any(func(p):return w.single_line_sections.get(p.edge,"")==section):continue
-		var at:=Policy.chainage(w,o)
+		var at: float=preload("res://sim/line_frames.gd").seen(w.scenery.get("frames",[]),Policy.chainage(w,o),destination.s)
 		# At the far station (anywhere in its yard) or beyond it.
 		if (at-destination.s)*dir<-float(destination.get("yard_half",50.0)):continue
 		# It must actually continue through this section toward origin.
 		var last: Dictionary=o.timetable.stops[-1]
 		var e: Dictionary=w.graph.edges[last.block]
-		var last_s: float=lerpf(e.get("chainage_start",0),e.get("chainage_end",0),last.s/e.length)
+		var last_s: float=preload("res://sim/line_frames.gd").seen(w.scenery.get("frames",[]),lerpf(e.get("chainage_start",0),e.get("chainage_end",0),last.s/e.length),origin.s)
 		if (last_s-origin.s)*-dir<-10:continue
 		var o_eta:=Policy.eta(w,o,destination.s)
 		if is_inf(o_eta) or o_eta>HIGHER_HORIZON or o_eta>=own_clear:continue
@@ -228,8 +228,9 @@ func _traps_follower(w,t: Train,origin: Dictionary,dir: int,free: Array,for_o: A
 	for f: Train in w.active_trains():
 		if f==t or f.service_complete or f.timetable==null or f.path[0].dir!=dir:continue
 		if f.dispatch_priority<=t.dispatch_priority:continue
-		if (at-Policy.chainage(w,f))*dir<=0:continue # not behind this train
-		if (origin.s-Policy.chainage(w,f))*dir<-50:continue # already past origin
+		var f_at: float=preload("res://sim/line_frames.gd").seen(w.scenery.get("frames",[]),Policy.chainage(w,f),at)
+		if (at-f_at)*dir<=0:continue # not behind this train
+		if (preload("res://sim/line_frames.gd").seen(w.scenery.get("frames",[]),origin.s,at)-f_at)*dir<-50:continue # already past origin
 		if Policy.eta(w,f,origin.s)>o_eta+600.0:continue # not due while t is held
 		followers.append(f)
 	if followers.is_empty():return false

@@ -22,7 +22,7 @@ func test_departures_list_booked_services_with_platform_and_destination():
 	var st:=Board.station(w,"ERS")
 	if row.platform!=st.platform_tracks.find("ERS_P3")+1:return "Wrong platform %d" % row.platform
 	if row.other!="Nagercoil Junction":return "Destination "+row.other
-	if row.status!="On time" or Board.hhmm(row.expected)!="06:00":return "Status %s %s" % [row.status,Board.hhmm(row.expected)]
+	if row.status!="On time" or Board.hhmm(row.expected)!=Board.hhmm(w.trains.K1.timetable.planned_departure(0)):return "Status %s %s" % [row.status,Board.hhmm(row.expected)]
 	if row.calls.is_empty() or row.calls[0].name!="Kumbalam":return "Calling points should start at Kumbalam"
 	for k in range(1,rows.size()):
 		if rows[k].expected<rows[k-1].expected:return "Board not in time order"

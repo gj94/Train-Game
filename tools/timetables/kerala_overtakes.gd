@@ -21,6 +21,15 @@ const PRIORITIES := {local=30,mail=55,superfast=75,vb=95}
 ## recovery margin for Vande Bharats (clear road) and 8% for everything else.
 const PACE := {vb=1.035, superfast=1.095, mail=1.04, local=.96}
 const KOTTAYAM := ["Kottayam","Chengannur","Thiruvalla","Guruvayur","Thrissur","Palakkad","Coimbatore","Chennai"]
+const Frames := preload("res://sim/line_frames.gd")
+## Via Kottayam (R71: the line is on the map). Calls north of Kayamkulam; the
+## coast calls of the same class apply south of it.
+const K_MAIL := ["ERS","TRTR","PVRD","ETM","KTYM","CGY","TRVL","CNGR","MVLK","KYJ"]
+const K_SUPERFAST := ["ERS","KTYM","TRVL","CNGR","KYJ"]
+const K_PATTERNS := ["kottayam","kottayam_sf","k_intercity","k_local"]
+## Minutes a southbound via-Kottayam train now needs from Ernakulam to its old
+## starting point at Kayamkulam: its Ernakulam departure is that much earlier.
+const K_LEAD_MINUTES := {kottayam=105, kottayam_sf=90}
 const NAMES := {
 	north=["Mangaluru","Kannur","Kozhikode","Shoranur","Thrissur","Bengaluru","Chennai","Mumbai","Pune","New Delhi","Hyderabad","Ahmedabad"],
 	south=["Kanniyakumari","Tirunelveli","Madurai","Tuticorin","Rameswaram","Tiruchirappalli"]}
@@ -41,9 +50,9 @@ const PATTERN := [
 	["mail","TVC","SOUTH",["03:30","11:00","15:30","20:00"],["02:20","06:20","13:10","18:00"]],
 	# Via Kottayam: these join the coast line at Kayamkulam (the Kottayam line is
 	# off the map), so they start or end at KYJ and share the double line.
-	["kottayam","KYJ","TVC",["01:10","04:00","06:20","07:30","09:40","10:50","12:40","15:20","18:20","19:10","23:00"],["03:30","05:50","08:00","10:00","13:20","14:20","16:40","18:50","20:00","21:20","23:50"]],
-	["kottayam_sf","KYJ","TVC",["02:40","07:10","11:20","14:00","20:20"],["06:40","11:30","15:45","17:50","22:10"]],
-	["kottayam","KYJ","SOUTH",["05:00","17:00"],["08:10","20:00"]],
+	["kottayam","ERS","TVC",["01:10","04:00","06:20","07:30","09:40","10:50","12:40","15:20","18:20","19:10","23:00"],["03:30","05:50","08:00","10:00","13:20","14:20","16:40","18:50","20:00","21:20","23:50"]],
+	["kottayam_sf","ERS","TVC",["02:40","07:10","11:20","14:00","20:20"],["06:40","11:30","15:45","17:50","22:10"]],
+	["kottayam","ERS","SOUTH",["05:00","17:00"],["08:10","20:00"]],
 	["intercity","ERS","TVC",["05:40","08:50","13:00","17:50"],["05:20","09:10","14:50","17:00"]],
 	# Locals and MEMUs (all stations). The first row's southbound train is K1.
 	["local","ERS","NCJ",["06:00"],["15:40"]],
@@ -65,7 +74,7 @@ const PATTERN := [
 	# step aside for, and more locals between them.
 	["mail","NORTH","TVC",["08:00","16:40"],["07:30","15:10"]],
 	["superfast","NORTH","TVC",["12:20"],["13:30"]],
-	["kottayam","KYJ","TVC",["08:40"],["17:20"]],
+	["kottayam","ERS","TVC",["08:40"],["17:20"]],
 	["local","ERS","KYJ",["10:30","13:30"],["11:20","14:20"]],
 	["local","TVC","NCJ",["10:30"],["11:50"]],
 	# Denser single lines (every halt is now a crossing station): more
@@ -74,13 +83,19 @@ const PATTERN := [
 	["local","ERS","ALLP",["07:05","12:10"],["09:40","15:10"]],
 	["local","TVC","NCJ",["07:15","13:30"],["09:10","16:40"]],
 	["mail","NORTH","TVC",["10:10"],["12:30"]],
-	["mail","TVC","SOUTH",["09:00"],["16:20"]]]
+	["mail","TVC","SOUTH",["09:00"],["16:20"]],
+	# R71: the Kottayam line. Via-Kottayam trains above now run it from
+	# Ernakulam; these are its own intercities and all-stations MEMUs.
+	["k_intercity","ERS","TVC",["06:50","16:10"],["06:00","15:00"]],
+	["k_local","ERS","KTYM",["06:10","09:20","13:10","17:20","19:40"],["06:30","08:20","12:20","16:30","18:40"]],
+	["k_local","KTYM","QLN",["05:40","08:30","14:10","18:10"],["06:20","10:40","15:40","19:10"]],
+	["k_local","ERS","KYJ",["07:40","11:40","15:10"],["07:00","11:00","16:10"]]]
 
 static func definitions() -> Array:
 	var rows := []
 	var counts := {}
 	for p in PATTERN:
-		var category: String = {intercity="mail", kottayam="mail", kottayam_sf="superfast"}.get(p[0], p[0])
+		var category: String = {intercity="mail", kottayam="mail", kottayam_sf="superfast", k_intercity="mail", k_local="local"}.get(p[0], p[0])
 		for i in p[3].size():
 			for direction in [1, -1]:
 				var prefix: String = {local="L",mail="M",superfast="S",vb="V"}[category]
@@ -89,12 +104,16 @@ static func definitions() -> Array:
 				if category == "local" and rows.filter(func(r):return r.category == "local").is_empty():id = "K1"
 				var n: int = counts[prefix]
 				var north: String = NAMES.north[n % NAMES.north.size()] if p[1] == "NORTH" else p[1]
-				if p[0].begins_with("kottayam"):north = KOTTAYAM[n % KOTTAYAM.size()]
+				var departure: String = p[3][i] if direction > 0 else p[4][i]
+				if direction > 0 and K_LEAD_MINUTES.has(p[0]):
+					# The authored time was at Kayamkulam; keep that slot.
+					var at: int = maxi(5, int(Clock.parse_time(departure) / 60.0) - int(K_LEAD_MINUTES[p[0]]))
+					departure = "%02d:%02d" % [at / 60, at % 60]
 				var south: String = NAMES.south[n % NAMES.south.size()] if p[2] == "SOUTH" else p[2]
 				var stock := "vb16" if category == "vb" else ("icf" if category == "local" or (category == "mail" and n % 3 == 1) else "lhb")
 				rows.append({id=id, category=category, pattern=p[0], first=p[1], last=p[2], direction=direction,
 					origin=north if direction > 0 else south, destination=south if direction > 0 else north,
-					departure=p[3][i] if direction > 0 else p[4][i], stock=stock})
+					departure=departure, stock=stock})
 	return rows
 
 static func world_stations(w) -> Array:
@@ -114,7 +133,8 @@ static func world_stations(w) -> Array:
 				var face: bool = st.platform_details[r].platform_width > 0 and Berth.capacity(w, r) >= 384.0
 				if not face and (st.platform_details[r].platform_width > 0 or w.graph.edges[r].length < 420.0):continue
 				if not w.graph.allows(r, d):continue
-				if not _reachable(w, i - d, r, d, true) or not _reachable(w, i + d, r, d, false):continue
+				var before: Dictionary = Frames.neighbour(w, st, -d); var after: Dictionary = Frames.neighbour(w, st, d)
+				if not (before.is_empty() or _reachable(w, i - d, r, d, true)) or not (after.is_empty() or _reachable(w, i + d, r, d, false)):continue
 				roads[d] += 1; usable_any[r] = true; usable[d][r] = true
 				if face:
 					faces[d] += 1
@@ -152,7 +172,10 @@ static func _reachable(w, j: int, r: String, d: int, before: bool) -> bool:
 static func planner_for(w) -> Planner:
 	var single := []; var speeds := []; var lines := []
 	var Layout := preload("res://sim/layouts/kerala_coast.gd")
-	for i in w.stations.size() - 1:
+	# One entry per section. With the second line the list runs on past the
+	# coast: entry 55 is Ernakulam to its first station, the last one its final
+	# section into Kayamkulam (see path_planner.gd).
+	for i in w.scenery.route.sections.size():
 		var tracks: int = w.scenery.route.sections[i].tracks
 		single.append(tracks == 1)
 		# R62: the allowance is a share of the section's line speed (130 double,
@@ -163,6 +186,7 @@ static func planner_for(w) -> Planner:
 		lines.append(line)
 		speeds.append(line * (RUNNING_SHARE.single if tracks == 1 else RUNNING_SHARE.double))
 	var planner := Planner.new(world_stations(w), single, speeds, lines)
+	if not Frames.of(w).is_empty():planner.axis_limit = float(Frames.of(w)[0].base) - 20000.0
 	# Curves restrict both directions; a work site only its own line.
 	for z in w.scenery.get("curve_zones", []):
 		for d in [1, -1]:planner.restrictions[d].append([z.from, z.to, z.limit / 3.6])
@@ -182,15 +206,30 @@ const SPEED_CAP := {vb=130.0, superfast=110.0, mail=110.0, local=110.0}
 ## Build calls for a row: codes, roads and chainage, without times.
 static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 	var codes: Array = w.stations.map(func(s):return s.code)
-	var first: int = 0 if row.first == "NORTH" else codes.find(row.first)
-	var last: int = codes.size() - 1 if row.last == "SOUTH" else codes.find(row.last)
-	var requested: Array = codes if row.category == "local" else ({mail=MAIL, intercity=INTERCITY, kottayam=MAIL, kottayam_sf=SUPERFAST, superfast=SUPERFAST, vb=VB}[row.pattern])
+	var via: bool = row.pattern in K_PATTERNS
+	var coast: Array = range(codes.size()).filter(func(i):return not w.stations[i].has("line"))
+	# Stations in north-to-south running order along this train's route.
+	var order: Array = coast
+	if via:
+		order = [codes.find("ERS")] + range(codes.size()).filter(func(i):return w.stations[i].has("line")) + coast.slice(coast.find(codes.find("KYJ")))
+	var first: int = 0 if row.first == "NORTH" else order.find(codes.find(row.first))
+	var last: int = order.size() - 1 if row.last == "SOUTH" else order.find(codes.find(row.last))
+	var requested: Array = codes if row.category == "local" else ({mail=MAIL, intercity=INTERCITY, kottayam=K_MAIL + MAIL, kottayam_sf=K_SUPERFAST + SUPERFAST, k_intercity=K_MAIL + INTERCITY, superfast=SUPERFAST, vb=VB}[row.pattern])
 	var list := []
-	for i in range(first, last + 1):
+	var path := []
+	var frames: Array = Frames.of(w)
+	for position in range(first, last + 1):
+		var i: int = order[position]
 		var st: Dictionary = w.stations[i]
-		if not st.passenger_open or (st.code not in requested and i not in [first, last]):continue
-		if not st.platform_tracks.any(func(r):return st.platform_details[r].platform_width > 0 and w.graph.allows(r, row.direction) and Berth.capacity(w, r) >= t.length):continue
+		if via:
+			var passed := {station=i, s=st.s}
+			if not st.has("line"):passed.s_k = Frames.seen(frames, st.s, float(frames[0].base))
+			path.append(passed)
+		if not st.passenger_open or (st.code not in requested and position not in [first, last]):continue
+		var here: int = -row.direction if via and st.code == "ERS" else row.direction
+		if not st.platform_tracks.any(func(r):return st.platform_details[r].platform_width > 0 and w.graph.allows(r, here) and Berth.capacity(w, r) >= t.length):continue
 		list.append(st.code)
+	if row.direction < 0:path.reverse()
 	if row.first == "NORTH":list.push_front("NORTH")
 	if row.last == "SOUTH":list.append("SOUTH")
 	if row.direction < 0:list.reverse()
@@ -208,10 +247,14 @@ static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 		var index: int = codes.find(code)
 		var dwell := 0.0 if i == 0 or i == list.size() - 1 else (3.0 if code == "TVC" else (2.0 if code in ["ERS","ALLP","KYJ","QLN","TVCN","NCJ"] or row.category == "vb" else 1.0))
 		if row.category in ["mail", "superfast"] and code in ["ERS", "QLN", "TVC"] and i > 0 and i < list.size() - 1:dwell = 5.0
+		if via and code == "KTYM" and i > 0 and i < list.size() - 1:dwell = maxf(dwell, 3.0 if row.category != "local" else 2.0)
 		out.append({code=code, station=index, s=w.stations[index].s, boundary="", dwell=dwell * 60.0})
-	return {ok=true, calls=out}
+	return {ok=true, calls=out, path=path}
 
-static func choose_road(w, t: Train, code: String, direction: int, origin: bool, held: bool, previous: Dictionary) -> Dictionary:
+## `direction` is the running direction at this station on its own line;
+## `onward` is the next station on the train's route ({} when the route ends
+## here) with the direction there.
+static func choose_road(w, t: Train, code: String, direction: int, origin: bool, held: bool, previous: Dictionary, onward: Dictionary = {}) -> Dictionary:
 	var index: int = w.stations.map(func(s):return s.code).find(code)
 	var st: Dictionary = w.stations[index]
 	var candidates: Array = st.platform_tracks.filter(func(r):return st.platform_details[r].platform_width > 0 and w.graph.allows(r, direction) and Berth.capacity(w, r) >= t.length)
@@ -223,11 +266,19 @@ static func choose_road(w, t: Train, code: String, direction: int, origin: bool,
 	candidates.sort_custom(func(a, b):return score.call(a) < score.call(b))
 	for candidate in candidates:
 		if origin and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w, st, candidate, direction):continue
-		if not _reachable(w, index + direction, candidate, direction, false):continue
+		if not onward.is_empty() and not _leads_on(w, candidate, direction, onward.station, onward.direction):continue
 		var goal := {block=candidate, direction=direction, s=Berth.marker(w, t, candidate, direction)}
-		if not previous.is_empty() and is_inf(w._stop_distance(previous.block, direction, previous.position_m, goal, [])):continue
+		if not previous.is_empty() and is_inf(w._stop_distance(previous.block, previous.get("direction", direction), previous.position_m, goal, [])):continue
 		return {road=candidate, marker=goal.s}
 	return {}
+
+## Can a train on road r (running `direction`) reach some road of a station
+## in the direction it will have there?
+static func _leads_on(w, r: String, direction: int, station: int, there: int) -> bool:
+	for o in w.stations[station].platform_tracks:
+		if not w.graph.allows(o, there):continue
+		if is_finite(w._stop_distance(r, direction, w.graph.edges[r].length * .5, {block=o, direction=there, s=w.graph.edges[o].length * .5}, [])):return true
+	return false
 
 static func plan(w) -> Dictionary:
 	var planner := planner_for(w)
@@ -238,7 +289,7 @@ static func plan(w) -> Dictionary:
 		var built := calls(w, row, t)
 		var cruise: float = SPEED_CAP[row.category] * .75 / 3.6
 		var acceleration := maxf(.05, minf(t.max_accel, t.max_power / (t.mass * cruise)) * .78 - .006 - .00004 * cruise * cruise)
-		entries.append({row=row, train=t, calls=built.calls, accel_s=cruise * .5 / acceleration, decel_s=cruise * .5 / (t.service_decel * .4) + 8.0})
+		entries.append({row=row, train=t, calls=built.calls, path=built.path, accel_s=cruise * .5 / acceleration, decel_s=cruise * .5 / (t.service_decel * .4) + 8.0})
 	# Precedence order: VB, superfast, mail, local; earlier departures first.
 	entries.sort_custom(func(a, b):
 		var pa: int = PRIORITIES[a.row.category]; var pb: int = PRIORITIES[b.row.category]
@@ -248,8 +299,10 @@ static func plan(w) -> Dictionary:
 		return Clock.parse_time(a.row.departure) < Clock.parse_time(b.row.departure))
 	var plans := {}
 	for e in entries:
-		plans[e.row.id] = planner.add({id=e.row.id, direction=e.row.direction, priority=PRIORITIES[e.row.category], pace=PACE[e.row.category], cap=SPEED_CAP[e.row.category] / 3.6, accel=.55 if e.row.category == "vb" else .28,
-			departure=Clock.parse_time(e.row.departure), fixed=e.row.id == "K1", calls=e.calls, accel_s=e.accel_s, decel_s=e.decel_s})
+		var request := {id=e.row.id, direction=e.row.direction, priority=PRIORITIES[e.row.category], pace=PACE[e.row.category], cap=SPEED_CAP[e.row.category] / 3.6, accel=.55 if e.row.category == "vb" else .28,
+			departure=Clock.parse_time(e.row.departure), fixed=e.row.id == "K1", calls=e.calls, accel_s=e.accel_s, decel_s=e.decel_s}
+		if not e.path.is_empty():request.path = e.path
+		plans[e.row.id] = planner.add(request)
 	return {planner=planner, entries=entries, plans=plans}
 
 static func pack(w, predictive: bool=true) -> Dictionary:
@@ -282,8 +335,18 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 		if c.is_empty():c = {code=w.stations[n.station].code, station=n.station, s=n.s, boundary="", dwell=0.0}
 		var held: float = p.holds.get(i, 0.0)
 		var road := ""; var marker := 0.0
+		var via: bool = row.pattern in K_PATTERNS
+		# Via Kottayam a train leaves Ernakulam northwards: the opposite sense
+		# on the coast line's axis to the rest of its run.
+		var here: int = -row.direction if via and c.code == "ERS" else row.direction
 		if c.boundary.is_empty():
-			var choice := choose_road(w, t, c.code, row.direction, i == 0, held >= 60.0, previous)
+			var onward := {}
+			if i + 1 < nodes.size() and nodes[i + 1].station >= 0:
+				onward = {station=nodes[i + 1].station, direction=-row.direction if via and w.stations[nodes[i + 1].station].code == "ERS" else row.direction}
+			elif not via:
+				var beyond: Dictionary = Frames.neighbour(w, w.stations[n.station], row.direction)
+				if not beyond.is_empty():onward = {station=w.stations.find(beyond), direction=row.direction}
+			var choice := choose_road(w, t, c.code, here, i == 0, held >= 60.0, previous, onward)
 			if choice.is_empty() and n.get("technical", false):
 				dropped.append(row.id + "@" + c.code)
 				continue
@@ -296,19 +359,19 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 		if not stops.is_empty():minutes = maxf(minutes, stops[-1].minutes_from_origin + stops[-1].dwell_minutes + .1)
 		var dwell := 0.0 if stops.is_empty() or i == nodes.size() - 1 or not c.boundary.is_empty() else snappedf((departure - arrival) / 60.0, .1)
 		var name: String = Network.station_name(w, c.code) if c.boundary.is_empty() else ("Enters railway north of ERS" if c.code == "NORTH" and c.boundary == "entry" else ("Continues north beyond ERS" if c.code == "NORTH" else ("Enters railway south of NCJ" if c.boundary == "entry" else "Continues south beyond NCJ")))
-		var stop := {name=name, block=road, direction=row.direction, position_m=marker, minutes_from_origin=minutes, dwell_minutes=dwell}
+		var stop := {name=name, block=road, direction=here, position_m=marker, minutes_from_origin=minutes, dwell_minutes=dwell}
 		if held >= 60.0 and i > 0:stop.booked_wait_minutes = snappedf(held / 60.0, .1)
 		if n.get("technical", false):stop.technical = true
 		if not c.boundary.is_empty():stop.boundary = c.boundary
-		stops.append(stop); previous = {block=road, position_m=marker}
+		stops.append(stop); previous = {block=road, position_m=marker, direction=here}
 	var origin := Network.station_name(w, row.origin); var destination := Network.station_name(w, row.destination)
-	if row.pattern.begins_with("kottayam"):
-		# Journey names say the train runs via Kottayam; its map end is KYJ.
-		if row.direction > 0:origin += " (via Kottayam)"
-		else:destination += " (via Kottayam)"
+	var suffix := ""
+	if row.pattern in K_PATTERNS and row.pattern != "k_local":suffix = " via Kottayam"
 	var category: String = {local="Passenger", mail="Mail / Express", superfast="Superfast", vb="Vande Bharat"}[row.category]
-	if row.pattern == "intercity":category = "Intercity Express"
+	if row.pattern in ["intercity", "k_intercity"]:category = "Intercity Express"
 	elif row.pattern == "kottayam":category = "Express"
+	elif row.pattern == "k_local":category = "MEMU"
+	category += suffix
 	var hh := int(fposmod(start, 86400.0) / 3600.0); var mm := int(fposmod(start, 3600.0) / 60.0)
 	return {ok=true, data={id=row.id, name=origin + "–" + destination + " " + category, stock=row.stock, rake="fixed" if row.category == "vb" else ("passenger" if row.category == "local" else "express"),
 		priority=PRIORITIES[row.category], speed_limit_kmh=SPEED_CAP[row.category], scheduled_entry=true, departure="%02d:%02d" % [hh, mm], day=1, stops=stops,
