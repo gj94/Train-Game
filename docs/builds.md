@@ -1,3 +1,7 @@
+## R67 — TSW-style Xbox camera controls (local, 29 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R67-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R67-Windows` (502 files, 4.21 GB, verified). Built from 4aa2de61 with the scenery infill WIP set aside; parallel suite passed 1061; `-SkipTests -SkipZip`. Notes: `docs/r67-release-notes.md`.
+
 ## R66 — Walk the whole train, VB sliding doors, gangway sound (local, 29 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R66-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R66-Windows` (502 files, 4.21 GB, verified). Parallel suite passed 1061; built with `-SkipTests -SkipZip`. Notes: `docs/r66-release-notes.md`.
