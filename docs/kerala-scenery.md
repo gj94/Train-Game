@@ -157,3 +157,14 @@ stand in the track, on platforms or on decks. OHE masts carry white "km/n" numbe
 plates (n = mast row within the kilometre), turned towards oncoming trains
 (`geographic_railway_chunk._mast_numbers`). Labels end at 140–260 m.
 Tests: `tests/test_lineside_furniture.gd`.
+
+## Lane life: compound walls, poles, two-wheelers (29 November 2026)
+
+`game/kerala_roadside.gd` (after `Kerala.dress`, detailed corridor tiles):
+concrete electricity poles every 36 m (absolute lattice) on one side of every lane,
+on the shoulder 1.05 m beyond the carriageway edge, with three sagging lines between
+consecutive poles; front compound walls (1.05 m, whitewash/laterite/concrete) just
+inside each low house's plot along its lane, split by a 3.2 m gate between two
+pillars; a motorcycle behind about one gate in four. Walls need dry, flat, clear
+ground and keep 1.2 m from the house. Ten tiles around ERS at start: 462 wall runs,
+376 poles, 14 motorcycles. Cost +0.2–0.8 ms GPU at 1600×900.

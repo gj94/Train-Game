@@ -117,6 +117,7 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 			"building": _building(feature)
 			"rail": _mapped_rail(feature)
 	Kerala.dress(self,tile_features)
+	root.set_meta("roadside",preload("res://game/kerala_roadside.gd").add(self))
 	preload("res://game/trackside_dressing.gd").add(self)
 	batch.finish(root,materials,"Geography")
 	root.set_meta("homesteads",{infill=infill.size(),garden_trees=Homesteads.gardens(self)})

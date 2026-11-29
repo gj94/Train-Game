@@ -46,3 +46,21 @@ func test_homesteads_are_stable_across_rebuilds():
 	var first:=_houses(0).map(func(h):return h.id)
 	var second:=_houses(0).map(func(h):return h.id)
 	return first==second if not first.is_empty() else "No homesteads"
+
+func test_lane_poles_stand_on_the_shoulder_at_regular_spacing():
+	var c:=_chunk(0)
+	c.batch=preload("res://game/geographic_mesh.gd").new()
+	c.library=preload("res://game/scenery_library.gd").new(null)
+	var counts:={walls=0,poles=0,bikes=0}
+	preload("res://game/kerala_roadside.gd")._poles(c,counts)
+	var poles: Array=c.library.placements.get("utility_pole",[])
+	if poles.size()<10:return "Too few poles along a 512 m lane: %d" % poles.size()
+	var xs:=[]
+	for t: Transform3D in poles:
+		var off: float=absf(t.origin.z-ROAD_Z)
+		if off<2.25+.9 or off>2.25+1.3:return "Pole not on the shoulder: %.2f m from the centreline" % off
+		xs.append(t.origin.x)
+	xs.sort()
+	for i in range(1,xs.size()):
+		if xs[i]-xs[i-1]<30:return "Poles too close: %.1f m" % (xs[i]-xs[i-1])
+	return true
