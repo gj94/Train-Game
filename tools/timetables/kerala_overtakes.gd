@@ -33,6 +33,10 @@ const Frames := preload("res://sim/line_frames.gd")
 const K_MAIL := ["ERS","TRTR","PVRD","ETM","KTYM","CGY","TRVL","CNGR","MVLK","KYJ"]
 const K_SUPERFAST := ["ERS","KTYM","TRVL","CNGR","KYJ"]
 const K_PATTERNS := ["kottayam","kottayam_sf","k_intercity","k_local"]
+## Off (R72 and earlier maps) leaves out the trains of the line north of Ernakulam.
+static var north_services := false
+const N_UNITS := {"CLT-SRR": ["memu3","memu3","demu","memu3","memu3","memu3"], "SRR-ERS": ["memu3","demu","memu3","memu3","memu3","demu"], "TCR-ERS": ["memu3","memu3","demu","memu3"]}
+const N_INTERCITY := ["ddeck", "lhb_wap5", "tejas"]
 ## False builds the R70 pattern on the two-line map: nothing runs the Kottayam
 ## line and "via Kottayam" trains start or end at Kayamkulam. A fallback day.
 static var via_kottayam := true
@@ -127,14 +131,21 @@ const PATTERN := [
 	["k_intercity","ERS","TVC",["06:50","16:10"],["06:00","15:00"]],
 	["k_local","ERS","KTYM",["06:10","09:20","13:10","17:20","19:40"],["06:30","08:20","12:20","16:30","18:40"]],
 	["k_local","KTYM","QLN",["05:40","08:30","14:10","18:10"],["06:20","10:40","15:40","19:10"]],
-	["k_local","ERS","KYJ",["07:40","11:40","15:10"],["07:00","11:00","16:10"]]]
+	["k_local","ERS","KYJ",["07:40","11:40","15:10"],["07:00","11:00","16:10"]],
+	# R73: the line continued to Kozhikode. Its own stopping trains and
+	# intercities; long-distance trains reach it as legs of the trains above.
+	["n_local","CLT","SRR",["05:30","07:10","09:20","12:30","15:20","17:40"],["05:50","07:50","10:30","13:40","16:10","18:30"]],
+	["n_local","SRR","ERS",["05:10","06:50","09:10","12:10","15:40","17:50"],["06:00","08:10","10:50","13:30","16:30","19:00"]],
+	["n_local","TCR","ERS",["06:20","08:30","14:10","18:20"],["07:10","11:20","15:50","20:10"]],
+	["n_intercity","CLT","ERS",["06:10","10:40","16:50"],["06:40","12:50","17:30"]]]
 
 static func definitions() -> Array:
 	var rows := []
 	var counts := {}
 	for p in PATTERN:
-		var category: String = {intercity="mail", kottayam="mail", kottayam_sf="superfast", k_intercity="mail", k_local="local"}.get(p[0], p[0])
+		var category: String = {intercity="mail", kottayam="mail", kottayam_sf="superfast", k_intercity="mail", k_local="local", n_local="local", n_intercity="mail"}.get(p[0], p[0])
 		if not via_kottayam and p[0].begins_with("k_"):continue
+		if not north_services and p[0].begins_with("n_"):continue
 		for i in p[3].size():
 			for direction in [1, -1]:
 				var prefix: String = {local="L",mail="M",superfast="S",vb="V"}[category]
@@ -165,6 +176,11 @@ static func definitions() -> Array:
 					# Units are timed as themselves: these trains are booked last.
 					var units: Array = K_UNITS[p[1] + "-" + p[2]]
 					stock = units[i % units.size()]; booked = stock
+				if p[0] == "n_local":
+					var units: Array = N_UNITS[p[1] + "-" + p[2]]
+					stock = units[i % units.size()]; booked = stock
+				elif p[0] == "n_intercity":
+					stock = N_INTERCITY[i % N_INTERCITY.size()]; booked = "lhb"
 				rows.append({id=id, category=category, pattern=p[0], first=first, last=p[2], direction=direction,
 					origin=north if direction > 0 else south, destination=south if direction > 0 else north,
 					departure=departure, stock=stock, booked=booked})
@@ -268,7 +284,7 @@ static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 		order = [codes.find("ERS")] + range(codes.size()).filter(func(i):return w.stations[i].has("line")) + coast.slice(coast.find(codes.find("KYJ")))
 	var first: int = 0 if row.first == "NORTH" else order.find(codes.find(row.first))
 	var last: int = order.size() - 1 if row.last == "SOUTH" else order.find(codes.find(row.last))
-	var requested: Array = codes if row.category == "local" else ({mail=MAIL, intercity=INTERCITY, kottayam=K_MAIL + MAIL, kottayam_sf=K_SUPERFAST + SUPERFAST, k_intercity=K_MAIL + INTERCITY, superfast=SUPERFAST, vb=VB}[row.pattern])
+	var requested: Array = codes if row.category == "local" else ({mail=MAIL, intercity=INTERCITY, kottayam=K_MAIL + MAIL, kottayam_sf=K_SUPERFAST + SUPERFAST, k_intercity=K_MAIL + INTERCITY, superfast=SUPERFAST, vb=VB, n_intercity=["ERS"]}[row.pattern])
 	if row.category != "local":requested = requested + {mail=N_MAIL, superfast=N_SUPERFAST, vb=N_VB}[row.category]
 	var list := []
 	var path := []
@@ -484,6 +500,8 @@ static func pack(w, predictive: bool=true) -> Dictionary:
 		provenance={kind="authored representative operating day",notice="Not a published Indian Railways timetable. Portal times are corridor entry or exit times; distant journey names are off-map continuations. Vande Bharat through workings beyond Thiruvananthapuram and all frequencies are fictional. Booked waits come from an offline path plan in precedence order.",reference="Calling patterns informed by Southern Zone timetable 2018 tables 12-13; times are newly authored."}}}
 
 static var dropped: Array = []
+## Set while a train of the line north of Ernakulam is given its Ernakulam road.
+static var north_road := ""
 
 ## R73: the day on the map continued to Kozhikode. `base` is the R72 pack.
 ## Every train keeps its booked times at and south of Ernakulam. A train that
@@ -580,6 +598,24 @@ static func north_pack(w, base: Dictionary) -> Dictionary:
 		by_id[s.id] = s
 	var services := []
 	for s: Dictionary in base.services:services.append(by_id.get(s.id, s))
+	# The continuation's own trains, booked last around everything above. At
+	# Ernakulam they use the two bay-side roads the R72 day leaves free.
+	north_services = true
+	var own := []
+	for row in definitions():
+		if row.pattern.begins_with("n_"):own.append(_entry(w, row))
+	north_services = false
+	own.sort_custom(_precedence)
+	var turn := 0
+	for e in own:
+		var k: Dictionary = planner.add(_request(e, Clock.parse_time(e.row.departure)))
+		if e.row.last == "ERS":
+			north_road = "ERS_P5" if turn % 2 == 0 else "ERS_P6"; turn += 1
+		var built := service(w, e, k)
+		north_road = ""
+		if not built.ok:return built
+		services.append(built.data)
+	services.sort_custom(func(a, b):return a.id.naturalnocasecmp_to(b.id) < 0 if a.id != "K1" and b.id != "K1" else a.id == "K1")
 	var data: Dictionary = base.duplicate(true)
 	data.services = services; data.layout_signature = Pack.signature(w)
 	return {ok=true, data=data, legs=legs.size(), late=late, overtakes=planner.overtakes(), unresolved=planner.unresolved, log=planner.log}
@@ -613,6 +649,7 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 			# At Ernakulam the Kottayam line joins the Up side of the north
 			# throat: its trains use the Up-side platforms in both directions.
 			var choice := choose_road(w, t, c.code, here, i == 0, held >= 60.0, previous, onward, "U" if via and c.code == "ERS" else "")
+			if c.code == "ERS" and not north_road.is_empty():choice = {road=north_road, marker=Berth.marker(w, t, north_road, here)}
 			if choice.is_empty() and n.get("technical", false):
 				dropped.append(row.id + "@" + c.code)
 				continue
@@ -641,7 +678,8 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 	if row.pattern == "intercity":category = "Intercity Express"
 	elif row.pattern == "k_intercity":category = "Amrit Bharat Express"
 	elif row.pattern == "kottayam":category = "Express"
-	elif row.pattern == "k_local":category = "DEMU" if row.stock == "demu" else "MEMU"
+	elif row.pattern in ["k_local", "n_local"]:category = "DEMU" if row.stock == "demu" else "MEMU"
+	elif row.pattern == "n_intercity":category = "Intercity Express"
 	if NAMED_LABELS.has(row.stock):category = NAMED_LABELS[row.stock]
 	category += suffix
 	var hh := int(fposmod(start, 86400.0) / 3600.0); var mm := int(fposmod(start, 3600.0) / 60.0)
