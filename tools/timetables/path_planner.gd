@@ -49,9 +49,11 @@ static func budget(priority: int) -> float:
 func add(train: Dictionary) -> Dictionary:
 	var limit := budget(train.get("priority", 0)) * 60.0
 	var best := {}
-	for slot in (SLOTS.slice(0, 9) if train.get("fixed", false) else SLOTS):
+	for slot in train.get("slots", SLOTS.slice(0, 9) if train.get("fixed", false) else SLOTS):
 		var moved: float = float(train.departure) + slot * 60.0
-		if moved < 0.0 or moved >= 86400.0:continue
+		# An attached leg (explicit slots) may start after midnight, following
+		# the service it continues.
+		if moved < 0.0 or (moved >= 86400.0 and not train.has("slots")):continue
 		var attempt := _attempt(train, slot * 60.0, limit * 3.0)
 		if attempt.is_empty():continue
 		# Overtake-led day: being passed in a loop is the point, so each planned
@@ -131,6 +133,7 @@ func _nodes(train: Dictionary) -> Array:
 			var end: bool = p.station == train.path[0].station or p.station == train.path[-1].station
 			var node := {station=p.station, s=p.s, call=c != null, dwell=0.0 if c == null or end else float(c.dwell), boundary=""}
 			if p.has("s_k"):node.s_k = p.s_k
+			if p.get("apart", false):node.apart = true
 			listed.append(node)
 		return listed
 	var first: float = calls[0].s
@@ -275,7 +278,10 @@ func _blocks(nodes: Array, plan: Dictionary) -> Array:
 func _first_conflict(train: Dictionary, nodes: Array, plan: Dictionary) -> Dictionary:
 	var best := {}
 	var my_blocks := _blocks(nodes, plan)
-	for other in planned:
+	# `ignore` names the other half of the same physical train (a leg attached
+	# to an already planned service).
+	var others: Array = planned.filter(func(o):return o.id not in train.get("ignore", []))
+	for other in others:
 		var c := _conflict_with(train, nodes, plan, my_blocks, other)
 		if not c.is_empty() and (best.is_empty() or c.time < best.time):best = c
 	# Station capacity: standing trains at each call.
@@ -287,7 +293,7 @@ func _first_conflict(train: Dictionary, nodes: Array, plan: Dictionary) -> Dicti
 		var single_station: bool = _is_single_station(n.station) or bool(stations[n.station].get("shared", false))
 		var a: float = plan.arr[i]; var d: float = plan.dep[i] if n.call else plan.arr[i] + 30.0
 		var present := []
-		for other in planned:
+		for other in others:
 			if not single_station and other.direction != train.direction:continue
 			var j: int = other.index.get(n.station, -1)
 			if j < 0:continue
@@ -330,6 +336,9 @@ func _conflict_with(train: Dictionary, nodes: Array, plan: Dictionary, my_blocks
 					var oi: int = 0 if i == 0 else other.nodes.size() - 1
 					if other.nodes[oi].station == -1 and absf(other.nodes[oi].s - nodes[i].s) < 50.0:j = oi
 				if j < 0:continue
+			# A train of the second line uses the other end of this station: the
+			# two never follow each other through it.
+			if nodes[i].get("apart", false) != other.nodes[j].get("apart", false):continue
 			var ma: float = plan.arr[i]; var md: float = plan.dep[i]
 			var oa: float = other.arr[j]; var od: float = other.dep[j]
 			# The two ran by different lines since their last shared station:

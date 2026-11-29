@@ -30,6 +30,14 @@ const K_PATTERNS := ["kottayam","kottayam_sf","k_intercity","k_local"]
 ## False builds the R70 pattern on the two-line map: nothing runs the Kottayam
 ## line and "via Kottayam" trains start or end at Kayamkulam. A fallback day.
 static var via_kottayam := true
+## True (R71's shipped day) keeps every coast train exactly on its R70 booked
+## times, which the dispatcher is proven against, and attaches the Kottayam
+## line to them: the 38 "via Kottayam" trains gain a leg between Ernakulam and
+## their unchanged Kayamkulam times, and the line's own trains are booked last.
+static var pinned := false
+
+static func _via(row: Dictionary) -> bool:
+	return via_kottayam and row.pattern in K_PATTERNS and row.first != "KYJ"
 ## Minutes a southbound via-Kottayam train now needs from Ernakulam to its old
 ## starting point at Kayamkulam: its Ernakulam departure is that much earlier.
 const K_LEAD_MINUTES := {kottayam=105, kottayam_sf=90}
@@ -215,7 +223,7 @@ const SPEED_CAP := {vb=130.0, superfast=110.0, mail=110.0, local=110.0}
 ## Build calls for a row: codes, roads and chainage, without times.
 static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 	var codes: Array = w.stations.map(func(s):return s.code)
-	var via: bool = via_kottayam and row.pattern in K_PATTERNS
+	var via: bool = _via(row)
 	var coast: Array = range(codes.size()).filter(func(i):return not w.stations[i].has("line"))
 	# Stations in north-to-south running order along this train's route.
 	var order: Array = coast
@@ -233,6 +241,10 @@ static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 		if via:
 			var passed := {station=i, s=st.s}
 			if not st.has("line"):passed.s_k = Frames.seen(frames, st.s, float(frames[0].base))
+			# Ernakulam is entered and left by its other (north) end, and a train
+			# that starts or ends at Kayamkulam on the line only shares platforms
+			# there: neither follows coast trains through the station.
+			if st.code == "ERS" or (st.code == "KYJ" and position in [first, last]):passed.apart = true
 			path.append(passed)
 		if not st.passenger_open or (st.code not in requested and position not in [first, last]):continue
 		var here: int = -row.direction if via and st.code == "ERS" else row.direction
@@ -290,7 +302,112 @@ static func _leads_on(w, r: String, direction: int, station: int, there: int) ->
 		if is_finite(w._stop_distance(r, direction, w.graph.edges[r].length * .5, {block=o, direction=there, s=w.graph.edges[o].length * .5}, [])):return true
 	return false
 
+static func _entry(w, row: Dictionary) -> Dictionary:
+	var t := Train.new(row.id, 1)
+	Stock.configure(t, row.stock, "fixed" if row.category == "vb" or row.stock == "ab2" else ("passenger" if row.category == "local" else "express"))
+	var built := calls(w, row, t)
+	var cruise: float = SPEED_CAP[row.category] * .75 / 3.6
+	var acceleration := maxf(.05, minf(t.max_accel, t.max_power / (t.mass * cruise)) * .78 - .006 - .00004 * cruise * cruise)
+	return {row=row, train=t, calls=built.calls, path=built.path, accel_s=cruise * .5 / acceleration, decel_s=cruise * .5 / (t.service_decel * .4) + 8.0}
+
+static func _request(e: Dictionary, departure: float) -> Dictionary:
+	var request := {id=e.row.id, direction=e.row.direction, priority=PRIORITIES[e.row.category], pace=PACE[e.row.category], cap=SPEED_CAP[e.row.category] / 3.6, accel=.55 if e.row.category == "vb" else .28,
+		departure=departure, fixed=e.row.id == "K1", calls=e.calls, accel_s=e.accel_s, decel_s=e.decel_s}
+	if not e.path.is_empty():request.path = e.path
+	return request
+
+static func _precedence(a: Dictionary, b: Dictionary) -> bool:
+	var pa: int = PRIORITIES[a.row.category]; var pb: int = PRIORITIES[b.row.category]
+	if pa != pb:return pa > pb
+	# K1, the default playable service, is booked first among locals (R62).
+	if (a.row.id == "K1") != (b.row.id == "K1"):return a.row.id == "K1"
+	return Clock.parse_time(a.row.departure) < Clock.parse_time(b.row.departure)
+
+## Coast trains first, exactly as R70 planned them; then the Kottayam legs of
+## the via-Kottayam trains, pinned to their Kayamkulam times; then the line's
+## own trains. Nothing planned later can move anything planned earlier.
+static func plan_pinned(w) -> Dictionary:
+	var planner := planner_for(w)
+	via_kottayam = false
+	var base_rows := definitions()
+	via_kottayam = true
+	var full := {}
+	for row in definitions():full[row.id] = row
+	var entries := []; var plans := {}
+	var base := []
+	for row in base_rows:base.append(_entry(w, row))
+	base.sort_custom(_precedence)
+	for e in base:plans[e.row.id] = planner.add(_request(e, Clock.parse_time(e.row.departure)))
+	# Kottayam legs. Southbound: arrive at Kayamkulam two minutes before the
+	# pinned departure, with three minutes in hand. Northbound: leave two
+	# minutes after the pinned arrival.
+	var legs := base.filter(func(e):return e.row.pattern.begins_with("kottayam"))
+	for e in legs:
+		var row: Dictionary = full[e.row.id].duplicate()
+		row.last = "KYJ"; row.id = e.row.id + "@K"
+		var leg := _entry(w, row)
+		var p: Dictionary = plans[e.row.id]
+		var request := _request(leg, 0.0)
+		request.slots = [0]; request.ignore = [e.row.id]; request.fixed = false
+		var merged: Dictionary
+		if row.direction > 0:
+			var nodes: Array = planner._nodes(request)
+			var free: Dictionary = planner._times(request, nodes, {}, 0.0)
+			var target: float = p.dep[0] - 120.0
+			request.departure = floorf((target - 180.0 - free.arr[-1]) / 60.0) * 60.0
+			# Its Ernakulam departure would fall before the day begins: it stays
+			# a train that joins at Kayamkulam, as in R70.
+			if request.departure < 600.0:continue
+			var k: Dictionary = planner.add(request)
+			if k.arr[-1] > target:
+				# Booked waits on the line used up the margin: start that much earlier.
+				planner.planned.pop_back()
+				request.departure = maxf(60.0, request.departure - ceilf((k.arr[-1] - target) / 60.0) * 60.0)
+				k = planner.add(request)
+			var count: int = k.nodes.size() - 1
+			var holds := {}
+			for i in k.holds:holds[i] = k.holds[i]
+			for i in p.holds:
+				if i > 0:holds[i + count] = p.holds[i]
+			var join: Dictionary = p.nodes[0].duplicate(); join.call = true
+			merged = {nodes=k.nodes.slice(0, count) + [join] + p.nodes.slice(1), arr=k.arr.slice(0, count) + [k.arr[-1]] + p.arr.slice(1),
+				dep=k.dep.slice(0, count) + p.dep, holds=holds}
+		else:
+			request.departure = p.arr[-1] + 120.0
+			var k: Dictionary = planner.add(request)
+			var count: int = p.nodes.size() - 1
+			var holds := {}
+			for i in p.holds:holds[i] = p.holds[i]
+			for i in k.holds:
+				if i > 0:holds[i + count] = k.holds[i]
+			if k.holds.has(0) or k.start_shift > 0.0:holds[count] = holds.get(count, 0.0) + k.holds.get(0, 0.0) + k.start_shift
+			var join: Dictionary = p.nodes[-1].duplicate(); join.call = true
+			merged = {nodes=p.nodes.slice(0, count) + [join] + k.nodes.slice(1), arr=p.arr.slice(0, count) + [p.arr[-1]] + k.arr.slice(1),
+				dep=p.dep.slice(0, count) + k.dep, holds=holds}
+		plans[e.row.id] = merged
+		e.row = full[e.row.id]; e.calls = leg.calls + e.calls
+	entries.append_array(base)
+	# The line's own trains, booked last. The Amrit Bharat expresses turn back
+	# at Kayamkulam here: booked last, they could not pass the coast's locals.
+	var own := []
+	for row in full.values():
+		if not row.pattern.begins_with("k_"):continue
+		if row.pattern == "k_intercity":
+			if row.last == "TVC":row.last = "KYJ"
+			if row.direction > 0:row.destination = "KYJ"
+			else:
+				row.origin = "KYJ"
+				# Authored northbound times were Thiruvananthapuram departures.
+				var at: int = int(Clock.parse_time(row.departure) / 60.0) + 110
+				row.departure = "%02d:%02d" % [at / 60, at % 60]
+		own.append(_entry(w, row))
+	own.sort_custom(_precedence)
+	for e in own:plans[e.row.id] = planner.add(_request(e, Clock.parse_time(e.row.departure)))
+	entries.append_array(own)
+	return {planner=planner, entries=entries, plans=plans}
+
 static func plan(w) -> Dictionary:
+	if pinned:return plan_pinned(w)
 	var planner := planner_for(w)
 	var entries := []
 	for row in definitions():
@@ -345,7 +462,7 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 		if c.is_empty():c = {code=w.stations[n.station].code, station=n.station, s=n.s, boundary="", dwell=0.0}
 		var held: float = p.holds.get(i, 0.0)
 		var road := ""; var marker := 0.0
-		var via: bool = via_kottayam and row.pattern in K_PATTERNS
+		var via: bool = _via(row)
 		# Via Kottayam a train leaves Ernakulam northwards: the opposite sense
 		# on the coast line's axis to the rest of its run.
 		var here: int = -row.direction if via and c.code == "ERS" else row.direction
@@ -378,8 +495,8 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 		stops.append(stop); previous = {block=road, position_m=marker, direction=here}
 	var origin := Network.station_name(w, row.origin); var destination := Network.station_name(w, row.destination)
 	var suffix := ""
-	if via_kottayam and row.pattern in K_PATTERNS and row.pattern != "k_local":suffix = " via Kottayam"
-	if not via_kottayam and row.pattern.begins_with("kottayam"):
+	if _via(row) and row.pattern != "k_local":suffix = " via Kottayam"
+	if not _via(row) and row.pattern.begins_with("kottayam"):
 		# Journey names say the train runs via Kottayam; its map end is KYJ.
 		if row.direction > 0:origin += " (via Kottayam)"
 		else:destination += " (via Kottayam)"
