@@ -85,14 +85,23 @@ Running times are calibrated on measured trial runs: unimpeded trains needed abo
 
 ## R71: both lines
 
-The day now has **218 services, 66 of them via Kottayam**:
+The day now has **218 services, 65 of them via Kottayam**:
 
 | Group | Pattern |
 |---|---|
-| Express / superfast via Kottayam | The 19 pairs that used to appear at Kayamkulam now start or end at Ernakulam and run the whole line. Southbound ones leave Ernakulam 90–105 minutes before their old Kayamkulam time, so they keep their slots south of Kayamkulam. |
-| Amrit Bharat Express via Kottayam | 2 pairs, Ernakulam–Thiruvananthapuram, on the Amrit Bharat push-pull rake. |
+| Express / superfast via Kottayam | The 19 pairs that used to appear at Kayamkulam now start or end at Ernakulam and run the whole line. One early southbound train still joins at Kayamkulam: its Ernakulam departure would fall before midnight. |
+| Amrit Bharat Express via Kottayam | 2 pairs, Ernakulam–Kottayam–Kayamkulam, on the Amrit Bharat push-pull rake. |
 | Kottayam MEMUs | Ernakulam–Kottayam (5 pairs), Kottayam–Kollam (4 pairs), Ernakulam–Kayamkulam via Kottayam (3 pairs). All stations. |
-| Coast line | Unchanged pattern: 6 Vande Bharat pairs, superfasts, mails, intercities and locals via Alappuzha. |
+| Coast line | **Every coast train keeps its R70 booked times, to the minute.** |
+
+**Why the coast is pinned.** The first R71 plan booked all 218 trains afresh. Most coast trains moved by a few minutes, and the delayed-day check then failed: a superfast stood 45 minutes at Ernakulam behind a run of northbound trains on the single line. The dispatcher is proven against R70's crossing pattern on that single line, so R71 keeps it (`plan_pinned` in `tools/timetables/kerala_overtakes.gd`):
+1. The 190 R70 trains are booked first, in R70's order. Their plans come out as R70's.
+2. Each via-Kottayam train then gains a leg on the Kottayam line, attached to its unchanged Kayamkulam time. Southbound legs arrive at Kayamkulam about five minutes early; northbound legs leave two minutes after arriving.
+3. The line's own trains are booked last. Nothing booked later can move anything booked earlier.
+
+The Amrit Bharat expresses turn back at Kayamkulam for that reason: booked last, they could not pass the coast's locals on the way to Thiruvananthapuram.
+
+`author_overtake_timetable.gd --free` books every train afresh instead (the first plan). `--coast-services` books R70's pattern alone, with nothing on the Kottayam line.
 
 Calls via Kottayam: expresses at Tripunithura, Piravom Road, Ettumanur, Kottayam, Changanassery, Tiruvalla, Chengannur and Mavelikara; superfasts at Kottayam, Tiruvalla and Chengannur.
 
@@ -105,7 +114,9 @@ The planner (`path_planner.gd`) gained three things for this:
 - a hop through a junction is timed on the second line's own axis;
 - two trains that ran by different lines between shared stations are not counted as having overtaken each other.
 
-New train numbers are appended, so K1 and every earlier number keep their trains. K1 now leaves at 06:20.
+New train numbers are appended, so K1 and every earlier number keep their trains and times. K1 leaves at 06:00 as before.
+
+**Stabling at Ernakulam.** Trains from Kottayam that end at Ernakulam face the coast single line. Their stabling roads leave from the station's south throat on the east side, clear of the single line; the old fan that hung off the single line itself is not built (`_line_depot` in `sim/layouts/kerala_coast.gd`). Via-Kottayam trains use the Up-side platforms at Ernakulam.
 
 ## Rebuilding
 

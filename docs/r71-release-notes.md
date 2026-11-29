@@ -23,13 +23,13 @@ re-authored across both lines.
 
 ## The day: Kerala Overtakes 218
 
-- **218 services, 66 via Kottayam** (R70: 190, none on the line).
+- **218 services, 65 via Kottayam** (R70: 190, none on the line).
 - Expresses and superfasts "via Kottayam" used to appear at Kayamkulam. They now start or end
-  at Ernakulam and run the whole line.
-- **New:** four Amrit Bharat Expresses Ernakulam–Thiruvananthapuram via Kottayam (M067–M070),
-  and all-stations MEMUs Ernakulam–Kottayam, Kottayam–Kollam and Ernakulam–Kayamkulam via Kottayam.
-- The coast line keeps its pattern: six Vande Bharat pairs, superfasts, mails and locals via
-  Alappuzha. K1 now leaves Ernakulam at 06:20.
+  at Ernakulam and run the whole line (one early southbound train still joins at Kayamkulam).
+- **New:** four Amrit Bharat Expresses Ernakulam–Kottayam–Kayamkulam (M067–M070), and
+  all-stations MEMUs Ernakulam–Kottayam, Kottayam–Kollam and Ernakulam–Kayamkulam via Kottayam.
+- **Every coast train keeps its R70 times to the minute.** K1 still leaves Ernakulam at 06:00.
+  The Kottayam legs are attached to the unchanged Kayamkulam times.
 - Earlier train numbers are unchanged; new ones are added at the end of each series.
 
 Full-day check (both runs complete, zero safety events): RUNSUMMARY
@@ -67,7 +67,7 @@ The railway changed, so **R70 saves and exported service files do not load in R7
 ## What to test
 
 1. **Ride or drive the line.** In the journey browser search "via Kottayam" or "Amrit
-   Bharat". M067 (06:55 from Ernakulam) is an Amrit Bharat; L083 (06:40) is the first
+   Bharat". M067 (about 06:55 from Ernakulam) is an Amrit Bharat; L083 is the first
    Ernakulam–Kottayam MEMU.
 2. **Leave Ernakulam northwards** and watch the junction: the train takes the crossovers, the
    lead and then the curve east.
