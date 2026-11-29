@@ -75,8 +75,9 @@ static func _span(length: float) -> Vector2:
 
 static func _number_board(batch,root: Node3D,at: Dictionary,number: int,side: float) -> void:
 	var b: Basis=at.basis
-	var top: Vector3=at.p+Vector3.UP*4.95
-	for x in [-.38,.38]:batch.box("furniture",top+b.x*x+Vector3.UP*.55,Vector3(.025,1.1,.025),DARK,b)
+	# Hang just under the shelter roof (5.04 m above the platform).
+	var top: Vector3=at.p+Vector3.UP*4.56
+	for x in [-.38,.38]:batch.box("furniture",top+b.x*x+Vector3.UP*.24,Vector3(.025,.48,.025),DARK,b)
 	var centre:=top-Vector3.UP*.15
 	batch.box("furniture",centre,Vector3(1.0,.62,.07),BLUE,b)
 	for z in [-1,1]:

@@ -39,6 +39,7 @@ var audio
 var dispatcher
 var controller
 var walker
+var station_boards
 var _drive_keys_armed := true
 var performance_overlay
 var train_views := {}
@@ -287,6 +288,9 @@ func _ready() -> void:
 	walker.game=self
 	add_child(walker)
 	cam.walking_transform=walker.camera_transform
+	station_boards=preload("res://game/station_boards.gd").new()
+	station_boards.game=self
+	add_child(station_boards)
 	controller = ControllerInput.new()
 	controller.game = self
 	add_child(controller)

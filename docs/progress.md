@@ -1,3 +1,13 @@
+## 29 November 2026 - Station departure and arrival boards (R65, local)
+
+- User: departure/arrival boards for each station on interactive TV screens. See `docs/station-boards.md`.
+- `sim/station_board.gd` (rows, expected times, status, calling points; tested in `tests/test_station_board.gd`), `game/station_board_screens.gd` (sites between shelter columns, housing and screen faces per station chunk), `game/station_boards.gd` (live SubViewport for the nearest station, look-at target, full-screen panel), `game/station_board_display.gd`, `game/shaders/station_board_screen.gdshader`.
+- Walk interaction: `platform_walk.boarding_target` returns the screen target first; `train_walk.interact` opens the panel; walking and controller input are held while it is open.
+- Fix: hanging platform-number boards and their rods reached through the shelter roof (rods to 6.05 m above the platform, roof at 5.04 m). Boards now hang just under the roof.
+- Captures (`--boards`, KYJ and KFI, noon and 21:00) show screens between columns, readable at night, panel with calling points. The capture jumps the clock without running trains, so its boards show large delays; in play the times follow the running railway.
+- Not checked in play: walking up to a screen and opening it with mouse and controller.
+- 1053 tests pass.
+
 ## 29 November 2026 - Graphics fidelity pass (R64, local)
 
 - User: focus on graphics fidelity for this PC: stations heavily improved and lit from a distance, stronger signals, smoother draw-distance transitions, lighting, textures, bugs. New review tool `tools/capture_fidelity.gd` (station approaches at 250-1800 m, platform, forecourt, overview; `--hours`, `--size`, `--gpu`, `--probe-shadow`).

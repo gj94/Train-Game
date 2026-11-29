@@ -214,6 +214,7 @@ func _make_materials() -> void:
 	materials.furniture=ShaderMaterial.new()
 	materials.furniture.shader=load("res://game/shaders/station_furniture.gdshader")
 	materials.furniture.set_shader_parameter("grain",ph_tex("brushed_concrete","rough"))
+	materials.merge(preload("res://game/station_board_screens.gd").make_materials())
 	materials.insulator=mat(Color(.19,.095,.055))
 	materials.wire=mat(Color(.11,.12,.11))
 	materials.water=ShaderMaterial.new()

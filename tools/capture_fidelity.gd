@@ -1,4 +1,4 @@
-extends "res://tools/capture_station_surroundings.gd"
+﻿extends "res://tools/capture_station_surroundings.gd"
 ## Graphics fidelity review: cab-height approaches to stations from several
 ## distances, at several hours, plus a close platform view. Never writes saves.
 ## Usage (windowed): <godot> --path . --script res://tools/capture_fidelity.gd -- --tag=before [--codes=KYJ,QLN] [--hours=22,12] [--distances=250,700,1300]
@@ -82,6 +82,20 @@ func run() -> void:
 				for n in hidden:n.visible=true
 				var sun: DirectionalLight3D=game.wv.root.find_child("Sunlight",true,false)
 				print("SUN split ",sun.directional_shadow_split_1," max ",sun.directional_shadow_max_distance," angular ",sun.light_angular_distance," atlas ",RenderingServer.get_rendering_device()!=null)
+			if "--boards" in OS.get_cmdline_user_args():
+				var boards=game.station_boards
+				var sites: Array=boards.sites(code)
+				if not sites.is_empty():
+					var site: Dictionary=sites[0]
+					boards._live="";boards._refresh=0;boards._process(0.0)
+					for facing in [1.0,-1.0]:
+						var e4: Vector3=site.p+site.basis.z*facing*4.5-Vector3.UP*1.4+site.basis.x*.8
+						game.cam.enter_free(e4,(site.p-e4).normalized());game._set_cab_visuals(false);game.hud.hide()
+						await settle(code);boards._refresh=0;boards._process(0.0)
+						await _shot("%s-%s-h%02d-board%s" % [tag,code.to_lower(),int(hour),"dep" if facing>0 else "arr"])
+					boards.open_panel(code)
+					await _shot("%s-%s-h%02d-boardpanel" % [tag,code.to_lower(),int(hour)])
+					boards.close_panel()
 			# Station frontage from the approach road, and an elevated overview.
 			var fp: Vector3=g.position_relative(road,mid,game.wv.coordinate_origin)
 			var ff: Vector3=g.tangent(road,mid,1);var fr: Vector3=ff.cross(Vector3.UP)

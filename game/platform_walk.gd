@@ -66,6 +66,9 @@ func inside_target() -> Dictionary:
 func boarding_target() -> Dictionary:
 	var here: Vector3=surface.point(position,origin())
 	var forward:=Basis(Vector3.UP,game.cam._look.x)*Vector3.FORWARD
+	if game.station_boards!=null:
+		var screen: Dictionary=game.station_boards.target(game.get_viewport().get_camera_3d().global_transform)
+		if not screen.is_empty():return screen
 	if game.train.speed>.05: return {}
 	for car in game.tv.cars.size():
 		if game.tv.cars[car].global_position.distance_squared_to(here)>400: continue
@@ -130,6 +133,8 @@ func board(berth: Dictionary) -> bool:
 func update(delta: float) -> void:
 	var pad: Vector2=game.controller.walk_input() if game.controller!=null else Vector2.ZERO
 	var keys: Vector2=walk._keyboard_move()
+	if game.station_boards!=null and game.station_boards.panel_open():
+		pad=Vector2.ZERO;keys=Vector2.ZERO;walk.armed=false
 	if not walk.armed:
 		if pad==Vector2.ZERO and keys==Vector2.ZERO:walk.armed=true
 	else:

@@ -329,6 +329,7 @@ func interact() -> void:
 	match target.get("kind",""):
 		"alight": platform.alight(target)
 		"board": platform.board(target)
+		"station_board": game.station_boards.open_panel(target.code,target.page)
 		"seat","driver": sit(target)
 		"door":
 			var found: Dictionary=nav.nearest(target.point,crouched,.3)

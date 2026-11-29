@@ -53,6 +53,10 @@ keep running; AI may depart while you remain outside.
 Boarding requires your train to be stopped beside you. Camera shortcuts can
 return to your train; boarding does not change your driving assignment.
 
+Station information TVs hang under the shelters: look at one and use **A / left
+click** to open the interactive departure and arrival board
+([station-boards.md](station-boards.md)).
+
 Platform edges, columns, benches, signs and waiting passengers constrain walking.
 Through roads without passenger faces cannot be used to alight. Exterior doorway
 positions come from all 22 original Blender masters, including reversed VB cars.

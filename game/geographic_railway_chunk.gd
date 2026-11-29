@@ -35,6 +35,7 @@ func build_station(index: int) -> Dictionary:
 	root=Node3D.new(); root.name="Station_"+station.code
 	batch=MeshBuilder.new()
 	var furnished:={}
+	preload("res://game/station_board_screens.gd").draw(batch,root,graph,station,origin,materials)
 	for face in preload("res://sim/platform_faces.gd").entries(station):
 		preload("res://game/station_furniture.gd").draw(batch,root,graph,station,face,origin,furnished)
 		var road: String=face.edge

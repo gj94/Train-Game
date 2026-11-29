@@ -177,6 +177,9 @@ func _input(event: InputEvent) -> void:
 		if event.axis >= 0 and event.axis < 6: _axes[event.axis] = clampf(event.axis_value,-1,1)
 		if Shape.handle(_axes[5],_axes[4])==0:_coast_direction=0
 		return
+	if game.station_boards!=null and game.station_boards.panel_open():
+		if event.pressed:game.station_boards.pad(event.button_index)
+		return
 	if event.pressed: _buttons[event.button_index] = true
 	else: _buttons.erase(event.button_index)
 	if not game.paused and not _ui_open() and _armed and Camera.button(self,event): return
