@@ -155,7 +155,11 @@ func _nodes(train: Dictionary) -> Array:
 func _segment_seconds(a: float, b: float) -> float:
 	var low := minf(a, b); var high := maxf(a, b); var seconds := 0.0; var covered := 0.0
 	for i in stations.size() - 1:
-		var metres := maxf(0.0, minf(high, stations[i + 1].s) - maxf(low, stations[i].s))
+		# The last coast station and the second line's first are not neighbours:
+		# that entry is the junction section, on the second line's axis only.
+		var from: float = stations[i].s
+		if from < axis_limit and stations[i + 1].s >= axis_limit:from = axis_limit
+		var metres := maxf(0.0, minf(high, stations[i + 1].s) - maxf(low, from))
 		covered += metres
 		# A train capped below the line speed runs proportionally slower.
 		var factor := 1.0 if lines.is_empty() else minf(1.0, cap / lines[i])
@@ -181,7 +185,10 @@ func _segment_seconds(a: float, b: float) -> float:
 
 func _segment_at(s: float) -> int:
 	for i in stations.size() - 1:
-		if s <= stations[i + 1].s:return i
+		if s <= stations[i + 1].s:
+			# Beyond the coast's last station (its south portal approach), not the
+			# second line's junction section.
+			return i - 1 if s < axis_limit and stations[i + 1].s >= axis_limit else i
 	return stations.size() - 2
 
 ## Running-time factor for the train being timed (VBs run nearer line speed).
