@@ -1,5 +1,6 @@
 extends RefCounted
-## Station departure and arrival boards: which services call at a station, at
+## Station departure and arrival boards (read-only, kept out of sim/ so the
+## prepared-day source fingerprint is unchanged): which services call at a station, at
 ## which platform, booked and expected times and a passenger-facing status.
 ## Pure data from the world's timetables; renderers and menus read it.
 const Clock := preload("res://sim/world_clock.gd")

@@ -30,7 +30,7 @@ while the board is open; walking is held until you close it.
 
 ## How it works
 
-- `sim/station_board.gd`: rows from every service's timetable (including
+- `game/station_board.gd`: rows from every service's timetable (including
   future services still in depot supply). It looks four hours ahead.
   Departed trains stay for 90 s; terminated arrivals stay for 4 min.
   Expected times carry the latest known lateness. A train standing in the

@@ -2,7 +2,7 @@ extends Node
 ## Live station information boards. Renders the nearest station's departures
 ## and arrivals into the shared TV screen texture, finds the screen the walker
 ## is looking at, and runs the full-screen interactive board.
-const Board := preload("res://sim/station_board.gd")
+const Board := preload("res://game/station_board.gd")
 const Screens := preload("res://game/station_board_screens.gd")
 const Display := preload("res://game/station_board_display.gd")
 const LIVE_RADIUS := 450.0

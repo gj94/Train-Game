@@ -1,5 +1,5 @@
 extends RefCounted
-const Board := preload("res://sim/station_board.gd")
+const Board := preload("res://game/station_board.gd")
 const Pack := preload("res://sim/service_pack.gd")
 const Clock := preload("res://sim/world_clock.gd")
 static var _world = null

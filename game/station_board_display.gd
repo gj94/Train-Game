@@ -3,7 +3,7 @@ extends Control
 ## platform LCD: navy header with the station name and clock, amber rows on
 ## black. Used both inside the in-world TV screens (SubViewport) and in the
 ## full-screen interactive board.
-const Board := preload("res://sim/station_board.gd")
+const Board := preload("res://game/station_board.gd")
 const NAVY := Color(.04,.12,.30)
 const BLACK := Color(.012,.016,.024)
 const STRIPE := Color(.035,.045,.065)
