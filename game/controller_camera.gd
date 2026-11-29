@@ -1,6 +1,7 @@
 extends RefCounted
 ## Train-attached view cycle and disjoint tap/hold gestures.
 const FOLLOW := ["head_right","follow_close","follow_far","follow_tail","head_left"]
+const Shift := preload("res://game/controller_camera_shift.gd")
 static func presets(_g) -> Array:
 	return FOLLOW.duplicate()
 static func current(g) -> String:
@@ -91,19 +92,22 @@ static func button(pad, event: InputEventJoypadButton) -> bool:
 	var id:=event.button_index
 	if id not in [JOY_BUTTON_LEFT_STICK,JOY_BUTTON_RIGHT_STICK,JOY_BUTTON_DPAD_LEFT,JOY_BUTTON_DPAD_RIGHT,JOY_BUTTON_DPAD_UP,JOY_BUTTON_DPAD_DOWN]:return false
 	if pad._operation_down:return true
-	if pad._seat_hold_down and id!=JOY_BUTTON_RIGHT_STICK:return true
+	if pad._seat_hold_down and id!=JOY_BUTTON_RIGHT_STICK:
+		# Camera shift chords (TSW): D-pad and L3 while R3 is held.
+		if event.pressed:Shift.chord(pad,id)
+		return true
 	var g=pad.game
 	if id==JOY_BUTTON_LEFT_STICK:
-		if event.pressed and g.walker.active:pad._running=not pad._running
+		# TSW on foot: L3 toggles crouch.
+		if event.pressed and g.walker.active:g.walker.toggle_crouch()
 		return true
 	if id==JOY_BUTTON_RIGHT_STICK:
 		if event.pressed:
 			pad._seat_hold_down=true;pad._seat_hold_used=false;pad._seat_hold_time=0
 		elif pad._seat_hold_down:
 			pad._seat_hold_down=false
-			if not pad._seat_hold_used:
-				g.cam._look=Vector2.ZERO
-				if g.cam.mode==0:g.cam.yaw=.65;g.cam.pitch=-.23
+			# Only a short click switches; releasing a long, unused hold does nothing.
+			if not pad._seat_hold_used and pad._seat_hold_time<.5:Shift.switch(pad)
 		return true
 	if event.pressed:
 		if pad._dpad_button==-1:
@@ -122,7 +126,9 @@ static func button(pad, event: InputEventJoypadButton) -> bool:
 		var next: int=posmod(side+direction+1,3)-1
 		if next==0:g._enter_passenger()
 		else:g._head_out_camera(next,false)
-	elif not g.walker.active:
+	elif g.walker.active:
+		if id==JOY_BUTTON_DPAD_RIGHT:g.walker.toggle_lamp() # TSW on foot: D-pad Right headlamp
+	else:
 		var index: int=FOLLOW.find(current(g))
 		select(g,("head_left" if direction<0 else "head_right") if index<0 else FOLLOW[posmod(index+direction,FOLLOW.size())])
 	return true

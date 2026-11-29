@@ -38,11 +38,11 @@ in Pause → Train & camera → Driving actions and on keyboard Space.
 | Input | Action |
 | --- | --- |
 | LS / RS | Walk and strafe / look |
-| L3 | Toggle walk/run |
+| Hold RT / L3 | Run / toggle crouch |
 | A | Interact, sit in an available passenger seat, use private doors, board or alight |
 | Y | Stand from a seat, or sit at nearby driver controls |
-| RB | Torch |
-| D-pad Down / Up | Move one passenger carriage toward tail / locomotive, standing |
+| D-pad Right or RB | Headlamp |
+| D-pad Down / Up | Next carriage toward tail / locomotive, only where no gangway lets you walk (WAP-7 to coach) |
 | Hold either Up/Down (0.65 s) | Return to locomotive standing |
 
 Getting up, changing carriage and entering free observer view give driving to AI.
@@ -67,12 +67,34 @@ Right head-out → close exterior → far exterior → rear of train → left he
 The cycle wraps; holding either horizontal direction returns to pilot. It does
 not visit passenger or free cameras. These camera changes preserve driver/handle.
 LS changes distance and angle in a following exterior view without detaching.
-RS looks/orbits; tap R3 recenters. Up/Down enters carriage walking as described above.
-L3 does not move you to pilot, and R3 does not select free camera.
+RS looks/orbits. Up/Down enters carriage walking as described above.
 
-Hold R3 to return to your remembered passenger seat with AI driving. Sitting
-remembers the seat automatically; holding R3 while seated updates it and saves
-the current look direction. Each service has its own seat, included in saved
+### Train Sim World style camera (29 November 2026)
+
+Follows Dovetail's published TSW Xbox layout
+([controls guide](https://support.dovetailgames.com/hc/en-us/articles/36105734473234-Train-Sim-World-Controls-Guide)):
+
+| Input | Action |
+| --- | --- |
+| RS | Look around inside; orbit a following camera |
+| LS up/down | Zoom in the cab and passenger views (following views: distance/angle) |
+| Click R3 | Switch between the inside view you are in and the last outside camera |
+| Hold R3 + LS | Zoom |
+| Hold R3 + LT / RT | Lower / raise the camera (inside views up to 0.4 m; outside the pitch) |
+| Hold R3 + L3 | Reset zoom, height and look |
+| Hold R3 + D-pad Left | Cycle inside cameras: driver → passenger → head-out left → head-out right |
+| Hold R3 + D-pad Right | Cycle outside cameras: chase → far chase → rear → free |
+| Hold R3 + D-pad Up | Free camera |
+| Hold R3 + D-pad Down | Hide/show the HUD (photo view) |
+| Hold R3 + Y | Return to (or, seated, remember) your passenger seat |
+
+While R3 is held the triggers never move the power/brake handle and LS never
+walks. Holding R3 shows a card listing these chords; a long hold released with
+nothing pressed does nothing. On foot, as in TSW: hold RT to run, click L3 to
+crouch, D-pad Right toggles the headlamp (RB still works).
+
+Sitting remembers the passenger seat automatically; R3 + Y while seated updates
+it and saves the current look direction. Each service has its own seat, included in saved
 journeys. End returns and Shift+End remembers on keyboard. Skip forward can
 return you to the same passenger seat; change this on the skip menu or in its
 settings. If the service finishes, you return to the platform instead.

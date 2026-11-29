@@ -36,7 +36,11 @@ var _coast_direction := 0.0
 var _coast_time := 0.0
 var _camera_down := false
 var _camera_hold_time := 0.0
+# Held R3 = TSW camera shift (see controller_camera_shift.gd).
 var _seat_hold_down := false
+var last_inside := "pilot"
+var last_outside := "follow_close"
+var home_fov := -1.0
 var _seat_hold_used := false
 var _seat_hold_time := 0.0
 var _free_train_controls := false
@@ -140,7 +144,11 @@ func walk_input() -> Vector2:
 	return Shape.stick(Vector2(_axes[0],_axes[1]),deadzone)
 
 func walk_running() -> bool:
-	return walk_input()!=Vector2.ZERO and _running
+	# TSW: hold RT to run on foot.
+	return walk_input()!=Vector2.ZERO and Shape.trigger(_axes[5])>.35
+
+func trigger(axis: int) -> float:
+	return Shape.trigger(_axes[axis])
 
 func _set_mode(value: bool) -> void:
 	if value == controller_mode: return

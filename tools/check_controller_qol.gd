@@ -78,7 +78,8 @@ func run() -> void:
 	var pos: Vector2=walk.position
 	axis(JOY_AXIS_LEFT_Y,-1);await frames();walk.update(.35)
 	check(walk.position.distance_to(pos)>.01,"LS moves inside cab")
-	await tap(JOY_BUTTON_LEFT_STICK);check(pad._running,"L3 toggles running")
+	axis(JOY_AXIS_TRIGGER_RIGHT,1);await frames();check(pad.walk_running(),"TSW: hold RT runs on foot");axis(JOY_AXIS_TRIGGER_RIGHT,0)
+	await tap(JOY_BUTTON_LEFT_STICK);check(walk.crouched,"TSW: L3 crouches on foot");await tap(JOY_BUTTON_LEFT_STICK)
 	axis(JOY_AXIS_LEFT_Y,0);await frames()
 	await tap(JOY_BUTTON_RIGHT_SHOULDER);check(walk.lamp_enabled,"RB torch on foot")
 	await hold_button(JOY_BUTTON_X);check(game.train.automatic,"on-foot hold X cannot take over")
@@ -92,8 +93,7 @@ func run() -> void:
 	var first_pos: Vector2=walk.position
 	axis(JOY_AXIS_LEFT_Y,1);await frames();walk.update(.35);axis(JOY_AXIS_LEFT_Y,0);await frames()
 	check(walk.position.distance_to(first_pos)>.01,"LS freely walks passenger carriage")
-	await tap(JOY_BUTTON_DPAD_DOWN);check(walk.car==game.tv.passenger_coaches()[1],"next tap advances exactly one coach")
-	await tap(JOY_BUTTON_DPAD_UP);check(walk.car==first,"up moves exactly one coach forward")
+	await tap(JOY_BUTTON_DPAD_DOWN);check(walk.car==first,"gangway-connected coach is walked to, not jumped")
 	# Place the walker beside an available seat, then interact using the real pad.
 	var seats: Array=game.tv.specs[walk.car].passengers
 	var seat_ready:=false
@@ -123,8 +123,26 @@ func run() -> void:
 	axis(JOY_AXIS_LEFT_Y,-1);axis(JOY_AXIS_LEFT_X,1);await frames();pad._process(.4)
 	check(game.cam.follow and game.cam.distance<distance and not game.train.automatic,"LS adjusts follow camera without detaching or handing over")
 	axis(JOY_AXIS_LEFT_Y,0);axis(JOY_AXIS_LEFT_X,0);await frames()
-	game.cam._look=Vector2(1,.4);await tap(JOY_BUTTON_RIGHT_STICK)
-	check(game.cam.mode==0 and game.cam.follow and game.cam._look==Vector2.ZERO,"R3 recenters instead of entering free camera")
+	await tap(JOY_BUTTON_RIGHT_STICK)
+	check(game.cam.mode==1 and not game.train.automatic,"TSW: R3 switches the outside view back inside, driver kept")
+	var handle: float=game.train.controller
+	button(JOY_BUTTON_RIGHT_STICK,true);await frames()
+	axis(JOY_AXIS_TRIGGER_RIGHT,1);await frames();pad._process(.5)
+	check(game.cam.eye_offset>.1 and game.train.controller==handle,"R3 + RT raises the cab camera without moving the handle")
+	axis(JOY_AXIS_TRIGGER_RIGHT,0);await frames()
+	var fov: float=game.cam.cab_fov
+	axis(JOY_AXIS_LEFT_Y,-1);await frames();pad._process(.3)
+	check(game.cam.cab_fov<fov,"R3 + LS zooms")
+	axis(JOY_AXIS_LEFT_Y,0);await frames()
+	await tap(JOY_BUTTON_LEFT_STICK)
+	check(game.cam.eye_offset==0.0 and is_equal_approx(game.cam.cab_fov,fov),"R3 + L3 resets the view")
+	await tap(JOY_BUTTON_DPAD_LEFT);check(game.cam.mode==2,"R3 + D-pad left cycles inside cameras")
+	await tap(JOY_BUTTON_DPAD_LEFT);check(game.cam.mode==3,"next inside camera is a head-out")
+	await tap(JOY_BUTTON_DPAD_RIGHT);check(game.cam.mode==0 and game.cam.follow,"R3 + D-pad right cycles outside cameras")
+	button(JOY_BUTTON_RIGHT_STICK,false);await frames()
+	check(game.cam.mode==0 and game.cam.follow,"releasing a used camera shift does not switch")
+	await tap(JOY_BUTTON_RIGHT_STICK);await tap(JOY_BUTTON_RIGHT_STICK)
+	check(game.cam.mode==0 and game.cam.follow_preset=="follow_close","R3 round trip returns to the same outside camera")
 	await tap(JOY_BUTTON_DPAD_RIGHT);await tap(JOY_BUTTON_DPAD_RIGHT)
 	var session: Dictionary=game.save_load.capture_session()
 	check(session.camera.follow_preset=="follow_tail" and session.view.headlight_mode==game.tv.headlight_mode,"save captures tail view and lights")

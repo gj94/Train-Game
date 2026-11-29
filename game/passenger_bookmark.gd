@@ -22,7 +22,7 @@ func remember(notify: bool=false) -> bool:
 		if notify:game.hud.toast("Sit in a passenger seat to remember it")
 		return false
 	seats[game.train.id]=point
-	if notify:game.hud.toast("Seat remembered · "+label(point)+" · hold R3 to return")
+	if notify:game.hud.toast("Seat remembered · "+label(point)+" · hold R3 + Y to return")
 	return true
 
 func valid(point: Dictionary) -> bool:

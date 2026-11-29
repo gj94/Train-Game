@@ -23,6 +23,7 @@ var yaw := -0.65
 var pitch := -0.40
 var distance := 205.0
 var cab_fov := 70.0
+var eye_offset := 0.0          # metres the inside camera is raised (gamepad camera shift)
 var cab_yaw_limit := 2.6
 var follow := true
 var follow_preset := "follow_close"
@@ -123,14 +124,17 @@ func _target() -> Transform3D:
 		return t
 	if mode == Mode.HEAD_OUT and head_out_transform.is_valid():
 		var t: Transform3D = head_out_transform.call(head_out_side)
+		t.origin += t.basis.y * eye_offset
 		t.basis = t.basis * Basis.from_euler(Vector3(_look.y, _look.x, 0))
 		return t
 	if mode == Mode.PASSENGER and passenger_transform.is_valid():
 		var t: Transform3D = passenger_transform.call()
+		t.origin += t.basis.y * eye_offset
 		t.basis = t.basis * Basis.from_euler(Vector3(_look.y, _look.x, 0))
 		return t
 	if mode == Mode.CAB and cab_transform.is_valid():
 		var t: Transform3D = cab_transform.call()
+		t.origin += t.basis.y * eye_offset
 		t.basis = t.basis * Basis.from_euler(Vector3(_look.y, _look.x, 0))
 		return t
 	distance=clampf(distance,3.0,Budget.ORBIT_DISTANCE)

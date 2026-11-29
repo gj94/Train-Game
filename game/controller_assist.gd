@@ -26,9 +26,10 @@ func update_pad(pad) -> void:
 	if not pad.controller_mode or not pad._armed or pad.game.paused or pad._ui_open():hide();return
 	var elapsed:=0.0
 	if pad._seat_hold_down:
-		heading.text="HOLD R3 · "+("REMEMBER SEAT" if pad.game._passenger_seated() else "RETURN TO PASSENGER SEAT")
-		detail.text="Release early to recenter. AI drives when you return to your seat."
-		elapsed=pad._seat_hold_time
+		if pad._seat_hold_time<.25 and not pad._seat_hold_used:hide();return # a tap is a camera switch
+		heading.text="CAMERA SHIFT · R3 HELD"
+		detail.text="LS zoom · LT/RT lower/raise · L3 reset\nD-pad ◀ inside cameras · ▶ outside cameras · ▲ free camera · ▼ hide HUD\nY "+("remember this seat" if pad.game._passenger_seated() else "saved passenger seat")
+		progress.hide();show();return
 	elif pad._operation_down:
 		heading.text="HOLD X · TAKE CONTROL"
 		detail.text="Release early to let AI drive." if not pad._operation_used else "Return to the pilot seat before taking control."

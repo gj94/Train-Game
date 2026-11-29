@@ -272,7 +272,7 @@ func _select_train(id: String,focus: bool=true) -> void:
 	detail.text="%s · %s · %.0f km/h\nNext: %s · booked %s%s" % [id,train.service_name,train.speed*3.6,info.get("next_name",train.timetable.stops[-1].name),Briefing.time_text(info.get("scheduled_arrival",world.clock_seconds())),("\n"+advice) if not advice.is_empty() else ""]
 	board_button.text=id+" · Pilot seat (AI)";board_button.disabled=worker!=null or loaded_index!=requested
 	passenger_button.text=id+" · Passenger seat";passenger_button.disabled=board_button.disabled
-	passenger_button.tooltip_text="Board a passenger carriage with AI driving. Starts paused; your seat is remembered for Hold R3."
+	passenger_button.tooltip_text="Board a passenger carriage with AI driving. Starts paused; your seat is remembered for Hold R3 + Y."
 	map.inspected_train=id
 	if focus:map.focus_train(id)
 	else:map.queue_redraw()

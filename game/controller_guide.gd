@@ -10,16 +10,18 @@ const PAGES := [
 		["RB / LB","Power down / brake release","Hold RB to reduce power; hold LB to release the brake. Both stop at coast and never enter the opposite range. Emergency brake remains in the menu / keyboard Space."]]],
 	["WALKING","Explore the moving train while AI handles the driving.",[
 		["LS / RS","Move / look","Left stick walks and strafes within the carriage. Right stick looks around."],
-		["L3","Walk / run","Click the left stick to toggle running. Triggers never operate traction on foot."],
+		["RT / L3","Run / crouch","Hold RT to run (as in Train Sim World); click L3 to crouch. Triggers never operate traction on foot."],
 		["A","Interact / sit","Use the highlighted seat or door. Keep walking to cross a connected passenger gangway. At a stopped platform, use a doorway to alight or board."],
 		["Y","Stand / driver seat","Stand from a passenger seat. When walking beside driving controls, sit at them. Hold X separately to take over."],
-		["UP / DOWN","Adjacent carriage","Tap D-pad up toward the loco, down toward the tail. Arrive standing with AI driving, including WAP passenger coaches."],
-		["HOLD ↑ / ↓","Return to locomotive","Hold either vertical D-pad direction to arrive standing at the loco. RB toggles your torch."]]],
-	["CAMERAS","Tap changes the view. Hold returns you to the cab.",[
+		["UP / DOWN","Adjacent carriage","Gangway-connected coaches are walked to. Up/down only crosses gaps you cannot walk, such as the WAP-7 to its first coach."],
+		["HOLD ↑ / ↓","Return to locomotive","Hold either vertical D-pad direction to arrive standing at the loco. D-pad right (or RB) toggles your headlamp."]]],
+	["CAMERAS","Train Sim World style: R3 switches, hold R3 for camera shift.",[
+		["R3","Inside / outside","Click the right stick to switch between the view you are in and the last outside camera; click again to go back inside."],
+		["HOLD R3 +","Camera shift","LS zoom · LT lower / RT raise · L3 reset · D-pad ◀ cycle inside cameras · ▶ cycle outside cameras · ▲ free camera · ▼ hide HUD · Y remembered passenger seat."],
+		["LS ↑ / ↓","Zoom","In the cab and passenger views the left stick zooms, as in TSW. In following views it changes distance and angle."],
 		["LEFT / RIGHT","Head-out first","From pilot, the first D-pad tap looks out on that side. Further taps cycle close, far, rear and head-out follow views."],
 		["HOLD ← / →","Return to pilot","Hold either horizontal D-pad direction. The current driver stays in control; returning does not take over from AI."],
-		["LS / RS","Compose / look","In following views, LS changes distance and angle without detaching. RS looks or orbits."],
-		["R3 / HOLD R3","Recenter / passenger seat","Tap to reset look. Hold to return to your remembered passenger seat with AI driving; hold while seated to remember that seat and view direction."],
+		["RS","Look / orbit","Right stick looks around inside or orbits a following camera."],
 		["SEATED ← / →","Passenger row head-out","After sitting with A, cycle left / interior / right from that same row. Y stands; AI continues driving."],
 		["FREE VIEW","Platform observer","Pause → Train & camera → Cameras & walking → Free camera. LS moves, RS looks, RT/LT zoom; AI drives."]]],
 	["MENUS","The same buttons confirm and cancel throughout the interface.",[

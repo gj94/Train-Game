@@ -293,7 +293,7 @@ func show_modal(kind: String, labels_on: bool = false, description: String = "")
 			ControllerMenus.build(self, kind)
 		"coaches":
 			_heading.text = "GO TO PASSENGER COACH"
-			_body.text = "Works while moving, including WAP-7 trains.\nSelect a coach to stand in its aisle with AI driving. Hold D-pad left/right returns to pilot.\nHold R3 returns to your saved passenger seat.\nThis is a viewpoint transfer; WAP-7 has no passenger gangway."
+			_body.text = "Works while moving, including WAP-7 trains.\nSelect a coach to stand in its aisle with AI driving. Hold D-pad left/right returns to pilot.\nHold R3 + Y returns to your saved passenger seat.\nThis is a viewpoint transfer; WAP-7 has no passenger gangway."
 			_passenger_shortcuts()
 			for coach in controller_options.get("coaches",[]):
 				var button:=_button(_buttons,coach.label,"coach:"+str(coach.index))

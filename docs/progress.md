@@ -1,3 +1,12 @@
+## 29 November 2026 - TSW-style Xbox camera controls (local, no build)
+
+- User: camera controls more like Train Sim World for Xbox controllers. Source: Dovetail's published gamepad guide (loco and camera-shift layouts).
+- `game/controller_camera_shift.gd`: tap R3 inside <-> last outside camera (remembers both sides); hold R3 = camera shift: LS zoom, LT/RT lower/raise (inside: `camera_rig.eye_offset` up to 0.4 m; follow: pitch; free: height), L3 reset, D-pad Left inside cycle (driver, passenger, head-out L/R), Right outside cycle (chase, far, rear, free), Up free camera, Down hide HUD, Y saved passenger seat (replaces hold R3). Chords keep the shift alive after a view change; triggers never drive while R3 is held. LS up/down zooms inside views. On foot: hold RT run, L3 crouch, D-pad Right headlamp (RB still works). Hold card lists the chords.
+- Help, hints, guide pages, pause/launch/bookmark texts and `docs/controllers.md` updated.
+- Harnesses: `check_controller_qol` (lhb) 107/0 with new R3/chord checks; it also now expects walking (not jumping) between gangway-connected coaches (R66). `check_walking_playable` icf 204/0, vb8 92/0. `check_controller_playable` (legacy layout) fails 14 checks both before and after this change: pre-existing, not fixed. 1061 tests pass.
+- Uncommitted WIP (not in this commit): Kerala homestead infill + denser garden canopy (`game/kerala_homesteads.gd`, chunk/library edits). Measured too costly near towns (TUVR 700 m view 10.1 -> 17.4 ms); the PC locked mid-measurement. Resume when the screen is unlocked.
+- Playtest: in the cab tap R3 (chase camera) and again (back); hold R3 and try each chord; LS zoom in cab; on foot RT run / L3 crouch / D-pad right lamp.
+
 ## 29 November 2026 - Gangway acoustics (local, no build)
 
 - User: sounds should be realistic walking through a train; in an ICF/LHB gangway they should be elevated with clanks from both wheelsets.

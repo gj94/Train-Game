@@ -2,6 +2,7 @@ extends RefCounted
 ## Context controls. Tap actions run on release; holds never fire a tap first.
 const Shape := preload("res://game/controller_math.gd")
 const Camera := preload("res://game/controller_camera.gd")
+const Shift := preload("res://game/controller_camera_shift.gd")
 const HOLD := .65
 const COAST_PAUSE := .24
 const HELP := """[b]XBOX · DRIVING[/b]
@@ -13,13 +14,14 @@ Hold left/right D-pad to return to pilot; exterior views keep your current drive
 Up/down D-pad moves one carriage toward loco/tail, standing with AI driving.
 Hold up/down to return to the loco standing. Y takes the nearby driver's seat.
 RB reduces power to coast · LB releases brake to coast; neither crosses into the opposite range.
-RS look · tap R3 recenter · hold R3 return to remembered passenger seat · LS adjusts following camera distance/angle.
+RS look · LS zoom (following views: distance/angle) · R3 inside/outside camera.
+Hold R3 (camera shift): LS zoom · LT/RT lower/raise · L3 reset · D-pad ◀ inside cams · ▶ outside cams · ▲ free · ▼ hide HUD · Y saved seat.
 
 [b]WALKING & PASSENGERS[/b]
-LS walk · L3 toggle run · RS look · A interact or sit · RB torch.
+LS walk · hold RT run · L3 crouch · RS look · A interact or sit · D-pad right / RB headlamp.
 Y stands from a seat, or sits at nearby driving controls. AI stays in control until hold X.
 In a passenger seat, left/right D-pad cycles the same row's head-outs and interior.
-Sitting remembers the seat. Hold R3 while seated to update it; hold R3 elsewhere to return with AI driving.
+Sitting remembers the seat. Hold R3 + Y while seated to update it; elsewhere it returns you there with AI driving.
 At a stopped platform, A at a doorway boards/alights. Moving between WAP and coaches uses D-pad.
 
 [b]MENUS[/b]
@@ -92,7 +94,10 @@ static func button(pad, event: InputEventJoypadButton) -> void:
 			pad._view_down=false
 			if not pad._view_used:pad.shortcut("dispatch")
 		return
-	if not event.pressed or pad._operation_down or pad._dpad_button!=-1 or pad._seat_hold_down:return
+	if pad._seat_hold_down:
+		if event.pressed:Shift.chord(pad,id)
+		return
+	if not event.pressed or pad._operation_down or pad._dpad_button!=-1:return
 	match id:
 		JOY_BUTTON_A:
 			if g.walker.active:g.walker.interact()
@@ -113,8 +118,7 @@ static func process(pad, left: Vector2, right: Vector2, delta: float) -> void:
 	var g=pad.game
 	if pad._seat_hold_down:
 		pad._seat_hold_time+=delta
-		if pad._seat_hold_time>=HOLD and not pad._seat_hold_used:
-			pad._seat_hold_used=true;g.passenger_bookmark.hold_shortcut();pad.neutralize()
+		Shift.process(pad,left,right,delta)
 		return
 	if Shape.handle(pad._axes[5],pad._axes[4])==0:pad._coast_direction=0
 	else:pad._coast_time+=delta
@@ -139,9 +143,11 @@ static func process(pad, left: Vector2, right: Vector2, delta: float) -> void:
 		# Following cameras stay attached while the stick adjusts the composition.
 		look.x+=left.x*.6
 		Camera.apply(g.cam,look,Vector2.ZERO,-left.y,delta)
-	else:Camera.apply(g.cam,look,Vector2.ZERO,0,delta)
+	else:
+		# TSW loco layout: LS up/down zooms the inside view (on foot LS walks).
+		Camera.apply(g.cam,look,Vector2.ZERO,0.0 if g.walker.active else -left.y,delta)
 
 static func hint(pad) -> String:
-	if pad.game._passenger_seated():return "AI driving · D-pad left/right row head-outs · Y stand · hold R3 remember seat · hold Up/Down loco"
-	if pad.game.walker.active:return "AI driving · LS walk · L3 run · RS look · A interact/sit · Y driver seat · hold R3 saved seat · RB torch"
-	return "RT/LT handle · B horn · Y stand · X AI / hold X manual · D-pad cameras / hold Left/Right pilot · RB power down / LB brake release · Menu controls"
+	if pad.game._passenger_seated():return "AI driving · LS zoom · R3 outside camera · hold R3 camera shift · D-pad left/right row head-outs · Y stand"
+	if pad.game.walker.active:return "AI driving · LS walk · RT run · L3 crouch · RS look · A interact/sit · Y driver seat · D-pad right headlamp"
+	return "RT/LT handle · B horn · Y stand · X AI / hold X manual · LS zoom · R3 camera / hold R3 camera shift · RB/LB to coast · Menu controls"
