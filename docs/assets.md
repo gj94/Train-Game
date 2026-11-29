@@ -447,3 +447,16 @@ from the user's [gj94/route-research-](https://github.com/gj94/route-research-) 
 (India Rail Info, Southern Railway maps); station roads and junction approaches are
 reconstructed. No imagery, tiles or third-party artwork were added. See
 `docs/kottayam-line.md` and the two data folders' READMEs.
+
+2026-11-30 Passenger stock (R72): 18 vehicles from the user's
+[gj94/Amrit-Bharat at 6d8c599](https://github.com/gj94/Amrit-Bharat/tree/6d8c599a78d03c9dbd9960ef4798c3fcb06257cd)
+("Rework all passenger stock from drawings and photographs; add full interiors"), one
+Blender file each under `stock/`, Git blob ids pinned in `tools/ir_stock_sources.json`:
+WAP-4, WAP-5, WDM-3A, WDM-3D, WDP-4, WDP-4B and WDP-4D locomotives; Tejas chair car,
+Humsafar and Garib Rath AC three-tier, Antyodaya general, Vistadome, pantry and power
+car, double-decker chair car; suburban EMU, MEMU and DEMU driving cars. Converted by
+`tools/blender/port_ir_stock.py` to `assets/models/ported/ir_*.glb` with the repo's own
+generated detail textures. Rights holder: user (gj94); permission is the explicit
+request to include them in the game. The repo has no licence file, so no open
+redistribution licence is inferred; nothing photographic is bundled. See
+`passenger-stock.md`.

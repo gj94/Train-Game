@@ -8,7 +8,10 @@ const Briefing:=preload("res://persistence/service_briefing.gd")
 const Traffic:=preload("res://persistence/service_traffic.gd")
 const Days:=preload("res://persistence/operating_days.gd")
 const SORTS:=["Departure · earliest first","Average speed · fastest first","Average speed · slowest first","Service name · A–Z"]
-const STOCK:={icf="WAP-7 + ICF",lhb="WAP-7 + LHB",vb8="Vande Bharat · 8 cars",vb16="Vande Bharat · 16 cars",ab2="Amrit Bharat 2.0 · 2 × WAP-5"}
+const STOCK:={icf="WAP-7 + ICF",lhb="WAP-7 + LHB",vb8="Vande Bharat · 8 cars",vb16="Vande Bharat · 16 cars",ab2="Amrit Bharat 2.0 · 2 × WAP-5",
+	tejas="Tejas · WAP-5",humsafar="Humsafar · WAP-4",garibrath="Garib Rath · WAP-4",antyodaya="Antyodaya · WDP-4D",ddeck="Double Decker · WDP-4B",
+	memu3="Three-phase MEMU",demu="DEMU",emu="Suburban EMU",lhb_wap4="WAP-4 + LHB",lhb_wap5="WAP-5 + LHB",lhb_wdp4="WDP-4 + LHB",lhb_wdp4b="WDP-4B + LHB",
+	lhb_wdp4d="WDP-4D + LHB",lhb_vista="WDP-4D + LHB + Vistadome",icf_wdm3a="WDM-3A + ICF",icf_wdm3d="WDM-3D + ICF"}
 const FILTERS:=["All departures","Morning","Afternoon","Evening","Night"]
 var directory:=Starts.DIRECTORY
 var timetable_id:="overtakes_v2"

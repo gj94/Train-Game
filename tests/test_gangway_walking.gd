@@ -41,8 +41,10 @@ func test_all_rakes_connect_only_real_passenger_ends():
 				if formation[i].model in Stock.LOCOMOTIVES or formation[next].model in Stock.LOCOMOTIVES:return "Locomotive connected to passenger gangway"
 				if Link.neighbour(formation,next,Link.end_for(formation,next,i))!=i:return "Asymmetric gangway connection"
 		if Link.neighbour(formation,0,-1)!=-1:return "Front of rake is open"
-		# A locomotive at one end (WAP-7 rakes) or both (Amrit Bharat push-pull).
-		if links!=2*(formation.size()-(3 if family=="ab2" else 2 if family in ["icf","lhb"] else 1)):return "Missing passenger connections: "+family
+		# A locomotive at one end (hauled rakes) or both (Amrit Bharat push-pull).
+		# Two-car units join inside the unit only: cab meets cab between units.
+		var joints: int=formation.size()/2 if Stock.IR_UNITS.has(family) else formation.size()-(3 if family=="ab2" else 2 if Stock.base(family) in ["icf","lhb"] or Stock.IR_RAKES.has(family) else 1)
+		if links!=2*joints:return "Missing passenger connections: "+family
 	return true
 
 func test_walk_crosses_moving_coach_boundary_without_position_or_look_jump():
@@ -128,15 +130,17 @@ func test_every_passenger_model_has_a_continuous_supported_main_passage():
 		if model in Stock.LOCOMOTIVES:continue
 		var profile: Dictionary=Link.load_profiles()[model]
 		var nav:=preload("res://game/interior_navigation.gd").new(profile)
+		# The double-decker's saloon is the lower deck, down stairs that need ducking.
+		var well: bool=model=="ir_ddeck"
 		# Enter from a real gangway end (the Amrit Bharat SLRD has only its front).
 		var side:=1 if 1 in profile.gangway_ends else -1
 		var entry:=Vector2(0,profile.gangway_join*side)
 		if not nav.allowed(entry):return model+" bridge is not on a supported floor"
-		var cells:=nav.component(entry)
+		var cells:=nav.component(entry,well)
 		var reaches_saloon:=false;var reaches_other:=false
 		# The saloon is the car's middle, or for a car whose middle is a closed
 		# luggage room (Amrit Bharat SLRD), its seats.
-		var seats: Array=catalog[model].passengers if catalog.has(model) and model=="ab2_slrd" else []
+		var seats: Array=catalog[model].passengers if catalog.has(model) and (model=="ab2_slrd" or well) else []
 		for index in cells:
 			var point:=nav.center(index)
 			if absf(point.y)<1.0 and seats.is_empty():reaches_saloon=true
@@ -146,5 +150,5 @@ func test_every_passenger_model_has_a_continuous_supported_main_passage():
 		if not reaches_saloon:return model+" saloon is disconnected from its gangway"
 		if profile.gangway_ends.size()==2 and not reaches_other:return model+" lacks a continuous route between both ends"
 		for index in cells:
-			if not nav.valid(index,true) or nav.floor_height(nav.center(index))<1.2:return model+" passage is not supported"
+			if not nav.valid(index,true) or nav.floor_height(nav.center(index))<(.45 if well else 1.2):return model+" passage is not supported"
 	return true

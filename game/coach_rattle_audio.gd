@@ -22,7 +22,8 @@ func setup(owner,train_view,track_sound) -> void:
 		AudioServer.set_bus_name(index,BUS);AudioServer.set_bus_send(index,"Master")
 	for car in view.formation.size():
 		var model: String=view.formation[car].model
-		if not model.begins_with("icf_") and not model.begins_with("lhb_") and not (model.begins_with("ab2_") and model!="ab2_wap5"):continue
+		if model in preload("res://sim/stock/ported_stock.gd").LOCOMOTIVES:continue
+		if not model.begins_with("icf_") and not model.begins_with("lhb_") and not model.begins_with("ab2_") and not model.begins_with("ir_"):continue
 		states.append({car=car,events=Event.new(hash(view.train.id+"/"+str(car)),model.get_slice("_",0))})
 	if states.is_empty():set_process(false);return
 	for i in MAX_VOICES:

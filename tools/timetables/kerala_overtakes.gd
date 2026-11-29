@@ -36,6 +36,27 @@ static var via_kottayam := true
 ## their unchanged Kayamkulam times, and the line's own trains are booked last.
 static var pinned := false
 
+## Fleet variety (R72, the gj94 passenger stock). `stock` is the train that
+## runs; `booked` is the family its path is timed for. Another locomotive on
+## the same rake performs identically, and the named rakes are shorter and
+## lighter than the 22-coach LHB express they are booked as, so every coast
+## train keeps the booked times the dispatcher is proven against.
+const LHB_FLEET := ["lhb","lhb_wap5","lhb_wap4","lhb","lhb_wdp4d","lhb_wap5","lhb","lhb_wap4","lhb_wdp4b","lhb_vista","lhb_wap5","lhb_wdp4"]
+const ICF_FLEET := ["icf","icf","icf_wdm3a","icf","icf","icf_wdm3d","icf","icf_wdm3a"]
+## Named rakes: [pattern, first, last, departure index] -> family, both directions.
+const NAMED := [
+	["superfast","NORTH","TVC",1,"tejas"], ["superfast","NORTH","SOUTH",2,"humsafar"], ["superfast","NORTH","TVC",3,"garibrath"],
+	["mail","NORTH","TVC",2,"antyodaya"], ["mail","NORTH","SOUTH",1,"humsafar"], ["mail","TVC","SOUTH",1,"garibrath"],
+	["intercity","ERS","TVC",0,"ddeck"], ["intercity","ERS","TVC",2,"tejas"], ["kottayam_sf","ERS","TVC",2,"humsafar"],
+	["kottayam","ERS","TVC",4,"antyodaya"], ["kottayam","ERS","TVC",8,"ddeck"]]
+const NAMED_LABELS := {tejas="Tejas Express", humsafar="Humsafar Express", garibrath="Garib Rath Express", antyodaya="Antyodaya Express", ddeck="Double Decker Express"}
+## The Kottayam line's own stopping trains are units: [first, last] -> families by departure.
+const K_UNITS := {"ERS-KTYM": ["memu3","memu3","demu","memu3","memu3"], "KTYM-QLN": ["memu3","demu","memu3","memu3"], "ERS-KYJ": ["memu3","demu","memu3"]}
+
+## The rake profile a family is formed and timed with.
+static func _rake(row: Dictionary, family: String) -> String:
+	return "fixed" if Stock.profiles(family) == ["fixed"] else ("passenger" if row.category == "local" else "express")
+
 static func _via(row: Dictionary) -> bool:
 	return via_kottayam and row.pattern in K_PATTERNS and row.first != "KYJ"
 ## Minutes a southbound via-Kottayam train now needs from Ernakulam to its old
@@ -128,9 +149,19 @@ static func definitions() -> Array:
 				var stock := "vb16" if category == "vb" else ("icf" if category == "local" or (category == "mail" and n % 3 == 1) else "lhb")
 				# The Kottayam intercities are Amrit Bharat push-pull rakes.
 				if p[0] == "k_intercity":stock = "ab2"
+				var booked := stock
+				if id != "K1" and stock == "lhb":stock = LHB_FLEET[n % LHB_FLEET.size()]
+				elif id != "K1" and stock == "icf":stock = ICF_FLEET[n % ICF_FLEET.size()]
+				if booked == "lhb":
+					for named in NAMED:
+						if named[0] == p[0] and named[1] == p[1] and named[2] == p[2] and named[3] == i:stock = named[4]
+				if p[0] == "k_local" and K_UNITS.has(p[1] + "-" + p[2]):
+					# Units are timed as themselves: these trains are booked last.
+					var units: Array = K_UNITS[p[1] + "-" + p[2]]
+					stock = units[i % units.size()]; booked = stock
 				rows.append({id=id, category=category, pattern=p[0], first=first, last=p[2], direction=direction,
 					origin=north if direction > 0 else south, destination=south if direction > 0 else north,
-					departure=departure, stock=stock})
+					departure=departure, stock=stock, booked=booked})
 	return rows
 
 static func world_stations(w) -> Array:
@@ -304,7 +335,7 @@ static func _leads_on(w, r: String, direction: int, station: int, there: int) ->
 
 static func _entry(w, row: Dictionary) -> Dictionary:
 	var t := Train.new(row.id, 1)
-	Stock.configure(t, row.stock, "fixed" if row.category == "vb" or row.stock == "ab2" else ("passenger" if row.category == "local" else "express"))
+	Stock.configure(t, row.booked, _rake(row, row.booked))
 	var built := calls(w, row, t)
 	var cruise: float = SPEED_CAP[row.category] * .75 / 3.6
 	var acceleration := maxf(.05, minf(t.max_accel, t.max_power / (t.mass * cruise)) * .78 - .006 - .00004 * cruise * cruise)
@@ -412,7 +443,7 @@ static func plan(w) -> Dictionary:
 	var entries := []
 	for row in definitions():
 		var t := Train.new(row.id, 1)
-		Stock.configure(t, row.stock, "fixed" if row.category == "vb" or row.stock == "ab2" else ("passenger" if row.category == "local" else "express"))
+		Stock.configure(t, row.booked, _rake(row, row.booked))
 		var built := calls(w, row, t)
 		var cruise: float = SPEED_CAP[row.category] * .75 / 3.6
 		var acceleration := maxf(.05, minf(t.max_accel, t.max_power / (t.mass * cruise)) * .78 - .006 - .00004 * cruise * cruise)
@@ -504,9 +535,10 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 	if row.pattern == "intercity":category = "Intercity Express"
 	elif row.pattern == "k_intercity":category = "Amrit Bharat Express"
 	elif row.pattern == "kottayam":category = "Express"
-	elif row.pattern == "k_local":category = "MEMU"
+	elif row.pattern == "k_local":category = "DEMU" if row.stock == "demu" else "MEMU"
+	if NAMED_LABELS.has(row.stock):category = NAMED_LABELS[row.stock]
 	category += suffix
 	var hh := int(fposmod(start, 86400.0) / 3600.0); var mm := int(fposmod(start, 3600.0) / 60.0)
-	return {ok=true, data={id=row.id, name=origin + "–" + destination + " " + category, stock=row.stock, rake="fixed" if row.category == "vb" or row.stock == "ab2" else ("passenger" if row.category == "local" else "express"),
+	return {ok=true, data={id=row.id, name=origin + "–" + destination + " " + category, stock=row.stock, rake=_rake(row, row.stock),
 		priority=PRIORITIES[row.category], speed_limit_kmh=SPEED_CAP[row.category], scheduled_entry=true, departure="%02d:%02d" % [hh, mm], day=1, stops=stops,
 		journey={origin=origin, destination=destination, category=row.category, representative=true}}}
