@@ -6,8 +6,20 @@ const Stock := preload("res://sim/stock/ported_stock.gd")
 const Busy := preload("res://sim/timetables/kerala_busy.gd")
 const SERVICE_COUNT := 32
 static var _source := {}
+## Second line (Ernakulam–Kottayam–Kayamkulam). It has its own chainage axis,
+## LINE_BASE onwards, and joins the coast line at the north throats of
+## Ernakulam and Kayamkulam. Coast-only tools and tests turn it off.
+const LINE_ROOT := "res://data/routes/kerala_coast/lines/"
+const LINE_BASE := 400000.0
+static var branch_lines := true
+static var _merged := {}
 var data: Dictionary
 var distance := PackedFloat64Array()
+var line_start := 0 # first alignment index of the second line; 0 when absent
+var branch := {}
+var adjacent := {} # station code -> {L: tracks, R: tracks}
+var by_code := {}
+var junction_switches := {}
 var operations: Dictionary
 ## Crossover switches registered explicitly (straight road is always "normal").
 var crossover_switches := {}
@@ -18,18 +30,55 @@ static func source() -> Dictionary:
 	if _source.is_empty(): _source = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"route.json"))
 	return _source
 
+## Coast data with the second line appended: alignment and chainage (offset by
+## LINE_BASE), stations, sections, spans and station operations.
+static func merged() -> Dictionary:
+	if not _merged.is_empty():return _merged
+	var route: Dictionary=source()
+	var operations: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"operations.json"))
+	var line: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(LINE_ROOT+"kottayam.json"))
+	var data:=route.duplicate(false)
+	var chain: Array=route.chainage.duplicate()
+	for s in line.chainage:chain.append(float(s)+LINE_BASE)
+	data.chainage=chain
+	data.alignment=route.alignment+line.alignment
+	data.line_start=route.alignment.size()
+	var stations: Array=route.stations.duplicate()
+	for st: Dictionary in line.stations:
+		var copy:=st.duplicate(true);copy.s=float(st.s)+LINE_BASE;stations.append(copy)
+	data.stations=stations
+	var sections: Array=operations.sections.duplicate()
+	for section: Dictionary in line.sections:
+		var copy:=section.duplicate(true);copy.start=float(section.start)+LINE_BASE;copy.end=float(section.end)+LINE_BASE;sections.append(copy)
+	data.sections=sections
+	var spans: Array=route.spans.duplicate()
+	for span: Dictionary in line.spans:
+		var copy:=span.duplicate(true);copy.start=float(span.start)+LINE_BASE;copy.end=float(span.end)+LINE_BASE;spans.append(copy)
+	data.spans=spans
+	var bridges:=[]
+	for bridge: Dictionary in line.bridges:
+		var copy:=bridge.duplicate(true);copy.start=float(bridge.start)+LINE_BASE;copy.end=float(bridge.end)+LINE_BASE;bridges.append(copy)
+	_merged={route=data,stations=operations.stations+line.operations.stations,signs=line.signs,bridges=bridges,
+		line={id=line.id,name=line.name,base=LINE_BASE,length=float(line.length_m),junctions=line.junctions,codes=line.stations.map(func(st):return st.code)}}
+	return _merged
+
 static func build(boundary_network: bool=false) -> RailWorld:
 	var builder = load("res://sim/layouts/kerala_coast.gd").new()
 	return builder._build(boundary_network)
 
 func point(s: float, offset: float = 0.0) -> Array:
-	var index := clampi(distance.bsearch(clampf(s,0,distance[-1]))-1,0,distance.size()-2)
+	var lo:=0
+	var hi:=distance.size()-1
+	if line_start>0:
+		if s>=LINE_BASE-20000.0:lo=line_start
+		else:hi=line_start-1
+	var index := clampi(distance.bsearch(clampf(s,distance[lo],distance[hi]))-1,lo,hi-1)
 	var h: float=distance[index+1]-distance[index]
 	var t: float=(s-distance[index])/h
 	var a: Array=data.alignment[index]
 	var b: Array=data.alignment[index+1]
-	var left:=maxi(0,index-1)
-	var right:=mini(distance.size()-1,index+2)
+	var left:=maxi(lo,index-1)
+	var right:=mini(hi,index+2)
 	var before: Array=data.alignment[left]
 	var after: Array=data.alignment[right]
 	var ax: float=(b[0]-before[0])/(distance[index+1]-distance[left])
@@ -64,6 +113,10 @@ func _edge(w: RailWorld, id: String, a: String, b: String, speed: float = 80, di
 	var sb: float = w.graph.nodes[b].chainage
 	var oa: float = w.graph.nodes[a].lateral
 	var ob: float = w.graph.nodes[b].lateral
+	# A junction point lies on both lines: use the other end's chainage axis.
+	if (sa>=LINE_BASE-20000.0)!=(sb>=LINE_BASE-20000.0):
+		if w.graph.nodes[a].has("alias"):sa=w.graph.nodes[a].alias.s;oa=w.graph.nodes[a].alias.lateral
+		else:sb=w.graph.nodes[b].alias.s;ob=w.graph.nodes[b].alias.lateral
 	# Curves impose their permanent limit on any track laid through them.
 	speed = minf(speed, _zone_limit(sa, sb, "", true))
 	var middle := []
@@ -86,10 +139,33 @@ func _build(boundary_network: bool=false) -> RailWorld:
 	var signs: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"station-signs.json"))
 	data=data.duplicate(false)
 	data.sections=operations.sections
+	var station_operations: Array=operations.stations
+	var coast_stations: int=data.stations.size()
+	if branch_lines:
+		var all: Dictionary=merged()
+		data=all.route.duplicate(false)
+		station_operations=all.stations
+		signs=signs.duplicate();signs.merge(all.signs)
+		line_start=data.line_start
+		branch=all.line
 	distance = PackedFloat64Array(data.chainage)
+	var on_branch:={}
+	for st: Dictionary in data.stations:
+		adjacent[st.code]={L=0,R=0};on_branch[st.code]=st.has("line")
+	for section: Dictionary in data.sections:
+		# A junction station's own entry is its coast section; the other line's
+		# section starts at the junction points, outside the station.
+		if section.has("line")==on_branch[section.a]:adjacent[section.a].R=int(section.tracks)
+		if section.has("line")==on_branch[section.b]:adjacent[section.b].L=int(section.tracks)
 	var w := RailWorld.new()
 	w.scenery = {geographic=true,layout_id="kerala_coast",route=data,route_root=ROOT,
 		corridor=false,x_min=-2000.0,x_max=130000.0}
+	if not branch.is_empty():
+		# Chainage frames for comparing positions on different lines (sim/line_frames.gd).
+		var north: Dictionary=branch.junctions.north;var south: Dictionary=branch.junctions.south
+		w.scenery.frames=[{base=LINE_BASE,length=branch.length,north=float(north.coast_s),south=float(south.coast_s)}]
+		w.scenery.lines=[branch]
+		w.scenery.extra_bridges=merged().bridges
 	if boundary_network:
 		w.scenery.boundary_network=true
 		w.scenery.network_portals={}
@@ -103,11 +179,11 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		st.track_z = []
 		st.building = st.origin
 		# Real station names/locations; road numbering here belongs to the game.
-		st.operating_roads=operations.stations[i].roads.duplicate(true)
-		st.passenger_open=operations.stations[i].get("passenger_open",true)
-		st.name=operations.stations[i].get("register_name",st.name)
-		st.official_km=operations.stations[i].get("register_km",null)
-		st.through_halt=operations.stations[i].through
+		st.operating_roads=station_operations[i].roads.duplicate(true)
+		st.passenger_open=station_operations[i].get("passenger_open",true)
+		st.name=station_operations[i].get("register_name",st.name)
+		st.official_km=station_operations[i].get("register_km",null)
+		st.through_halt=station_operations[i].through
 		if capacity_loops and mapped_roads_requests==0 and _on_single_line(i) and st.through_halt:_capacity_loop(st)
 		st.roads=st.operating_roads.size()
 		# Extra ladder turnouts need extra throat length, not progressively shorter
@@ -118,15 +194,18 @@ func _build(boundary_network: bool=false) -> RailWorld:
 			var length:=0.0
 			for j in maxi(0,roads.size()-2):length+=_ladder_span(roads[j].offset,roads[j+1].offset)
 			ladder_length=maxf(ladder_length,length)
-		st.yard_half=maxf(520.0+ladder_length,operations.stations[i].get("minimum_yard_half",0.0))
+		st.yard_half=maxf(520.0+ladder_length,station_operations[i].get("minimum_yard_half",0.0))
 		st.platform_details={}
 		w.stations.append(st)
+		by_code[st.code]=st
 		_station(w,st,i)
+	if not branch.is_empty():
+		for key in ["north","south"]:_junction(w,branch.junctions[key],key=="north")
 	for i in data.sections.size():
 		_section(w,data.sections[i],i)
 	_single_line_groups(w)
 	# End approaches terminate outside the station platform ends.
-	for i in [0,data.stations.size()-1]:
+	for i in [0,coast_stations-1]:
 		var st: Dictionary = w.stations[i]
 		for lane in ["D","U"]:
 			var station_node: String = _outer(st,"L" if i==0 else "R",lane)
@@ -138,6 +217,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 			_node(w,buffer,w.graph.nodes[station_node].chainage+(-300 if i==0 else 300),st.operating_roads[0 if lane=="D" else 1].offset)
 			_edge(w,st.code+"_END_"+lane,buffer if i==0 else station_node,station_node if i==0 else buffer,30)
 	_register_crossovers(w)
+	_register_junctions(w)
 	# Register all 3-edge station forks after connecting the adjacent sections.
 	for id in w.graph.nodes:
 		var roads: Array = w.graph.nodes[id].edges
@@ -222,8 +302,7 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 		return
 	for end in ["L","R"]:
 		var signum := -1 if end=="L" else 1
-		var adjacent := index-1 if end=="L" else index
-		var single: bool = adjacent>=0 and adjacent<data.sections.size() and data.sections[adjacent].tracks==1
+		var single: bool = adjacent[c][end]==1
 		for lane in ["D","U"]:
 			_node(w,c+"_"+end+lane,s+signum*st.yard_half,st.operating_roads[0 if lane=="D" else 1].offset)
 		if not single:_crossovers(w,st,end)
@@ -329,6 +408,53 @@ func _register_crossovers(w: RailWorld) -> void:
 				else:trunk=eid
 			crossover_switches[node]=[trunk,normal,diagonal]
 
+## Single-lead junction with the second line, just outside a station's
+## crossovers: a short stem of the coast line (worked in both directions inside
+## station limits), a lead to the junction point, and a turnout there onto the
+## line's Down and Up tracks. Every platform reaches the line through the
+## existing crossovers. Positions come from the line data; the line's alignment
+## starts or ends exactly at the junction point.
+func _junction(w: RailWorld, spec: Dictionary, north: bool) -> void:
+	var st: Dictionary=by_code[spec.station]
+	var c: String=st.code
+	var key: String=str(spec.end)+str(spec.lane)
+	var anchor: String=_outer(st,spec.end,spec.lane)
+	var outward:=-1.0 if spec.end=="L" else 1.0
+	var joint: String=c+"_KJ"
+	_node(w,joint,w.graph.nodes[anchor].chainage+outward*float(spec.stem),w.graph.nodes[anchor].lateral)
+	_edge_between(w,c+"_KSTEM",anchor,joint,DOUBLE_LINE_SPEED)
+	if not st.has("outer"):st.outer={}
+	st.outer[key]=joint
+	st.junction_side=key
+	var at: float=LINE_BASE+(0.0 if north else float(branch.length))
+	var point_node: String=c+"_KS"
+	_node(w,point_node,at,0)
+	w.graph.nodes[point_node].alias={s=float(spec.coast_s),lateral=float(spec.coast_lateral)}
+	_edge_between_alias(w,c+"_KLEAD",point_node,joint,60)
+	var inward: float=100.0 if north else -100.0
+	_node(w,c+"_KD",at+inward,-LOOP_SPACING)
+	_node(w,c+"_KU",at+inward,0)
+	for lane in ["D","U"]:
+		var far: String=c+"_K"+lane
+		_edge(w,c+"_KTURN_"+lane,point_node if north else far,far if north else point_node,60 if lane=="D" else 80,1 if lane=="D" else -1)
+	junction_switches[joint]=[c+"_KSTEM",c+"_KLEAD"]
+	crossover_switches[point_node]=[c+"_KLEAD",c+"_KTURN_U",c+"_KTURN_D"]
+
+## Edge between a junction point (second line) and a coast node, in coast chainage.
+func _edge_between_alias(w: RailWorld, id: String, point_node: String, coast_node: String, speed: float) -> void:
+	if w.graph.nodes[point_node].alias.s<=w.graph.nodes[coast_node].chainage:_edge(w,id,point_node,coast_node,speed)
+	else:_edge(w,id,coast_node,point_node,speed)
+
+## After the sections exist: the stem is the trunk, the coast line the normal
+## road and the lead to the second line the reverse road.
+func _register_junctions(w: RailWorld) -> void:
+	for node: String in junction_switches:
+		var legs: Array=junction_switches[node]
+		var onward: String=""
+		for eid: String in w.graph.nodes[node].edges:
+			if eid not in legs:onward=eid
+		crossover_switches[node]=[legs[0],onward,legs[1]]
+
 ## Sectional speeds (R62): the double line is cleared for 130 km/h, the
 ## single line for 110. Timetabled services carry their own caps (Vande
 ## Bharat 130, everything else 110), as booked maximum permissible speeds.
@@ -350,9 +476,8 @@ const LOOP_SPACING := 5.3
 const ISLAND_SPACING := 12.5
 
 func _on_single_line(index: int) -> bool:
-	for i in [index-1,index]:
-		if i>=0 and i<data.sections.size() and data.sections[i].tracks==1:return true
-	return false
+	var tracks: Dictionary=adjacent[data.stations[index].code]
+	return tracks.L==1 or tracks.R==1
 
 func _capacity_loop(st: Dictionary) -> void:
 	var roads: Array=st.operating_roads
@@ -378,10 +503,7 @@ static func r_width(road: Dictionary) -> float:
 
 ## Plain-line speed through station index: the slower adjacent section.
 func _station_speed(index: int) -> float:
-	var speed := DOUBLE_LINE_SPEED
-	for i in [index-1,index]:
-		if i>=0 and i<data.sections.size() and data.sections[i].tracks==1:speed=SINGLE_LINE_SPEED
-	return speed
+	return SINGLE_LINE_SPEED if _on_single_line(index) else DOUBLE_LINE_SPEED
 
 ## Permanent restrictions on curves (Indian Railways broad gauge: V = 0.27 *
 ## sqrt((cant 165 + deficiency 75 mm) * R) = 4.18 sqrt(R) km/h, posted in 5 km/h
@@ -400,26 +522,31 @@ const WORKS := [
 	{from=194500.0,to=195200.0,lane="U",limit=45.0,work="deep screening"},
 	{from=210500.0,to=211200.0,lane="M",limit=50.0,work="formation repair"},
 	{from=268800.0,to=269500.0,lane="D",limit=30.0,work="track renewal"}]
-static var _curves: Array = []
+static var _curves := {}
 
 ## Curve zones along the route: [{from, to, limit (km/h)}], computed once.
 func curve_zones() -> Array:
-	if not _curves.is_empty():return _curves
+	var key := "lines" if line_start>0 else "coast"
+	if _curves.has(key):return _curves[key]
 	var runs := []
-	var run := {}
-	var s := CURVE_CHORD
-	while s < distance[-1] - CURVE_CHORD:
-		var p0: Array = point(s - CURVE_CHORD); var p1: Array = point(s); var p2: Array = point(s + CURVE_CHORD)
-		var a := Vector2(p0[0], p0[2]); var b := Vector2(p1[0], p1[2]); var c := Vector2(p2[0], p2[2])
-		var area := absf((b - a).cross(c - a)) * .5
-		var radius := INF if area < 1e-6 else a.distance_to(b) * b.distance_to(c) * c.distance_to(a) / (4.0 * area)
-		var limit := maxf(30.0, floorf(CANT_SPEED * sqrt(radius) / 5.0) * 5.0)
-		if limit < DOUBLE_LINE_SPEED:
-			if run.is_empty():run = {from=s, to=s, limit=limit}
-			run.to = s; run.limit = minf(run.limit, limit)
-		elif not run.is_empty():
-			runs.append(run); run = {}
-		s += CURVE_STEP
+	var extents := [[0.0, distance[line_start-1] if line_start>0 else distance[-1]]]
+	if line_start>0:extents.append([LINE_BASE, distance[-1]])
+	for extent in extents:
+		var run := {}
+		var s: float = extent[0] + CURVE_CHORD
+		while s < extent[1] - CURVE_CHORD:
+			var p0: Array = point(s - CURVE_CHORD); var p1: Array = point(s); var p2: Array = point(s + CURVE_CHORD)
+			var a := Vector2(p0[0], p0[2]); var b := Vector2(p1[0], p1[2]); var c := Vector2(p2[0], p2[2])
+			var area := absf((b - a).cross(c - a)) * .5
+			var radius := INF if area < 1e-6 else a.distance_to(b) * b.distance_to(c) * c.distance_to(a) / (4.0 * area)
+			var limit := maxf(30.0, floorf(CANT_SPEED * sqrt(radius) / 5.0) * 5.0)
+			if limit < DOUBLE_LINE_SPEED:
+				if run.is_empty():run = {from=s, to=s, limit=limit}
+				run.to = s; run.limit = minf(run.limit, limit)
+			elif not run.is_empty():
+				runs.append(run); run = {}
+			s += CURVE_STEP
+		if not run.is_empty() and extent[0] > 0:runs.append(run)
 	# Extend each over its transitions and merge curves in quick succession.
 	var merged := []
 	for r in runs:
@@ -427,8 +554,8 @@ func curve_zones() -> Array:
 		if not merged.is_empty() and z.from - merged[-1].to < 200.0:
 			merged[-1].to = z.to; merged[-1].limit = minf(merged[-1].limit, z.limit)
 		else:merged.append(z)
-	_curves = merged
-	return _curves
+	_curves[key] = merged
+	return merged
 
 ## Lowest restriction over chainage sa..sb on a lane (curves only if asked).
 func _zone_limit(sa: float, sb: float, lane: String, curves_only: bool = false) -> float:
@@ -497,9 +624,10 @@ func _edge_between(w: RailWorld, id: String, a: String, b: String, speed: float)
 	if w.graph.nodes[a].chainage<=w.graph.nodes[b].chainage:_edge(w,id,a,b,speed)
 	else:_edge(w,id,b,a,speed)
 
-func _section(w: RailWorld, section: Dictionary, index: int) -> void:
-	var a: Dictionary = w.stations[index]
-	var b: Dictionary = w.stations[index+1]
+func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
+	var a: Dictionary = by_code[section.a]
+	var b: Dictionary = by_code[section.b]
+	var lined: bool = section.has("line")
 	if section.tracks==1:
 		var start: String=a.code+"_RM"
 		var end: String=b.code+"_LM"
@@ -525,8 +653,13 @@ func _section(w: RailWorld, section: Dictionary, index: int) -> void:
 	for lane in ["D","U"]:
 		var start: String = _outer(a,"R",lane)
 		var end: String = _outer(b,"L",lane)
-		start=_depot_exit(w,a,start,1,lane,DOUBLE_LINE_SPEED)
-		end=_depot_exit(w,b,end,-1,lane,DOUBLE_LINE_SPEED)
+		if lined:
+			# The second line runs between junction points, not station throats.
+			if not a.has("line"):start=a.code+"_K"+lane
+			if not b.has("line"):end=b.code+"_K"+lane
+		else:
+			start=_depot_exit(w,a,start,1,lane,DOUBLE_LINE_SPEED)
+			end=_depot_exit(w,b,end,-1,lane,DOUBLE_LINE_SPEED)
 		var sa: float = w.graph.nodes[start].chainage
 		var sb: float = w.graph.nodes[end].chainage
 		var blocks := maxi(1,ceili((sb-sa)/1000))
@@ -556,17 +689,20 @@ func _single_line_groups(w: RailWorld) -> void:
 		if data.sections[i].tracks!=1:
 			group=""
 			continue
-		var st: Dictionary=w.stations[i]
+		var st: Dictionary=by_code[data.sections[i].a]
+		var following: Dictionary=by_code[data.sections[i].b]
 		if group.is_empty() or not st.through_halt:group=st.code+"_single"
-		var prefix: String=st.code+"_"+w.stations[i+1].code+"_M"
+		var prefix: String=st.code+"_"+following.code+"_M"
 		for eid in w.graph.edges:
 			if eid.begins_with(prefix):w.single_line_sections[eid]=group
-		for lead in [st.code+"_DEPOT_RM_ACCESS",w.stations[i+1].code+"_DEPOT_LM_ACCESS"]:
+		for lead in [st.code+"_DEPOT_RM_ACCESS",following.code+"_DEPOT_LM_ACCESS"]:
 			if w.graph.edges.has(lead):w.single_line_sections[lead]=group
 		if st.through_halt:w.single_line_sections[st.platform_tracks[0]]=group
 
 func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: String, through_speed: float) -> String:
 	if st.code not in DEPOT_STATIONS:return start
+	# The second line leaves through this side of the throat instead.
+	if st.get("junction_side","")==("R" if dir==1 else "L")+lane:return start
 	# Explicitly reconstructed depot approaches, separate from CSV passenger
 	# roads. Each reception has four finite, full-rake stabling roads.
 	var key: String=st.code+"_DEPOT_"+("R" if dir==1 else "L")+lane
@@ -605,7 +741,7 @@ func _depot_edge(w: RailWorld, id: String, a: String, b: String, dir: int, speed
 
 static func build_traffic(busy: bool = false) -> RailWorld:
 	var w := build()
-	var calls: Array=w.stations.filter(func(s):return s.passenger_open).map(func(s):return s.code)
+	var calls: Array=w.stations.filter(func(s):return s.passenger_open and not s.has("line")).map(func(s):return s.code)
 	var definitions := [
 		["K1","Coastal Stopping Passenger · Ernakulam to Nagercoil","icf",1,calls,1,1],
 		["K2","Northbound Morning LHB","lhb",-1,["TUVR","ERS"],3,4],
