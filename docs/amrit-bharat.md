@@ -1,7 +1,7 @@
 # Amrit Bharat 2.0 (WAP-5 push-pull)
 
 The user's models from [gj94/Amrit-Bharat](https://github.com/gj94/Amrit-Bharat)
-(revision `b1c579d`, pinned in `tools/ab2_sources.json`) are the fifth imported
+(revision `7bda9a9`, "Rework models to match photos", pinned in `tools/ab2_sources.json`) are the fifth imported
 formation, `ab2`:
 
 **WAP-5 + SLRD + 4 GS + 12 SL + 4 GS + SLRD + WAP-5**: 24 vehicles, 565.0 m. It fits
@@ -52,10 +52,10 @@ The rake is cheaper to draw than the WAP-7 + 22 LHB express it sits beside.
 
 | Vehicle | Triangles |
 |---|---|
-| WAP-5 | 148k |
-| SL | 199k |
-| GS | 184k |
-| SLRD | 113k |
+| WAP-5 | 176k |
+| SL | 256k |
+| GS | 206k |
+| SLRD | 125k |
 | LHB SL, for comparison | 854k |
 
 **Draw cost** (`tools/capture_amrit_bharat.gd`, same camera placements, 1600×900), CPU / GPU ms:
@@ -85,6 +85,33 @@ but the frame cost is lower in every view.
 - the shared distant shadow hull is used.
 
 `tests/test_amrit_bharat.gd` guards the triangle and mesh-group budget against the LHB express.
+
+Times above were measured on the first port (`b1c579d`). The reworked `7bda9a9` adds
+~16% triangles, detail textures and a see-through weathering layer. It still measured
+below the LHB express in the same capture run: whole rake 2.20 vs 2.69 ms GPU, cab 2.13
+vs 2.96 ms, saloon 2.19 vs 2.88 ms.
+
+## Textures and weathering
+
+`7bda9a9` multiplies small tileable textures onto the colours and adds a sheet-metal
+normal map. Dirt is a separate see-through `AB2_WAP5_Weathering` mesh. Godot extracts the
+embedded textures as `assets/models/ported/ab2_*_*.png`.
+
+- **Compression:** these textures are set to VRAM compression (`compress/mode=2`; the
+  normal maps use `compress/normal_map=1`). That is about 8 MB instead of about 45 MB
+  uncompressed. Godot keeps these `.import` settings when it reimports.
+- **Livery finish:** the game's service-finish shader skips textured materials, so the
+  source textures are what you see.
+- **Toned down (user request, 30 November):** the source weathering read as heavy grime.
+  `port_amrit_bharat.py` sets three constants before export:
+
+  | Constant | Value | What it does |
+  |---|---|---|
+  | `DIRT` | 0.35 | dirt overlay opacity |
+  | `PAINT` | 0.5 | blotchy paint contrast |
+  | `WAVINESS` | 0.3 | normal-map strength |
+
+  Change them and rerun the converter to adjust.
 
 ## Rebuild
 

@@ -11,6 +11,11 @@
   `check_ported_assets` and `check_ported_playable -- --only=ab2` pass.
 - Speed-board clearance is now "25 m beyond the longest train, rounded up to 50 m". It stays
   600 m with the 565 m rake, so the route's T/P boards do not move.
+- Updated to the newer gj94/Amrit-Bharat `7bda9a9` ("Rework models to match photos": orange
+  band livery, saffron numbered berths, loco cab gauges and surface detail, detail textures,
+  weathering layer). The weathering was too heavy for the user, so the converter tones it
+  down: dirt 35%, paint blotch contrast 50%, normal map 30%. Textures are VRAM-compressed.
+  Still cheaper to draw than the LHB express.
 - Not in the shipped 190-service day: adding services means regenerating its prepared starts.
 - Playtest: F9 → Amrit Bharat 2.0. Drive from the WAP-5 cab and check the pantographs
   (trailing one up on each loco). Stop, press R, drive back from the other WAP-5. Press V and

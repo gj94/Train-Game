@@ -1,9 +1,9 @@
 {
   "repository": "https://github.com/gj94/Amrit-Bharat",
-  "revision": "b1c579d4c12342b38efede6495e1934bbb856e02",
+  "revision": "7bda9a9dd7b88064245960411b751a98f4cca1df",
   "source": "amrit_bharat_2.blend",
   "files": [
-    {"path": "amrit_bharat_2.blend", "sha": "9e9c11a15c75126b737e21c290770320c00c61c9"}
+    {"path": "amrit_bharat_2.blend", "sha": "c7ff529991467b010506b6c388c7470dfaba1d62"}
   ],
   "models": [
     {"id": "ab2_wap5", "object": "AB2_WAP5"},

@@ -143,12 +143,44 @@ def pantograph(prefix, front):
                 lower_angle=0.0, sign=1, head_top_modelled=round(top, 4))
 
 
+# The user found the source weathering too heavy (2026-11-30): the loco's dirt
+# overlay keeps DIRT of its opacity, the blotchy paint maps PAINT of their
+# contrast around their mean, and panel waviness WAVINESS of its strength. Applied to the packed images before export.
+DIRT = .35
+PAINT = .5
+WAVINESS = .3  # sheet-metal normal map strength; full strength read as blotchy grime
+
+
+def tone_down_weathering():
+    for image in bpy.data.images:
+        if image.name in ('AB_tex_dirt_band', 'AB_tex_dirt_streak'):
+            px = list(image.pixels)
+            for i in range(3, len(px), 4):
+                px[i] *= DIRT
+        elif image.name in ('AB_tex_paint', 'AB_tex_paint_loco'):
+            px = list(image.pixels)
+            for c in range(3):
+                mean = sum(px[c::4]) / (len(px) // 4)
+                for i in range(c, len(px), 4):
+                    px[i] = mean + (px[i] - mean) * PAINT
+        else:
+            continue
+        image.pixels[:] = px
+        image.update()
+        image.pack()
+    for material in bpy.data.materials:
+        for node in (material.node_tree.nodes if material.node_tree else []):
+            if node.type == 'NORMAL_MAP':
+                node.inputs['Strength'].default_value *= WAVINESS
+
+
 def normalize(entry):
     key, name = entry['id'], entry['object']
     path = SOURCE / PIN['source']
     raw = path.read_bytes()
     assert blob_sha(raw) == PIN['files'][0]['sha'], 'Source does not match tools/ab2_sources.json'
     bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False, use_scripts=False)
+    tone_down_weathering()
     src = bpy.data.objects[name]
     tree = [src, *src.children_recursive]
     for ob in list(bpy.data.objects):
