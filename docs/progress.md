@@ -32,6 +32,12 @@ Both found while the user played R78 (Madurai–Pune Vande Bharat V008 from Nage
   two benchmark freezes had no such run alongside. Things to try, none tested yet: the
   Direct3D 12 renderer (`--rendering-driver d3d12`), NVIDIA's "Vulkan/OpenGL present
   method: prefer native", and an autosave so a hang costs little.
+  **User's decisions (00:35):** no extra autosave ("each auto save causes a small
+  stutter"); play on Direct3D 12. The hung game was ended and R78 restarted with
+  `--rendering-driver d3d12`: it starts, loads `D3D12.dll` and `D3D12Core.dll` and no Vulkan
+  library, and the Home screen draws correctly. Not yet known: frame rate and appearance in
+  play on Direct3D 12, and whether the hang recurs there. If it holds, make it a launcher
+  in the package (`Play with Direct3D 12.cmd`) or the default.
 - **Frame rate while riding** (entry below) is still to do, from save slot 5.
 
 ## 30 November 2026 - R78: loading time
