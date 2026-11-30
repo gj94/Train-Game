@@ -3,6 +3,8 @@ extends RefCounted
 const Berth := preload("res://sim/berth_clearance.gd")
 const Timetable := preload("res://sim/timetable.gd")
 const UNLOAD_SECONDS := 90.0
+## Pause between searches for a stabling road when none can be reached.
+const RETRY_SECONDS := 30.0
 
 static func terminal_road_compatible(w, station: Dictionary, road: String, direction: int) -> bool:
 	if w.depots.is_empty() or not w.scenery.get("geographic",false):return true
@@ -39,11 +41,15 @@ static func update(w, t: Train) -> void:
 		t.depot={phase="unloading",release=w.clock_seconds()+UNLOAD_SECONDS}
 		t.controller=-1.0
 	if w.clock_seconds()<t.depot.release:
-		t.status="Service complete · unloading before depot"
+		t.status="Service complete · waiting for a reachable depot berth" if t.depot.get("waiting",false) else "Service complete · unloading before depot"
 		return
 	if preload("res://sim/passenger_service.gd").departure_blocked(t):return
 	var choice:=choose(w,t)
 	if choice.is_empty():
+		# Look again in half a minute, not on every step: the search measures
+		# the way to every stabling road on the map (the 30 Nov 2026 Shoranur
+		# slowdown, where no depot could be reached at all).
+		t.depot.waiting=true;t.depot.release=w.clock_seconds()+RETRY_SECONDS
 		t.status="Service complete · waiting for a reachable depot berth"
 		return
 	# Reserve the final berth before departure. Other empty-stock workings may

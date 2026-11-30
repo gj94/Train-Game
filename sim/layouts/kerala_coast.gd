@@ -30,7 +30,9 @@ var operations: Dictionary
 ## Crossover switches registered explicitly (straight road is always "normal").
 var crossover_switches := {}
 var crossover_diagonals: Array = []
-const DEPOT_STATIONS := ["ERS","ALLP","KYJ","QLN","TVCN","TVC","NCJ"]
+## Kozhikode, Shoranur and Thrissur are on the line continued north (R73):
+## trains that start or end there need stabling of their own, 100 km from any other.
+const DEPOT_STATIONS := ["ERS","ALLP","KYJ","QLN","TVCN","TVC","NCJ","CLT","SRR","TCR"]
 
 static func source() -> Dictionary:
 	if _source.is_empty(): _source = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"route.json"))
