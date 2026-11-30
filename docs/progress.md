@@ -142,18 +142,40 @@ is left between the player and a steady frame rate.
   (`RailTrack.approach_signals`; the mirror now also holds each locked route's owner and
   destination). 157 calls a cycle, also behind `_committed_routes` and the forecast
   claims. Stays script while any signal is operator-held.
+- **Also on the fast path** (script-level, flag-gated, verified): each train's effective
+  priority is worked out once for the order of service instead of at every comparison;
+  a train's remaining calls are placed once per instant for the arrival estimates inside
+  `conflict` (about 400 a cycle, `Train.eta_calls`, transient); and `Resources.blockers`
+  asks the mirror which trains stand in a point's clearance zone, skipping the pass over
+  every train when none does off a single line.
+- **The once-a-second step, measured clean** (six simulated minutes of 1/30 s steps,
+  native on, forecasts on worker threads as in the game, one process at a time;
+  08:00 / 13:00 / 18:00):
+
+  | Build | 99th percentile | 99.9th | Steps over 20 ms | Mean step |
+  |---|---|---|---|---|
+  | R79 | 22.1 / 24.3 / 21.0 ms | 32 / 38 / 29 ms | 173 / 216 / 133 | 2.72 / 2.79 / 2.56 ms |
+  | `native/phase4` (identical results) | 14.3 / 15.4 / 14.2 | 21 / 22 / 20 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
+  | R79 + spread cycle + hold rule (results change) | 11.2 / 13.2 / 11.9 | 14 / 17 / 16 | 2 / 5 / 4 | 2.66 / 2.76 / 2.62 |
+
+  At 30 steps a second the 99th percentile is the dispatcher step. It is about 36% shorter
+  with no change in results. If the main PC's 17 ms scales the same way it becomes about
+  11 ms, the figure that fits inside the frame, without a re-recorded day.
 - **Dispatcher share of a simulated second** (`benchmark_fast_forward --profile`, 13:00,
-  native on, other runs sharing the CPU): 30.7-34.7 -> 21.8 ms. Phases: hold policy 4.6,
-  forecast bookkeeping 4.3, evaluation 3.6, approach preparation 2.0, holds and order 1.3.
+  ten minutes, clean): 23.7 -> 15.0 ms. Hold policy 7.8 -> 3.5, forecast bookkeeping
+  4.4 -> 3.3, evaluation 3.4 -> 2.1, approach preparation 2.6 -> 1.4. Fast-forward
+  x19.8 -> x23.9.
 - **Identical results** (15 minutes, `--sync`, off against on; fine step now 1/30 s): all
   six pairs match. Audit step 08:00 `60d26068d5b5db7b`, 13:00 `ddba051977a7dca7`, 18:00
   `5f172350d4c1c8e8` (unchanged). 1/30 s step 08:00 `6dbf4765d99135da`, 13:00
   `330a2dfb9ef7354d`, 18:00 `a6b36014ab5f21e7` (first record of these on this PC).
 - **Tests:** 1127 passed, 0 failed with the flag off, on, and on in verify mode (no fast
   or native answer differing from the script).
-- **Not done yet:** a clean measurement of the once-a-second step alone (the CPU was
-  shared), a full-day run on this branch, and the rest of the cycle (forecast claims,
-  arrival estimates inside `conflict`, route candidates).
+- **Proof for the later fast paths and a full-day pair on this branch:** see the line
+  added below when they finish.
+- **Left in the cycle:** forecast bookkeeping (`InputData.claims` and `frame`), the
+  arithmetic of the arrival estimates, and route candidates for trains asking for a road.
+  Each is one or two milliseconds; none is repeated work of the kind removed here.
 
 ## 1 December 2026 - R79: frame rate in play, false overtake, native Phase 3
 Built on this PC from `route/lines-and-kottayam` (d3c4db47), pushed to the private backup.

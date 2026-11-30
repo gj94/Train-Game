@@ -43,14 +43,20 @@ static func arrival_seconds(w, t: Train, target: float) -> float:
 		# not depend on the target, so it is worked out once per instant.
 		var calls: Dictionary = t.eta_calls
 		var first: int = tt.index + (1 if tt.at_stop else 0)
-		if calls.is_empty() or calls.time != w.time or calls.at != at or calls.first != first or not is_same(calls.table, tt) or calls.limit != limit or calls.count != tt.stops.size():
+		# The dispatcher can move the next call to another road within the same
+		# instant (a platform change), so that call's road and marker are part of
+		# what the kept table is checked against.
+		var next_road: String = tt.stops[first].block if first < tt.stops.size() else ""
+		var next_marker: float = tt.stops[first].s if first < tt.stops.size() else 0.0
+		if calls.is_empty() or calls.time != w.time or calls.at != at or calls.first != first or not is_same(calls.table, tt) or calls.limit != limit or calls.count != tt.stops.size() or calls.road != next_road or calls.marker != next_marker or calls.accel != t.max_accel or calls.decel != t.service_decel:
 			var places := PackedFloat64Array(); var adds := PackedFloat64Array()
 			for i in range(first, tt.stops.size()):
 				var call: Dictionary = tt.stops[i]
 				var road: Dictionary = w.graph.edges[call.block]
 				places.append(preload("res://sim/line_frames.gd").seen(frames, lerpf(road.get("chainage_start", 0), road.get("chainage_end", 0), call.s / road.length), at))
 				adds.append(call.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5)
-			calls = {time = w.time, at = at, first = first, table = tt, limit = limit, count = tt.stops.size(), places = places, adds = adds}
+			calls = {time = w.time, at = at, first = first, table = tt, limit = limit, count = tt.stops.size(), road = next_road, marker = next_marker,
+				accel = t.max_accel, decel = t.service_decel, places = places, adds = adds}
 			t.eta_calls = calls
 		var fast_seconds := seconds
 		var places: PackedFloat64Array = calls.places; var adds: PackedFloat64Array = calls.adds
