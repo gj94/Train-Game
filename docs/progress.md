@@ -1,3 +1,28 @@
+## 30 November 2026 - R72: the gj94 passenger stock, a dispatcher standstill fixed
+- **Stock:** 18 vehicles from gj94/Amrit-Bharat `6d8c599` as 16 families (Tejas, Humsafar,
+  Garib Rath, Antyodaya, Double Decker, MEMU, DEMU, EMU; WAP-4/5, WDM-3A/3D, WDP-4/4B/4D on
+  the ICF and LHB rakes; a Vistadome). Walk grids, doors, boarding routes, seats, directory,
+  audio families. `docs/passenger-stock.md`, `tests/test_ir_stock.gd`.
+- **Day:** 118 of 218 services use it. Every train keeps its R71 times.
+- **Four full-day attempts, three failures:**
+  1. Units re-timed and named rakes at their own performance: stalled at Aroor at midday.
+  2. All times pinned, trains run to the performance they are booked as (`booked` in the
+     pack): the delayed run stood still at Turavur.
+  3. Same, units at their own performance: the normal run stood still at Cherthala.
+  4. With the dispatcher fix below: both runs 218/218, zero events, waits 22 and 32 min.
+- **Dispatcher fix:** a train standing at a single-line station could be trapped for good
+  when both approaching trains were held outside to keep the last road for each other.
+  The one whose arrival frees the standing train is now received
+  (`_frees_a_standing_train`, `tests/test_standing_train_release.gd`). R71 has the weakness.
+- **Lesson:** the coast single line is chaotic. Train length alone changed which day passed.
+  Pin times and running behaviour to the last proven day, and expect to re-audit.
+- **User preference (30 Nov):** trial runs skip save checkpoints (`--snapshots`); only the run
+  that ships writes them.
+- Parallel suite 1098 pass. R72 built and copied to D:\Games.
+- **Not done:** diesel engine sound (diesels hum like electrics); the wide suburban EMU is
+  not timetabled; walking between two-car units.
+- **Playtest R72:** `docs/r72-release-notes.md` → What to test.
+
 ## 30 November 2026 - R71: the Kottayam line, a re-authored day (overnight)
 - **Built:** Ernakulam–Kottayam–Kayamkulam as a second line. 112.8 km, 17 stations, double
   line, own chainage axis from 400 km (`docs/kottayam-line.md`). `Kerala.branch_lines = false`
@@ -18,11 +43,6 @@
   Two map-wide passes (`reservation_index`, `route_release`) are the thing to make
   incremental before the map grows again. Numbers in `docs/r71-release-notes.md`.
 - R71 built and copied to D:\Games.
-- **R72 (new gj94 passenger stock), in progress on `stock/ir-fleet`:** 18 vehicles ported,
-  16 families, interiors, doors and routes baked, tests green. Its first day (units
-  re-timed, named rakes at their own performance) stalled at Aroor in its full-day run.
-  The day now keeps every R71 time and the new trains run to the performance they are
-  booked as; two candidate days are being audited. `docs/passenger-stock.md`.
 - **Kozhikode (R73), groundwork on `route/kozhikode`:** alignment (196.7 km, 34 stations),
   track joined at Ernakulam on the coast axis, portal at Kozhikode, a 256-service day that
   authors cleanly, suite green apart from the prepared-day test. **Blocked on four SRTM

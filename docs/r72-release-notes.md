@@ -51,7 +51,14 @@ never met the situation, but a player's driving could. R72 carries the fix.
 - **The suburban EMU is not timetabled** (3.8 m wide, built for Mumbai clearances). Drive it
   from F9 or the Service Designer.
 
-Full-day check: RUNSUMMARY
+Full-day check, both runs with zero safety events:
+
+| Run | Completed | Longest wait | Real overtakes |
+|---|---:|---:|---:|
+| Normal day | 218 of 218 | 22 min (L078, M064) | 239 at 45 places (268 booked, 206 of those seen) |
+| K1 delayed 10 min at 07:30 | 218 of 218 | 32 min | |
+
+Three earlier attempts failed their full-day runs; see the two sections below.
 
 ## Journey browser
 

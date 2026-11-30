@@ -4,7 +4,7 @@ extends RefCounted
 ## Predictive V2 dispatcher. Older days were retired with the station crossovers;
 ## their data and authoring tools remain in git history.
 const DAYS := [
-	{id="overtakes_v2",name="Kerala Overtakes 218",description="A busy day on both lines, built around passing: locals, MEMUs and mails are booked into loops while expresses and Vande Bharats go by. Sixty-five trains use the Kottayam line: expresses from Ernakulam through Kottayam to Kayamkulam and on south, four Amrit Bharat expresses between Ernakulam and Kayamkulam, and the line's own MEMUs. Six Vande Bharat pairs run the whole coast line, beyond Ernakulam to beyond Nagercoil, on a clear road. Long booked waits are part of the timetable; your driving changes the outcome.",
+	{id="overtakes_v2",name="Kerala Overtakes 218",description="A busy day on both lines, built around passing: locals, MEMUs and mails are booked into loops while expresses and Vande Bharats go by. Sixty-five trains use the Kottayam line: expresses from Ernakulam through Kottayam to Kayamkulam and on south, four Amrit Bharat expresses between Ernakulam and Kayamkulam, and the line's own MEMUs and DEMUs. Tejas, Humsafar, Garib Rath, Antyodaya and Double Decker rakes run among the expresses, behind seven classes of electric and diesel locomotive. Six Vande Bharat pairs run the whole coast line, beyond Ernakulam to beyond Nagercoil, on a clear road. Long booked waits are part of the timetable; your driving changes the outcome.",
 		starts="res://data/timetables/overtakes_v2/starts",times="res://data/timetables/overtakes_v2/times",count=218,dispatcher="predictive"}]
 
 static func index_of(id: String) -> int:
