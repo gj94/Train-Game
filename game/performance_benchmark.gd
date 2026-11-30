@@ -99,20 +99,13 @@ func _operating_day() -> void:
 		report.error="The prepared operating day could not be loaded";return
 	report.operating_day={clock=day_clock(),services=game.world.trains.size(),active_trains=game.world.active_trains().size(),
 		observer=game.train.id,observer_service=game.train.service_name}
-	# `--benchmark-only=ers,srr` measures just those stations: no cab stretch, no fast-forward.
-	var only: Array=[]
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--benchmark-only="):only=Array(arg.trim_prefix("--benchmark-only=").to_upper().split(",",false))
-	report.operating_day.only=only
 	game._pilot_camera();game.train.automatic=true
-	if only.is_empty():
-		await _capture("day_cab_static",8)
-		game._set_paused(false)
-		await _capture("day_live_cab",60)
-		game._set_paused(true)
+	await _capture("day_cab_static",8)
+	game._set_paused(false)
+	await _capture("day_live_cab",60)
+	game._set_paused(true)
 	var placement:=preload("res://game/coastal_station_placement.gd")
 	for code: String in ["ERS","SRR","CLT","KTYM"]:
-		if not only.is_empty() and code not in only:continue
 		var found: Array=game.world.stations.filter(func(s):return s.code==code)
 		if found.is_empty():continue
 		var station: Dictionary=found[0]
@@ -129,8 +122,6 @@ func _operating_day() -> void:
 		await _capture(label+"_live",20)
 		report.cases[-1].presented_trains=game.train_views.size()
 		game._set_paused(true)
-	if not only.is_empty():
-		_write();return
 	game._pilot_camera()
 	if not await _settle("day_cab_return"):return
 	for rate: int in [8,16]:

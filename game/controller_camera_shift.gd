@@ -11,8 +11,7 @@ const Camera := preload("res://game/controller_camera.gd")
 const INSIDE := ["pilot","passenger","head_left","head_right"]
 const OUTSIDE := ["follow_close","follow_far","follow_tail","free"]
 const EYE_LIMIT := .40      # metres the inside camera can be raised or lowered
-## Zoomed right in (24 degrees) a signal 600 m away is as large as one 200 m away unzoomed.
-const FOV_RANGE := Vector2(24.0,82.0)
+const FOV_RANGE := Vector2(38.0,82.0)
 
 static func inside(g) -> bool:
 	return g.cam.mode in [1,2,3,4]
