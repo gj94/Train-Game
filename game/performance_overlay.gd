@@ -3,7 +3,6 @@ extends CanvasLayer
 var game
 var enabled := false
 var _label: Label
-var _panel: PanelContainer
 var _elapsed := 0.0
 var _frames: Array=[]
 var _last_frame_usec:=0
@@ -14,28 +13,18 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	layer=20
-	# A panel in the lower left, clear of the driver's strip, in figures of one width
-	# so the numbers do not shuffle as they change.
-	const Look:=preload("res://game/menu_theme.gd")
-	_panel=PanelContainer.new();add_child(_panel)
-	_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
-	_panel.grow_vertical=Control.GROW_DIRECTION_BEGIN
-	_panel.offset_left=16;_panel.offset_bottom=-48
-	_panel.add_theme_stylebox_override("panel",Look.glass(14,.86))
-	_panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_label=Label.new()
-	_label.add_theme_font_override("font",Look.figures(500))
-	_label.add_theme_font_size_override("font_size",14)
-	_label.add_theme_color_override("font_color",Look.TEXT)
-	_label.add_theme_constant_override("line_spacing",3)
+	_label.position=Vector2(20,155)
+	_label.add_theme_font_size_override("font_size",16)
+	_label.add_theme_constant_override("outline_size",6)
 	_label.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(_label)
-	_panel.visible=false
+	_label.visible=false
+	add_child(_label)
 	set_process(false)
 
 func toggle() -> void:
 	enabled=not enabled
-	_panel.visible=enabled
+	_label.visible=enabled
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),enabled)
 	set_process(enabled)
 	_elapsed=1
