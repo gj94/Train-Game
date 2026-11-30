@@ -6,6 +6,9 @@ const Precedence := preload("res://sim/precedence.gd")
 const MAX_EXIT_LOOKAHEAD := 8
 ## How far ahead (s) a higher-category opposing train is protected on a single line.
 const HIGHER_HORIZON := 900.0
+## A train standing this long for a road across a single line is "blocked" for
+## the unblocker rule below (seconds).
+const UNBLOCK_AFTER := 300.0
 var _section_ends := {}
 var _outbound_sections := {}
 var _evaluating := false
@@ -149,6 +152,9 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 		# full. It would otherwise prevent an opposing occupant from departing.
 		if available.is_empty():
 			return {reason="Receiving roads at %s are occupied or committed; wait before entering %s" % [destination.code, section], blockers=blocked}
+		if w.dispatcher().rules.get("unblocker",true):
+			var unblocker:=_yield_to_unblocker(w,t,section,entry,destination,available,own_roads)
+			if not unblocker.is_empty():return unblocker
 		# Following trains already inside the single section need a berth first.
 		var claims: Array=[{id=t.id,roads=own_roads}]
 		for other: Train in w.active_trains():
@@ -223,6 +229,43 @@ func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination
 		if _traps_follower(w,t,origin,dir,free,for_o,o_eta):continue
 		return {reason="Wait at %s: %s (%s) has precedence through %s" % [origin.name,o.service_name,o.id,section],
 			blockers=[{train=o.id,kind="precedence",resource=section}]}
+	return {}
+
+## The Cherthala-Vayalar wait (delayed day, 1 Dec 2026). A train s stands at the
+## far station waiting for a road at this one; every road it could use here is
+## occupied, one of them by u, which itself waits to cross to the far station.
+## A road frees there and both t and u could take it, but not both. If t takes
+## it (it usually outranks u), u stays, s stays, and the far station fills
+## again: s waited 63 minutes. So t waits here and u goes first: u's leaving
+## frees s, t's does not. Bounded by t's own category hold budget.
+func _yield_to_unblocker(w,t: Train,section: String,entry: Dictionary,destination: Dictionary,available: Array,own_roads: Array) -> Dictionary:
+	if t.timetable==null or not t.automatic:return {}
+	var dir: int=entry.dir
+	var origin:=_exit_station(w,section,-dir)
+	if origin.is_empty():return {}
+	if w.dispatcher().waited_seconds(w,t)>=Precedence.hold_budget(t.dispatch_priority):return {}
+	var occ: Dictionary=w.occupancy()
+	for s: Train in w.active_trains():
+		if s==t or s.timetable==null or s.service_complete or absf(s.speed)>.1:continue
+		if s.path[0].edge not in destination.platform_tracks or s.path[0].dir!=-dir:continue
+		if _outbound_single(w,destination,-dir)!=section:continue
+		if w.dispatcher().waited_seconds(w,s)<UNBLOCK_AFTER:continue
+		# Its journey goes on through this section.
+		if str(s.timetable.stops[-1].block).get_slice("_P",0)==destination.code:continue
+		var suitable:=_receiving_roads(w,s,origin,s.path[0].edge,-dir,origin.platform_tracks)
+		if suitable.is_empty() or suitable.any(func(r):return not occ.has(r)):continue
+		# This train's own departure frees one of them: nothing to yield for.
+		if suitable.any(func(r):return occ[r]==t.id):continue
+		for road: String in suitable:
+			var u: Train=w.trains.get(occ[road])
+			if u==null or u==t or u.timetable==null or u.service_complete or absf(u.speed)>.1 or u.path[0].dir!=dir:continue
+			if str(u.timetable.stops[-1].block).get_slice("_P",0)==origin.code:continue
+			var for_u:=_receiving_roads(w,u,destination,entry.edge,dir,available)
+			if for_u.is_empty():continue
+			# Room for both: no choice to make.
+			if _can_berth([{id=t.id,roads=own_roads},{id=u.id,roads=for_u}]):continue
+			return {reason="Wait at %s: %s (%s) goes first, to free %s (%s) at %s" % [origin.name,u.service_name,u.id,s.service_name,s.id,destination.name],
+				blockers=[{train=u.id,kind="unblocker",resource=section},{train=s.id,kind="standing",resource=destination.code}]}
 	return {}
 
 func _traps_follower(w,t: Train,origin: Dictionary,dir: int,free: Array,for_o: Array,o_eta: float) -> bool:
