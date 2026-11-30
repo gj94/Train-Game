@@ -1,3 +1,52 @@
+## 30 November 2026 - R77 full day with the native core on; native Phase 3 (branch `native/phase3`)
+On the 7840HS PC, CPU simulation only (headless), from R77 (`route/lines-and-kottayam` at
+98c3df67). Speeds are ratios on that machine.
+- **R77's open item closed: a whole simulated day with the native core on.** Unmodified
+  R77, `prepare_timetable_variant.gd` with the overtakes-v2 pack, `--predictive --network
+  --lively --native-core`, no snapshots; the delayed run adds `--delay=600 --delay-at=27000`.
+
+  | Run | Finished | Events | Longest wait | Against the shipped day |
+  |---|---|---|---|---|
+  | Normal | 256 of 256 | 0 | 39.1 min | every one of 8,238 recorded arrival and departure times equals `data/timetables/overtakes_v2/audit.json`; all 144 ten-minute marks equal |
+  | K1 +10 min | 256 of 256 | 0 | 24.5 min | every one of 8,238 times equals `disturbed-audit.json` |
+
+  The mirror was live for both whole runs. Compared with
+  `tools/native/railcore/compare-day.py` (new: every call time of every service, the audit
+  headline figures and, given the two logs, the ten-minute marks). Wall time: see the line
+  added below when the script run alongside finishes.
+- **Phase 3, dispatcher profiled at function level first.** With Phases 1 and 2 on, the
+  once-a-second cycle was about 45 of 105 ms per simulated second (inclusive, timers on).
+  About 20 ms of it was one routine, `dispatch_forecast.arrival` (reached through
+  `overtake_solver.evaluate` from the hold policy and the predictive validity check): a
+  shortest route, its sections and a running-time integration over a detached copy of the
+  track. No live state, so it ports without any change in results. The rest is decision
+  logic over holds, plans and timetables in script dictionaries.
+- **Arrival forecast legs native** (`RailForecast` in the extension): the same binary heap
+  (so the same route among equals) and the same arithmetic as `route`, `pieces` and
+  `running`. `arrival()` keeps its script prelude and calls it per leg. 846 → 101 us per
+  arrival on the 13:00 state, identical results. The dispatcher makes a solver, and so a
+  forecast object, per train per cycle on worker threads; the first version rebuilt the
+  native topology each time and gave the gain back, so the worker now builds one into its
+  own topology copy (`prepare_native`) and the route cache is guarded.
+- **Stop distances** (4.2 of 10.6 ms in AI driving): the shortest-path solve runs natively
+  (`RailTrack.solve_stop`), inside the script's own cache. A separate native cache was
+  tried first and rejected: verify mode showed a difference, because the script's cache key
+  rounds the stop position to six decimals, so its answer depends on which position reached
+  that key first. `RouteDistances` keeps its cache, keys and eviction; only `_solve` changes.
+- **Identical results** (15 minutes, `--sync`, off against on): all six pairs match and
+  equal the R77 references: audit step 08:00 `60d26068d5b5db7b`, 13:00 `ddba051977a7dca7`,
+  18:00 `5f172350d4c1c8e8`; 1/60 s step 08:00 `d9c5548e70a222c9`, 13:00 `457dbf7728977b58`,
+  18:00 `6018e03e8d9ebf0c`.
+- **Tests:** 1120 passed, 0 failed with the flag off, on, and on in verify mode (no native
+  answer differing from the script).
+- **Speed so far** (other runs sharing the CPU, so indicative): mean 2 s call, off → on,
+  274 → 144 ms (08:00), 258 → 125 ms (13:00), 217 → 111 ms (18:00), about 1.9 to 2.1 times;
+  Phase 2 alone was about 1.5. The worst 2 s call in a short 13:00 run fell from about
+  446 ms to 232 ms. Clean benchmarks follow when the full-day runs are off the machine.
+- **Left, with the flag on** (13:00, per simulated second, about 70 ms): dispatcher 29.5
+  (hold policy 8.1, predictive 5.8, per-train evaluation 4.3, approach preparation 3.4),
+  AI driving 11.6, train movement 8.3, passengers 7.0, route release 2.3, timetable 2.2.
+
 ## 30 November 2026 - Native Phases 1 and 2 integrated and measured on screen (branch `integrate/phase2`)
 On this PC, on top of R76. Not merged into the release line and not pushed. Native is still
 off unless asked for (`TRAIN_GAME_NATIVE_CORE=1` or `--native-core` after `--`).
