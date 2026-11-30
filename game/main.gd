@@ -83,6 +83,7 @@ var _returning_menu := false
 var profiling := false
 var frame_costs := {}
 var simulation_ms := 0.0
+const RIDE_RANGE := 120.0
 var _standing_state := {}
 var _standing_time := {}
 var journey_diagnostics:=preload("res://game/journey_diagnostics.gd").new()
@@ -469,8 +470,13 @@ func _render_trains(fraction: float,ride_delta: float=0.0) -> void:
 		if profiling:
 			frame_costs.train_range+=(Time.get_ticks_usec()-part)*.001;part=Time.get_ticks_usec()
 		if not standing:
+			# Sway on the springs is a few centimetres: it is worked out for the train
+			# you are on and for trains within RIDE_RANGE of the camera, where it can
+			# be seen. For five trains at a station it was most of the presentation cost.
 			if "ride" in view and view.ride!=null and train_audio.has(id):
-				view.ride.update(ride_delta,train_audio[id].layout)
+				var shown: bool=id==train.id or cam==null or traffic_presentation.distance_to(id)<RIDE_RANGE
+				if "ride_shown" in view:view.ride_shown=shown
+				if shown:view.ride.update(ride_delta,train_audio[id].layout)
 			if profiling:
 				frame_costs.train_ride+=(Time.get_ticks_usec()-part)*.001;part=Time.get_ticks_usec()
 			view.update()

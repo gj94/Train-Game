@@ -6,6 +6,8 @@ const CONTACT_HEIGHT := 5.6
 var train: Train
 var motion
 var ride
+## False while the sway is not being worked out (another train too far to see it): the pose then has none.
+var ride_shown := true
 var graph: TrackGraph
 var choice := ""
 var cars: Array[Node3D] = []
@@ -333,7 +335,7 @@ func update() -> void:
 		var rear := _point(back + half)
 		if front.distance_squared_to(rear) < .0001: continue
 		var pose:=Transform3D(Basis.looking_at((front - rear) * sign_dir, Vector3.UP), (front + rear) * .5 + Vector3.UP * RAIL_TOP)
-		if ride!=null:pose*=ride.offset(i)
+		if ride!=null and ride_shown:pose*=ride.offset(i)
 		if cars[i].global_transform!=pose:cars[i].global_transform=pose
 		if distant and not equipment_changed: continue
 		for j in bogies[i].size():
