@@ -1,5 +1,8 @@
 # R82 release notes (1 December 2026)
 
+**Superseded by R83** the same night: R83 is R82 with one fix to Phase 4 from its author
+(see `docs/r83-release-notes.md`). Play R83; R82 can be deleted.
+
 R81 with two fixes to the dispatcher's map and the second PC's native Phase 4, which
 makes the dispatcher's once-a-second step cheaper. The timetable and the map of the
 railway are unchanged, the day runs to identical results, and R73 to R81 saves load.
