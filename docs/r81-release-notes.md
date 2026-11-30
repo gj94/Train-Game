@@ -69,7 +69,7 @@ and ×16 really reached, and a row for every view. Earlier runs are listed benea
 the change since the run before. The full reports are kept in the game's user folder
 (`benchmarks`, the newest twelve).
 
-BENCHMARK_LINE
+Measured from the R81 package on this PC (4K, High graphics): riding on the slot 5 save 48 fps with the slowest 1% of frames at 29.5 ms (R80 the same night: 48 fps and 30.6 ms), so the new HUD costs nothing; the four busiest stations 46 to 61 fps; fast-forward ×8 holds and ×16 reaches ×12.4.
 
 ## What to test
 

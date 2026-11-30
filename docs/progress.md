@@ -1,3 +1,83 @@
+## 1 December 2026 - R81: one look for the whole game, the dispatcher's map in plan, benchmark on Home
+Built on this PC overnight from `route/lines-and-kottayam` (468da3b8). **Not pushed**: R79 is
+the last build on either remote; R80 and R81 wait for the user's word. Notes:
+`docs/r81-release-notes.md`; the map: `docs/dispatcher-map.md`; build record:
+`docs/builds.md`. The user asked, before sleeping, for a tasteful redesign of the UI
+without input, a real map with curves in the dispatcher view, and an hourly look at the
+other agent's branches.
+- **One visual system.** `game/menu_theme.gd` now holds the palette, the type scale
+  (Bahnschrift from Windows, falling back to Segoe UI; nothing is bundled, so no licence
+  entry) and the parts every screen uses: glass panels, cards, key caps, chips, the yellow
+  station nameboard. The old names are kept, so screens that were not rewritten took the
+  new look without edits. The journey browser's and the desk's own colour literals were
+  moved onto it.
+- **Driving HUD.** `game/hud_strip.gd` draws the driver's strip (speed, limit board,
+  handle bar, next-signal lamp, route-ahead line); `game/hud.gd` builds the toolbar with
+  key caps, the journey card (`journey_hud.parts()`), and panels for notices and toasts.
+  The old text labels are kept, invisible, because the playable-check tools read them.
+- **Dispatcher's map in plan** (`game/dispatch_plan_map.gd`, a subclass of the diagram):
+  north up, on the surveyed alignment. Each track is drawn from where it was laid
+  (`graph.position`), moved sideways only by however much wider than life its offset is
+  being drawn at that zoom. At true scale it reproduces the laid track to the centimetre
+  (test); spread tracks still meet at their shared nodes (test). Found on the way: the
+  centre line needs double precision (a 5 m step 130 km from the origin has no reliable
+  direction in single), and an edge on a curve is longer than its chainage, so fractions
+  of length and of chainage are not interchangeable (Kollam's outer roads were 70 m out
+  until tracks were taken from their laid points).
+- **Turn.** The same map laid along the line (Kozhikode left, Nagercoil right), so the
+  whole railway fills a wide desk; `set_turned()`. Station names go to seaward for the
+  coast line and to landward for the inland one, whichever way the map is turned.
+- **The desk is cheaper to keep open.** It redraws ten times a second. The diagram cost
+  16 to 61 ms a redraw; the map costs about 5 to 7. Most of the old cost was
+  `RailWorld.switch_lock_reason`, which walks every route for every set of points; the
+  map (and now the diagram) works locked points out once a redraw. Table in
+  `docs/dispatcher-map.md`.
+- **Benchmark on Home.** `launch_home.show_benchmark()`; the run is asked for through the
+  tree meta `benchmark_request`, uses saved graphics, shows a banner, stops on Esc or B,
+  and returns through `main._return_to_landing()` with `benchmark_result`. Reports go to
+  `user://benchmarks` (newest twelve kept); `performance_benchmark.summary()` is what the
+  page shows. The command-line benchmark is unchanged.
+- **Also restyled:** loading screen, Home (copy brought up to the map as built), settings
+  and benchmark pages at a readable width, controller guide backdrop, F10 overlay as a
+  panel in the lower left, help text (F1) for the railway as built.
+- **Seeing UI with nobody at the PC.** The PC was locked, so the screen could not be
+  captured. `tools/ui_tour.gd` (`-- --ui-tour=<file>`) drives the game through steps and
+  saves the game's own picture; `tools/capture_plan_map.gd` does the map alone and prints
+  its fidelity and redraw cost. Pictures from tonight: `.local/ui/shots/`.
+- **The other agent, checked hourly** (`backup` fetched, nothing pushed): at 03:19 `job-a/candidate-day`
+  had two new commits (a hold-policy rule, `overtake_road`, and its test) with no result
+  written up; at 04:09 a new branch, `native/phase4` (the once-a-second dispatcher step:
+  30.7-34.7 -> 21.8 ms of a simulated second on its PC, six proofs identical, 1127 tests
+  in three modes), which its own notes call unfinished (no full-day run, two later commits
+  with no proof recorded). Neither is in R81. Phase 4 is being tried here on a side branch
+  after this build: see the next entry if it proved out.
+- **Tests:** 1145 passed, 0 failed. New: `test_dispatch_plan_map.gd` (9), `test_benchmark_summary.gd` (4),
+  three more in `test_journey_hud.gd`.
+- **Measured from the package:** slot 5 ride median 20.7 ms (48 fps), p95 25.3, p99 29.5,
+  24 frames over 30 ms a minute (R80 the same night: 20.9, 26.0, 30.6, 33): the new HUD is
+  on screen throughout and costs nothing. Full benchmark as R80 (stations 46 to 61 fps,
+  fast-forward x8 met, x16 reaches x12.35).
+- **Not done, on purpose:** sea and hills on the map (terrain data stops at 10° N; the
+  SRTM tiles for N10 and N11 would be a download, so it waits for a yes); the journey browser's layout (it took the palette
+  and aligned figures only); the 65-file simulation thread; anything in sound.
+- **A mistake of mine, put right.** Running the old check tools to see whether the new
+  look broke them, `tools/check_railway_timeline.gd` boarded a journey and the game wrote
+  its "Before landing" checkpoint into the user's real Recovery 1 slot (03:52), so Home's
+  Continue would have resumed a test train. Recovery 1 was restored from its own backup
+  (the user's 00:45 checkpoint); the test file and the backup as found are kept in
+  `.local/ui/saves-kept/`. Every other slot was untouched (timestamps and summaries
+  checked with `tools/list_saves.gd`). What was lost: the older backup behind Recovery 1.
+  My two test benchmark runs were moved out of `user://benchmarks`. The check runner now
+  gives those tools a user folder of their own (`APPDATA`), and CLAUDE.md says why.
+- **Old check tools:** six pass with the new look (`check_home_resume_ui`,
+  `check_home_preferences`, `check_r44_menu`, `check_dispatch_desk`,
+  `check_dispatch_labels_ui`, `check_menu_shell`). `check_browser_navigation` and
+  `check_railway_timeline` fail on content that predates tonight (a 100-service day,
+  `B007`, the `intensive` timetable); they were stale before this work.
+- **Noticed, not fixed:** Home says "Checking saved journeys…" for about six seconds
+  with fifteen saves (every save is read in full for its summary).
+- **To playtest:** the list in `docs/r81-release-notes.md`.
+
 ## 1 December 2026 - R80: the railway is stepped while the frame is drawn
 Built on this PC from `route/lines-and-kottayam` (c8b10da1). **Not pushed** (the user was
 asleep; R79 is the last build on either remote). Notes: `docs/r80-release-notes.md`; build
