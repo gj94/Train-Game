@@ -63,6 +63,27 @@ bit-identical.
   their console logs): every recorded arrival and departure of every service, the audit
   headline figures and the ten-minute marks. Exit code 0 means the same day.
 
+## Phase 4 additions (`native/phase4`): the dispatcher's once-a-second step
+
+Same flag, same rule (script path untouched, identical results). Two kinds of change:
+
+- **In the mirror:** `RailTrack.approach_signals`, the chain of signals ahead of a train
+  through clear automatic routes (`dispatch_planner.approach_signals`). For it the mirror
+  also holds each locked route's owner and destination signal (`set_signal_link`, sent
+  wherever the signal state is sent). Stays script while any signal is operator-held.
+- **Fast paths in script, behind the same flag** (`RailWorld.native_core`), each with the
+  original loop kept beside it and compared in verify mode:
+  a train's forecast plan looked up once per `priority_dispatch.conflict` pass
+  (`predictive.choice_from`); effective priority worked out once per train for the order
+  of service; a train's remaining calls placed once per instant for
+  `dispatch_prediction.arrival_seconds` (`Train.eta_calls`, transient, checked against
+  the next call's road and marker and cleared when the dispatcher moves that call); and
+  `dispatch_resources.blockers` asking the mirror which trains stand in a point's
+  clearance zone.
+
+These are flag-gated only to keep the script path as the untouched reference; none needs
+the library except `approach_signals` and the blockers list.
+
 ## Switching it on
 
 - `--native-core` after `--` on any Godot command line, or the environment variable
