@@ -12,8 +12,6 @@ func run() -> void:
 	DirAccess.make_dir_recursive_absolute("res://.local/r45/dispatcher-labels")
 	root.size=Vector2i(1280,720);root.content_scale_size=root.size
 	var world:=preload("res://sim/layouts/kerala_coast.gd").build_traffic()
-	# These checks are of the straightened diagram; the map in plan has its own (tools/capture_plan_map.gd).
-	preload("res://game/dispatch_desk.gd").plan_view=false
 	var desk:=preload("res://game/dispatch_desk.gd").new();root.add_child(desk);desk.setup(world);desk.set_open(true)
 	var before:=var_to_bytes(Snapshot.capture(world));var assigned: String=desk.selected_train
 	var map=desk._map

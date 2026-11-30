@@ -180,6 +180,23 @@ public:
 	bool occupancy_matches(const Dictionary &p_occupancy, const Array &p_trains) const;
 	bool claims_match(const Dictionary &p_directions) const;
 	bool signals_match(const Dictionary &p_signals) const;
+
+	// Arrival estimates (DispatchPrediction.arrival_seconds) for every active
+	// train against one target, for priority_dispatch.conflict. `p_rows` holds
+	// eight values a train: its chainage as the estimate reads it, its chainage
+	// as conflict reads it, direction, length, speed, cruise speed, acceleration
+	// and the wait before it can leave (below zero: no timetable). `p_offsets`
+	// bounds each train's remaining calls in `p_places` / `p_adds`. `p_frame` is
+	// empty or the second line's base, length, north and south.
+	void set_arrivals(const PackedFloat64Array &p_rows, const PackedInt32Array &p_offsets, const PackedFloat64Array &p_places, const PackedFloat64Array &p_adds, const PackedFloat64Array &p_frame);
+	// For each train its estimate to `p_target`, then for each train its
+	// chainage as seen from `p_from` (LineFrames.seen).
+	PackedFloat64Array arrivals(double p_target, double p_from) const;
+
+private:
+	PackedFloat64Array arrival_rows, arrival_places, arrival_adds, arrival_frame;
+	PackedInt32Array arrival_offsets;
+	double frame_seen(double p_x, double p_from) const;
 };
 
 } // namespace godot

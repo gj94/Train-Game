@@ -10,23 +10,6 @@ var _parts:={}
 var _last:=0
 var _pipeline_monitors:=[]
 var _render_timing:=preload("res://game/render_telemetry.gd").new()
-## Asked for from the Home screen: the player's own graphics, results kept in the
-## user folder, a line on screen saying where it has got to, Esc to stop, and Home
-## again at the end with the results.
-const FOLDER:="user://benchmarks"
-const KEPT:=12
-const VIEWS:={day_cab_static="Cab view, standing",day_live_cab="Cab view, running",
-	day_ers_wide="Ernakulam Junction, paused",day_ers_live="Ernakulam Junction, trains running",
-	day_srr_wide="Shoranur Junction, paused",day_srr_live="Shoranur Junction, trains running",
-	day_clt_wide="Kozhikode, paused",day_clt_live="Kozhikode, trains running",
-	day_ktym_wide="Kottayam, paused",day_ktym_live="Kottayam, trains running",
-	day_fast_forward_x8="Fast-forward ×8",day_fast_forward_x16="Fast-forward ×16"}
-var _home:=false
-var _cancelled:=false
-var _banner: Label
-var _stage:=0
-var _vsync_before:=DisplayServer.VSYNC_ENABLED
-var _fps_before:=0
 const HEADER:="ticks_us,unix_time,phase,frame_ms,gpu_ms,render_cpu_ms,engine_process_ms,engine_physics_ms,game_main_ms,simulation_ms,train_ms,crowd_ms,world_ms,hud_ms,audio_control_ms,draw_calls,primitives,gpu_bytes,texture_bytes,buffer_bytes,static_memory_bytes,nodes,resources,active_workers,queued_jobs,activating_chunks,resident_chunks,warm_chunks,cache_hits,completed_jobs,loading,presented_trains,simulated_trains,simulation_time,train_speed_mps,camera_x,camera_y,camera_z,pipeline_compilations"
 
 ## The benchmark runs inside the shipped operating day, from its prepared
@@ -68,13 +51,6 @@ func run(owner) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--benchmark-output="):output=arg.trim_prefix("--benchmark-output=")
 		if arg=="--benchmark-quick":_quick=true
-	var asked: Dictionary=get_tree().get_meta("benchmark_request",{})
-	if not asked.is_empty():
-		_home=true;_quick=asked.get("quick",false)==true
-		DirAccess.make_dir_recursive_absolute(FOLDER)
-		output=FOLDER+"/benchmark-"+Time.get_datetime_string_from_system().replace(":","").replace("-","").replace("T","-")+".json"
-		_vsync_before=DisplayServer.window_get_vsync_mode();_fps_before=Engine.max_fps
-		_build_banner()
 	var csv_path:=output.get_basename()+"-frames.csv"
 	_csv=FileAccess.open(csv_path,FileAccess.WRITE)
 	if _csv==null:push_error("Cannot write benchmark frames: "+csv_path);get_tree().quit(1);return
@@ -112,98 +88,11 @@ func run(owner) -> void:
 	if get_tree().has_meta("benchmark_save"):await _saved_journey()
 	else:await _operating_day()
 	report.train_builds=game.traffic_presentation.builds.slow
-	report.complete=not report.has("error") and not _cancelled;report.finished_ms=Time.get_ticks_msec()
-	if _cancelled:report.cancelled=true
+	report.complete=not report.has("error");report.finished_ms=Time.get_ticks_msec()
 	_write();_csv.close()
 	print("BENCHMARK_COMPLETE ",ProjectSettings.globalize_path(output))
-	if _home:
-		_finish_home();return
 	# This runner belongs to game, so queue shutdown after all results are saved.
 	get_tree().quit(0 if report.complete else 1)
-
-func _build_banner() -> void:
-	const Look:=preload("res://game/menu_theme.gd")
-	var layer:=CanvasLayer.new();layer.layer=40;add_child(layer)
-	var panel:=PanelContainer.new();layer.add_child(panel)
-	# Top centre: clear of the driver's strip, the journey card and the loading screen's words.
-	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	panel.grow_horizontal=Control.GROW_DIRECTION_BOTH
-	panel.offset_top=18;panel.mouse_filter=Control.MOUSE_FILTER_IGNORE
-	var box:=Look.glass(12,.90,12);box.content_margin_left=22;box.content_margin_right=22
-	panel.add_theme_stylebox_override("panel",box)
-	_banner=Look.label(panel,"Benchmark  ·  getting ready  ·  Esc stops it",16,Look.TEXT)
-	_banner.add_theme_font_override("font",Look.font(500))
-
-func _announce(label: String) -> void:
-	if _banner==null or _cancelled:return
-	var total:=VIEWS.size()
-	if VIEWS.has(label):_stage+=1
-	var title: String=VIEWS.get(label,"moving to the next view")
-	_banner.text="Benchmark  ·  %d of %d  ·  %s  ·  Esc stops it" % [clampi(_stage,1,total),total,title]
-
-func _input(event: InputEvent) -> void:
-	if not _home or _cancelled:return
-	var stop: bool=(event is InputEventKey and event.pressed and event.keycode==KEY_ESCAPE) or (event is InputEventJoypadButton and event.pressed and event.button_index==JOY_BUTTON_B)
-	if not stop:return
-	_cancelled=true;get_viewport().set_input_as_handled()
-	if _banner!=null:_banner.text="Benchmark  ·  stopping…"
-
-## Home again, with what was measured. The game is left as it was found: the
-## player's frame cap and V-sync, and none of the benchmark's switches.
-func _finish_home() -> void:
-	var result:=summary(report)
-	result.file=ProjectSettings.globalize_path(output)
-	var note:=FileAccess.open(output.get_basename()+"-summary.json",FileAccess.WRITE)
-	if note!=null:
-		note.store_string(JSON.stringify(result,"\t"));note.close()
-	_prune()
-	for key in ["benchmark","benchmark_day","benchmark_request","traffic_seed","prepared_start"]:
-		if get_tree().has_meta(key):get_tree().remove_meta(key)
-	get_tree().set_meta("benchmark_result",result)
-	DisplayServer.window_set_vsync_mode(_vsync_before);Engine.max_fps=_fps_before
-	game._set_time_scale(1)
-	if _banner!=null:
-		_banner.get_parent().get_parent().queue_free();_banner=null
-	game._return_to_landing()
-
-## Keeps the newest runs; a run is its report, its frames and its notes.
-static func _prune() -> void:
-	var names:=Array(DirAccess.get_files_at(FOLDER)).filter(func(n):return n.ends_with("-summary.json"))
-	names.sort();names.reverse()
-	for old: String in names.slice(KEPT):
-		var stem:=old.trim_suffix("-summary.json")
-		for suffix in ["-summary.json",".json","-frames.csv","-jobs.json"]:DirAccess.remove_absolute(FOLDER+"/"+stem+suffix)
-
-## What a person wants from a report: a frame rate for each view, how bad the
-## worst moments were, and what fast-forward really reached.
-static func summary(source: Dictionary) -> Dictionary:
-	var views:=[];var forward:=[]
-	for case: Dictionary in source.get("cases",[]):
-		var label: String=case.get("view","")
-		if not VIEWS.has(label):continue
-		var frame: Dictionary=case.metrics.frame_ms
-		var median:=maxf(.001,float(frame.median));var slow:=maxf(.001,float(frame.p99))
-		var row:={view=label,name=VIEWS[label],fps=1000.0/median,low=1000.0/slow,median_ms=median,p99_ms=slow,frames=int(case.get("frames",0))}
-		if case.has("fast_forward"):
-			row.asked=int(case.fast_forward.requested);row.reached=float(case.fast_forward.achieved);forward.append(row)
-		else:views.append(row)
-	var day: Dictionary=source.get("operating_day",{})
-	return {when=str(source.get("utc_start","")),unix=float(source.get("unix_start",0)),quick=source.get("quick_validation",false),
-		complete=source.get("complete",false),cancelled=source.get("cancelled",false),error=str(source.get("error","")),
-		adapter=str(source.get("adapter","")),resolution=source.get("resolution",[]),preset=str(source.get("graphics_preset","")),
-		core=str(day.get("simulation_core","")),services=int(day.get("services",0)),clock=str(day.get("clock","")),
-		build=preload("res://game/build_version.gd").current(),views=views,fast_forward=forward}
-
-## Earlier runs, newest first.
-static func history(limit: int=6) -> Array:
-	var rows:=[]
-	if not DirAccess.dir_exists_absolute(FOLDER):return rows
-	var names:=Array(DirAccess.get_files_at(FOLDER)).filter(func(n):return n.ends_with("-summary.json"))
-	names.sort();names.reverse()
-	for entry: String in names.slice(0,limit):
-		var parsed: Variant=JSON.parse_string(FileAccess.get_file_as_string(FOLDER+"/"+entry))
-		if parsed is Dictionary and parsed.has("views"):rows.append(parsed)
-	return rows
 
 ## A saved journey for `--benchmark-save=<slot>`: the restored railway and session,
 ## or nothing if the slot cannot be read.
@@ -227,10 +116,6 @@ func _saved_journey() -> void:
 	await _capture("save_live",60)
 	report.cases[-1].presented_trains=game.train_views.size()
 	report.saved_journey.events=game.world.events.size()
-	report.saved_journey.step_in_draw=game.step_in_draw
-	report.saved_journey.steps=game.step_count
-	report.saved_journey.step_ms_mean=game.step_ms_total/maxf(1.0,game.step_count)
-	report.saved_journey.step_wait_ms_mean=game.step_wait_ms_total/maxf(1.0,game.step_count)
 	report.saved_journey.clock_end=game.world.clock_seconds()
 	report.saved_journey.train_s=[game.train.path[0].edge,game.train.head_s,game.train.speed]
 	game._set_paused(true)
@@ -275,13 +160,11 @@ func _operating_day() -> void:
 		await _capture(label+"_live",20)
 		report.cases[-1].presented_trains=game.train_views.size()
 		game._set_paused(true)
-		if _cancelled:return
 	if not only.is_empty():
 		_write();return
 	game._pilot_camera()
 	if not await _settle("day_cab_return"):return
 	for rate: int in [8,16]:
-		if _cancelled:break
 		game._set_time_scale(rate);game.hud.show_modal("");game._set_paused(false)
 		await _capture("day_fast_forward_x%d" % rate,20)
 		var case: Dictionary=report.cases[-1]
@@ -298,21 +181,14 @@ func _settle(label: String) -> bool:
 	for i in 10:
 		await get_tree().process_frame
 		samples.append(_sample("loading_"+label))
-	_announce("")
 	while game.wv.loading or game.wv.has_pending_work() or not game.traffic_presentation.builds.pending.is_empty():
 		await get_tree().process_frame
 		samples.append(_sample("loading_"+label))
-		if _cancelled:break
 		if Time.get_ticks_msec()-began>300000:
 			report.error="Scenery did not settle: "+label
 			_save_case("loading_"+label,samples,began)
-			_write()
-			if _home:
-				_csv.close();_finish_home()
-			else:get_tree().quit(1)
-			return false
+			_write();get_tree().quit(1);return false
 	for i in 60:
-		if _cancelled:break
 		await get_tree().process_frame
 		samples.append(_sample("loading_"+label))
 	_save_case("loading_"+label,samples,began)
@@ -322,15 +198,13 @@ func _capture(label: String,seconds: float,start: Vector3=Vector3.ZERO,direction
 	var began:=Time.get_ticks_msec()
 	var samples:=[];_last=Time.get_ticks_usec()
 	if _quick:seconds=1
-	_announce(label)
 	while Time.get_ticks_msec()-began<seconds*1000 or samples.size()<(10 if _quick else 120):
 		await get_tree().process_frame
 		samples.append(_sample(label))
-		if _cancelled:break
 		if direction!=Vector3.ZERO:
 			game.cam.pivot=start+direction*((Time.get_ticks_msec()-began)*.001*45)-game.wv.coordinate_origin
 	_save_case(label,samples,began)
-	if DisplayServer.get_name()!="headless" and not _home:
+	if DisplayServer.get_name()!="headless":
 		await RenderingServer.frame_post_draw
 		var captured:=get_viewport().get_texture().get_image()
 		report.cases[-1].captured_pixels=[captured.get_width(),captured.get_height()]

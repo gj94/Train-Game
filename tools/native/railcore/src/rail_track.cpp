@@ -87,6 +87,8 @@ void RailTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("move_train", "train", "path", "head_s"), &RailTrack::move_train);
 	ClassDB::bind_method(D_METHOD("train_near_point", "train", "point"), &RailTrack::train_near_point);
 	ClassDB::bind_method(D_METHOD("trains_near_point", "point"), &RailTrack::trains_near_point);
+	ClassDB::bind_method(D_METHOD("set_arrivals", "rows", "offsets", "places", "adds", "frame"), &RailTrack::set_arrivals);
+	ClassDB::bind_method(D_METHOD("arrivals", "target", "from"), &RailTrack::arrivals);
 	ClassDB::bind_method(D_METHOD("is_red", "signal"), &RailTrack::is_red);
 	ClassDB::bind_method(D_METHOD("distance_to_buffer", "edge", "dir", "head_s", "max"), &RailTrack::distance_to_buffer);
 	ClassDB::bind_method(D_METHOD("next_signal", "edge", "dir", "head_s", "max"), &RailTrack::next_signal);
@@ -855,6 +857,104 @@ PackedInt32Array RailTrack::trains_near_point(const String &p_point) const {
 		if (near_point((int32_t)train, *point)) {
 			result.push_back((int32_t)train);
 		}
+	}
+	return result;
+}
+
+// --- arrival estimates ---------------------------------------------------------
+
+void RailTrack::set_arrivals(const PackedFloat64Array &p_rows, const PackedInt32Array &p_offsets, const PackedFloat64Array &p_places, const PackedFloat64Array &p_adds, const PackedFloat64Array &p_frame) {
+	arrival_rows = p_rows;
+	arrival_offsets = p_offsets;
+	arrival_places = p_places;
+	arrival_adds = p_adds;
+	arrival_frame = p_frame;
+}
+
+// LineFrames.seen.
+double RailTrack::frame_seen(double p_x, double p_from) const {
+	if (arrival_frame.size() < 4) {
+		return p_x;
+	}
+	const double *f = arrival_frame.ptr();
+	const double base = f[0], length = f[1], north = f[2], south = f[3];
+	const double limit = base - 20000.0;
+	const bool x_on = p_x >= limit;
+	if (x_on == (p_from >= limit)) {
+		return p_x;
+	}
+	if (!x_on) {
+		if (p_x >= south) {
+			return base + length + (p_x - south);
+		}
+		return base - std::fabs(p_x - north);
+	}
+	const double along = p_x - base;
+	if (p_from >= south) {
+		return south - (length - along);
+	}
+	return north - along;
+}
+
+// DispatchPrediction.travel_seconds.
+static double travel_seconds(double p_distance, double p_speed, double p_limit, double p_accel) {
+	if (!std::isfinite(p_distance)) {
+		return std::numeric_limits<double>::infinity();
+	}
+	if (p_distance <= 0) {
+		return 0.0;
+	}
+	const double v = p_limit > 1.0 ? p_limit : 1.0;
+	const double initial = p_speed < 0.0 ? 0.0 : (p_speed > v ? v : p_speed);
+	const double scaled = p_accel * .65;
+	const double a = scaled > .08 ? scaled : .08;
+	const double ramp = (v * v - initial * initial) / (2 * a);
+	if (p_distance <= ramp) {
+		return (std::sqrt(initial * initial + 2 * a * p_distance) - initial) / a;
+	}
+	return (v - initial) / a + (p_distance - ramp) / v;
+}
+
+PackedFloat64Array RailTrack::arrivals(double p_target, double p_from) const {
+	PackedFloat64Array result;
+	const int64_t count = arrival_rows.size() / 8;
+	if (arrival_offsets.size() != count + 1) {
+		return result;
+	}
+	result.resize(count * 2);
+	double *out = result.ptrw();
+	const double *rows = arrival_rows.ptr();
+	const int32_t *offsets = arrival_offsets.ptr();
+	const double *places = arrival_places.ptr();
+	const double *adds = arrival_adds.ptr();
+	for (int64_t i = 0; i < count; i++) {
+		const double *row = rows + i * 8;
+		const double at = row[0], direction = row[2];
+		out[count + i] = frame_seen(row[1], p_from);
+		const double target = frame_seen(p_target, at);
+		const double distance = (target - at) * direction;
+		if (distance < -row[3] - 500) {
+			out[i] = std::numeric_limits<double>::infinity();
+			continue;
+		}
+		if (std::fabs(target - at) < 500) {
+			out[i] = 0.0;
+			continue;
+		}
+		double seconds = travel_seconds(distance > 0 ? distance : 0.0, row[4], row[5], row[6]);
+		if (row[7] >= 0) {
+			seconds += row[7];
+			for (int32_t k = offsets[i]; k < offsets[i + 1]; k++) {
+				if ((target - places[k]) * direction <= 500) {
+					break;
+				}
+				if ((places[k] - at) * direction <= 100) {
+					continue;
+				}
+				seconds += adds[k];
+			}
+		}
+		out[i] = seconds;
 	}
 	return result;
 }
