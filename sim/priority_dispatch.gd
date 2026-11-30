@@ -191,6 +191,9 @@ static func overtake_in_progress(w: RailWorld, hold: Dictionary) -> bool:
 	return true
 
 static func _single_both(w: RailWorld,st: Dictionary) -> bool:
+	# Ernakulam, where the line continued north joins a mirrored throat: every
+	# road serves both directions, as it did when the map ended there.
+	if st.get("north_join",false):return true
 	return Frames.tracks_beyond(w,st,-1)<2 and Frames.tracks_beyond(w,st,1)<2
 
 static func hold_reason(w: RailWorld,t: Train,approaching: bool=false) -> String:

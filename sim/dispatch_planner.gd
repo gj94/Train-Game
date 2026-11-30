@@ -103,9 +103,6 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 		if future.assigned(t,arrival.code).is_empty():
 			var claims:=_station_claims(w,arrival).filter(func(c):return c.id!=t.id)
 			if not _can_berth(claims+[{id=t.id,roads=[last.edge]}]):
-				# Unless receiving this train is the only thing that can free a
-				# berth here (R72: the Turavur standstill of 30 Nov 2026).
-				if _frees_a_standing_train(w,t,arrival,claims,last.edge):return {}
 				return {reason="Preserve a compatible receiving road at "+arrival.name+" for admitted services",
 					blockers=claims.map(func(c):return {train=c.id,kind="receiving_capacity",resource=arrival.code})}
 			var protected_exits:=_preserve_arrival_exits(w,t,arrival,[last.edge])
@@ -381,29 +378,6 @@ func _station_claims(w,st: Dictionary) -> Array:
 			break
 	if _evaluating:_claim_cache[st.code]=claims
 	return claims
-
-## A train stands at this station and its only way out is the single line this
-## train is already on, coming towards it. Holding this train outside to keep a
-## road for someone else then stops all three for good: the standing train
-## cannot leave until this one is inside. So it is received, the standing
-## train departs behind it, and its road frees for the other arrival.
-func _frees_a_standing_train(w,t: Train,st: Dictionary,claims: Array,road: String) -> bool:
-	if t.path.is_empty():return false
-	var held:=""
-	for segment in t.path:
-		var section: String=w.single_line_sections.get(segment.edge,"")
-		if not section.is_empty() and _exit_station(w,section,segment.dir).get("code","")==st.code:held=section;break
-	if held.is_empty():return false
-	for claim in claims:
-		var other: Train=w.trains.get(claim.id)
-		if other==null or other.path.is_empty() or absf(other.speed)>.1:continue
-		if other.path[0].edge not in st.platform_tracks or other.path[0].dir==t.path[0].dir:continue
-		# It has more of its journey to run, out through that section.
-		if other.timetable==null or str(other.timetable.stops[-1].block).get_slice("_P",0)==st.code:continue
-		if _outbound_single(w,st,other.path[0].dir)!=held:continue
-		var rest: Array=claims.filter(func(c):return c.id!=claim.id)
-		if _can_berth(rest+[{id=t.id,roads=[road]}]):return true
-	return false
 
 func _preserve_arrival_exits(w,t: Train,st: Dictionary,roads: Array) -> Dictionary:
 	# A new berth must not remove the crossing space an already admitted
