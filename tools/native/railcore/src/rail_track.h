@@ -24,6 +24,9 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include <cstdint>
+#include <map>
+#include <mutex>
+#include <utility>
 #include <vector>
 
 namespace godot {
@@ -89,6 +92,13 @@ class RailTrack : public RefCounted {
 	std::vector<std::vector<int32_t>> section_claims; // [section * 2 + (dir > 0)]
 	inline int64_t route_stamp(int32_t p_signal) const;
 
+	// sim/route_distances.gd: reverse shortest paths over directed track states
+	// (edge * 2 + (dir > 0)), by topology alone. One solve per stop, kept.
+	mutable bool stops_indexed = false;
+	mutable std::vector<int32_t> incoming_offsets, incoming_from;
+	mutable std::vector<double> incoming_length;
+	mutable std::mutex stop_mutex;
+	void index_stops() const;
 	int32_t edge_of(const String &p_edge) const;
 	inline bool point_reversed(int32_t p_point) const;
 	inline bool next(int32_t p_edge, int32_t p_dir, Step &r_step) const;
@@ -153,6 +163,9 @@ public:
 	int train_near_point(const String &p_train, const String &p_point) const;
 	// Active trains (indices, in order) inside the clearance zone of a point.
 	PackedInt32Array trains_near_point(const String &p_point) const;
+	// RouteDistances._solve and one lookup in its result.
+	PackedFloat64Array solve_stop(const String &p_block, int p_stop_dir, double p_stop_s) const;
+	double solved_entry(const PackedFloat64Array &p_solved, const String &p_edge, int p_dir) const;
 	double step_probe(const String &p_edge, int p_dir, double p_head_s, double p_distance, const String &p_train, bool p_geographic) const;
 
 	// Checks against the script state (test aid).

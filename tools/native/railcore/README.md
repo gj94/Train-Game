@@ -44,6 +44,25 @@ obstruction in one call) and `step_probe`. The arithmetic repeats the script's i
 order on doubles, compiled with `/fp:precise` and no contraction, so answers are
 bit-identical.
 
+## Phase 3 additions (`native/phase3`)
+
+- **`RailForecast`** (`src/rail_forecast.*`): the native twin of `route`, `pieces` and
+  `running` in `sim/dispatch_forecast.gd`, over the detached forecast topology (no live
+  railway state). It uses the script's own binary heap, so the route chosen among equal
+  costs is the same, and the same arithmetic. `arrival()` keeps its script prelude and
+  calls `leg()` once per leg. The dispatcher makes a forecast object per train per cycle on
+  worker threads, so `dispatch_forecast_worker.gd` builds one `RailForecast` into its own
+  topology copy (`prepare_native`, key `native_forecast`) and every solver shares it; the
+  route cache is guarded by a mutex. A forecast made from any other topology builds its own.
+- **`RailTrack.solve_stop` / `solved_entry`**: the shortest-path solve of
+  `sim/route_distances.gd`, used while the mirror is live. The cache, its six-decimal keys
+  and its eviction stay in the script: a separate native cache was tried and gave different
+  answers, because the script's result depends on which stop position reached a key first.
+- **Verify mode** also checks every forecast leg and every stop solve against the script.
+- **`compare-day.py`**: compares two full-day rehearsals (`audit.json` files, optionally
+  their console logs): every recorded arrival and departure of every service, the audit
+  headline figures and the ten-minute marks. Exit code 0 means the same day.
+
 ## Switching it on
 
 - `--native-core` after `--` on any Godot command line, or the environment variable
