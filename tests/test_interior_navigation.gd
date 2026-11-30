@@ -32,7 +32,7 @@ func test_crouch_only_clearance_and_nearest_limit():
 
 func test_real_fleet_profiles_have_supported_floors_and_crouch_superset():
 	var profiles: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(Profiles))
-	if profiles.size()!=44: return "Missing a detailed fleet model"
+	if profiles.size()!=26: return "Missing a detailed fleet model"
 	for id in profiles:
 		var d: Dictionary=profiles[id]
 		if d.source_sha256.length()!=64 or d.source_revision.length()!=40: return id+" unpinned"
@@ -40,8 +40,7 @@ func test_real_fleet_profiles_have_supported_floors_and_crouch_superset():
 			if d.standing[y].length()!=d.width or d.crouching[y].length()!=d.width: return id+" malformed grid"
 			for x in d.width:
 				if d.standing[y][x]=="1" and d.crouching[y][x]!="1": return id+" standing space lost when crouching"
-				# The double-decker's lower saloon is a well between the bogies.
-				if d.crouching[y][x]=="1" and (d.floor_mm[y][x]<(450 if id=="ir_ddeck" else 1200) or d.floor_mm[y][x]>1950): return id+" unsupported floor"
+				if d.crouching[y][x]=="1" and (d.floor_mm[y][x]<1200 or d.floor_mm[y][x]>1950): return id+" unsupported floor"
 	return true
 
 func test_seat_and_cab_standing_clearance_in_every_detailed_model():

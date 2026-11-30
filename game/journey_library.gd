@@ -1,8 +1,7 @@
 extends RefCounted
 ## Local browsing preferences only. Never writes authored services or railway state.
-const STOCK_KEYS:=["","icf","lhb","vb8","vb16","ab2","named","unit","diesel"]
-const STOCK_LABELS:=["All trains","ICF rakes","LHB rakes","Vande Bharat · 8","Vande Bharat · 16","Amrit Bharat 2.0","Tejas, Humsafar and other named rakes","MEMU, DEMU and EMU","Diesel-hauled"]
-const Stock:=preload("res://sim/stock/ported_stock.gd")
+const STOCK_KEYS:=["","icf","lhb","vb8","vb16","ab2"]
+const STOCK_LABELS:=["All trains","WAP-7 + ICF","WAP-7 + LHB","Vande Bharat · 8","Vande Bharat · 16","Amrit Bharat 2.0"]
 const Days:=preload("res://persistence/operating_days.gd")
 var favourites: Array[String]=[]
 var selections: Dictionary={}
@@ -43,34 +42,18 @@ func toggle(day: String,id: String) -> void:
 	else:favourites.append(key)
 
 func accepts(row: Dictionary, day: String, query: String) -> bool:
-	if not stock.is_empty() and not in_group(stock,row.get("stock","")):return false
+	if not stock.is_empty() and row.get("stock","")!=stock:return false
 	if favourites_only and not favourite(day,row.id):return false
 	if through_only and not covers_full_route(row):return false
 	var haystack: String=(row.get("name","")+" "+row.id+" "+row.get("origin","")+" "+row.get("destination","")+" "+row.get("stock","")).to_lower()
 	# Match visible stock names and station calls as independent search words.
 	if row.get("stock","") in ["vb8","vb16"]:haystack+=" vande bharat"
 	elif row.get("stock","")=="ab2":haystack+=" amrit bharat wap-5 wap5 push-pull"
-	# Every family is searchable by its label: "tejas", "wdp-4d", "memu", "diesel"...
-	var label: String=str(preload("res://sim/stock/ported_stock.gd").LABELS.get(row.get("stock",""),"")).to_lower()
-	haystack+=" "+label+" "+label.replace("-","")
-	if "wdm" in label or "wdp" in label or "demu" in label:haystack+=" diesel"
 	elif row.get("stock","") in ["icf","lhb"]:haystack+=" wap-7 wap7"
 	for call in row.get("calls",[]):haystack+=" "+str(call.get("name","")).to_lower()
 	for word in query.to_lower().replace("\t"," ").replace("\n"," ").replace("+"," ").split(" ",false):
 		if not haystack.contains(word):return false
 	return true
-
-## Browser groups: a rake family whichever locomotive hauls it, the named
-## fixed rakes, the multiple units, and anything behind a diesel.
-static func in_group(group: String, family: String) -> bool:
-	match group:
-		"icf","lhb":return Stock.base(family)==group
-		"named":return Stock.IR_RAKES.has(family)
-		"unit":return Stock.IR_UNITS.has(family)
-		"diesel":
-			var loco: String=Stock.LOCO_VARIANTS[family][1] if Stock.LOCO_VARIANTS.has(family) else (Stock.IR_RAKES[family][0] if Stock.IR_RAKES.has(family) else "")
-			return loco in Stock.DIESELS or family=="demu"
-	return family==group
 
 static func covers_full_route(row: Dictionary) -> bool:
 	# A distant origin/destination may lie beyond the map. Match the actual

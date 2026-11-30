@@ -4,8 +4,6 @@ const ROOT := "res://data/routes/kerala_coast/"
 ## Scenery for the second line (terrain and 512 m tiles). A tile here replaces
 ## the coast's tile of the same key: it holds both corridors' features.
 const INLAND := "res://data/routes/kerala_inland/"
-## Scenery beside the continuation north of Ernakulam (R73), when it is built.
-const NORTH := "res://data/routes/kerala_north/"
 const CELL := 256.0
 const Earthworks := preload("res://game/geographic_earthworks.gd")
 var route: Dictionary
@@ -39,11 +37,9 @@ func _init(data: Dictionary = {}) -> void:
 		var lines: Dictionary=preload("res://sim/layouts/kerala_coast.gd").merged()
 		operations.stations=lines.stations
 		extra_bridges=lines.bridges
-		for root: String in [INLAND,NORTH]:
-			if not FileAccess.file_exists(root+"index.json"):continue
-			var index: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(root+"index.json"))
-			for key in index.get("scenery_tiles",[]):
-				tile_keys[Vector2i(key[0],key[1])]=true;inland_keys[Vector2i(key[0],key[1])]=root
+		var index: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(INLAND+"index.json"))
+		for key in index.get("scenery_tiles",[]):
+			tile_keys[Vector2i(key[0],key[1])]=true;inland_keys[Vector2i(key[0],key[1])]=true
 	formation_regions=Earthworks.regions(route,operations)
 	formation_bins=Earthworks.index(formation_regions)
 	for i in operations.stations.size():
@@ -96,11 +92,11 @@ func install_railway(world: RailWorld) -> void:
 		# NCJ) has no route segment, so the terrain would not be cut to it.
 		var chain: Array=world.scenery.route.chainage
 		var low: float=minf(edge.chainage_start,edge.chainage_end);var high: float=maxf(edge.chainage_start,edge.chainage_end)
-		var beyond: bool=low<float(chain[0]) or high>float(chain[-1])
+		var beyond: bool=low<0.0 or high>float(chain[-1])
 		if line_start>0:
 			# Each line has its own axis: beyond the coast's end, or before the
 			# second line's first sample.
-			beyond=low<float(chain[0]) or (high>float(chain[line_start-1]) and low<float(chain[line_start])) or high>float(chain[-1])
+			beyond=low<0.0 or (high>float(chain[line_start-1]) and low<float(chain[line_start])) or high>float(chain[-1])
 		var include_all:=lateral>24 or terminal or beyond
 		var count:=maxi(1,ceili(edge.length/25.0))
 		for i in count:
@@ -135,7 +131,7 @@ func share_railway(source) -> void:
 
 func tile(key: Vector2i) -> Dictionary:
 	if not tile_keys.has(key): return {}
-	var file: String = str(inland_keys.get(key,ROOT))+"tiles/%d_%d.json" % [key.x,key.y]
+	var file := (INLAND if inland_keys.has(key) else ROOT)+"tiles/%d_%d.json" % [key.x,key.y]
 	return JSON.parse_string(FileAccess.get_file_as_string(file))
 
 func height_at(x: float, z: float) -> float:
@@ -143,7 +139,6 @@ func height_at(x: float, z: float) -> float:
 	if not elevation.has(key):
 		var path := ROOT+"elevation/%d_%d.bin" % [key.x,key.y]
 		if not FileAccess.file_exists(path): path = INLAND+"elevation/%d_%d.bin" % [key.x,key.y]
-		if not FileAccess.file_exists(path): path = NORTH+"elevation/%d_%d.bin" % [key.x,key.y]
 		if not FileAccess.file_exists(path): return 0.0
 		var bytes := FileAccess.get_file_as_bytes(path)
 		if bytes.size()!=4+129*129*2: return 0.0

@@ -52,10 +52,7 @@ func test_no_free_depot_keeps_train_protected_and_retries_after_space_frees():
 	w.depot_reservations.depot="OTHER"
 	Depot.update(w,t);w.time+=91;Depot.update(w,t)
 	if Depot.active(t) or not w.occupancy().has("platform"):return "Left without a berth"
-	# The search is repeated every half minute, not on every step.
 	w.depot_reservations.clear();Depot.update(w,t)
-	if Depot.active(t):return "Searched again at once"
-	w.time+=Depot.RETRY_SECONDS+1;Depot.update(w,t)
 	return Depot.active(t)
 
 func test_passenger_timetable_cannot_book_a_depot_as_a_passenger_platform():

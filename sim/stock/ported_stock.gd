@@ -2,57 +2,9 @@ extends RefCounted
 ## Pure-simulation geometry for the user's imported fleet. Metres, kg, watts.
 ## Full-size v02 VB datums and detailed WAP-7 with the two coach families.
 
-const CHOICES := ["lhb", "icf", "vb8", "vb16", "ab2",
-	"tejas", "humsafar", "garibrath", "antyodaya", "ddeck", "memu3", "demu", "emu",
-	"lhb_wap4", "lhb_wap5", "lhb_wdp4", "lhb_wdp4b", "lhb_wdp4d", "lhb_vista", "icf_wdm3a", "icf_wdm3d"]
-## Locomotive models: cabs, machine or engine room, no passenger saloon.
-const LOCOMOTIVES := ["wap7", "ab2_wap5", "ir_wap4", "ir_wap5", "ir_wdm3a", "ir_wdm3d", "ir_wdp4", "ir_wdp4b", "ir_wdp4d"]
-const DIESELS := ["ir_wdm3a", "ir_wdm3d", "ir_wdp4", "ir_wdp4b", "ir_wdp4d"]
-## The gj94 passenger stock (R72): the same ICF or LHB rake behind another
-## locomotive. Booked and driven with the performance of the base family.
-const LOCO_VARIANTS := {
-	"lhb_wap4": ["lhb", "ir_wap4"], "lhb_wap5": ["lhb", "ir_wap5"], "lhb_wdp4": ["lhb", "ir_wdp4"],
-	"lhb_wdp4b": ["lhb", "ir_wdp4b"], "lhb_wdp4d": ["lhb", "ir_wdp4d"], "lhb_vista": ["lhb", "ir_wdp4d"],
-	"icf_wdm3a": ["icf", "ir_wdm3a"], "icf_wdm3d": ["icf", "ir_wdm3d"]}
-## Fixed rakes of that stock: [locomotive, [[coach, count], ...]]. A power car
-## at each end; the rear one and multiple-unit cabs face outward.
-const IR_RAKES := {
-	"tejas": ["ir_wap5", [["eog",1], ["tejas_cc",12], ["eog",1]]],
-	"humsafar": ["ir_wap4", [["eog",1], ["humsafar_3a",8], ["pantry",1], ["humsafar_3a",8], ["eog",1]]],
-	"garibrath": ["ir_wap4", [["eog",1], ["garibrath_3a",16], ["eog",1]]],
-	"antyodaya": ["ir_wdp4d", [["eog",1], ["antyodaya_gs",16], ["eog",1]]],
-	"ddeck": ["ir_wdp4b", [["eog",1], ["ddeck",10], ["eog",1]]]}
-## Multiple units are built from driving cars only (trailers are not modelled):
-## two-car units, cabs outward, coupled cab to cab.
-const IR_UNITS := {"memu3": ["ir_memu_dmc", 8], "demu": ["ir_demu_dpc", 6], "emu": ["ir_emu_dmc", 12]}
-const IR_GEOMETRY := {
-	"ir_wap4": {pitch = 18.754, bogie = 5.2, axle_offsets = [-1.735, 0.0, 2.16], radius = .546},
-	"ir_wap5": {pitch = 18.122, bogie = 5.1, axle_offsets = [-1.4, 1.4], radius = .546},
-	"ir_wdm3a": {pitch = 17.092, bogie = 5.258, axle_offsets = [-1.9, 0.208, 1.91], radius = .546},
-	"ir_wdm3d": {pitch = 18.592, bogie = 5.725, axle_offsets = [-1.9, 0.0, 1.9], radius = .546},
-	"ir_wdp4": {pitch = 21.204, bogie = 6.934, axle_offsets = [-1.686, 0.397, 2.531], radius = .546},
-	"ir_wdp4b": {pitch = 21.204, bogie = 6.934, axle_offsets = [-1.686, 0.397, 2.531], radius = .546},
-	"ir_wdp4d": {pitch = 22.962, bogie = 7.848, axle_offsets = [-1.686, 0.397, 2.531], radius = .546},
-	"ir_emu_dmc": {pitch = 21.6, bogie = 7.315, axle_offsets = [-1.448, 1.448], radius = .476},
-	"ir_memu_dmc": {pitch = 22.297, bogie = 7.45, axle_offsets = [-1.448, 1.448], radius = .476},
-	"ir_demu_dpc": {pitch = 22.297, bogie = 7.45, axle_offsets = [-1.448, 1.448], radius = .476}}
-
-## The coach family whose rules a choice follows: rake profiles, booking and
-## driving performance. "lhb_wap4" is an LHB rake; "tejas" is its own.
-static func base(choice: String) -> String:
-	return LOCO_VARIANTS[choice][0] if LOCO_VARIANTS.has(choice) else choice
-
-## Vehicles from gj94/Amrit-Bharat share one build: materials, pivots, sealed gangways.
-static func gj94(model: String) -> bool:
-	return model.begins_with("ab2_") or model.begins_with("ir_")
-
-## Booked maximum speed of a family, km/h (Service Designer default).
-static func top_speed_kmh(choice: String) -> float:
-	if base(choice) == "icf":return 110.0
-	if base(choice) == "lhb":return 140.0
-	if choice == "tejas":return 160.0
-	if IR_UNITS.has(choice):return 110.0
-	return 130.0 if choice == "ab2" or IR_RAKES.has(choice) else 180.0
+const CHOICES := ["lhb", "icf", "vb8", "vb16", "ab2"]
+## Locomotive models: cab at both ends, machine room, no passenger saloon.
+const LOCOMOTIVES := ["wap7", "ab2_wap5"]
 const LABELS := {
 	"wap7": "WAP-7 · imported light engine",
 	"wag9": "WAG-9 · light engine",
@@ -62,22 +14,6 @@ const LABELS := {
 	"vb8": "Vande Bharat · detailed 8 cars · 192 m",
 	"vb16": "Vande Bharat · detailed 16 cars · 384 m",
 	"ab2": "Amrit Bharat 2.0 · WAP-5 push-pull · 22 coaches",
-	"tejas": "Tejas Express · WAP-5 + 12 chair cars",
-	"humsafar": "Humsafar Express · WAP-4 + 16 AC 3-tier + pantry",
-	"garibrath": "Garib Rath · WAP-4 + 16 AC 3-tier",
-	"antyodaya": "Antyodaya Express · WDP-4D + 16 general coaches",
-	"ddeck": "Double Decker · WDP-4B + 10 chair cars",
-	"memu3": "Three-phase MEMU · 8 cars",
-	"demu": "DEMU · 6 cars",
-	"emu": "Suburban EMU · 12 cars",
-	"lhb_wap4": "WAP-4 + LHB · red / grey rake",
-	"lhb_wap5": "WAP-5 + LHB · red / grey rake",
-	"lhb_wdp4": "WDP-4 + LHB · red / grey rake",
-	"lhb_wdp4b": "WDP-4B + LHB · red / grey rake",
-	"lhb_wdp4d": "WDP-4D + LHB · red / grey rake",
-	"lhb_vista": "WDP-4D + LHB with Vistadome",
-	"icf_wdm3a": "WDM-3A + ICF · blue rake",
-	"icf_wdm3d": "WDM-3D + ICF · blue rake",
 }
 const CLASSES := ["1a", "2a", "3a", "2s", "cc", "sl", "gs"]
 const RAKE_LABELS := {"express": "22-coach express", "passenger": "20-coach seated passenger", "fixed": "Fixed Vande Bharat formation"}
@@ -92,7 +28,7 @@ const RAKES := {
 const AB2_RAKE := [["slrd",1], ["gs",4], ["sl",12], ["gs",4], ["slrd",1]]
 
 static func profiles(choice: String) -> Array:
-	return ["express", "passenger"] if base(choice) in ["icf", "lhb"] else ["fixed"]
+	return ["express", "passenger"] if choice in ["icf", "lhb"] else ["fixed"]
 
 static func resolve_profile(choice: String, profile: String = "") -> String:
 	return str(profiles(choice)[0]) if profile.is_empty() else profile
@@ -110,11 +46,6 @@ static func geometry(model: String) -> Dictionary:
 		return {pitch = 18.501, bogie = 5.1, axle_offsets = [-1.4, 1.4], radius = .546, front = 0.0, rear = 0.0, nose = 9.42}
 	if model.begins_with("ab2_"):
 		return {pitch = 24.0, bogie = 7.45, axle_offsets = [-1.28, 1.28], radius = .4575, front = 0.0, rear = 0.0}
-	if model.begins_with("ir_"):
-		# gj94 passenger stock: coupler faces at the ends, no buffer overhang.
-		var spec: Dictionary = IR_GEOMETRY.get(model, {pitch = 24.0, bogie = 7.45, axle_offsets = [-1.28, 1.28], radius = .4575}).duplicate()
-		spec.front = 0.0; spec.rear = 0.0
-		return spec
 	if model.begins_with("wag12"):
 		return {pitch = 19.2, bogie = 5.1, axle_offsets = [-1.3, 1.3], radius = .625, front = .09, rear = 0.0}
 	return {pitch = 20.4 if model == "wap7" else 20.562, bogie = 6.0, axle_offsets = [-1.85, 0.0, 1.85], radius = .546, front = .08 if model == "wap7" else .04, rear = .08 if model == "wap7" else .04}
@@ -149,25 +80,6 @@ static func formation(choice: String, profile: String = "") -> Array:
 			flips[ids.size() - 2] = false
 		"vb16":
 			ids = ["vb_dtc", "vb_mc", "vb_tc_cc", "vb_mc2", "vb_mc", "vb_tc_cc", "vb_mc2", "vb_ndtc_ec", "vb_ndtc_ec2", "vb_mc2", "vb_tc_cc", "vb_mc", "vb_mc2", "vb_tc_cc", "vb_mc", "vb_dtc"]
-		_:
-			if LOCO_VARIANTS.has(choice):
-				ids = [LOCO_VARIANTS[choice][1]]
-				for group in RAKES[profile]:
-					for _i in int(group[1]): ids.append(base(choice) + "_" + str(group[0]))
-				for i in ids.size(): flips.append(false)
-				if choice == "lhb_vista":
-					# The observation car takes the last coach's place, so the train
-					# is as long as its booked rake. Its vestibule (model front)
-					# joins the rake; the observation end trails.
-					ids[-1] = "ir_vistadome"
-			elif IR_RAKES.has(choice):
-				ids = [IR_RAKES[choice][0]]
-				for group in IR_RAKES[choice][1]:
-					for _i in int(group[1]): ids.append("ir_" + str(group[0]))
-				for i in ids.size(): flips.append(i == ids.size() - 1)
-			elif IR_UNITS.has(choice):
-				for i in int(IR_UNITS[choice][1]):
-					ids.append(IR_UNITS[choice][0]); flips.append(i % 2 == 1)
 	if flips.is_empty():
 		for i in ids.size(): flips.append(choice.begins_with("vb") and i >= ids.size() / 2)
 	var result := []
@@ -204,7 +116,7 @@ static func configure(train: Train, choice: String, profile: String = "") -> voi
 	train.rake_profile = resolve_profile(choice, profile)
 	train.length = length_of(choice, train.rake_profile)
 	train.service_name = LABELS[choice]
-	train.can_change_ends = base(choice) not in ["icf", "lhb"] and not IR_RAKES.has(choice)
+	train.can_change_ends = choice not in ["icf", "lhb"]
 	train.max_speed = (110.0 if choice == "icf" else (120.0 if choice in ["wag9", "wag12"] else 180.0)) / 3.6
 	train.mass = 108000.0
 	train.max_power = 4500000.0
@@ -238,28 +150,6 @@ static func configure(train: Train, choice: String, profile: String = "") -> voi
 			# Streamlined, gangwayed unit with regenerative + disc brakes (R62).
 			train.drag_factor = DRAG_VB
 			train.service_decel = 1.0
-		_:
-			if LOCO_VARIANTS.has(choice):
-				# Another locomotive on the same rake: the booked performance of
-				# the base family, so timetables hold whichever engine is rostered.
-				var count: int = RAKES[train.rake_profile].reduce(func(total, group): return total + int(group[1]), 0)
-				train.mass = 123000.0 + count * (45000.0 if base(choice) == "icf" else 54000.0)
-				train.max_accel = minf(.6, 322600.0/train.mass)
-				train.max_speed = (110.0 if base(choice) == "icf" else 140.0)/3.6
-			elif IR_RAKES.has(choice):
-				# One locomotive (about 320 kN starting effort, 4 MW) and a
-				# shorter LHB rake than the 22-coach express.
-				var count := formation(choice).size()-1
-				train.mass = 120000.0 + count * 52000.0
-				train.max_power = 4000000.0
-				train.max_accel = minf(.6, 320000.0/train.mass)
-				train.max_speed = (160.0 if choice == "tejas" else 130.0)/3.6
-			elif IR_UNITS.has(choice):
-				var count := int(IR_UNITS[choice][1])
-				train.mass = count * 55000.0
-				train.max_power = count * (350000.0 if choice == "demu" else 600000.0)
-				train.max_accel = .45 if choice == "demu" else .6
-				train.max_speed = 110.0/3.6
 	train.status = "Imported fleet test drive"
 
 
@@ -272,9 +162,7 @@ static func sound_axles(choice: String, reversed: bool = false, profile: String 
 		var spec := geometry(car.model)
 		for bogie in 2:
 			for axle in spec.axle_offsets.size():
-				# The rear bogie mirrors the front one (uneven three-axle bogies).
-				var offset: float = spec.axle_offsets[axle] if bogie == 0 else -spec.axle_offsets[spec.axle_offsets.size() - 1 - axle]
-				var back: float = car.center + (bogie * 2 - 1) * spec.bogie + offset
+				var back: float = car.center + (bogie * 2 - 1) * spec.bogie + spec.axle_offsets[axle]
 				var order: int = spec.axle_offsets.size() - 1 - axle if reversed else axle
 				result.append({x = total - back if reversed else back, cls = bogie * 2 + order % 2, car = i})
 	return result

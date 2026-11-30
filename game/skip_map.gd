@@ -46,8 +46,7 @@ func _draw() -> void:
 	for km in range(floori((left-datum)/1000),ceili((right-datum)/1000)+1):
 		var x:=_p(datum+km*1000,0).x
 		draw_line(Vector2(x,48),Vector2(x,size.y-32),Color("1c3040"))
-		# North of Ernakulam the coast axis runs below zero: count outwards.
-		_text(Vector2(x+4,size.y-12),"%d km" % absi(km),RAIL,12)
+		_text(Vector2(x+4,size.y-12),"%d km" % km,RAIL,12)
 	for id in layout.edges:
 		var e: Dictionary=layout.edges[id]
 		if maxf(e.a.x,e.b.x)<left or minf(e.a.x,e.b.x)>right:continue
