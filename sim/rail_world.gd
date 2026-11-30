@@ -51,7 +51,8 @@ var _route_topology_size := ""
 var profile_enabled := false
 ## AI driver decisions (look-ahead and controller) run every this many 0.05 s
 ## slices for a moving train well clear of its nearest stop point; movement and
-## protection still run every slice. 1 = every slice.
+## protection still run every slice. 1 = every slice. The window is 0.2 s of
+## simulated time: at the game's 1/60 s slices that is twelve slices, not four.
 var lookahead_reuse_slices := 4
 ## Within this many metres of a stop point, or below 2 m/s, decide every slice.
 const DECIDE_EVERY_SLICE_WITHIN := 400.0
@@ -870,7 +871,8 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 	if lookahead_reuse_slices>1:
 		var c: Dictionary=t.lookahead_cache
 		var call_index: int=t.timetable.index if t.timetable!=null else -1
-		if not c.is_empty() and c.slices<lookahead_reuse_slices and c.call==call_index and c.edge==t.path[0].edge and t.speed>2.0:
+		var reuse_limit: int=lookahead_reuse_slices*maxi(1,roundi(.05/maxf(dt,.001)))
+		if not c.is_empty() and c.slices<reuse_limit and c.call==call_index and c.edge==t.path[0].edge and t.speed>2.0:
 			var moved: float=t.odometer-c.odometer
 			var reused_stop: float=c.stop_at-moved
 			var reused_station: float=c.station_distance-moved
