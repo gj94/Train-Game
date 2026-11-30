@@ -25,8 +25,15 @@ static func available() -> bool:
 	_checked = true
 	# The editor's import registers the extension for the project when the
 	# library exists; a bare script run may have to load it here.
-	if not ClassDB.class_exists(&"RailTrack") and FileAccess.file_exists(LIBRARY):
-		GDExtensionManager.load_extension(EXTENSION)
+	if not ClassDB.class_exists(&"RailTrack"):
+		if FileAccess.file_exists(LIBRARY):
+			GDExtensionManager.load_extension(EXTENSION)
+		else:
+			# A packaged game has no project folder: the build puts the library
+			# and its description beside the executable.
+			var packaged := OS.get_executable_path().get_base_dir().path_join("railcore.gdextension")
+			if FileAccess.file_exists(packaged):
+				GDExtensionManager.load_extension(packaged)
 	_available = ClassDB.class_exists(&"RailTrack") and ClassDB.can_instantiate(&"RailTrack")
 	if not _available:
 		push_error("Native core requested, but the railcore extension is not built (tools/native/railcore/build.bat). Using the script path.")

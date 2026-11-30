@@ -321,7 +321,7 @@ try {
         $summary.Add($entry.run+' - '+$entry.report.adapter)
         if ($entry.report.operating_day) {
             $day=$entry.report.operating_day
-            $summary.Add(('Operating day at {0}: {1} services, {2} trains running, observer {3} ({4})' -f $day.clock,$day.services,$day.active_trains,$day.observer,$day.observer_service))
+            $summary.Add(('Operating day at {0}: {1} services, {2} trains running, observer {3} ({4}); simulation core: {5}' -f $day.clock,$day.services,$day.active_trains,$day.observer,$day.observer_service,$(if ($day.simulation_core) { $day.simulation_core } else { 'script' })))
         }
         foreach ($case in $entry.report.cases) {
             $m=$case.metrics

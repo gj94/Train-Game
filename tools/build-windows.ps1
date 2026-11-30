@@ -149,7 +149,19 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Cannot verify release source status." }
     @("Build: $BuildName", "Built: $(Get-Date -Format o)", "Godot: 4.7.2 stable; Windows x86-64 release", "Source base: $revision", "Uncommitted tracked changes included: $([bool]$dirty)") |
         Set-Content -LiteralPath (Join-Path $buildRoot 'BUILD.txt') -Encoding utf8
-    $hashNames = @('TrainGame.exe', 'TrainGame.pck') + @(Get-ChildItem -LiteralPath (Join-Path $buildRoot 'packs') -File | Sort-Object Name | ForEach-Object { 'packs/' + $_.Name })
+    # The native simulation library, when it has been built on this PC
+    # (tools/native/railcore/build.bat). It is used only when asked for
+    # (--native-core after --, or TRAIN_GAME_NATIVE_CORE=1); sim/native_core.gd
+    # loads it from beside the executable.
+    $nativeNames = @()
+    $nativeLibrary = Join-Path $projectRoot '.local/native_bin/railcore.dll'
+    if (Test-Path -LiteralPath $nativeLibrary) {
+        Copy-Item -LiteralPath $nativeLibrary -Destination (Join-Path $buildRoot 'railcore.dll')
+        @('[configuration]', 'entry_symbol = "railcore_library_init"', 'compatibility_minimum = "4.7"', '', '[libraries]', 'windows.x86_64 = "railcore.dll"') |
+            Set-Content -LiteralPath (Join-Path $buildRoot 'railcore.gdextension') -Encoding ascii
+        $nativeNames = @('railcore.dll', 'railcore.gdextension')
+    }
+    $hashNames = @('TrainGame.exe', 'TrainGame.pck') + $nativeNames + @(Get-ChildItem -LiteralPath (Join-Path $buildRoot 'packs') -File | Sort-Object Name | ForEach-Object { 'packs/' + $_.Name })
     $hashes = foreach ($name in $hashNames) {
         $file = Join-Path $buildRoot $name
         if (-not (Test-Path $file)) { throw "Missing build file: $file" }

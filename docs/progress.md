@@ -27,6 +27,7 @@ the sound checked before any push, and has not yet listened to R75.
   sway starting without a jump as a train comes within about 120 m; a train leaving a
   platform after standing (wheels and bogies right from the first frame); plus the R75
   sound and R74 cab-view lists, which nobody has played yet.
+
 ## 30 November 2026 - Native core, next steps: route interlocking queries (branch `native/phase2`)
 Cut from `native/railcore` after Phase 1 (below); same flag, same proofs. Not merged into
 `native/railcore`. Chosen from a function-level profile with the Phase 1 flag on, where the

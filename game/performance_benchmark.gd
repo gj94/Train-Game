@@ -99,7 +99,8 @@ func _operating_day() -> void:
 	if not get_tree().get_meta("benchmark_day",false):
 		report.error="The prepared operating day could not be loaded";return
 	report.operating_day={clock=day_clock(),services=game.world.trains.size(),active_trains=game.world.active_trains().size(),
-		observer=game.train.id,observer_service=game.train.service_name}
+		observer=game.train.id,observer_service=game.train.service_name,
+		simulation_core="native" if RailWorld.native_core and preload("res://sim/native_core.gd").available() else "script"}
 	# `--benchmark-only=ers,srr` measures just those stations: no cab stretch, no fast-forward.
 	var only: Array=[]
 	for arg in OS.get_cmdline_user_args():
