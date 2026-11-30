@@ -1,3 +1,28 @@
+## R77 — Native simulation core on (local, 30 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R77-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R77-Windows` (515 files, all 164 checksums verified, `railcore.dll` and `railcore.gdextension` among them; headless start clean, no errors). Built from 98c3df67; parallel suite 1120 passed with the script core and 1120 with the native core; `-SkipTests`.
+
+- **Native by default in the package:** a short benchmark from the package reports
+  `simulation_core: native` with no flag and `script` with `-- --script-core`; both exited
+  cleanly. `BUILD.txt` records that the library is included.
+- **Measured (same package, script against native, 4K fullscreen, the day at 08:00):**
+  fast-forward asked x16 achieves x7.3 → x8.8, x8 achieves x7.05 → x7.79; simulation's
+  share of a live frame 5.7–6.2 → 5.1–5.3 ms; frame rate at normal speed unchanged
+  (graphics-card limited). Reports `TrainGame-Benchmark-20261130-204228` and `-210031`.
+- **Day's proof re-recorded, not replayed,** three times on the way (Phase 2 merge, the
+  packaged-library loader, the default rule), each on identical whole-world hashes: off
+  equals on at 08:00, 13:00 and 18:00 at both step sizes, and off equals R75 at audit step.
+- **Not done:** a full simulated day with the native core on (asked of the 7840HS).
+- **Build script:** brings the library up to date itself (incremental `build.bat`), packages
+  it with `Play with script simulation.cmd`, and fails if it does not compile. Two faults
+  fixed while building R77: a timestamp check that misfired after a branch switch, and a
+  wait that hung on the compiler's telemetry helper (`vctip.exe`).
+- **Known issue:** the game froze on exit after two full launcher benchmark runs of the
+  pre-R77 staging package (either core); not reproduced in seven later runs. Shelved until
+  it happens again; `.local/thread-stacks.ps1` reads a frozen process's thread stacks.
+
+Notes: `docs/r77-release-notes.md`.
+
 ## R76 — Faster busy station; native code merged, switched off (local, 30 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R76-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R76-Windows` (511 files, all 162 checksums verified; headless start clean, no errors). Built from 845eef1d; parallel suite 1120 passed after the merge; `-SkipTests`.

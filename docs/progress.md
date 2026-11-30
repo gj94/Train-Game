@@ -1,3 +1,30 @@
+## 30 November 2026 - R77: native simulation core on
+Built on this PC from `route/lines-and-kottayam` (98c3df67), pushed to the private backup at
+the user's word so the 7840HS agent can base Phase 3 on it. Notes:
+`docs/r77-release-notes.md`; build record: `docs/builds.md`.
+- **What shipped:** the integration entry below, plus native on by default in a packaged
+  game (`sim/native_core.gd`: `--script-core` or `TRAIN_GAME_NATIVE_CORE=0` turns it off;
+  from the project folder it stays off unless asked).
+- **Brief sent to the 7840HS agent (via the user):** new base R77; job 1 a full day with
+  native on (normal and K1 +10); job 2 Phase 3 in profile order (stop distances, train
+  movement with state in native arrays, route release, block signals, then a dispatcher
+  profile before porting anything); job 3, as separate decisions needing replays, spreading
+  the dispatcher cycle and the Cherthala-Vayalar platform swap.
+- **Exit freeze: shelved** by the user until it recurs. If the game freezes: leave it, run
+  `.local/thread-stacks.ps1` (every thread's stack, nothing to install), then end it.
+- **Next on this PC (user's word): loading time.** Findings so far from the benchmark's own
+  job trace and frame log (`TrainGame-Benchmark-20261130-210031`):
+  - Launch to first frame of the journey 24.5 s; first scenery 16.5 s; each jump 9–19 s.
+  - The longest stalls are train models, not scenery: at Ernakulam five consecutive frames
+    of about 1 s and at Shoranur one of 2.5 s, all in train presentation
+    (`train_build_queue.gd` assembles on the main thread). Scenery starves meanwhile.
+  - Scenery workers are busy only 37–61% of a loading stage: the pipeline is tied to the
+    frame rate (38 fps at 4K behind the loading screen), tiles (3–5 s each, 12–16 per place)
+    queue behind a hundred small track jobs, and finished pieces wait on an 8 ms a frame
+    activation budget. Eight workers on 32 threads.
+  - Instrumentation added: `game/startup_trace.gd` (`--startup-trace`, and `startup` in the
+    benchmark report) and `train_builds` (assembly steps over 30 ms) in the report.
+
 ## 30 November 2026 - Native Phases 1 and 2 integrated and measured on screen (branch `integrate/phase2`)
 On this PC, on top of R76. Not merged into the release line and not pushed. Native is still
 off unless asked for (`TRAIN_GAME_NATIVE_CORE=1` or `--native-core` after `--`).

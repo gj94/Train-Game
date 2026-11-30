@@ -157,8 +157,11 @@ try {
     $nativeLibrary = Join-Path $projectRoot '.local/native_bin/railcore.dll'
     if (Test-Path -LiteralPath $nativeLibrary) {
         # Brought up to date with its source first: an incremental build, seconds when nothing changed.
-        $nativeBuild = Start-Process -FilePath cmd.exe -ArgumentList '/c', ('"' + [IO.Path]::Combine($PSScriptRoot, 'native', 'railcore', 'build.bat') + '"') -Wait -PassThru -NoNewWindow `
+        $nativeBuild = Start-Process -FilePath cmd.exe -ArgumentList '/c', ('"' + [IO.Path]::Combine($PSScriptRoot, 'native', 'railcore', 'build.bat') + '"') -PassThru -NoNewWindow `
             -RedirectStandardOutput (Join-Path $projectRoot '.local/railcore-build.log') -RedirectStandardError (Join-Path $projectRoot '.local/railcore-build.err')
+        # Not -Wait: that also waits for the compiler's telemetry helper, which lingers for minutes.
+        $null = $nativeBuild.Handle   # keeps the exit code readable after it ends
+        $nativeBuild.WaitForExit()
         if ($nativeBuild.ExitCode -ne 0) { throw "The native library did not build: see .local/railcore-build.log." }
         Copy-Item -LiteralPath $nativeLibrary -Destination (Join-Path $buildRoot 'railcore.dll')
         @('[configuration]', 'entry_symbol = "railcore_library_init"', 'compatibility_minimum = "4.7"', '', '[libraries]', 'windows.x86_64 = "railcore.dll"') |
