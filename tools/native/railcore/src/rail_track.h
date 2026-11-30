@@ -69,10 +69,6 @@ class RailTrack : public RefCounted {
 
 	// --- dynamic ---
 	std::vector<uint8_t> signal_cleared, signal_owned, signal_cancel;
-	// Who owns each locked route and where it leads (signal index, -1 for a
-	// buffer or none): for dispatch_planner.approach_signals.
-	std::vector<String> signal_owner;
-	std::vector<int32_t> signal_destination;
 	std::vector<std::vector<RouteEntry>> signal_route;
 	std::vector<int32_t> routed, routed_slot;
 	std::vector<int32_t> occupant; // edge -> train index, -1 when free
@@ -134,10 +130,6 @@ public:
 	// Listed signals RailWorld._release_routes has anything to do for, in order.
 	PackedInt32Array release_candidates() const;
 	void set_signal_flags(const String &p_id, bool p_cleared, bool p_owned);
-	void set_signal_link(const String &p_id, const String &p_owner, const String &p_destination);
-	// dispatch_planner.approach_signals: the chain of signals ahead of a train
-	// through clear automatic routes, as (signal index, distance) pairs.
-	PackedFloat64Array approach_signals(const String &p_edge, int p_dir, double p_head_s, double p_range, const String &p_train) const;
 	int64_t signal_stamp() const;
 	void rebuild_claims();
 	void set_sections(const PackedStringArray &p_names, const PackedInt32Array &p_edge_sections, const PackedInt32Array &p_automatic);

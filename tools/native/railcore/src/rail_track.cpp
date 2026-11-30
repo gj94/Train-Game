@@ -43,7 +43,6 @@ struct Keys {
 	Variant id = String("id");
 	Variant cleared = String("cleared");
 	Variant owner = String("owner");
-	Variant destination = String("destination");
 	Variant route = String("route");
 	Variant cancel = String("cancel_pending");
 	Variant empty = String("");
@@ -69,8 +68,6 @@ void RailTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_signal", "id", "cleared", "owned", "cancel", "route"), &RailTrack::set_signal);
 	ClassDB::bind_method(D_METHOD("release_candidates"), &RailTrack::release_candidates);
 	ClassDB::bind_method(D_METHOD("set_signal_flags", "id", "cleared", "owned"), &RailTrack::set_signal_flags);
-	ClassDB::bind_method(D_METHOD("set_signal_link", "id", "owner", "destination"), &RailTrack::set_signal_link);
-	ClassDB::bind_method(D_METHOD("approach_signals", "edge", "dir", "head_s", "range", "train"), &RailTrack::approach_signals);
 	ClassDB::bind_method(D_METHOD("signal_stamp"), &RailTrack::signal_stamp);
 	ClassDB::bind_method(D_METHOD("rebuild_claims"), &RailTrack::rebuild_claims);
 	ClassDB::bind_method(D_METHOD("set_sections", "names", "edge_sections", "automatic"), &RailTrack::set_sections);
@@ -164,8 +161,6 @@ void RailTrack::set_signals(const PackedStringArray &p_ids, const PackedInt32Arr
 	}
 	signal_cleared.assign(count, 0);
 	signal_owned.assign(count, 0);
-	signal_owner.assign(count, String());
-	signal_destination.assign(count, -1);
 	signal_cancel.assign(count, 0);
 	signal_route.assign(count, std::vector<RouteEntry>());
 	routed.clear();
@@ -294,8 +289,6 @@ void RailTrack::sync_signals(const Dictionary &p_signals) {
 	routed.clear();
 	std::fill(signal_cleared.begin(), signal_cleared.end(), (uint8_t)0);
 	std::fill(signal_owned.begin(), signal_owned.end(), (uint8_t)0);
-	std::fill(signal_owner.begin(), signal_owner.end(), String());
-	std::fill(signal_destination.begin(), signal_destination.end(), -1);
 	std::fill(signal_cancel.begin(), signal_cancel.end(), (uint8_t)0);
 	const Keys &k = keys();
 	const Array values = p_signals.values();
@@ -308,10 +301,6 @@ void RailTrack::sync_signals(const Dictionary &p_signals) {
 		}
 		const String owner = sig.get(k.owner, k.empty);
 		store_signal(*found, (bool)sig.get(k.cleared, false), !owner.is_empty(), (bool)sig.get(k.cancel, false), sig.get(k.route, Array()));
-		signal_owner[*found] = owner;
-		const String destination = sig.get(k.destination, k.empty);
-		const int32_t *leads = signal_index.getptr(destination);
-		signal_destination[*found] = leads ? *leads : -1;
 	}
 }
 
@@ -328,94 +317,6 @@ PackedInt32Array RailTrack::release_candidates() const {
 		if (signal_route[sig].empty() || signal_owned[sig] || signal_cancel[sig]) {
 			result.push_back(sig);
 		}
-	}
-	return result;
-}
-
-void RailTrack::set_signal_link(const String &p_id, const String &p_owner, const String &p_destination) {
-	const int32_t *found = signal_index.getptr(p_id);
-	if (found) {
-		signal_owner[*found] = p_owner;
-		const int32_t *destination = signal_index.getptr(p_destination);
-		signal_destination[*found] = destination ? *destination : -1;
-	}
-}
-
-PackedFloat64Array RailTrack::approach_signals(const String &p_edge, int p_dir, double p_head_s, double p_range, const String &p_train) const {
-	PackedFloat64Array result;
-	const int32_t edge = edge_of(p_edge);
-	if (edge < 0) {
-		return result;
-	}
-	double distance = 0.0;
-	int32_t next = walk_signal(edge, p_dir, p_head_s, p_range, distance);
-	int32_t seen[64];
-	int count = 0;
-	for (int i = 0; i < 64; i++) {
-		if (next < 0) {
-			break;
-		}
-		bool repeated = false;
-		for (int n = 0; n < count; n++) {
-			if (seen[n] == next) {
-				repeated = true;
-				break;
-			}
-		}
-		if (repeated) {
-			break;
-		}
-		seen[count++] = next;
-		const String &owner = signal_owner[next];
-		if (!owner.is_empty() && owner != p_train) {
-			break;
-		}
-		result.push_back(next);
-		result.push_back(distance);
-		if (!signal_automatic[next]) {
-			break;
-		}
-		const std::vector<RouteEntry> &route = signal_route[next];
-		if (!signal_cleared[next] || route.empty() || !owner.is_empty()) {
-			break;
-		}
-		bool blocked = false;
-		for (const RouteEntry &entry : route) {
-			if ((entry.edge >= 0 && occupant[entry.edge] >= 0) || (entry.point >= 0 && point_reversed(entry.point) != entry.reversed)) {
-				blocked = true;
-				break;
-			}
-		}
-		if (blocked) {
-			break;
-		}
-		const int32_t destination = signal_destination[next];
-		if (destination < 0) {
-			break;
-		}
-		// Signals sit before edge ends. Include that remaining distance too.
-		const int32_t sig_edge = signal_edge[next];
-		const int32_t sig_dir = signal_dir[next];
-		double onward = distance + absf(exit_s(sig_edge, sig_dir) - signal_s[next]);
-		if (signal_edge[destination] == sig_edge) {
-			onward = distance + (signal_s[destination] - signal_s[next]) * sig_dir;
-		} else {
-			for (const RouteEntry &entry : route) {
-				if (entry.edge < 0) {
-					continue;
-				}
-				const bool last = entry.edge == signal_edge[destination];
-				onward += absf((last ? signal_s[destination] : exit_s(entry.edge, entry.dir)) - entry_s(entry.edge, entry.dir));
-				if (last) {
-					break;
-				}
-			}
-		}
-		if (onward <= distance) {
-			break;
-		}
-		next = destination;
-		distance = onward;
 	}
 	return result;
 }
@@ -1276,11 +1177,6 @@ bool RailTrack::signals_match(const Dictionary &p_signals) const {
 		with_route++;
 		const String owner = sig.get(k.owner, k.empty);
 		if ((bool)sig.get(k.cleared, false) != (bool)signal_cleared[*found] || !owner.is_empty() != (bool)signal_owned[*found] || (bool)sig.get(k.cancel, false) != (bool)signal_cancel[*found]) {
-			return false;
-		}
-		const String leads_to = sig.get(k.destination, k.empty);
-		const int32_t *lead = signal_index.getptr(leads_to);
-		if (owner != signal_owner[*found] || signal_destination[*found] != (lead ? *lead : -1)) {
 			return false;
 		}
 		for (int n = 0; n < route.size(); n++) {

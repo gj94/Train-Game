@@ -16,6 +16,13 @@ var _before_odometer := 0.0
 var _before_cab := 1
 var _distance := 0.0
 var _lag := 0.0
+## The train as it was last looked at here, and (between `hold` and `take_up`) the
+## state after a step whose movement is not shown yet.
+var _seen_path: Array = []
+var _seen_s := 0.0
+var _seen_odometer := 0.0
+var _seen_cab := 1
+var _after := {}
 var _points := {}
 var _point_origin := Vector3.ZERO
 
@@ -26,11 +33,17 @@ func _init(t: Train, g: TrackGraph) -> void:
 	reset()
 
 func reset() -> void:
+	_after = {}
+	_show({path=train.path.duplicate(true), s=train.head_s, odometer=train.odometer, cab=train.cab_end})
+	_seen_path = _current_path; _seen_s = _current_s; _seen_odometer = _current_odometer; _seen_cab = _current_cab
+
+## The shown position becomes `state`, at rest.
+func _show(state: Dictionary) -> void:
 	_points.clear()
-	_current_path = train.path.duplicate(true)
-	_current_s = train.head_s
-	_current_odometer = train.odometer
-	_current_cab = train.cab_end
+	_current_path = state.path
+	_current_s = state.s
+	_current_odometer = state.odometer
+	_current_cab = state.cab
 	_route.path = _current_path.duplicate(true)
 	_route.head_s = _current_s
 	_route.length = train.length
@@ -44,9 +57,26 @@ func begin_tick() -> void:
 	_before_cab = train.cab_end
 
 func end_tick() -> void:
-	reset()
-	var travelled := train.odometer - _before_odometer
-	if _before_path.is_empty() or train.cab_end != _before_cab or travelled < 0.0 or travelled > 40.0:
+	hold()
+	take_up()
+
+## The step has run: note where the train is now, without showing it yet. The
+## game steps the railway while a frame is drawn and shows that step's movement
+## only from the next step on (main.gd `_step_loop`), so that what is drawn stays
+## one even sweep.
+func hold() -> void:
+	_after = {path=train.path.duplicate(true), s=train.head_s, odometer=train.odometer, cab=train.cab_end}
+	_seen_path = _after.path; _seen_s = _after.s; _seen_odometer = _after.odometer; _seen_cab = _after.cab
+
+## Show the movement of the step noted by `hold`.
+func take_up() -> void:
+	if _after.is_empty():
+		return
+	var after := _after
+	_after = {}
+	_show(after)
+	var travelled: float = after.odometer - _before_odometer
+	if _before_path.is_empty() or after.cab != _before_cab or travelled < 0.0 or travelled > 40.0:
 		return
 	# Retain the old tail edge for the fraction of the tick before it cleared.
 	# Never re-query current point settings for a route the train already took.
@@ -64,7 +94,7 @@ func end_tick() -> void:
 	_lag = travelled
 
 func _sync_external_change() -> void:
-	if train.odometer != _current_odometer or train.head_s != _current_s or train.cab_end != _current_cab or train.path != _current_path:
+	if train.odometer != _seen_odometer or train.head_s != _seen_s or train.cab_end != _seen_cab or train.path != _seen_path:
 		reset() # Direct test placement, scenario changes and cab reversal.
 
 func sample(fraction: float) -> void:

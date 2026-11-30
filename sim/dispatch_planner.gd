@@ -327,20 +327,6 @@ func _committed_routes(w,t: Train) -> Array:
 
 func approach_signals(w,t: Train) -> Array:
 	if _evaluating and _approach_cache.has(t.id):return _approach_cache[t.id]
-	# Native: the same chain from the track mirror (RailTrack.approach_signals).
-	# An operator signal hold is not in the mirror, so that case stays script.
-	if w.native_live() and w.dispatcher().inhibited_signals.is_empty():
-		var chain: PackedFloat64Array=w._core.approach_signals(t.path[0].edge,t.path[0].dir,t.head_s,25000.0 if w._native_geographic else 5000.0,t.id)
-		var ahead: Array=[]
-		for i in range(0,chain.size(),2):ahead.append({id=w._native_signal_ids[int(chain[i])],distance=chain[i+1]})
-		if RailWorld.verify_native:
-			w._native_live=false
-			var held: bool=_evaluating;_evaluating=false
-			if approach_signals(w,t)!=ahead:w._native_mismatch("approach_signals "+t.id)
-			_evaluating=held
-			w._native_live=true
-		if _evaluating:_approach_cache[t.id]=ahead
-		return ahead
 	var result: Array=[]
 	var next: Dictionary=w.next_signal(t)
 	var seen:={}

@@ -52,13 +52,6 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary) -> Dictionary:
 	var best:={}
 	var best_eta:=INF
 	var waited:=ready_wait(w,t,st.code)
-	# Fast path (RailWorld.native_core): this train's forecast plan is looked up
-	# once for the whole pass instead of once per other train. Nothing in the
-	# loop changes the railway, so the plan is the same each time; it is still
-	# looked up at the moment the script path first would, or never.
-	var predictive=w.dispatcher().predictive
-	var fast: bool=RailWorld.native_core and predictive.enabled
-	var planned:={};var planned_known:=false
 	for other: Train in w.active_trains():
 		if other==t or other.service_complete:continue
 		var other_at:=Frames.seen(frames,chainage(w,other),at)
@@ -78,15 +71,7 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary) -> Dictionary:
 			if (other_at-st_at)*direction<500:continue # already in/past this station
 		var window:=LOOKAHEAD_SECONDS
 		if not opposing:
-			var forecast: int=-1
-			if fast:
-				if not planned_known:
-					planned=predictive.plan(w,t);planned_known=true
-				forecast=predictive.choice_from(planned,other,st)
-				if RailWorld.verify_native and forecast!=predictive.choice(w,t,other,st):
-					RailWorld.native_mismatches+=1
-					push_error("Fast path differs from the script: forecast choice for %s against %s" % [t.id,other.id])
-			elif predictive.enabled:forecast=predictive.choice(w,t,other,st)
+			var forecast: int=w.dispatcher().predictive.choice(w,t,other,st) if w.dispatcher().predictive.enabled else -1
 			if forecast==0:continue
 			# Each category has its own budget for successive optional passes at
 			# one station: passengers are sidelined far longer than a superfast.

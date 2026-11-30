@@ -1,32 +1,23 @@
-## 1 December 2026 - Native Phase 4: the once-a-second dispatcher step, identical results (branch `native/phase4`)
-On the 7840HS PC, from R79. Same rules as before: behind `RailWorld.native_core`, script
-path untouched, results identical. Aim: the dispatcher's once-a-second step, which is what
-is left between the player and a steady frame rate.
-- **Profiled first, forecasts on worker threads as in the game.** The cycle's main-thread
-  work was the hold policy (`priority_dispatch.update`, nearly all in `conflict`), then the
-  per-train evaluation, the forecast bookkeeping and approach preparation.
-- **A train's forecast plan is looked up once per conflict pass.** `conflict` asked
-  `predictive.choice` for every other train, and each call re-validated the same plan
-  against the whole railway (`valid()`: every active train). Nothing changes inside that
-  loop. On the fast path the plan is looked up once, at the moment the script path first
-  would (or never). Script-level, not C++, but flag-gated and verified like the rest.
-  Hold-policy phase 9.4-10.8 -> 4.8-5.1 ms a cycle.
-- **The planner's approach-signal chain is walked in the mirror**
-  (`RailTrack.approach_signals`; the mirror now also holds each locked route's owner and
-  destination). 157 calls a cycle, also behind `_committed_routes` and the forecast
-  claims. Stays script while any signal is operator-held.
-- **Dispatcher share of a simulated second** (`benchmark_fast_forward --profile`, 13:00,
-  native on, other runs sharing the CPU): 30.7-34.7 -> 21.8 ms. Phases: hold policy 4.6,
-  forecast bookkeeping 4.3, evaluation 3.6, approach preparation 2.0, holds and order 1.3.
-- **Identical results** (15 minutes, `--sync`, off against on; fine step now 1/30 s): all
-  six pairs match. Audit step 08:00 `60d26068d5b5db7b`, 13:00 `ddba051977a7dca7`, 18:00
-  `5f172350d4c1c8e8` (unchanged). 1/30 s step 08:00 `6dbf4765d99135da`, 13:00
-  `330a2dfb9ef7354d`, 18:00 `a6b36014ab5f21e7` (first record of these on this PC).
-- **Tests:** 1127 passed, 0 failed with the flag off, on, and on in verify mode (no fast
-  or native answer differing from the script).
-- **Not done yet:** a clean measurement of the once-a-second step alone (the CPU was
-  shared), a full-day run on this branch, and the rest of the cycle (forecast claims,
-  arrival estimates inside `conflict`, route candidates).
+## 1 December 2026 - R80: the railway is stepped while the frame is drawn
+Built on this PC from `route/lines-and-kottayam` (c8b10da1). **Not pushed** (the user was
+asleep; R79 is the last build on either remote). Notes: `docs/r80-release-notes.md`; build
+record: `docs/builds.md`.
+- **What changed:** `game/main.gd` hands each step to a worker thread at
+  `RenderingServer.frame_pre_draw` and waits for it at `frame_post_draw`, so the step uses
+  the time the main thread spends waiting for the graphics card. One thread touches the
+  world at a time, which is why this needed no change in the 65 `game/` files that read it
+  (the full simulation thread, `job-b/sim-thread` on the backup, would). `--step-on-main`
+  runs the old way; headless runs always do.
+- **The trap found on the way:** the first version moved trains unevenly, because
+  `TrainMotion` snapped to the new state the moment the background step finished. A step's
+  movement is now noted when it ends (`hold()`) and shown from the next step on
+  (`take_up()`), which draws trains one further thirtieth of a second behind the railway.
+- **Measured from the package (slot 5 ride, 4K):** slowest 1% of frames 38.8 → 30.6 ms,
+  frames over 30 ms in a minute 74 → 33, median 21.5 → 20.9 ms. Fast-forward x16 reaches
+  x12.4 (R79 x10.2). What is left over 27 ms is mostly the dispatcher's 17 ms step
+  spilling past the end of the draw; Job A's spread cycle (11 ms) would fit inside it.
+- **To playtest:** the list in `docs/r80-release-notes.md` (smoothness on a ride; stopping
+  at and leaving a platform; pause, save, load, skip; fast-forward; the desk).
 
 ## 1 December 2026 - R79: frame rate in play, false overtake, native Phase 3
 Built on this PC from `route/lines-and-kottayam` (d3c4db47), pushed to the private backup.

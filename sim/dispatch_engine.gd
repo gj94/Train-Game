@@ -81,26 +81,9 @@ func run_cycle(route_trains: bool = true) -> void:
 	for id in _advisory_release_until.keys():
 		if w.time>=_advisory_release_until[id]:_advisory_release_until.erase(id)
 	var services: Array = w.active_trains().duplicate()
-	if RailWorld.native_core:
-		# Fast path: each train's effective priority is worked out once, not at
-		# every comparison (about 600 a cycle). Same values, so the same order.
-		var rank:={}
-		for t: Train in services:rank[t.id]=_effective_priority(w,t)
-		services.sort_custom(func(a,b):
-			var sa: float=rank[a.id]; var sb: float=rank[b.id]
-			return sa > sb if sa != sb else a.id < b.id)
-		if RailWorld.verify_native:
-			var scripted: Array=w.active_trains().duplicate()
-			scripted.sort_custom(func(a,b):
-				var sa := _effective_priority(w, a); var sb := _effective_priority(w, b)
-				return sa > sb if sa != sb else a.id < b.id)
-			if scripted!=services:
-				RailWorld.native_mismatches+=1
-				push_error("Fast path differs from the script: order of service")
-	else:
-		services.sort_custom(func(a,b):
-			var sa := _effective_priority(w, a); var sb := _effective_priority(w, b)
-			return sa > sb if sa != sb else a.id < b.id)
+	services.sort_custom(func(a,b):
+		var sa := _effective_priority(w, a); var sb := _effective_priority(w, b)
+		return sa > sb if sa != sb else a.id < b.id)
 	states.clear()
 	if w.profile_enabled:stamp=w._profile_phase("d.holds_and_sort",stamp)
 	for t: Train in services:

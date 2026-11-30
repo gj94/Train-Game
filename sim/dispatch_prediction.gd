@@ -36,41 +36,6 @@ static func arrival_seconds(w, t: Train, target: float) -> float:
 	var tt = t.timetable
 	if tt == null: return seconds
 	if tt.at_stop: seconds += maxf(0, tt.release_time() - w.clock_seconds())
-	if RailWorld.native_core:
-		# Fast path: the dispatcher asks this for one train against many targets
-		# at the same instant (priority_dispatch.conflict, about 400 times a
-		# cycle). Where the train's remaining calls lie, and what each adds, does
-		# not depend on the target, so it is worked out once per instant.
-		var calls: Dictionary = t.eta_calls
-		var first: int = tt.index + (1 if tt.at_stop else 0)
-		if calls.is_empty() or calls.time != w.time or calls.at != at or calls.first != first or not is_same(calls.table, tt) or calls.limit != limit or calls.count != tt.stops.size():
-			var places := PackedFloat64Array(); var adds := PackedFloat64Array()
-			for i in range(first, tt.stops.size()):
-				var call: Dictionary = tt.stops[i]
-				var road: Dictionary = w.graph.edges[call.block]
-				places.append(preload("res://sim/line_frames.gd").seen(frames, lerpf(road.get("chainage_start", 0), road.get("chainage_end", 0), call.s / road.length), at))
-				adds.append(call.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5)
-			calls = {time = w.time, at = at, first = first, table = tt, limit = limit, count = tt.stops.size(), places = places, adds = adds}
-			t.eta_calls = calls
-		var fast_seconds := seconds
-		var places: PackedFloat64Array = calls.places; var adds: PackedFloat64Array = calls.adds
-		for k in places.size():
-			if (target - places[k]) * direction <= 500: break
-			if (places[k] - at) * direction <= 100: continue
-			fast_seconds += adds[k]
-		if not RailWorld.verify_native: return fast_seconds
-		var scripted := seconds
-		for i in range(first, tt.stops.size()):
-			var stop: Dictionary = tt.stops[i]
-			var e: Dictionary = w.graph.edges[stop.block]
-			var s: float = preload("res://sim/line_frames.gd").seen(frames, lerpf(e.get("chainage_start", 0), e.get("chainage_end", 0), stop.s / e.length), at)
-			if (target - s) * direction <= 500: break
-			if (s - at) * direction <= 100: continue
-			scripted += stop.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5
-		if scripted != fast_seconds:
-			RailWorld.native_mismatches += 1
-			push_error("Fast path differs from the script: arrival estimate for " + t.id)
-		return fast_seconds
 	# Include intervening passenger calls; a distant fast train which is still
 	# serving several stops must not be treated as a non-stop express.
 	for i in range(tt.index + (1 if tt.at_stop else 0), tt.stops.size()):

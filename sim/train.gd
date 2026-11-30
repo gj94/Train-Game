@@ -40,10 +40,6 @@ var journey: Dictionary = {} # optional full off-map identity; not route authori
 ## Transient look-ahead reuse for a cruising AI train (not saved); see
 ## RailWorld._drive_automatic. Empty means recompute on the next slice.
 var lookahead_cache: Dictionary = {}
-## Transient (not saved): where this train's remaining calls lie as seen from its
-## present position, kept for one instant of the day; see
-## dispatch_prediction.arrival_seconds (fast path).
-var eta_calls: Dictionary = {}
 ## Transient passenger-exchange index (not saved); see passenger_service.gd.
 ## Each door of each coach is a lane of events in time order, with one cursor
 ## for events begun and one for events finished.
