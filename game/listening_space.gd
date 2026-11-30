@@ -5,7 +5,7 @@ const Gangway := preload("res://game/gangway_connection.gd")
 # Per family, in the gangway: [own-track gain boost, cutoff to, wind leak].
 # ICF: open bellows and loose footplates right over the bogies' neighbours.
 # LHB: tighter bellows, still a steel floor bridge. VB: sealed, mostly brighter.
-const GANGWAY := {"icf":[1.0,15000.0,.40],"lhb":[.65,12500.0,.18],"vb":[.30,10000.0,.04],"ab2":[.65,12500.0,.18],"ir":[.65,12500.0,.18]}
+const GANGWAY := {"icf":[1.0,15000.0,.40],"lhb":[.65,12500.0,.18],"vb":[.30,10000.0,.04],"ab2":[.65,12500.0,.18]}
 
 ## 0..1 how far into the inter-car gangway a carriage-local position is.
 static func gangway_weight(model: String, position: Vector3) -> float:
@@ -30,7 +30,7 @@ static func compartment(model: String, position: Vector3, pitch: float, doors: f
 	var vestibule := smoothstep(pitch*.5-3.0,pitch*.5-1.0,end)
 	var window := smoothstep(.35,1.35,absf(position.x))*smoothstep(1.2,1.8,position.y)*(1-smoothstep(3.1,3.5,position.y))
 	# Non-AC coaches run with their windows open (ICF and Amrit Bharat).
-	var open_stock := ((model.begins_with("icf_") or model.begins_with("ab2_")) and model.get_slice("_",1) in ["gs","2s","sl","slrd"]) or model in ["ir_antyodaya_gs","ir_emu_dmc","ir_memu_dmc","ir_demu_dpc"]
+	var open_stock := (model.begins_with("icf_") or model.begins_with("ab2_")) and model.get_slice("_",1) in ["gs","2s","sl","slrd"]
 	var loco: bool=model in preload("res://sim/stock/ported_stock.gd").LOCOMOTIVES
 	var exposure := .04 + (.46*window if open_stock else .03*window)
 	exposure=maxf(exposure,(0.0 if loco else doors)*vestibule*.92)

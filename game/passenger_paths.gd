@@ -2,9 +2,7 @@ extends RefCounted
 ## Bake pedestrian aisle routes against the same collision grids used by walking.
 const Nav:=preload("res://game/interior_navigation.gd")
 
-## `duck` also routes through headroom a passenger stoops under: the
-## double-decker's stairs below its upper deck.
-static func bake(profile: Dictionary, seats: Array, doors: Array, duck: bool = false) -> Dictionary:
+static func bake(profile: Dictionary, seats: Array, doors: Array) -> Dictionary:
 	var nav=Nav.new(profile)
 	var portals:={}
 	var seen:={}
@@ -35,7 +33,7 @@ static func bake(profile: Dictionary, seats: Array, doors: Array, duck: bool = f
 			var neighbours: Array=portals.get(at,[]).duplicate()
 			for delta in [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]:neighbours.append(at+delta)
 			for next: Vector2i in neighbours:
-				if parents.has(next) or not nav.valid(next,duck):continue
+				if parents.has(next) or not nav.valid(next):continue
 				parents[next]=at;queue.append(next)
 		var seat_paths:=[]
 		for seat in seats:
