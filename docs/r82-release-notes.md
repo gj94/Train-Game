@@ -25,7 +25,21 @@ simulated minutes is identical with the switch off and on, at 08:00, 13:00 and 1
 at both step sizes, and the off results are still the R75 reference values. 1145 tests
 pass with the script core and with the native core.
 
-MEASURED_BLOCK
+Measured from the two packages on this PC, the slot 5 ride at 4K, one minute each:
+
+| | R81 | R82 |
+|---|---:|---:|
+| Median frame | 20.7 ms (48 fps) | 20.6 ms (48 fps) |
+| Slowest 5% of frames | 25.3 ms | 24.9 ms |
+| Slowest 1% of frames | 29.5 ms | 27.2 ms |
+| Frames over 30 ms in a minute | 24 | 11 |
+| Frames over 27 ms in a minute | 57 | 30 |
+| Wait for the step at the end of a frame, 99 times in 100 | up to 7.3 ms | up to 1.8 ms |
+
+At the busy stations the slowest 1% of frames with trains running came down as well
+(Ernakulam 20.1 to 17.4 ms, Shoranur 22.7 to 19.5 ms), to what they are with the railway
+paused. Fast-forward at ×16 reaches ×12.8 (R81 ×12.4), and at ×8 its slowest frames fell
+from 88 to 62 ms. The typical frame rate is unchanged: that is set by the graphics card.
 
 `Play with script simulation.cmd` runs without any of the native code, as before.
 

@@ -1,3 +1,19 @@
+## R82 — R81 with native Phase 4 and two map fixes (local, 1 December 2026)
+
+Local play folder only (not published, not pushed): `export/TrainGame-Kerala-Coast-R82-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R82-Windows` (522 files, all 164 checksums verified; headless start clean, no errors; native library included, rebuilt with Phase 4). Source `7ef81d25`, no uncommitted changes. Tests 1146 passed with the script core and 1146 with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers).
+
+- **Day's proof re-recorded, not replayed,** for the eight simulation files Phase 4
+  touches: on this PC off equals on at 08:00, 13:00 and 18:00 at both step sizes, and
+  the off hashes are the R75 references at both, so the script path that prepared the day
+  is unchanged.
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, Vulkan): median frame 20.6 ms (48 fps), p95 24.9, p99 27.2, 11 frames over 30 ms a minute and 30 over 27 ms, the frame's wait for the step p99 1.8 ms (R81 the same night: 20.7, 25.3, 29.5, 24 and 57, 7.3 ms). No events.
+- **Full benchmark from the package** (4K fullscreen, native core): cab live 21.7 ms (46 fps, p99 33.0); Ernakulam, Shoranur, Kozhikode, Kottayam live 16.3, 18.8, 20.2, 21.9 ms (p99 17.4, 19.5, 20.9, 22.4; R81 20.1, 22.7, 21.6, 22.5); fast-forward asked x8 achieved x8.00 (p99 62.0 ms, R81 87.8), asked x16 achieved x12.84 (R81 x12.35). Exited by itself.
+- **R81 is kept beside it** as the same game without Phase 4, which its author calls
+  unfinished (no full-day run on the branch).
+
+Notes: `docs/r82-release-notes.md`.
+
 ## R81 — One look for the whole game, the dispatcher's map in plan, benchmark on Home (local, 1 December 2026)
 
 Local play folder only (not published, not pushed): `export/TrainGame-Kerala-Coast-R81-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R81-Windows` (521 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `468da3b8`, no uncommitted changes. Tests 1145 passed; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). The day's proof is unchanged: nothing in `sim/` changed.

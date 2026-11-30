@@ -1,3 +1,30 @@
+## 1 December 2026 - R82: native Phase 4 merged after proofs here, and two map fixes
+Built on this PC overnight from `route/lines-and-kottayam` (7ef81d25), after R81 the same
+night. **Not pushed.** Notes: `docs/r82-release-notes.md`; build record: `docs/builds.md`.
+- **Why a second build.** The 04:09 look at the backup found `native/phase4` (0df56402):
+  the dispatcher's once-a-second step, which is what is left of the slow frames. The
+  user's instruction was to merge the other agent's work if it was good. It was proved
+  here before going in, and R81 is kept as the same game without it, because the branch's
+  own notes call the phase unfinished (no full-day run, two last commits with no proof
+  written up).
+- **Proved here** (`.local/prove-native.sh`, 15 minutes, `--sync`): off equals on at
+  08:00, 13:00 and 18:00 at the audit step and the fine step, and the off hashes are the
+  R75 references at both, so the script path is untouched. Mean audit step 247 -> 138 ms,
+  fine step 4.6 -> 3.5 ms. Fingerprints re-recorded for the eight changed `sim/` files;
+  the day verifies; 1146 tests with each core.
+- **Measured from the package:** median frame 20.6 ms (48 fps), p95 24.9, p99 27.2, 11 frames over 30 ms a minute and 30 over 27 ms, the frame's wait for the step p99 1.8 ms (R81 the same night: 20.7, 25.3, 29.5, 24 and 57, 7.3 ms). No events.
+- **Map fixes** (c7bb2c96): on the inside of a tight curve the spreading of tracks is held
+  within the curve (`_spread_at`: Kollam's twelve roads were crossing the centre of their
+  350 m curve and folding back), with a test; and the thing in hand is marked on its tag
+  or by a ring, not by the box round a train's footprint.
+- **Not merged:** `job-a/candidate-day` (c9a65575: the `overtake_road` hold-policy rule
+  and its test, no result written up when last looked at) and `job-b/sim-thread`
+  (prototype; the 65-file change is the user's call).
+- **For the user to decide:** push R80 to R82 (nothing has been pushed since R79); whether
+  R82 or R81 is the build to keep playing; `export/update-payloads` (18 GB, untouched);
+  SRTM tiles for N10 and N11 if the map should carry sea and hills.
+- **To playtest:** the lists in `docs/r82-release-notes.md` and `docs/r81-release-notes.md`.
+
 ## 1 December 2026 - R81: one look for the whole game, the dispatcher's map in plan, benchmark on Home
 Built on this PC overnight from `route/lines-and-kottayam` (468da3b8). **Not pushed**: R79 is
 the last build on either remote; R80 and R81 wait for the user's word. Notes:
