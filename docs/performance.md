@@ -159,7 +159,9 @@ service for a minute, visits Ernakulam Junction, Shoranur, Kozhikode and Kottaya
 view and 20 live seconds each), then asks for ×8 and ×16 and records the rate actually
 achieved. SUMMARY.txt starts with what each run really rendered (`RESOLUTION OK` or
 `RESOLUTION MISMATCH`) and gives the simulation time and over-budget frame counts for every
-view. `-DayClock 18:00` picks another prepared time.
+view. `-DayClock 18:00` picks another prepared time. Add `-Fullscreen` to measure at the
+display's own resolution: a window as large as the screen cannot keep its size. Latest
+result: [R73 at true 4K](benchmark-2026-11-30.md).
 
 Options: `-Resolution 4K`, `-Passes 2` for repeatability, and
 `-RenderThread separate` for a separately labelled experimental renderer-thread

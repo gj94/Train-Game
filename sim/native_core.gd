@@ -35,8 +35,7 @@ static func available() -> bool:
 
 ## Number that changes when the track or the signal list changes size.
 static func topology(w) -> int:
-	return ((((w.graph.nodes.size() * 1000003 + w.graph.edges.size()) * 1000003 + w.graph.switches.size()) * 1000003 + w.signals.size()) * 1000003
-		+ w.single_line_sections.size()) * 1000003 + w.automatic_signals.size()
+	return ((w.graph.nodes.size() * 1000003 + w.graph.edges.size()) * 1000003 + w.graph.switches.size()) * 1000003 + w.signals.size()
 
 
 ## A RailTrack holding the static track of `w`. Signal state, occupancy and
@@ -67,13 +66,13 @@ static func build(w) -> RefCounted:
 	core.set_nodes(offsets, node_edges)
 	var point_ids := PackedStringArray(); var point_nodes := PackedInt32Array()
 	var trunk := PackedInt32Array(); var normal := PackedInt32Array(); var reverse := PackedInt32Array()
-	var states: Array = []; var clearances := PackedFloat64Array()
+	var states: Array = []
 	for id in g.switches:
 		var sw: Dictionary = g.switches[id]
 		point_ids.append(id); point_nodes.append(node_at[id])
 		trunk.append(edge_at[sw.trunk]); normal.append(edge_at[sw.normal]); reverse.append(edge_at[sw.reverse])
-		states.append(sw); clearances.append(float(sw.clearance))
-	core.set_points(point_ids, point_nodes, trunk, normal, reverse, clearances, states)
+		states.append(sw)
+	core.set_points(point_ids, point_nodes, trunk, normal, reverse, states)
 	var signal_at := {}
 	var signal_ids := PackedStringArray(); var signal_edges := PackedInt32Array(); var signal_dirs := PackedInt32Array()
 	var signal_s := PackedFloat64Array(); var signal_hashes := PackedInt64Array()
@@ -87,21 +86,4 @@ static func build(w) -> RefCounted:
 		for id in w._signals_on[key]:
 			order.append(signal_at[id])
 	core.set_signals(signal_ids, signal_edges, signal_dirs, signal_s, signal_hashes, order)
-	# Single-line sections and automatic block signals, for the route index.
-	var section_at := {}
-	var names := PackedStringArray(); var edge_sections := PackedInt32Array()
-	edge_sections.resize(ids.size()); edge_sections.fill(-1)
-	for edge in w.single_line_sections:
-		var section: String = w.single_line_sections[edge]
-		if section.is_empty() or not edge_at.has(edge):
-			continue
-		if not section_at.has(section):
-			section_at[section] = names.size()
-			names.append(section)
-		edge_sections[edge_at[edge]] = section_at[section]
-	var automatic := PackedInt32Array()
-	for id in w.automatic_signals:
-		if signal_at.has(id):
-			automatic.append(signal_at[id])
-	core.set_sections(names, edge_sections, automatic)
 	return core
