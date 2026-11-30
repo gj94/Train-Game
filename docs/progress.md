@@ -47,6 +47,16 @@ build record: `docs/builds.md`. **Not pushed** (R77 is the backup's tip).
   dispatcher cycle spread over slices, ported onto R77; changes results, no full-day replay
   reported yet. Merging Phase 3 here means the R77 procedure again (proofs on this PC,
   fingerprints re-recorded, library rebuilt, fast-forward measured on screen).
+- **Next, at the user's word ("we need to figure this out after my play session"): the main
+  thread while riding.** From the user's own session in R78 (F10 overlay, 23:45): riding
+  V008 at 79 km/h on the causeway towards Nagercoil at 4K, 43 fps (23.3 ms a frame, p95
+  29.1, p99 39.6) with only 12.5 ms of GPU time, so the main thread is the limit there, not
+  the graphics card. Audio control 3.0 ms, 4,186 draw calls, 9.2 M primitives, 32,692
+  nodes, scenery loader idle. Not yet known which part: candidates are two simulation
+  ticks a frame once a frame passes 16.7 ms, the player's own train sound, and train
+  presentation. Needs a measured run while riding at speed (the benchmark's per-frame
+  columns give the breakdown; its cab stretch is the nearest existing case), with the
+  screen free. Do not start it while the game is running.
 - **To playtest (R78):** start a journey; jump to Ernakulam and Shoranur and skip time
   (shorter loading screen, no freezes as trains appear); a WAP-7 and an LHB train appearing
   while driving; walk through an LHB train and a Vande Bharat (doors, gangways); stations
