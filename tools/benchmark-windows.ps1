@@ -6,6 +6,7 @@ param(
     [string]$ProjectPath='',
     [switch]$Quick,
     [switch]$SavedGraphics,
+    [switch]$Fullscreen,
     [ValidatePattern('^\d\d:\d\d$')][string]$DayClock='08:00',
     [switch]$SkipHardware,
     [ValidateSet('','inventory','counters')][string]$Collector='',
@@ -195,7 +196,10 @@ try {
             $label="$resolutionName-$RenderThread-pass$pass"
             $output=Join-Path $folder "$label.json"
             $log=Join-Path $folder "$label-engine.log"
-            $arguments=@('--windowed','--resolution',$sizes[$resolutionName],'--render-thread',$RenderThread,'--log-file',('"'+$log+'"'))
+            # A window as large as the screen cannot keep its size once it has a title
+            # bar; -Fullscreen renders at the display's own resolution instead.
+            $windowMode=if ($Fullscreen) {'--fullscreen'} else {'--windowed'}
+            $arguments=@($windowMode,'--resolution',$sizes[$resolutionName],'--render-thread',$RenderThread,'--log-file',('"'+$log+'"'))
             if ($ProjectPath) {
                 $resolvedProject=(Resolve-Path -LiteralPath $ProjectPath).Path
                 $arguments+=@('--path',('"'+$resolvedProject+'"'))
