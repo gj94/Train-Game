@@ -27,6 +27,10 @@ func prepare(w: RailWorld, fresh: bool) -> void:
 	else:w.dispatcher().predictive.asynchronous = false
 	w.dispatcher().predictive.offline_workers = 4
 	w.dispatcher().enabled = true
+	# --disable-rule=a,b switches dispatcher rules off, as the rehearsal tool does.
+	for rule in option("disable-rule").split(",", false):
+		if w.dispatcher().rules.has(rule):w.dispatcher().rules[rule] = false
+		else:printerr("Unknown rule " + rule)
 
 func run() -> void:
 	var load_path := option("load")

@@ -1,3 +1,42 @@
+## 1 December 2026 - Job A candidate day: the Cherthala-Vayalar rule does not remove the 63 minute wait (branch `job-a/candidate-day`)
+On the 7840HS PC. Branch = R79 + the spread dispatcher cycle (937c7671) + the rule below,
+which is **switched off** (`dispatcher().rules.unblocker = false`). Stopped here as
+instructed: no further tuning without a decision. No candidate day is offered.
+- **Rule written** (`dispatch_planner._yield_to_unblocker`): a train t about to enter a
+  single line waits when a train s stands at the far station for a road here, every road s
+  could use here is occupied, one of them by u which itself wants to cross, and the far
+  station has room for t or u but not both. Bounded by t's category hold budget; no
+  unsaved state.
+- **Replayed, not guessed.** Disturbed rehearsals refuse saved states, so
+  `tools/replay_day_window.gd` runs the delayed day as the rehearsal tool does, saves the
+  whole world at a chosen clock and replays a window from it, printing chosen trains and
+  every wait over ten minutes. From 14:40 to 17:40 with the rule on: M064 still stands
+  63.0 min at Cherthala (L057 34.5 at Vayalar, L078 28.0 at Cherthala).
+- **Why the rule never applies there.** When Cherthala road 2 frees at 15:49:33 and M009
+  (at Vayalar road 2) asks for it, M064 can use Vayalar roads 1 AND 2. M009's own departure
+  frees road 2, so M009 going first is the right move and the rule correctly stands aside.
+  The write-up's reading (the road should have gone to L057) does not hold: L057 was in its
+  booked dwell until 15:43:33 and M009 leaving also unblocks M064.
+- **What actually costs the time** (from the replay, minute by minute):
+  15:27 M064 arrives Cherthala road 1; L078 is on road 3; a third train holds road 2.
+  15:40 M009 reaches Vayalar road 2 (L057 on road 1): both Vayalar roads M064 could use are
+  now full. 15:50 M009 crosses to Cherthala road 2, freeing Vayalar road 2. At that moment
+  M064 and L078 are both under an advisory hold, "until V006 (Vande Bharat) overtakes".
+  L078's hold is released first and it takes Vayalar road 2 (16:00); then V006's route out
+  of Cherthala blocks M064 (16:10); then L057 crosses (16:20); M064 leaves at about 16:30.
+  So the extra 39 minutes over the shipped day's 24 are an overtake hold kept on the
+  higher-category train while a lower-category one beside it is let go, at a station with
+  no road for the overtaker to arrive on.
+- **Decision needed (not taken):** a rule in the hold policy, not in admission: do not hold
+  a train for an overtake at a station where the overtaker has no receiving road, or
+  release holds at one station in category order. That is a different change from the one
+  asked for, so it waits for a decision.
+- **Spreading alone** is unchanged from the earlier report: normal day 256 of 256, longest
+  wait 30.8 min; K1 +10 min 256 of 256, longest wait 63.0 min; 99th percentile step about
+  11 ms against about 19. It does not meet the 40-minute target on the delayed day.
+- **Also on this branch:** `compare_state_hash.gd --hz=N` (30 is the game's step) and
+  `prove-identical.ps1` using 1/30 s as its fine step.
+
 ## 1 December 2026 - R79: frame rate in play, false overtake, native Phase 3
 Built on this PC from `route/lines-and-kottayam` (d3c4db47), pushed to the private backup.
 Notes: `docs/r79-release-notes.md`; build record: `docs/builds.md`. The entry below has
