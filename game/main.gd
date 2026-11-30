@@ -99,10 +99,19 @@ func _ready() -> void:
 		get_tree().set_meta("traffic_seed",0)
 		get_tree().set_meta("benchmark",true)
 		# The benchmark measures inside the shipped operating day.
-		var day_start: Dictionary=preload("res://game/performance_benchmark.gd").prepared_day_start()
-		if not day_start.is_empty():
-			get_tree().set_meta("prepared_start",day_start)
-			get_tree().set_meta("benchmark_day",true)
+		# `--benchmark-save=5` measures a saved journey as the player left it.
+		var saved:=""
+		for argument in OS.get_cmdline_user_args():
+			if argument.begins_with("--benchmark-save="):saved=argument.trim_prefix("--benchmark-save=")
+		var journey: Dictionary=preload("res://game/performance_benchmark.gd").saved_journey(saved) if not saved.is_empty() else {}
+		if not journey.is_empty():
+			get_tree().set_meta("resume_session",journey)
+			get_tree().set_meta("benchmark_save",saved)
+		else:
+			var day_start: Dictionary=preload("res://game/performance_benchmark.gd").prepared_day_start()
+			if not day_start.is_empty():
+				get_tree().set_meta("prepared_start",day_start)
+				get_tree().set_meta("benchmark_day",true)
 	StartupTrace.mark("prepared day (benchmark only)")
 	if "--script" not in OS.get_cmdline_args() and not benchmark:
 		display_options.restore()
