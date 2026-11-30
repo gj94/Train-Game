@@ -1,7 +1,8 @@
 ## 30 November 2026 - R76: faster busy station, native code merged (off)
 Built on this PC from `route/lines-and-kottayam`. Notes: `docs/r76-release-notes.md`; build
-record: `docs/builds.md`. **Nothing pushed since R74** (backup at 42769973): the user wanted
-the sound checked first, and has not yet said to push R75 or R76.
+record: `docs/builds.md`. **Pushed to the private backup** the same evening (R75 and R76, at
+the user's word); the public code-only repo is still at R73 (local 984edb6d). Earlier the user wanted
+the sound checked before any push, and has not yet listened to R75.
 - **Merged** `integrate/native`: the 7840HS agent's native track mirror (entry below), the
   passenger exchange index and the driver decision window. With native off the whole-world
   hash equals R75's at 08:00, 13:00 and 18:00 at audit step size, so the day's fingerprints
