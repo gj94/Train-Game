@@ -42,9 +42,12 @@ struct Keys {
 	Variant cleared = String("cleared");
 	Variant owner = String("owner");
 	Variant route = String("route");
+	Variant cancel = String("cancel_pending");
 	Variant empty = String("");
 	StringName path = StringName("path");
 	StringName train_id = StringName("id");
+	StringName head_s = StringName("head_s");
+	StringName length = StringName("length");
 };
 
 const Keys &keys() {
@@ -57,15 +60,28 @@ const Keys &keys() {
 void RailTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_edges", "ids", "a", "b", "lengths", "speeds", "allowed", "hashes"), &RailTrack::set_edges);
 	ClassDB::bind_method(D_METHOD("set_nodes", "offsets", "edges"), &RailTrack::set_nodes);
-	ClassDB::bind_method(D_METHOD("set_points", "ids", "nodes", "trunk", "normal", "reverse", "states"), &RailTrack::set_points);
+	ClassDB::bind_method(D_METHOD("set_points", "ids", "nodes", "trunk", "normal", "reverse", "clearances", "states"), &RailTrack::set_points);
 	ClassDB::bind_method(D_METHOD("set_signals", "ids", "edges", "dirs", "s", "hashes", "order"), &RailTrack::set_signals);
 	ClassDB::bind_method(D_METHOD("sync_signals", "signals"), &RailTrack::sync_signals);
-	ClassDB::bind_method(D_METHOD("set_signal", "id", "cleared", "owned", "route"), &RailTrack::set_signal);
+	ClassDB::bind_method(D_METHOD("set_signal", "id", "cleared", "owned", "cancel", "route"), &RailTrack::set_signal);
+	ClassDB::bind_method(D_METHOD("release_candidates"), &RailTrack::release_candidates);
 	ClassDB::bind_method(D_METHOD("set_signal_flags", "id", "cleared", "owned"), &RailTrack::set_signal_flags);
 	ClassDB::bind_method(D_METHOD("signal_stamp"), &RailTrack::signal_stamp);
 	ClassDB::bind_method(D_METHOD("rebuild_claims"), &RailTrack::rebuild_claims);
+	ClassDB::bind_method(D_METHOD("set_sections", "names", "edge_sections", "automatic"), &RailTrack::set_sections);
+	ClassDB::bind_method(D_METHOD("list_routes", "signals"), &RailTrack::list_routes);
+	ClassDB::bind_method(D_METHOD("list_route", "signal"), &RailTrack::list_route);
+	ClassDB::bind_method(D_METHOD("unlist_route", "signal"), &RailTrack::unlist_route);
+	ClassDB::bind_method(D_METHOD("rebuild_index", "plain"), &RailTrack::rebuild_index);
+	ClassDB::bind_method(D_METHOD("claim_conflict", "edge", "point"), &RailTrack::claim_conflict);
+	ClassDB::bind_method(D_METHOD("conflicting", "edge", "point", "dir", "excluded"), &RailTrack::conflicting);
+	ClassDB::bind_method(D_METHOD("single_line_directions"), &RailTrack::single_line_directions);
+	ClassDB::bind_method(D_METHOD("export_index", "edges", "points", "directions", "sections", "section_directions"), &RailTrack::export_index);
+	ClassDB::bind_method(D_METHOD("index_matches", "edges", "points", "sections", "section_directions", "listed"), &RailTrack::index_matches);
 	ClassDB::bind_method(D_METHOD("sync_trains", "trains"), &RailTrack::sync_trains);
-	ClassDB::bind_method(D_METHOD("move_train", "train", "path"), &RailTrack::move_train);
+	ClassDB::bind_method(D_METHOD("move_train", "train", "path", "head_s"), &RailTrack::move_train);
+	ClassDB::bind_method(D_METHOD("train_near_point", "train", "point"), &RailTrack::train_near_point);
+	ClassDB::bind_method(D_METHOD("trains_near_point", "point"), &RailTrack::trains_near_point);
 	ClassDB::bind_method(D_METHOD("is_red", "signal"), &RailTrack::is_red);
 	ClassDB::bind_method(D_METHOD("distance_to_buffer", "edge", "dir", "head_s", "max"), &RailTrack::distance_to_buffer);
 	ClassDB::bind_method(D_METHOD("next_signal", "edge", "dir", "head_s", "max"), &RailTrack::next_signal);
@@ -84,6 +100,7 @@ void RailTrack::_bind_methods() {
 
 void RailTrack::set_edges(const PackedStringArray &p_ids, const PackedInt32Array &p_a, const PackedInt32Array &p_b, const PackedFloat64Array &p_lengths, const PackedFloat64Array &p_speeds, const PackedInt32Array &p_allowed, const PackedInt64Array &p_hashes) {
 	const int count = p_ids.size();
+	edge_ids = p_ids;
 	edge_index.clear();
 	edge_a.assign(p_a.ptr(), p_a.ptr() + count);
 	edge_b.assign(p_b.ptr(), p_b.ptr() + count);
@@ -106,14 +123,17 @@ void RailTrack::set_nodes(const PackedInt32Array &p_offsets, const PackedInt32Ar
 	node_point.assign(node_offsets.empty() ? 0 : node_offsets.size() - 1, -1);
 }
 
-void RailTrack::set_points(const PackedStringArray &p_ids, const PackedInt32Array &p_nodes, const PackedInt32Array &p_trunk, const PackedInt32Array &p_normal, const PackedInt32Array &p_reverse, const Array &p_states) {
+void RailTrack::set_points(const PackedStringArray &p_ids, const PackedInt32Array &p_nodes, const PackedInt32Array &p_trunk, const PackedInt32Array &p_normal, const PackedInt32Array &p_reverse, const PackedFloat64Array &p_clearances, const Array &p_states) {
 	points.clear();
+	point_ids = p_ids;
 	point_index.clear();
 	points.resize(p_ids.size());
 	for (int i = 0; i < p_ids.size(); i++) {
 		points[i].trunk = p_trunk[i];
 		points[i].normal = p_normal[i];
 		points[i].reverse = p_reverse[i];
+		points[i].node = p_nodes[i];
+		points[i].clearance = p_clearances[i];
 		points[i].state = p_states[i];
 		node_point[p_nodes[i]] = i;
 		point_index.insert(p_ids[i], i);
@@ -122,6 +142,7 @@ void RailTrack::set_points(const PackedStringArray &p_ids, const PackedInt32Arra
 
 void RailTrack::set_signals(const PackedStringArray &p_ids, const PackedInt32Array &p_edges, const PackedInt32Array &p_dirs, const PackedFloat64Array &p_s, const PackedInt64Array &p_hashes, const PackedInt32Array &p_order) {
 	const int count = p_ids.size();
+	signal_ids = p_ids;
 	signal_index.clear();
 	signal_edge.assign(p_edges.ptr(), p_edges.ptr() + count);
 	signal_s.assign(p_s.ptr(), p_s.ptr() + count);
@@ -133,6 +154,7 @@ void RailTrack::set_signals(const PackedStringArray &p_ids, const PackedInt32Arr
 	}
 	signal_cleared.assign(count, 0);
 	signal_owned.assign(count, 0);
+	signal_cancel.assign(count, 0);
 	signal_route.assign(count, std::vector<RouteEntry>());
 	routed.clear();
 	routed_slot.assign(count, -1);
@@ -221,9 +243,10 @@ bool RailTrack::red(int32_t p_signal) const {
 
 // --- dynamic state -----------------------------------------------------------
 
-void RailTrack::store_signal(int32_t p_signal, bool p_cleared, bool p_owned, const Array &p_route) {
+void RailTrack::store_signal(int32_t p_signal, bool p_cleared, bool p_owned, bool p_cancel, const Array &p_route) {
 	signal_cleared[p_signal] = p_cleared;
 	signal_owned[p_signal] = p_owned;
+	signal_cancel[p_signal] = p_cancel;
 	std::vector<RouteEntry> &route = signal_route[p_signal];
 	route.clear();
 	const Keys &k = keys();
@@ -259,6 +282,7 @@ void RailTrack::sync_signals(const Dictionary &p_signals) {
 	routed.clear();
 	std::fill(signal_cleared.begin(), signal_cleared.end(), (uint8_t)0);
 	std::fill(signal_owned.begin(), signal_owned.end(), (uint8_t)0);
+	std::fill(signal_cancel.begin(), signal_cancel.end(), (uint8_t)0);
 	const Keys &k = keys();
 	const Array values = p_signals.values();
 	for (int i = 0; i < values.size(); i++) {
@@ -269,16 +293,25 @@ void RailTrack::sync_signals(const Dictionary &p_signals) {
 			continue;
 		}
 		const String owner = sig.get(k.owner, k.empty);
-		store_signal(*found, (bool)sig.get(k.cleared, false), !owner.is_empty(), sig.get(k.route, Array()));
+		store_signal(*found, (bool)sig.get(k.cleared, false), !owner.is_empty(), (bool)sig.get(k.cancel, false), sig.get(k.route, Array()));
 	}
-	rebuild_claims();
 }
 
-void RailTrack::set_signal(const String &p_id, bool p_cleared, bool p_owned, const Array &p_route) {
+void RailTrack::set_signal(const String &p_id, bool p_cleared, bool p_owned, bool p_cancel, const Array &p_route) {
 	const int32_t *found = signal_index.getptr(p_id);
 	if (found) {
-		store_signal(*found, p_cleared, p_owned, p_route);
+		store_signal(*found, p_cleared, p_owned, p_cancel, p_route);
 	}
+}
+
+PackedInt32Array RailTrack::release_candidates() const {
+	PackedInt32Array result;
+	for (int32_t sig : listed) {
+		if (signal_route[sig].empty() || signal_owned[sig] || signal_cancel[sig]) {
+			result.push_back(sig);
+		}
+	}
+	return result;
 }
 
 void RailTrack::set_signal_flags(const String &p_id, bool p_cleared, bool p_owned) {
@@ -305,8 +338,284 @@ int64_t RailTrack::signal_stamp() const {
 		if (signal_owned[sig]) {
 			total += 39083849;
 		}
+		if (signal_cancel[sig]) {
+			total += 7481;
+		}
 	}
 	return (int64_t)total;
+}
+
+void RailTrack::set_sections(const PackedStringArray &p_names, const PackedInt32Array &p_edge_sections, const PackedInt32Array &p_automatic) {
+	section_names = p_names;
+	edge_section.assign(p_edge_sections.ptr(), p_edge_sections.ptr() + p_edge_sections.size());
+	signal_automatic.assign(signal_edge.size(), 0);
+	for (int i = 0; i < p_automatic.size(); i++) {
+		signal_automatic[p_automatic[i]] = 1;
+	}
+	listed.clear();
+	is_listed.assign(signal_edge.size(), 0);
+	edge_claim.assign(edge_a.size(), -1);
+	point_claim.assign(points.size(), -1);
+	point_claimed.clear();
+	section_dir.assign(p_names.size(), 0);
+	section_order.clear();
+	section_claims.assign(p_names.size() * 2, std::vector<int32_t>());
+}
+
+void RailTrack::list_routes(const PackedStringArray &p_signals) {
+	for (int32_t sig : listed) {
+		is_listed[sig] = 0;
+	}
+	listed.clear();
+	for (int i = 0; i < p_signals.size(); i++) {
+		const int32_t *found = signal_index.getptr(p_signals[i]);
+		if (found && !is_listed[*found]) {
+			is_listed[*found] = 1;
+			listed.push_back(*found);
+		}
+	}
+}
+
+void RailTrack::list_route(const String &p_signal) {
+	const int32_t *found = signal_index.getptr(p_signal);
+	if (found && !is_listed[*found]) {
+		is_listed[*found] = 1;
+		listed.push_back(*found);
+	}
+}
+
+void RailTrack::unlist_route(const String &p_signal) {
+	const int32_t *found = signal_index.getptr(p_signal);
+	if (found && is_listed[*found]) {
+		is_listed[*found] = 0;
+		for (size_t i = 0; i < listed.size(); i++) {
+			if (listed[i] == *found) {
+				listed.erase(listed.begin() + i);
+				break;
+			}
+		}
+	}
+}
+
+// RailWorld._route_stamp.
+inline int64_t RailTrack::route_stamp(int32_t p_signal) const {
+	const std::vector<RouteEntry> &route = signal_route[p_signal];
+	if (route.empty()) {
+		return 0;
+	}
+	const int64_t last = route.back().edge >= 0 ? edge_hash[route.back().edge] : 0;
+	return (signal_hash[p_signal] ^ ((int64_t)route.size() * 7919)) + last * 31 + ((int64_t)route[0].dir + 2) * 131;
+}
+
+int64_t RailTrack::rebuild_index(bool p_plain) {
+	for (int32_t edge : claimed) {
+		claims[edge] = 0;
+		edge_claim[edge] = -1;
+	}
+	claimed.clear();
+	for (int32_t point : point_claimed) {
+		point_claim[point] = -1;
+	}
+	point_claimed.clear();
+	for (int32_t section : section_order) {
+		section_dir[section] = 0;
+		section_claims[section * 2].clear();
+		section_claims[section * 2 + 1].clear();
+	}
+	section_order.clear();
+	uint64_t stamp = 0;
+	const size_t count = p_plain ? signal_route.size() : listed.size();
+	for (size_t n = 0; n < count; n++) {
+		const int32_t sig = p_plain ? (int32_t)n : listed[n];
+		const std::vector<RouteEntry> &route = signal_route[sig];
+		if (route.empty()) {
+			continue;
+		}
+		stamp += (uint64_t)route_stamp(sig);
+		for (const RouteEntry &entry : route) {
+			if (entry.edge < 0) {
+				continue;
+			}
+			if (!claims[entry.edge]) {
+				claimed.push_back(entry.edge);
+			}
+			edge_claim[entry.edge] = sig;
+			claims[entry.edge] |= entry.dir > 0 ? 1 : 2;
+			if (entry.point >= 0) {
+				if (point_claim[entry.point] < 0) {
+					point_claimed.push_back(entry.point);
+				}
+				point_claim[entry.point] = sig;
+			}
+			const int32_t section = edge_section[entry.edge];
+			if (section >= 0 && !signal_automatic[sig]) {
+				if (section_dir[section] == 0) {
+					section_order.push_back(section);
+				}
+				section_dir[section] = entry.dir;
+				std::vector<int32_t> &holders = section_claims[section * 2 + (entry.dir > 0 ? 1 : 0)];
+				bool present = false;
+				for (int32_t holder : holders) {
+					if (holder == sig) {
+						present = true;
+						break;
+					}
+				}
+				if (!present) {
+					holders.push_back(sig);
+				}
+			}
+		}
+	}
+	return (int64_t)stamp;
+}
+
+// The lookup in RailWorld.route_reason: the signal holding the edge, else the
+// one holding the point, else -1.
+int RailTrack::claim_conflict(const String &p_edge, const String &p_point) const {
+	const int32_t edge = edge_of(p_edge);
+	if (edge >= 0 && edge_claim[edge] >= 0) {
+		return edge_claim[edge];
+	}
+	if (p_point.is_empty()) {
+		return -1;
+	}
+	const int32_t *point = point_index.getptr(p_point);
+	return point ? point_claim[*point] : -1;
+}
+
+// RailWorld.conflicting_signals, as signal indices in the script's order.
+PackedInt32Array RailTrack::conflicting(const String &p_edge, const String &p_point, int p_dir, const String &p_excluded) const {
+	PackedInt32Array result;
+	const int32_t *excluded_found = signal_index.getptr(p_excluded);
+	const int32_t excluded = excluded_found ? *excluded_found : -1;
+	const int32_t edge = edge_of(p_edge);
+	const int32_t *point = p_point.is_empty() ? nullptr : point_index.getptr(p_point);
+	int32_t first[2] = { edge >= 0 ? edge_claim[edge] : -1, point ? point_claim[*point] : -1 };
+	for (int32_t sig : first) {
+		if (sig >= 0 && sig != excluded && !result.has(sig)) {
+			result.push_back(sig);
+		}
+	}
+	const int32_t section = edge >= 0 ? edge_section[edge] : -1;
+	if (section >= 0) {
+		for (int32_t sig : section_claims[section * 2 + (-p_dir > 0 ? 1 : 0)]) {
+			if (sig != excluded && !result.has(sig)) {
+				result.push_back(sig);
+			}
+		}
+	}
+	return result;
+}
+
+// RailWorld.single_line_directions: the locked direction of every single-line
+// section, from the route index and then from the trains standing on it.
+Dictionary RailTrack::single_line_directions() const {
+	Dictionary result;
+	for (int32_t section : section_order) {
+		result[section_names[section]] = (int64_t)section_dir[section];
+	}
+	for (size_t train = 0; train < train_path.size(); train++) {
+		const std::vector<int32_t> &edges = train_path[train];
+		for (size_t i = 0; i < edges.size(); i++) {
+			const int32_t section = edge_section[edges[i]];
+			if (section >= 0) {
+				result[section_names[section]] = (int64_t)train_dirs[train][i];
+			}
+		}
+	}
+	return result;
+}
+
+void RailTrack::export_index(Dictionary p_edges, Dictionary p_points, Dictionary p_directions, Dictionary p_sections, Dictionary p_section_directions) const {
+	p_edges.clear();
+	p_points.clear();
+	p_directions.clear();
+	p_sections.clear();
+	p_section_directions.clear();
+	for (int32_t edge : claimed) {
+		p_edges[edge_ids[edge]] = signal_ids[edge_claim[edge]];
+		p_directions[edge_ids[edge]] = (int64_t)claims[edge];
+	}
+	for (int32_t point : point_claimed) {
+		p_points[point_ids[point]] = signal_ids[point_claim[point]];
+	}
+	for (int32_t section : section_order) {
+		p_section_directions[section_names[section]] = (int64_t)section_dir[section];
+		for (int side = 0; side < 2; side++) {
+			const std::vector<int32_t> &holders = section_claims[section * 2 + side];
+			if (holders.empty()) {
+				continue;
+			}
+			Dictionary held;
+			for (int32_t sig : holders) {
+				held[signal_ids[sig]] = true;
+			}
+			p_sections[section_names[section] + String(":") + String::num_int64(side ? 1 : -1)] = held;
+		}
+	}
+}
+
+bool RailTrack::index_matches(const Dictionary &p_edges, const Dictionary &p_points, const Dictionary &p_sections, const Dictionary &p_section_directions, const Array &p_listed) const {
+	if ((int64_t)listed.size() != p_listed.size()) {
+		return false;
+	}
+	for (size_t i = 0; i < listed.size(); i++) {
+		const int32_t *found = signal_index.getptr(String(p_listed[(int)i]));
+		if (!found || *found != listed[i]) {
+			return false;
+		}
+	}
+	if ((int64_t)claimed.size() != p_edges.size() || (int64_t)point_claimed.size() != p_points.size() || (int64_t)section_order.size() != p_section_directions.size()) {
+		return false;
+	}
+	const Array edges = p_edges.keys();
+	for (int i = 0; i < edges.size(); i++) {
+		const int32_t edge = edge_of(String(edges[i]));
+		const int32_t *sig = signal_index.getptr(String(p_edges[edges[i]]));
+		if (edge < 0 || !sig || edge_claim[edge] != *sig) {
+			return false;
+		}
+	}
+	const Array held = p_points.keys();
+	for (int i = 0; i < held.size(); i++) {
+		const int32_t *point = point_index.getptr(String(held[i]));
+		const int32_t *sig = signal_index.getptr(String(p_points[held[i]]));
+		if (!point || !sig || point_claim[*point] != *sig) {
+			return false;
+		}
+	}
+	const Array sections = p_section_directions.keys();
+	for (int i = 0; i < sections.size(); i++) {
+		const int32_t section = section_order[i];
+		if (section_names[section] != String(sections[i]) || section_dir[section] != (int)p_section_directions[sections[i]]) {
+			return false;
+		}
+	}
+	int64_t groups = 0;
+	for (size_t slot = 0; slot < section_claims.size(); slot++) {
+		const std::vector<int32_t> &holders = section_claims[slot];
+		if (holders.empty()) {
+			continue;
+		}
+		groups++;
+		const String key = section_names[(int)(slot / 2)] + String(":") + String::num_int64(slot % 2 ? 1 : -1);
+		if (!p_sections.has(key)) {
+			return false;
+		}
+		const Dictionary expected = p_sections[key];
+		const Array ids = expected.keys();
+		if ((int64_t)holders.size() != ids.size()) {
+			return false;
+		}
+		for (size_t i = 0; i < holders.size(); i++) {
+			const int32_t *sig = signal_index.getptr(String(ids[(int)i]));
+			if (!sig || *sig != holders[i]) {
+				return false;
+			}
+		}
+	}
+	return groups == p_sections.size();
 }
 
 // RailWorld._direction_claims, rebuilt when the script rebuilds its route index.
@@ -328,14 +637,16 @@ void RailTrack::rebuild_claims() {
 	}
 }
 
-void RailTrack::convert_path(const Array &p_path, std::vector<int32_t> &r_edges) const {
+void RailTrack::convert_path(const Array &p_path, std::vector<int32_t> &r_edges, std::vector<int8_t> &r_dirs) const {
 	r_edges.clear();
+	r_dirs.clear();
 	const Keys &k = keys();
 	for (int i = 0; i < p_path.size(); i++) {
 		const Dictionary segment = p_path[i];
 		const int32_t edge = edge_of(String(segment[k.edge]));
 		if (edge >= 0) {
 			r_edges.push_back(edge);
+			r_dirs.push_back((int8_t)(int)segment[k.dir]);
 		}
 	}
 }
@@ -346,15 +657,21 @@ void RailTrack::sync_trains(const Array &p_trains) {
 	std::fill(occupant.begin(), occupant.end(), -1);
 	train_index.clear();
 	train_path.resize(p_trains.size());
+	train_dirs.resize(p_trains.size());
+	train_head.assign(p_trains.size(), 0.0);
+	train_length.assign(p_trains.size(), 0.0);
 	const Keys &k = keys();
 	for (int i = 0; i < p_trains.size(); i++) {
 		Object *train = p_trains[i];
 		train_path[i].clear();
+		train_dirs[i].clear();
 		if (train == nullptr) {
 			continue;
 		}
 		train_index.insert(String(train->get(k.train_id)), i);
-		convert_path(train->get(k.path), train_path[i]);
+		convert_path(train->get(k.path), train_path[i], train_dirs[i]);
+		train_head[i] = train->get(k.head_s);
+		train_length[i] = train->get(k.length);
 		for (int32_t edge : train_path[i]) {
 			occupant[edge] = i;
 		}
@@ -363,10 +680,11 @@ void RailTrack::sync_trains(const Array &p_trains) {
 
 // The occupancy update in RailWorld.step after a train moved: free the edges it
 // held, then take every edge it is on now.
-void RailTrack::move_train(int p_train, const Array &p_path) {
+void RailTrack::move_train(int p_train, const Array &p_path, double p_head_s) {
 	if (p_train < 0 || (size_t)p_train >= train_path.size()) {
 		return;
 	}
+	train_head[p_train] = p_head_s;
 	std::vector<int32_t> &held = train_path[p_train];
 	for (int32_t edge : held) {
 		if (occupant[edge] == p_train) {
@@ -381,11 +699,58 @@ void RailTrack::move_train(int p_train, const Array &p_path) {
 		same = edge_of(String(head[keys().edge])) == held[0];
 	}
 	if (!same) {
-		convert_path(p_path, held);
+		convert_path(p_path, held, train_dirs[p_train]);
 	}
 	for (int32_t edge : held) {
 		occupant[edge] = p_train;
 	}
+}
+
+// RailWorld._train_near_switch: does any part of the train stand inside the
+// clearance zone of the point?
+bool RailTrack::near_point(int32_t p_train, int32_t p_point) const {
+	const std::vector<int32_t> &edges = train_path[p_train];
+	const std::vector<int8_t> &dirs = train_dirs[p_train];
+	const int32_t node = points[p_point].node;
+	const double zone = points[p_point].clearance;
+	const double head = train_head[p_train];
+	double remaining = train_length[p_train];
+	for (size_t i = 0; i < edges.size(); i++) {
+		const int32_t edge = edges[i];
+		const int32_t dir = dirs[i];
+		const double start = i == 0 ? head : exit_s(edge, dir);
+		const double available = i == 0 ? absf(head - entry_s(edge, dir)) : edge_length[edge];
+		const double covered = minf(remaining, available);
+		const double end = start - dir * covered;
+		if ((edge_a[edge] == node && minf(start, end) < zone) || (edge_b[edge] == node && maxf(start, end) > edge_length[edge] - zone)) {
+			return true;
+		}
+		remaining -= covered;
+	}
+	return false;
+}
+
+int RailTrack::train_near_point(const String &p_train, const String &p_point) const {
+	const int32_t *train = train_index.getptr(p_train);
+	const int32_t *point = point_index.getptr(p_point);
+	if (!train || !point) {
+		return -1;
+	}
+	return near_point(*train, *point) ? 1 : 0;
+}
+
+PackedInt32Array RailTrack::trains_near_point(const String &p_point) const {
+	PackedInt32Array result;
+	const int32_t *point = point_index.getptr(p_point);
+	if (!point) {
+		return result;
+	}
+	for (size_t train = 0; train < train_path.size(); train++) {
+		if (near_point((int32_t)train, *point)) {
+			result.push_back((int32_t)train);
+		}
+	}
+	return result;
 }
 
 // --- walks -------------------------------------------------------------------
@@ -698,7 +1063,7 @@ bool RailTrack::signals_match(const Dictionary &p_signals) const {
 		}
 		with_route++;
 		const String owner = sig.get(k.owner, k.empty);
-		if ((bool)sig.get(k.cleared, false) != (bool)signal_cleared[*found] || !owner.is_empty() != (bool)signal_owned[*found]) {
+		if ((bool)sig.get(k.cleared, false) != (bool)signal_cleared[*found] || !owner.is_empty() != (bool)signal_owned[*found] || (bool)sig.get(k.cancel, false) != (bool)signal_cancel[*found]) {
 			return false;
 		}
 		for (int n = 0; n < route.size(); n++) {
