@@ -13,7 +13,11 @@ signal lhb_requested
 signal result_message(result: Dictionary, success: String)
 signal open_changed(value: bool)
 const UI := preload("res://game/dispatch_theme.gd")
-const Map := preload("res://game/dispatch_canvas.gd")
+const Map := preload("res://game/dispatch_plan_map.gd")
+## The view last chosen, kept for the session: the map in plan, or the straightened diagram.
+static var plan_view := true
+## And whether that map is turned to run with the line rather than north up.
+static var turned_view := false
 const TimetableView := preload("res://game/timetable_view.gd")
 const Clock := preload("res://sim/world_clock.gd")
 var world: RailWorld
@@ -43,6 +47,9 @@ var _objective: Label
 var _restart: Button
 var _timetable
 var _table_button: Button
+var _plan_button: Button
+var _turn_button: Button
+var _diagram_button: Button
 var _auto_button: Button
 var _hold_button: Button
 var _station_picker: OptionButton
@@ -175,13 +182,22 @@ func _build_center(parent: Node) -> void:
 	UI.button(tools,"Locate",func():_map.focus_train(inspected_train);_map.grab_focus()).size_flags_horizontal=Control.SIZE_SHRINK_CENTER
 	_follow_button=UI.button(tools,"Follow  [Y]",toggle_follow);_follow_button.toggle_mode=true
 	_follow_button.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	_turn_button=UI.button(tools,"Turn",func():
+		turned_view=not turned_view;_map.set_turned(turned_view);_mark_view();_map.grab_focus())
+	_turn_button.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	_turn_button.tooltip_text="Turn the map so the line runs across the desk, or back to north up"
 	_zoom=UI.label(tools,"",12,UI.MUTED)
 	var views:=HBoxContainer.new();parent.add_child(views)
-	UI.button(views,"Track diagram",func():show_timetable(false))
+	_plan_button=UI.button(views,"Map",func():show_plan(true))
+	_plan_button.tooltip_text="North up, on the true alignment: every curve and junction as it lies"
+	_diagram_button=UI.button(views,"Track diagram",func():show_plan(false))
+	_diagram_button.tooltip_text="The railway straightened out, with station tracks drawn large"
 	_table_button=UI.button(views,"Service timetable  M",func():show_timetable(not timetable_open))
 	UI.button(views,"Visit yard",func():
 		if _map.focus_index>=0:station_view_requested.emit(_map.focus_index))
-	_map=Map.new();_map.world=world;_map.inspected_train=inspected_train;_map.player_train=selected_train;parent.add_child(_map)
+	_map=Map.new();_map.world=world;_map.inspected_train=inspected_train;_map.player_train=selected_train
+	_map.geographic=plan_view;_map.turned=turned_view;parent.add_child(_map)
+	_mark_view()
 	_map.signal_selected.connect(func(id):select_signal(id))
 	_map.destination_selected.connect(_select_destination)
 	_map.train_selected.connect(inspect_train)
@@ -396,6 +412,24 @@ func show_timetable(value: bool) -> void:
 	if not _root.visible:set_open(true)
 	_map.visible=not value;_timetable.visible=value
 	if value:_timetable.refresh(inspected_train)
+	_mark_view()
+
+## The map in plan (true) or the straightened track diagram (false).
+func show_plan(value: bool) -> void:
+	plan_view=value and _map.mappable()
+	_map.set_geographic(plan_view)
+	show_timetable(false);_map.grab_focus()
+
+func _mark_view() -> void:
+	if _plan_button==null or _map==null:return
+	_plan_button.visible=_map.mappable()
+	_turn_button.visible=_map.mappable() and _map.geographic and not timetable_open
+	_turn_button.text="North up" if _map.turned else "Turn"
+	var shown:={_plan_button:not timetable_open and _map.geographic,_diagram_button:not timetable_open and not _map.geographic,_table_button:timetable_open}
+	for button: Button in shown:
+		if button==null:continue
+		button.add_theme_color_override("font_color",UI.MINT if shown[button] else UI.TEXT)
+		button.add_theme_color_override("font_hover_color",UI.MINT if shown[button] else UI.TEXT)
 
 func pickers() -> Array:
 	return [_source,_exit,_station_picker,_platform]
