@@ -7,6 +7,7 @@ param(
     [switch]$Quick,
     [switch]$SavedGraphics,
     [switch]$Fullscreen,
+    [string]$Only='',
     [ValidatePattern('^\d\d:\d\d$')][string]$DayClock='08:00',
     [switch]$SkipHardware,
     [ValidateSet('','inventory','counters')][string]$Collector='',
@@ -207,6 +208,8 @@ try {
             $arguments+=@('--','--benchmark',('"--benchmark-output='+$output.Replace('\','/')+'"'))
             # The benchmark runs inside the shipped operating day from this prepared time.
             $arguments+="--benchmark-day=$DayClock"
+            # -Only ERS,SRR measures just those stations (no cab stretch, no fast-forward).
+            if ($Only) { $arguments+="--benchmark-only=$Only" }
             if ($Quick) { $arguments+='--benchmark-quick' }
             if ($SavedGraphics) { $arguments+='--benchmark-saved-graphics' }
             Write-BenchmarkStatus "Running $label. Leave the game focused; it controls the cameras and exits automatically."
