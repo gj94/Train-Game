@@ -24,7 +24,9 @@ Fresh launches open Home, with journeys, saved games, time exploration and setti
 Only one operating day ships: Kerala Overtakes (218 services on both lines,
 Predictive V2 dispatcher); the service browser defaults to K1. The map has two
 lines since R71: the coast line and Ernakulam–Kottayam–Kayamkulam
-(`docs/kottayam-line.md`); `Kerala.branch_lines = false` builds the coast alone. Every platform at a double-line
+(`docs/kottayam-line.md`); `Kerala.branch_lines = false` builds the coast alone. Since R72 the
+fleet includes the gj94 passenger stock (`docs/passenger-stock.md`); a timetabled train can be
+`booked` as another family and then runs to that family's performance. Every platform at a double-line
 station is reachable from both lines through station crossovers
 (`docs/station-crossovers.md`). Prepared service departures and the
 five-minute baseline browser are described in `docs/service-selection.md`.
