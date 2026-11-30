@@ -12,8 +12,10 @@ On the 7840HS PC, CPU simulation only (headless), from R77 (`route/lines-and-kot
 
   The mirror was live for both whole runs. Compared with
   `tools/native/railcore/compare-day.py` (new: every call time of every service, the audit
-  headline figures and, given the two logs, the ten-minute marks). Wall time: see the line
-  added below when the script run alongside finishes.
+  headline figures and, given the two logs, the ten-minute marks). Wall time, the three runs
+  side by side on eight cores with other work: native normal 84.5 min, native delayed
+  83.7 min, script normal 127.5 min, so the day runs 1.51 times as fast with the native
+  core. The script run on R77 equals the native one at every call time and mark too.
 - **Phase 3, dispatcher profiled at function level first.** With Phases 1 and 2 on, the
   once-a-second cycle was about 45 of 105 ms per simulated second (inclusive, timers on).
   About 20 ms of it was one routine, `dispatch_forecast.arrival` (reached through
