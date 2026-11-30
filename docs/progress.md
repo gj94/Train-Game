@@ -37,6 +37,16 @@ build record: `docs/builds.md`. **Not pushed** (R77 is the backup's tip).
   is silver". Model data checked with `tools/inspect_body_sides.gd`: body skin materials are
   the same on both sides of the chair car and the driving car (blue, white, window band).
   Not yet checked: surface directions per side, and pictures of both sides in the same light.
+- **From the 7840HS agent (fetched 23:45, not merged here):** `native/phase3` at b1e58fa7.
+  (1) R77's open item is closed: a full day with the native core on, normal and K1 +10 min,
+  256 of 256, zero events, and all 8,238 recorded call times equal the shipped audits.
+  (2) Phase 3 so far: arrival forecast legs and stop-distance solves native; six hash pairs
+  equal the R77 references; 1120 tests off, on and verify; mean 2 s call about 1.9 to 2.1
+  times faster than script (indicative, machine shared). Its quiet Phase 2 figures:
+  fast-forward x11-13 → x16-20 on that PC. (3) `job3/dispatch-spread` at 445a5e98: the
+  dispatcher cycle spread over slices, ported onto R77; changes results, no full-day replay
+  reported yet. Merging Phase 3 here means the R77 procedure again (proofs on this PC,
+  fingerprints re-recorded, library rebuilt, fast-forward measured on screen).
 - **To playtest (R78):** start a journey; jump to Ernakulam and Shoranur and skip time
   (shorter loading screen, no freezes as trains appear); a WAP-7 and an LHB train appearing
   while driving; walk through an LHB train and a Vande Bharat (doors, gangways); stations
