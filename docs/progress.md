@@ -58,6 +58,11 @@
   `perf/kozhikode-speed` to the private backup; a filtered code-only copy to the public
   repo (local 984edb6d = remote 531396d0). `docs/native-core-brief.md` on `native/railcore`
   is the task for the second PC.
+- **R73 benchmarked at a verified 3840x2160** (`docs/benchmark-2026-11-30.md`): GPU-limited
+  at 46-62 fps on the High baseline (8x MSAA); Ernakulam live is CPU-limited at 33 fps
+  (train audio control 7.2 ms a frame); fast-forward tops out at about x7 and drops to
+  7 fps while trying. The launcher gained `-Fullscreen`, which a true 4K run needs (the
+  R73 package's copy does not have it).
 - **Next (user to confirm the split between the two PCs):** on-screen 4K benchmark of R73;
   benchmark on the Home screen with a results screen and true fullscreen; UI overhaul;
   the Cherthala-Vayalar swap; remaining hitch sources; fast-forward wiring; native core.
