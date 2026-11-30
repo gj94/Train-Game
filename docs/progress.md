@@ -10,7 +10,9 @@ the sound checked first, and has not yet said to push R75 or R76.
   passes. Parallel suite after the merge: 1120 passed.
 - **Native stays off in the package.** `tools/native/railcore/.gdignore` keeps the extension
   out of the project's extension list (the library is not built here, and a missing library
-  is an export error); `sim/native_core.gd` still loads it on request. To switch it on:
+  is an export error). `sim/native_core.gd` loads it by path on request, which should still
+  work with the folder ignored, but that is **not verified here** (no library on this PC):
+  check it when the DLL is first built here. To switch it on:
   its full-day run must pass on the 7840HS, then build the DLL here and ship it.
 - **Ernakulam, live traffic, 4K fullscreen:** median 20.6 ms (49 fps), p99 42.9 ms, GPU 14.8 ms;
   R75 29.6 ms (34 fps), R73 30.4 ms (33 fps). The same view with traffic frozen: 15.8 ms.
