@@ -56,7 +56,9 @@ build record: `docs/builds.md`. **Not pushed** (R77 is the backup's tip).
   ticks a frame once a frame passes 16.7 ms, the player's own train sound, and train
   presentation. Needs a measured run while riding at speed (the benchmark's per-frame
   columns give the breakdown; its cab stretch is the nearest existing case), with the
-  screen free. Do not start it while the game is running.
+  screen free. Do not start it while the game is running. The user saved the spot in
+  **save slot 5** to reproduce it. The game itself was on the P cores (two of them at about
+  4.6 GHz, efficiency cores idle), so this is not the slow-core problem.
 - **To playtest (R78):** start a journey; jump to Ernakulam and Shoranur and skip time
   (shorter loading screen, no freezes as trains appear); a WAP-7 and an LHB train appearing
   while driving; walk through an LHB train and a Vande Bharat (doors, gangways); stations
