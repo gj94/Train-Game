@@ -1025,6 +1025,10 @@ func _decide_rarely(t: Train, stop_at: float, station_distance: float) -> bool:
 ## set later. Actual movement still follows only dispatcher-set points.
 func _stop_distance(edge: String, dir: int, from_s: float, stop: Dictionary, visited: Array) -> float:
 	if _route_distances == null: _route_distances = preload("res://sim/route_distances.gd").new(graph)
+	# Native: the mirror solves new stops while it is live; the cache, its
+	# keys and its eviction stay the script's, so the answers keep one history.
+	_route_distances.mirror=_core
+	_route_distances.mirror_live=_native_live
 	return _route_distances.distance(edge,dir,from_s,stop)
 
 
