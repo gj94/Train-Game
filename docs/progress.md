@@ -27,7 +27,19 @@
   takes 6.1 ms; those, not sound, hold the frame near 30 ms. `Benchmark.ps1 -Only ERS`
   measures just that station (the option is in source and a staging build, not in the R75
   folder in D:/Games).
-- Parallel suite 1120 pass. R75 built and copied to D:/Games; nothing pushed since R74.
+- **After R75 (local commits, not built into D:/Games yet): Ernakulam live 34 -> 46 fps.**
+  The benchmark gained `-Only ERS` and a breakdown of train presentation. It showed 3.4 of
+  the 5.7 ms going to the body-sway model for all five trains in view and 2.1 ms to posing.
+  Sway is now worked out only for the player's train and trains within 120 m of the camera
+  (`RIDE_RANGE`, `ride_shown`); trains standing still for 3 s are not re-posed. Verified
+  3840x2160, same camera: 21.7 ms median against 29.6 (R75) and 30.4 (R73); frames carrying
+  a single simulation tick 64% against 28% and 20%. Not yet looked at on screen.
+- **Native branch integrated locally** (`integrate/native` in `.local/wt-r72c`: R75 + the
+  7840HS agent's `native/railcore` + passenger index + driver window). With native off its
+  whole-world hash equals R75's at 08:00, 13:00 and 18:00 at audit step size
+  (60d26068, ddba0519, 5f172350), which are also the other agent's native-on hashes. So the
+  day's proof can be re-recorded rather than replayed. Not built, not pushed.
+- Parallel suite 1120 pass at R75. R75 built and copied to D:/Games; nothing pushed since R74.
 - **Playtest R75:** `docs/r75-release-notes.md` -> What to test.
 
 ## 30 November 2026 - R74: the driver's view in every cab
