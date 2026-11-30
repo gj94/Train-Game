@@ -21,13 +21,10 @@ Full design: `docs/design-brief.md`. Current state: `docs/progress.md`.
 - PowerShell execution policy blocks `npm.ps1`/`npx.ps1`; call `npm.cmd` / `npx.cmd` instead.
 
 Fresh launches open Home, with journeys, saved games, time exploration and settings.
-Only one operating day ships: Kerala Overtakes (256 services,
+Only one operating day ships: Kerala Overtakes (218 services on both lines,
 Predictive V2 dispatcher); the service browser defaults to K1. The map has two
 lines since R71: the coast line and Ernakulam–Kottayam–Kayamkulam
-(`docs/kottayam-line.md`); `Kerala.branch_lines = false` builds the coast alone.
-Since R73 the coast line continues north of Ernakulam to Kozhikode on the same
-chainage axis, below zero (`docs/kozhikode-line.md`); Kozhikode is `w.stations[0]`
-and `Kerala.north_line = false` builds the R72 map. Since R72 the
+(`docs/kottayam-line.md`); `Kerala.branch_lines = false` builds the coast alone. Since R72 the
 fleet includes the gj94 passenger stock (`docs/passenger-stock.md`); a timetabled train can be
 `booked` as another family and then runs to that family's performance. Every platform at a double-line
 station is reachable from both lines through station crossovers

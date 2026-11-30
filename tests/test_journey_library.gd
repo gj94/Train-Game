@@ -9,12 +9,11 @@ func test_queries_combine_train_and_calling_stations_without_changing_source():
 	return library.accepts(service,"standard","ICF alappuzha") and library.accepts(service,"standard","WAP-7 + ICF") and not library.accepts(service,"standard","ICF Chennai") and service==original
 
 func test_full_route_requires_both_termini_in_either_direction():
-	# The whole main line runs from Kozhikode since the map was continued north.
 	var library:=Library.new();library.through_only=true
-	var service:=row();service.origin="Kozhikode";var ok:=library.accepts(service,"standard","")
-	service.origin="Nagercoil Junction";service.destination="Kozhikode"
+	var service:=row();var ok:=library.accepts(service,"standard","")
+	service.origin="Nagercoil Junction";service.destination="Ernakulam Junction"
 	ok=ok and library.accepts(service,"standard","")
-	service.destination="Ernakulam Junction"
+	service.destination="Ernakulam Town"
 	return ok and not library.accepts(service,"standard","")
 
 func test_favourites_keep_operating_days_separate_and_combine_filters():
@@ -59,10 +58,10 @@ func test_preferences_keep_all_registered_operating_days_separate():
 func test_full_route_includes_boundary_workings_covering_both_map_termini():
 	var library:=Library.new();library.through_only=true
 	var service:=row("M061")
-	service.origin="Enters railway north of CLT";service.destination="Continues south beyond NCJ"
-	service.calls=[{name=service.origin,boundary="entry"},{name="Kozhikode"},{name="Ernakulam Junction"},{name="Thiruvananthapuram Central"},{name="Nagercoil Junction"},{name=service.destination,boundary="exit"}]
+	service.origin="Enters railway north of ERS";service.destination="Continues south beyond NCJ"
+	service.calls=[{name=service.origin,boundary="entry"},{name="Ernakulam Junction"},{name="Thiruvananthapuram Central"},{name="Nagercoil Junction"},{name=service.destination,boundary="exit"}]
 	var original:=service.duplicate(true)
 	if not library.accepts(service,"network",""):return "Full-corridor through working was hidden"
 	if service!=original:return "Browsing mutated source metadata"
-	service.calls.remove_at(4);service.destination="Thiruvananthapuram Central"
+	service.calls.remove_at(3);service.destination="Thiruvananthapuram Central"
 	return not library.accepts(service,"network","")

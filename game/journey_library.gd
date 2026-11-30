@@ -78,7 +78,4 @@ static func covers_full_route(row: Dictionary) -> bool:
 	var names: Array=[row.get("origin",""),row.get("destination","")]
 	for call in row.get("calls",[]):
 		if not call.has("boundary"):names.append(call.get("name",""))
-	# The whole main line: from Kozhikode since the map was continued north.
-	var layout=preload("res://sim/layouts/kerala_coast.gd")
-	var north_end: String="Kozhikode" if layout.branch_lines and layout.north_line else "Ernakulam Junction"
-	return north_end in names and "Nagercoil Junction" in names
+	return "Ernakulam Junction" in names and "Nagercoil Junction" in names

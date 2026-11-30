@@ -61,6 +61,19 @@ var _cache_occupancy := false
 var _active_trains: Array = []
 var _route_signals := {}
 var _claims_dirty := true
+## The route index is rebuilt only when a route changed. `_claims_stamp` is a
+## fingerprint of every locked route as it stood when the index was built; a
+## step that finds the same fingerprint keeps the index. `_route_order_plain`
+## is false while routes set during a step sit at the end of `_route_signals`:
+## the next step puts them back in signal order first, exactly as a full
+## rebuild every step used to.
+var _claims_stamp := -1
+var _route_order_plain := false
+## Test aid: compare the kept index with a fresh one at every use.
+static var verify_route_index := false
+static var route_index_mismatches := 0
+static var route_index_rebuilds := 0
+static var route_index_kept := 0
 var _edge_claims := {}
 var _point_claims := {}
 var _direction_claims := {}
@@ -155,10 +168,15 @@ func set_timetable(train_id: String, definition: Dictionary) -> Dictionary:
 
 ## edge id -> train id, for every occupied edge.
 func _index_route_claims() -> void:
-	if _cache_occupancy and not _claims_dirty: return
+	if _cache_occupancy and not _claims_dirty:
+		if verify_route_index:_verify_route_index()
+		return
 	_edge_claims.clear();_point_claims.clear();_direction_claims.clear();_section_claims.clear();_section_directions.clear()
 	_ensure_automatic_index()
+	var stamp := 0
+	route_index_rebuilds += 1
 	for sig in routed_signals():
+		stamp += _route_stamp(sig)
 		for road in sig.route:
 			_edge_claims[road.edge]=sig.id
 			if road.switch!="": _point_claims[road.switch]=sig.id
@@ -170,6 +188,34 @@ func _index_route_claims() -> void:
 				if not _section_claims.has(key):_section_claims[key]={}
 				_section_claims[key][sig.id]=true
 	_claims_dirty=false
+	_claims_stamp=stamp
+
+
+## One locked route's share of the fingerprint: which signal, how many
+## sections, where it ends. Order-free, so any listing of the routes agrees.
+func _route_stamp(sig: Dictionary) -> int:
+	var route: Array = sig.route
+	if route.is_empty():return 0
+	return (str(sig.id).hash() ^ (route.size() * 7919)) + str(route[-1].edge).hash() * 31 + (int(route[0].dir) + 2) * 131
+
+
+func _verify_route_index() -> void:
+	var edges := {}; var points := {}; var directions := {}; var sections := {}; var section_directions := {}
+	for sig in signals.values():
+		if sig.route.is_empty():continue
+		for road in sig.route:
+			edges[road.edge]=sig.id
+			if road.switch!="": points[road.switch]=sig.id
+			directions[road.edge]=int(directions.get(road.edge,0)) | (1 if road.dir>0 else 2)
+			var section: String=single_line_sections.get(road.edge,"")
+			if not section.is_empty() and not _automatic_set.has(sig.id):
+				section_directions[section]=road.dir
+				var key: String=section+":"+str(road.dir)
+				if not sections.has(key):sections[key]={}
+				sections[key][sig.id]=true
+	if edges!=_edge_claims or points!=_point_claims or directions!=_direction_claims or section_directions!=_section_directions or sections!=_section_claims or var_to_str(sections)!=var_to_str(_section_claims):
+		route_index_mismatches += 1
+		push_error("Route index differs from a fresh one at %.2f s" % time)
 
 
 func conflicting_signals(entry: Dictionary, excluded: String) -> Array:
@@ -516,7 +562,10 @@ func set_route(sig_id: String, destination: String) -> Dictionary:
 	sig.owner = ""
 	sig.cancel_pending = false
 	sig.cleared = true
-	if _cache_occupancy: _route_signals[sig_id] = sig
+	if _cache_occupancy:
+		# A newly locked route joins the end of the list for the rest of this step.
+		if not _route_signals.has(sig_id):_route_order_plain=false
+		_route_signals[sig_id] = sig
 	_claims_dirty=true
 	return {ok = true, reason = ""}
 
@@ -569,10 +618,21 @@ func step(dt: float) -> void:
 	# the preceding train's updated occupancy before it is allowed to move.
 	_active_trains = active_trains()
 	_cached_occupancy = occupancy()
-	_route_signals.clear()
-	_claims_dirty=true
+	# Was any route changed since the index was built, by the world or behind
+	# its back (a test, a restored save)? Only then list and index them again.
+	var route_stamp := 0; var routed := 0
 	for sig in signals.values():
-		if not sig.route.is_empty(): _route_signals[sig.id] = sig
+		if sig.route.is_empty():continue
+		routed += 1
+		route_stamp += _route_stamp(sig)
+	if _claims_dirty or not _route_order_plain or route_stamp != _claims_stamp or routed != _route_signals.size():
+		_route_signals.clear()
+		_claims_dirty=true
+		for sig in signals.values():
+			if not sig.route.is_empty(): _route_signals[sig.id] = sig
+		_route_order_plain=true
+	else:
+		route_index_kept += 1
 	_cache_occupancy = true
 	var remaining := maxf(dt, 0.0)
 	while remaining > 0.000001:

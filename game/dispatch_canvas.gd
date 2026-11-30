@@ -221,7 +221,7 @@ func _draw() -> void:
 		var p:=_p(_d(st.get("s",st.origin.x)))
 		if p.x<0 or p.x>size.x:continue
 		if span>18000 and not st.get("major",true):continue
-		if span>100000 and not st.code in ["CLT","SRR","TCR","ERS","ALLP","QLN","TVC","NCJ","KTYM"]:continue
+		if span>100000 and not st.code in ["ERS","ALLP","QLN","TVC","NCJ","KTYM"]:continue
 		var caption: String=st.get("display_code",st.code) if span>18000 else st.name
 		var width: float=ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
 		var x:=clampf(p.x-width*.5,8,maxf(8,size.x-width-8))

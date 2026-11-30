@@ -16,9 +16,6 @@ export async function verifyRoadSurfaces(root, data, contextPath) {
   // Second line (R71): its own tile folder, same rule.
   const inlandNames = (await readdir(join(root, 'data/routes/kerala_inland/tiles'))).filter(n => n.endsWith('.json')).sort();
   assert.equal(sha(inlandNames.join('\n')), data.inland_tile_names_sha256, 'Inland scenery tile inventory changed. Regenerate road surfaces.');
-  // Line north of Ernakulam (R73).
-  const northNames = (await readdir(join(root, 'data/routes/kerala_north/tiles'))).filter(n => n.endsWith('.json')).sort();
-  assert.equal(sha(northNames.join('\n')), data.north_tile_names_sha256, 'Northern scenery tile inventory changed. Regenerate road surfaces.');
   const context = await readFile(contextPath);
   assert.equal(sha(normalized(context, contextPath)), data.context_sha256, 'Rendered railway/precinct geometry changed. Regenerate road surfaces.');
   for (const [path, hash] of Object.entries(data.inputs)) {
