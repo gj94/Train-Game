@@ -387,6 +387,7 @@ static func _route_km(chainage: float) -> String:
 	if layout.branch_lines:
 		var line: Dictionary=layout.merged().line
 		if chainage>=float(line.base)-20000.0:return "Kottayam line km %.1f" % ((chainage-float(line.base)+float(line.km_offset))/1000.0)
+	if chainage<0.0:return "%.1f km north of Ernakulam" % (-chainage/1000.0)
 	return "route km %.1f" % (chainage/1000.0)
 
 func _saved_entries() -> Array:
