@@ -174,7 +174,13 @@ static func _seen(w: RailWorld,x: float,from: float) -> float:
 
 func choice(w: RailWorld,t: Train,other: Train,st: Dictionary) -> int:
 	# -1 Classic fallback; 0 do not detain here; 1 planned pass here.
-	var p:=plan(w,t)
+	return choice_from(plan(w,t),other,st)
+
+## choice() for a plan already looked up. plan(w,t) checks the plan against the
+## whole railway each time (valid(): every active train), and a caller that asks
+## about many `other` trains in one pass, with nothing changing in between, gets
+## the same plan every time (priority_dispatch.conflict, fast path).
+func choice_from(p: Dictionary,other: Train,st: Dictionary) -> int:
 	if p.is_empty() or other.id not in p.get("participants",[p.other]):return -1
 	if p.get("action","pass")=="follow" and (p.chainage-st.s)*p.direction>=0:return 0
 	if st.code==p.station:return 1 if other.id==p.other else 0

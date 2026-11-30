@@ -10,12 +10,30 @@ static func blockers(w, signal_id: String, option: Dictionary) -> Array:
 		if occupancy.has(entry.edge):
 			_add(result, seen, occupancy[entry.edge], "occupied", entry.edge)
 		var section: String = w.single_line_sections.get(entry.edge, "")
-		for t: Train in w.active_trains():
-			if not section.is_empty() and t.path.any(func(p): return w.single_line_sections.get(p.edge, "") == section and p.dir != entry.dir):
-				_add(result, seen, t.id, "single_line", section)
-			if entry.switch != "" and w._train_near_switch(t, entry.switch):
-				if not w._train_waiting_before_point(t,entry.switch,signal_id):
-					_add(result, seen, t.id, "point_clearance", entry.switch)
+		if w.native_live():
+			# Fast path: the mirror names the trains inside this point's clearance
+			# zone in one call. Off a single line with none near, no train can add
+			# a row, so the pass over every train is skipped; otherwise the same
+			# pass in the same order, asking the list instead of each train.
+			var trains: Array = w.active_trains()
+			var near: PackedInt32Array = w._core.trains_near_point(entry.switch) if entry.switch != "" else PackedInt32Array()
+			if RailWorld.verify_native and entry.switch != "":
+				w._native_verify_near(entry.switch, near)
+			if not section.is_empty() or not near.is_empty():
+				for index in trains.size():
+					var t: Train = trains[index]
+					if not section.is_empty() and t.path.any(func(p): return w.single_line_sections.get(p.edge, "") == section and p.dir != entry.dir):
+						_add(result, seen, t.id, "single_line", section)
+					if near.has(index):
+						if not w._train_waiting_before_point(t,entry.switch,signal_id):
+							_add(result, seen, t.id, "point_clearance", entry.switch)
+		else:
+			for t: Train in w.active_trains():
+				if not section.is_empty() and t.path.any(func(p): return w.single_line_sections.get(p.edge, "") == section and p.dir != entry.dir):
+					_add(result, seen, t.id, "single_line", section)
+				if entry.switch != "" and w._train_near_switch(t, entry.switch):
+					if not w._train_waiting_before_point(t,entry.switch,signal_id):
+						_add(result, seen, t.id, "point_clearance", entry.switch)
 		for sig in w.conflicting_signals(entry,signal_id):
 			var owner: String = sig.owner
 			if owner.is_empty():
