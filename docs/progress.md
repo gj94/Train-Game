@@ -1,3 +1,47 @@
+## 1 December 2026 - Job A candidate day with the hold-policy rule: delayed day still over 40 minutes; stopped (branch `job-a/candidate-day`)
+On the 7840HS PC. Branch = R79 + the spread dispatcher cycle + rule `overtake_road` (on) +
+rule `unblocker` (off). The decision was option 1 only; the stop condition applies, so
+nothing further was tried.
+- **Rule** (`priority_dispatch.update`, `overtaker_has_road`): an overtake hold is dropped
+  while the overtaker, still on its way, has no road to be received on at that station (not
+  occupied, not promised, not locked in a route for another train). Holds were already
+  refused on this ground when made; one made while a road was free was kept after the
+  station filled. Fixture test from the replayed Cherthala case,
+  `tests/test_overtake_needs_road.gd` (M064 held on road 1, L078 and M009 on roads 3 and 2,
+  V006 on the line from Tiruvizha): 5 pass, including the hold kept with the rule off.
+- **Candidate days** (native on, no snapshots):
+
+  | Day | Finished | Events | Longest wait | Target |
+  |---|---|---|---|---|
+  | Normal | 256 of 256 | 0 | 30.8 min (L076 and L078 at Cherthala) | met |
+  | K1 +10 min | 256 of 256 | 0 | 51.8 min (L078 at Cherthala) | **not met** |
+
+- **What the rule did:** M064's wait at Cherthala fell from 63.0 to 35.0 min. With its
+  hold dropped it took the Vayalar road M009 freed and left at about 15:58, ahead of L078.
+- **What the replay shows for the 51.8 minutes** (L078, a passenger train, Cherthala road 3,
+  arrived about 15:26): held for a crossing with L071 (15:30); no road at Vayalar, both
+  held by L057 and M009 (15:35 to 15:45); held for V006 to overtake (15:50; V006 is received
+  on road 1 at 16:05 once M064 has gone, so this hold is a real overtake and the rule
+  rightly leaves it); held for S030 to overtake (16:10); single line locked by L057 coming
+  the other way (16:15); held until L057 clears the escape approach (16:20); leaves about
+  16:22. The wait moved from the express to the passenger train beside it: three
+  successive legitimate reasons (a crossing, two overtakes, a crossing), each allowed by
+  the passenger category's long hold budget.
+- **Worst steps** (six simulated minutes of 1/30 s steps, native on, forecasts on worker
+  threads as in the game; 08:00 / 13:00 / 18:00):
+
+  | Build | 99th percentile | 99.9th | Steps over 20 ms | Mean |
+  |---|---|---|---|---|
+  | R79 | 22.1 / 24.3 / 21.0 ms | 32 / 38 / 29 ms | 173 / 216 / 133 | 2.72 / 2.79 / 2.56 ms |
+  | This candidate (results change) | 11.2 / 13.2 / 11.9 | 14 / 17 / 16 | 2 / 5 / 4 | 2.66 / 2.76 / 2.62 |
+  | `native/phase4` (identical results) | 14.3 / 15.4 / 14.2 | 21 / 22 / 20 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
+
+- **For the decision:** `native/phase4` shortens the once-a-second step by about a third
+  with no change in results and no re-recorded day; this candidate shortens it by about
+  half but changes the day and misses the 40-minute target on the delayed day. The two are
+  independent and could be combined. Option 2 (releasing holds at one station in category
+  order) was not tried.
+
 ## 1 December 2026 - Job A candidate day: the Cherthala-Vayalar rule does not remove the 63 minute wait (branch `job-a/candidate-day`)
 On the 7840HS PC. Branch = R79 + the spread dispatcher cycle (937c7671) + the rule below,
 which is **switched off** (`dispatcher().rules.unblocker = false`). Stopped here as
