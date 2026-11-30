@@ -6,7 +6,6 @@ var report:={}
 var output:="user://performance-benchmark.json"
 var _csv: FileAccess
 var _quick:=false
-var _parts:={}
 var _last:=0
 var _pipeline_monitors:=[]
 var _render_timing:=preload("res://game/render_telemetry.gd").new()
@@ -100,20 +99,13 @@ func _operating_day() -> void:
 		report.error="The prepared operating day could not be loaded";return
 	report.operating_day={clock=day_clock(),services=game.world.trains.size(),active_trains=game.world.active_trains().size(),
 		observer=game.train.id,observer_service=game.train.service_name}
-	# `--benchmark-only=ers,srr` measures just those stations: no cab stretch, no fast-forward.
-	var only: Array=[]
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--benchmark-only="):only=Array(arg.trim_prefix("--benchmark-only=").to_upper().split(",",false))
-	report.operating_day.only=only
 	game._pilot_camera();game.train.automatic=true
-	if only.is_empty():
-		await _capture("day_cab_static",8)
-		game._set_paused(false)
-		await _capture("day_live_cab",60)
-		game._set_paused(true)
+	await _capture("day_cab_static",8)
+	game._set_paused(false)
+	await _capture("day_live_cab",60)
+	game._set_paused(true)
 	var placement:=preload("res://game/coastal_station_placement.gd")
 	for code: String in ["ERS","SRR","CLT","KTYM"]:
-		if not only.is_empty() and code not in only:continue
 		var found: Array=game.world.stations.filter(func(s):return s.code==code)
 		if found.is_empty():continue
 		var station: Dictionary=found[0]
@@ -130,8 +122,6 @@ func _operating_day() -> void:
 		await _capture(label+"_live",20)
 		report.cases[-1].presented_trains=game.train_views.size()
 		game._set_paused(true)
-	if not only.is_empty():
-		_write();return
 	game._pilot_camera()
 	if not await _settle("day_cab_return"):return
 	for rate: int in [8,16]:
@@ -195,9 +185,6 @@ func _sample(phase: String) -> Array:
 		pipelines+=count;compilation_counts.append(count)
 	var camera: Vector3=game.cam.global_position+game.wv.coordinate_origin
 	var costs: Dictionary=game.frame_costs
-	for key: String in costs:
-		if key.begins_with("train_"):_parts[key]=float(_parts.get(key,0.0))+float(costs[key])
-	_parts.frames=int(_parts.get("frames",0))+1
 	var render_times:=_render_timing.sample(get_viewport().get_viewport_rid())
 	var row: Array=[now,Time.get_unix_time_from_system(),phase,delta,
 		render_times.x,render_times.y,
@@ -230,11 +217,6 @@ func _save_case(label: String,samples: Array,began: int) -> void:
 		far_clip=game.cam.far,streamed_kinds={}}
 	for job in game.wv.wanted.values():
 		result.presentation.streamed_kinds[job.kind]=result.presentation.streamed_kinds.get(job.kind,0)+1
-	# Mean milliseconds a frame inside train presentation, by part.
-	result.train_parts={}
-	for key: String in _parts:
-		if key!="frames":result.train_parts[key]=_parts[key]/maxi(1,int(_parts.get("frames",1)))
-	_parts.clear()
 	result.completed_jobs=samples[-1][29]-samples[0][29]
 	result.cache_hits=samples[-1][28]-samples[0][28]
 	report.cases.append(result)

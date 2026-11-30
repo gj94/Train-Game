@@ -1,54 +1,6 @@
-## R76 — Faster busy station; native code merged, switched off (local, 30 November 2026)
-
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R76-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R76-Windows` (511 files, all 162 checksums verified; headless start clean, no errors). Built from 845eef1d; parallel suite 1120 passed after the merge; `-SkipTests`.
-
-- **Ernakulam with live traffic, 4K fullscreen (verified 3840x2160), day at 08:00:** median
-  20.6 ms (49 fps), p99 42.9 ms; R75 29.6 ms (34 fps), R73 30.4 ms (33 fps). GPU 14.8 ms, so
-  the card is now the larger share. Report: `TrainGame-Benchmark-20261130-195948`.
-- **The packaged release notes were completed after the build** with that figure (guides are
-  not in `SHA256SUMS.txt`).
-
-- **Day's proof re-recorded, not replayed** (`tools/refresh-prepared-fingerprints.mjs`, which
-  now accepts a named new input with `--added`): five changed simulation files and the new
-  `sim/native_core.gd`. Justified by identical whole-world hashes against R75 at 08:00,
-  13:00 and 18:00 at audit step size; the reason is in `starts/catalogue.json`.
-- **Not in the package:** the railcore library (`tools/` and `.local/` are not exported), so
-  the native path cannot run in R76.
-
-Notes: `docs/r76-release-notes.md`.
-
-## R75 — Train sound takes less of the main thread (local, 30 November 2026)
-
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R75-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R75-Windows` (510 files, all 162 checksums verified; headless start clean, no errors). Built from 4c879982; parallel suite 1120 passed; `-SkipTests`.
-
-- **No replay needed:** only `game/platform_audio.gd`, `game/contact_sweep.gd`, a tool, tests
-  and docs changed.
-- **Rebuilt once the same day** to add the 400 m cut-off for other trains' track sound; the
-  first R75 folder (from be5045fc) was replaced before anyone played it.
-- **Measured:** sound control for four trains near Ernakulam at 08:00 went from 9.8 to 2.6 ms
-  a frame (`tools/profile_station_audio.gd -- --lod`); the recorded-sound regression
-  (`tools/check_free_camera_audio.gd`) reports no failures. **Not listened to:** the PC was
-  muted, so the distance rule needs the user's ears.
-
-Notes: `docs/r75-release-notes.md`.
-
-## R74 — The driver's view in every cab (local, 30 November 2026)
-
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R74-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R74-Windows` (509 files, 4.8 GB, all 162 checksums verified; headless start clean, no errors). Built from 2ceab6df; parallel suite 1116 passed; `-SkipTests`.
-
-- **No replay needed:** only `game/`, the stock manifest's eye points, tools and docs changed;
-  the R73 day and its proof ship unchanged.
-- **Changed:** an eye point per cab measured against its windscreen, driver on the left in
-  every cab, stone guards at a third of their thickness on the WAP-4, WAP-5 and WDP-4D, cab
-  zoom to a 24 degree field of view, `Benchmark.ps1 -Fullscreen`.
-- **Checked on screen:** all 13 cabs captured before and after with
-  `tools/capture_cab_views.gd` (sheets in `.local/cab-views/`).
-
-Notes: `docs/r74-release-notes.md`.
-
 ## R73 — The line to Kozhikode, 256-service day (local, 30 November 2026)
 
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R73-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R73-Windows` (506 files, 4.8 GB, all 162 checksums verified; headless start clean, no errors). Built from 984edb6d; parallel suite 1111 passed; `-SkipTests`.
+BUILDSUMMARY
 
 - **Day replayed in full:** normal and K1 +10 min runs, 256 of 256 each, zero safety events. Longest waits 39 min (L072 at Thiruvizha, on the coast single line) and 25 min; 249 real overtakes at 46 places. Both runs matched the earlier trial runs at every ten-minute mark.
 - **New in the package:** `data/routes/kerala_north` (302 elevation and 3,081 scenery tiles),
@@ -59,8 +11,6 @@ Local play folder only (not published): `export/TrainGame-Kerala-Coast-R73-Windo
   run and were byte-identical.
 - The audits ran in a git worktree (`.local/wt-r72c`) and were installed into the main
   checkout after the merge.
-- **Benchmark replaced:** `Benchmark.ps1` now measures the shipped day only (see
-  `docs/performance.md`); validated windowless in quick mode, not yet captured on screen.
 
 Notes: `docs/r73-release-notes.md`.
 

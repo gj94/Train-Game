@@ -1,32 +1,38 @@
-## 30 November 2026 - R76: faster busy station, native code merged (off)
-Built on this PC from `route/lines-and-kottayam`. Notes: `docs/r76-release-notes.md`; build
-record: `docs/builds.md`. **Pushed to the private backup** the same evening (R75 and R76, at
-the user's word); the public code-only repo is still at R73 (local 984edb6d). Earlier the user wanted
-the sound checked before any push, and has not yet listened to R75.
-- **Merged** `integrate/native`: the 7840HS agent's native track mirror (entry below), the
-  passenger exchange index and the driver decision window. With native off the whole-world
-  hash equals R75's at 08:00, 13:00 and 18:00 at audit step size, so the day's fingerprints
-  were re-recorded (`tools/refresh-prepared-fingerprints.mjs`, new `--added` and
-  `--observers` options), not replayed. `verify-timetable-variants.mjs --day=overtakes_v2`
-  passes. Parallel suite after the merge: 1120 passed.
-- **Native stays off in the package.** `tools/native/railcore/.gdignore` keeps the extension
-  out of the project's extension list (the library is not built here, and a missing library
-  is an export error). `sim/native_core.gd` loads it by path on request, which should still
-  work with the folder ignored, but that is **not verified here** (no library on this PC):
-  check it when the DLL is first built here. To switch it on:
-  its full-day run must pass on the 7840HS, then build the DLL here and ship it.
-- **Ernakulam, live traffic, 4K fullscreen:** median 20.6 ms (49 fps), p99 42.9 ms, GPU 14.8 ms;
-  R75 29.6 ms (34 fps), R73 30.4 ms (33 fps). The same view with traffic frozen: 15.8 ms.
-  The gain is from two `game/` changes: body sway worked out only for the player's train and
-  trains within 120 m of the camera (was 3.4 ms a frame), and trains standing three seconds
-  not re-posed. The benchmark report now breaks train presentation down by part
-  (`train_parts`), which is what found the sway cost after two wrong guesses.
-- **Next, awaiting the user:** push R75/R76 to the backup and the code-only repo; confirm
-  the two-PC split; then on this PC the Home-screen benchmark and the UI overhaul.
-- **To playtest (R76):** Ernakulam at a busy hour from a platform and from a passing train;
-  sway starting without a jump as a train comes within about 120 m; a train leaving a
-  platform after standing (wheels and bogies right from the first frame); plus the R75
-  sound and R74 cab-view lists, which nobody has played yet.
+## 30 November 2026 - Native core, next steps: route interlocking queries (branch `native/phase2`)
+Cut from `native/railcore` after Phase 1 (below); same flag, same proofs. Not merged into
+`native/railcore`. Chosen from a function-level profile with the Phase 1 flag on, where the
+largest costs left inside `RailWorld` were the route interlocking checks, not train movement.
+- **Point clearance:** the mirror holds each active train's head position, length and path
+  directions (copied with the occupancy, and after each train moves). `_train_near_switch`
+  and the all-trains scans in `route_reason` and `switch_lock_reason` ask it.
+  5.3 → 0.9 ms per simulated second.
+- **Route index:** `_edge_claims`, `_point_claims`, `_direction_claims`, `_section_claims`
+  and `_section_directions` are rebuilt natively, in the script's own order (the order of
+  `_route_signals`, mirrored at its three change sites) and at the moments the script would
+  rebuild them. `conflicting_signals`, the claim lookup in `route_reason` and
+  `single_line_directions` ask the mirror. At the end of every `step()` the index is written
+  back into the script dictionaries, so script state is complete whenever no step is
+  running. Not used with `--simulation-workers` or `RailWorld.verify_route_index`.
+  Index 9.1 → 0.1, `route_reason` 9.7 → 0.6, automatic block signals 8.8 → 2.9 ms per
+  simulated second.
+- **Route release:** the mirror also holds `cancel_pending` and lists the signals with an
+  owner, a pending cancellation or an emptied route; `_release_routes` visits only those
+  (about 700 locked routes were visited every slice before).
+- **Identical results** (`prove-identical.ps1`, 15 minutes, both step sizes, 08:00 / 13:00 /
+  18:00): all six pairs match, and the hashes equal the Phase 1 table's.
+- **Tests:** 1111 passed, 0 failed with the flag off, on, and on in verify mode (no native
+  answer differing from the script).
+- **Speed:** see the line added below once measured on a quiet machine. While the full-day
+  run shared the CPU, 2 s calls took 215 → 134 ms (08:00), 226 → 140 ms (13:00) and
+  199 → 122 ms (18:00), flag off → on: about 1.6 times.
+- **Measured and not done:** the scan of every signal at the start of `step()` (0.5 ms a
+  call, a tenth of a 1/60 s step) reads script dictionaries, so native code would do it
+  barely faster than script. Passenger exchange, stop distances and the dispatcher cycle
+  have prototypes on the other PC's `perf/` branches and were left alone.
+- **Left inside `RailWorld` with the flag on** (13:00, per simulated second): AI driving
+  10.6 ms (4.2 of it stop distances), train movement 5.9, route release about 4,
+  automatic block signals 2.9. The rest of a simulated second is the dispatcher and
+  passengers.
 
 ## 30 November 2026 - Native core, Phase 1: the walks ahead of a train (branch `native/railcore`)
 Brief: `docs/native-core-brief.md`. Details: `tools/native/railcore/README.md`. Done on the
@@ -95,71 +101,6 @@ Brief: `docs/native-core-brief.md`. Details: `tools/native/railcore/README.md`. 
   back to the script `Train` each slice, because saves, the desk and `game/` read those
   fields. The larger shares are the dispatcher and the per-step overhead.
 
-## 30 November 2026 - R75: why train sound was expensive, and less of it
-- **Asked by the user** after the R73 benchmark showed sound control at 7.2 ms a frame at
-  Ernakulam live (more than the simulation).
-- **Cause:** per frame, for every train within 2.2 km: every axle located, a look-ahead
-  sweep object built per axle, a rolling voice per bogie positioned, and curve squeal
-  evaluated per bogie with nine history samples each to solve the sound's travel time. A
-  94-axle train cost 2.8-5.1 ms a frame, near or far.
-- **Done (`game/platform_audio.gd`, `game/contact_sweep.gd`):** squeal skipped where its
-  level is exactly zero (straight for the whole 5 s history); look-ahead through a static
-  `Sweep.between`; standing trains keep their axle positions; squeal travel time solved to
-  0.1 ms; other trains controlled every 2nd frame beyond 200 m and every 3rd beyond 700 m
-  (`update_interval`). 9.8 -> 6.7 -> 3.9 -> 2.6 ms a frame for four trains
-  (`tools/profile_station_audio.gd`). `tests/test_audio_cost.gd`.
-- **Cut-off for other trains (user: "why even bother ... further away than a few hundred
-  metres"):** their rolling, joints and squeal fade from 300 m to 400 m and are dormant
-  beyond (`track_fade`, `_sleep`, woken at 380 m by a four-times-a-second check at five
-  points along the train). Horn and engine sound are separate nodes and unchanged.
-  Distances are from the listener (the camera or seat), to the nearest part of the train.
-- **Not done:** the rolling voice per bogie and the per-event stereo update still scale with
-  train length for trains in earshot; the audio thread's own mixing load (up to 128 impact
-  voices and 2 rolling voices per bogie per train) is unmeasured.
-- **Not listened to** (PC muted): the distance rule needs the user's ears.
-- **Frame rate at Ernakulam did not move:** R75 at a verified 3840x2160, live traffic,
-  29.6 ms a frame (34 fps) against R73's 30.4 ms (33 fps), although sound control fell from
-  7.2 to 3.0 ms. The GPU needs only 14.8 ms there. Because a frame takes longer than
-  16.7 ms the engine runs two simulation ticks in it (2 x 5.7 ms), and train presentation
-  takes 6.1 ms; those, not sound, hold the frame near 30 ms. `Benchmark.ps1 -Only ERS`
-  measures just that station (the option is in source and a staging build, not in the R75
-  folder in D:/Games).
-- **After R75 (local commits, not built into D:/Games yet): Ernakulam live 34 -> 46 fps.**
-  The benchmark gained `-Only ERS` and a breakdown of train presentation. It showed 3.4 of
-  the 5.7 ms going to the body-sway model for all five trains in view and 2.1 ms to posing.
-  Sway is now worked out only for the player's train and trains within 120 m of the camera
-  (`RIDE_RANGE`, `ride_shown`); trains standing still for 3 s are not re-posed. Verified
-  3840x2160, same camera: 21.7 ms median against 29.6 (R75) and 30.4 (R73); frames carrying
-  a single simulation tick 64% against 28% and 20%. Not yet looked at on screen.
-- **Native branch integrated locally** (`integrate/native` in `.local/wt-r72c`: R75 + the
-  7840HS agent's `native/railcore` + passenger index + driver window). With native off its
-  whole-world hash equals R75's at 08:00, 13:00 and 18:00 at audit step size
-  (60d26068, ddba0519, 5f172350), which are also the other agent's native-on hashes. So the
-  day's proof can be re-recorded rather than replayed. Not built, not pushed.
-- Parallel suite 1120 pass at R75. R75 built and copied to D:/Games; nothing pushed since R74.
-- **Playtest R75:** `docs/r75-release-notes.md` -> What to test.
-
-## 30 November 2026 - R74: the driver's view in every cab
-- **Cause (mine, from R72):** every imported cab had one generic eye point (3.1 m up, 1.75 m
-  in from the nose). The MEMU, DEMU and EMU eye was above the windscreen; the WAP-4, WDP-4s
-  and WDM-3s looked at wall. The user spotted it in the R73 benchmark's cab screenshot.
-- **Fix:** `tools/measure_cab_windscreens.gd` measures each model's forward glass;
-  `tools/capture_cab_views.gd` captures every cab with two signals ahead. Eye points are in
-  `assets/models/ported/manifest.json` and in `CAB_EYES` in `tools/blender/port_ir_stock.py`
-  so a re-import keeps them. WAP-7 driver and assistant moved 0.3 m towards the glass.
-- **WDM-3A and WDM-3D have no forward cab windows** in the models (11 cm corner strips):
-  their eye leans from the left side window. Proper windows need a model change.
-- **Driver on the left in every cab** (user): Vande Bharat, WAG-9 and WAG-12B eyes mirrored;
-  rule added to `tools/blender/port_tf3_assets.py`; `tests/test_cab_view.gd` holds it.
-- **Stone guards** (user: "reduce the size"): `game/stone_guards.gd` draws the gj94 guards
-  at a third of their bar thickness (12 mm to 4 mm), built once per model at load; the
-  source models are untouched. The WAP-7's guard is welded into a 121,000-vertex body
-  surface and is unchanged: it needs a re-export of that model.
-- **Zoom:** controller zoom already existed (hold R3 + left stick; triggers raise and lower
-  the eye). The cab view now zooms in to 24 degrees (was 38) on controller and mouse.
-- Parallel suite 1116 pass. R74 built and copied to D:\Games.
-- **Playtest R74:** `docs/r74-release-notes.md` -> What to test.
-
 ## 30 November 2026 - R73: the line to Kozhikode; simulation speed work
 - **Built:** Ernakulam–Thrissur–Shoranur–Kozhikode, 192 km, 34 stations, double line, on the
   coast chainage below zero (`docs/kozhikode-line.md`). Kozhikode is `w.stations[0]`;
@@ -197,37 +138,7 @@ Brief: `docs/native-core-brief.md`. Details: `tools/native/railcore/README.md`. 
   3. Passenger exchange indexed by door lane: identical state, mean 7–8% lower.
   4. AI driver decision window 0.2 s of simulated time at any slice size: identical at the
      audits' 0.05 s slices, mean 14% lower at 1/60 s.
-  Items 1 and 2 change results in their last decimals and need a full-day replay: their trial days
-  both finished 256 of 256 with zero events: normal day longest wait 31 min (unmodified 39),
-  delayed day 63 min (unmodified 24.5). Full-day run time is unchanged; the gain is in
-  hitches and normal-speed play.
-- **The 63 minutes is a dispatcher weakness, not the speed changes.** The two delayed days
-  differ by seconds from 06:43, choose a different order at Alappuzha at 08:30 and are
-  different days from there. At 15:21 M064 (northbound express) stood at Cherthala needing
-  the one suitable road at Vayalar, held for 58 min by L057 (southbound passenger), itself
-  waiting for a platform at Cherthala. The dispatcher then let L078 (lower priority,
-  arrived later) leave Cherthala ahead of M064 and gave the freed Cherthala road to M009
-  instead of L057. The unmodified day has the same trains there (M064 waits 24 min). To do:
-  recognise a swap across a single-line section and keep the next free road for the train
-  that unblocks the other. R73 as shipped has the weakness.
-- **Fast-forward days on the Kozhikode map** (speed prototypes plus `--slice=0.1`): 256 of
-  256, zero events, longest wait 31 min, whole day 1.33x faster; with `--dispatch-interval=2`
-  as well, longest wait 26 min and 1.49x faster. Normal day only; the delayed day at those
-  settings has not been run. In the game's configuration a simulated second costs about
-  88 ms: AI driving 32%, dispatcher 26%, movement 13%, passengers 9%, route release 8%,
-  automatic blocks 7%.
-- **Pushed:** the release line and `native/railcore`, `perf/sim-speed`, `perf/fast-forward`,
-  `perf/kozhikode-speed` to the private backup; a filtered code-only copy to the public
-  repo (local 984edb6d = remote 531396d0). `docs/native-core-brief.md` on `native/railcore`
-  is the task for the second PC.
-- **R73 benchmarked at a verified 3840x2160** (`docs/benchmark-2026-11-30.md`): GPU-limited
-  at 46-62 fps on the High baseline (8x MSAA); Ernakulam live is CPU-limited at 33 fps
-  (train audio control 7.2 ms a frame); fast-forward tops out at about x7 and drops to
-  7 fps while trying. The launcher gained `-Fullscreen`, which a true 4K run needs (the
-  R73 package's copy does not have it).
-- **Next (user to confirm the split between the two PCs):** on-screen 4K benchmark of R73;
-  benchmark on the Home screen with a results screen and true fullscreen; UI overhaul;
-  the Cherthala-Vayalar swap; remaining hitch sources; fast-forward wiring; native core.
+  Items 1 and 2 change results in their last decimals and need a full-day replay: their trial days were still running when R73 shipped (see the next entry or `docs/builds.md`).
 - **Measured and dropped:** the multicore lookahead (no gain with 4 or 8 workers), a
   road-to-station lookup table (no gain).
 - **Still slow:** a single train's route search at a big station (up to 10 ms), the

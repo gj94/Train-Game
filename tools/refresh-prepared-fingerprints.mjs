@@ -2,10 +2,7 @@
 // replaying it, for edits that cannot change the prepared services (e.g. a
 // new stock type no shipped service uses). Every changed input must be named
 // with --allow and justified with --reason; any other change still fails.
-// Usage: node tools/refresh-prepared-fingerprints.mjs --allow=sim/a.gd,sim/b.gd [--added=sim/new.gd] --reason="..."
-// A new input file must be named with --added as well: it is accepted only by name.
-// --observers=tools/x.gd re-records the hash of an audit/observer tool that changed
-// without changing what it records (the day's traffic.json lists those tools).
+// Usage: node tools/refresh-prepared-fingerprints.mjs --allow=sim/a.gd,sim/b.gd --reason="..."
 import {readFile,writeFile,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -14,38 +11,26 @@ const sha=b=>createHash('sha256').update(b).digest('hex');
 const folder='data/timetables/overtakes_v2';
 const arg=name=>process.argv.find(a=>a.startsWith(`--${name}=`))?.slice(name.length+3);
 const allow=(arg('allow')??'').split(',').filter(Boolean);
-const added=(arg('added')??'').split(',').filter(Boolean);
-const observers=(arg('observers')??'').split(',').filter(Boolean);
 const reason=arg('reason');
-assert.ok((allow.length||added.length||observers.length)&&reason,'Name the changed inputs (--allow, --added, --observers) and why they cannot affect the day (--reason)');
+assert.ok(allow.length&&reason,'Name the changed inputs (--allow) and why they cannot affect the day (--reason)');
 const inputs=[];
 async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const p=dir+'/'+e.name;if(e.isDirectory())await walk(p);else if(/\.(gd|json|bin|csv)$/.test(p))inputs.push(p);}}
 await walk('sim');await walk('data/routes/kerala_coast');inputs.push(PACK);
 const current={};
 for(const path of inputs.sort()){const b=await readFile(path);current[path]=sha(path.endsWith('.bin')?b:b.toString('utf8').replaceAll('\r\n','\n'));}
 const starts=JSON.parse(await readFile(folder+'/starts/catalogue.json'));
-const removed=Object.keys(starts.sources).filter(p=>!(p in current));
-assert.deepEqual(removed,[],'Inputs were removed: that needs a replay');
-const extra=Object.keys(current).filter(p=>!(p in starts.sources));
-assert.deepEqual(extra.sort(),[...added].sort(),'New inputs differ from --added: '+extra.join(', '));
-const changed=Object.keys(starts.sources).filter(p=>current[p]!==starts.sources[p]);
+assert.deepEqual(Object.keys(current),Object.keys(starts.sources).sort(),'Inputs were added or removed: that needs a replay');
+const changed=Object.keys(current).filter(p=>current[p]!==starts.sources[p]);
 assert.deepEqual(changed.sort(),[...allow].sort(),'Changed inputs differ from --allow: '+changed.join(', '));
-const sources=Object.fromEntries(Object.keys(current).sort().map(p=>[p,current[p]]));
+const sources=Object.fromEntries(Object.keys(starts.sources).map(p=>[p,current[p]]));
 starts.sources=sources;
-if(changed.length||extra.length)(starts.fingerprint_refreshes??=[]).push({date:new Date().toISOString().slice(0,10),paths:changed,added:extra,reason});
+(starts.fingerprint_refreshes??=[]).push({date:new Date().toISOString().slice(0,10),paths:changed,reason});
 const startBytes=Buffer.from(JSON.stringify(starts,null,2)+'\n');
 const times=JSON.parse(await readFile(folder+'/times/catalogue.json'));
 times.sources=sources;times.departure_catalogue_sha256=sha(startBytes);
 const timeBytes=Buffer.from(JSON.stringify(times,null,2)+'\n');
 const traffic=JSON.parse(await readFile(folder+'/starts/traffic.json'));
 traffic.start_sha256=sha(startBytes);traffic.timeline_sha256=sha(timeBytes);
-const staleObservers=[];
-for(const [path,digest]of Object.entries(traffic.observer_sources??{})){
-  const now=sha((await readFile(path,'utf8')).replaceAll('\r\n','\n'));
-  if(now!==digest){staleObservers.push(path);traffic.observer_sources[path]=now;}
-}
-assert.deepEqual(staleObservers.sort(),[...observers].sort(),'Changed observer tools differ from --observers: '+staleObservers.join(', '));
-if(staleObservers.length)(traffic.observer_refreshes??=[]).push({date:new Date().toISOString().slice(0,10),paths:staleObservers,reason});
 for(const file of ['audit.json','disturbed-audit.json']){
   const audit=JSON.parse(await readFile(folder+'/'+file));
   audit.sources=sources;
@@ -54,4 +39,4 @@ for(const file of ['audit.json','disturbed-audit.json']){
 await writeFile(folder+'/starts/catalogue.json',startBytes);
 await writeFile(folder+'/times/catalogue.json',timeBytes);
 await writeFile(folder+'/starts/traffic.json',JSON.stringify(traffic,null,2)+'\n');
-console.log('Refreshed fingerprints for',[...changed,...extra,...staleObservers].join(', '));
+console.log('Refreshed fingerprints for',changed.join(', '));

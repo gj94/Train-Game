@@ -45,38 +45,24 @@ static func update(w, t: Train, dt: float, defer_release: bool=false) -> float:
 		p.elapsed+=maxf(0,dt)
 		p.door_open=clampf(minf(p.elapsed/OPEN_SECONDS,(p.duration-p.elapsed)/CLOSE_SECONDS),0,1)
 		p.phase="opening" if p.elapsed<OPEN_SECONDS else ("closing" if p.elapsed>=p.duration-CLOSE_SECONDS else "exchange")
-		# One queue per door: its events are in time order, so only the head of
-		# each lane can be due. The index is transient and never saved; it is
-		# rebuilt whenever the event list is replaced or after a load.
+		# Events before the cursor are all finished (state 2), so skipping them
+		# is exact. The cursor is transient and never saved; it restarts at 0
+		# whenever the event list is replaced or after a load.
 		if not is_same(t.passenger_events_seen,p.events):
-			t.passenger_events_seen=p.events;_index_events(t,p.events)
+			t.passenger_events_seen=p.events;t.passenger_cursor=0
 		var events: Array=p.events
-		if t.passenger_ordered:
-			for lane in t.passenger_lanes.size():
-				var ids: Array=t.passenger_lanes[lane]
-				var begun: int=t.passenger_begun[lane]
-				while begun<ids.size():
-					var e: Dictionary=events[ids[begun]]
-					if e.state==0:
-						if p.elapsed<e.begin:break
-						e.state=1
-						if e.kind=="alight":p.cars[e.car].seats[e.seat]=-1
-					begun+=1
-				t.passenger_begun[lane]=begun
-				var ended: int=t.passenger_ended[lane]
-				while ended<begun:
-					var e: Dictionary=events[ids[ended]]
-					if e.state==1:
-						if p.elapsed<e.end:break
-						_finish(p,e)
-					ended+=1
-				t.passenger_ended[lane]=ended
-		else:
-			for e: Dictionary in events:
-				if e.state==0 and p.elapsed>=e.begin:
-					e.state=1
-					if e.kind=="alight":p.cars[e.car].seats[e.seat]=-1
-				if e.state==1 and p.elapsed>=e.end:_finish(p,e)
+		while t.passenger_cursor<events.size() and events[t.passenger_cursor].state==2:t.passenger_cursor+=1
+		for i in range(t.passenger_cursor,events.size()):
+			var e: Dictionary=events[i]
+			if e.state==0 and p.elapsed>=e.begin:
+				e.state=1
+				if e.kind=="alight":p.cars[e.car].seats[e.seat]=-1
+			if e.state==1 and p.elapsed>=e.end:
+				e.state=2
+				if e.kind=="board":
+					p.cars[e.car].seats[e.seat]=e.destination;p.cars[e.car].ids[e.seat]=e.id
+					p.onboard+=1;p.boarded+=1
+				else:p.onboard-=1;p.alighted+=1
 		if p.elapsed>=p.duration:
 			p.phase="ready";p.door_open=0.0;p.revision+=1
 		return -1.0
@@ -90,35 +76,6 @@ static func update(w, t: Train, dt: float, defer_release: bool=false) -> float:
 	var release: float=w.clock_seconds()+p.duration
 	if not defer_release:tt.passenger_release=release
 	return release
-
-static func _finish(p: Dictionary, e: Dictionary) -> void:
-	e.state=2
-	if e.kind=="board":
-		p.cars[e.car].seats[e.seat]=e.destination;p.cars[e.car].ids[e.seat]=e.id
-		p.onboard+=1;p.boarded+=1
-	else:p.onboard-=1;p.alighted+=1
-
-## Lanes of event numbers by coach and door. `passenger_ordered` is false when a
-## lane is not in time order (a foreign save): the caller then scans every event.
-static func _index_events(t: Train, events: Array) -> void:
-	var lane_of:={}
-	var lanes: Array=[]
-	var last_begin: Array=[]
-	var ordered:=true
-	for i in events.size():
-		var e: Dictionary=events[i]
-		var key: int=int(e.car)*2+int(e.door)
-		var lane: int=lane_of.get(key,-1)
-		if lane<0:
-			lane=lanes.size();lane_of[key]=lane;lanes.append([]);last_begin.append(-INF)
-		if e.begin<last_begin[lane] or not is_equal_approx(e.end-e.begin,22.0):ordered=false
-		last_begin[lane]=e.begin
-		lanes[lane].append(i)
-	t.passenger_lanes=lanes if ordered else []
-	t.passenger_begun=[];t.passenger_ended=[]
-	t.passenger_begun.resize(t.passenger_lanes.size());t.passenger_begun.fill(0)
-	t.passenger_ended.resize(t.passenger_lanes.size());t.passenger_ended.fill(0)
-	t.passenger_ordered=ordered
 
 static func _destination(rng: RandomNumberGenerator, call: int, calls: int) -> int:
 	# Local journeys dominate the stopping service; some riders stay to terminus.

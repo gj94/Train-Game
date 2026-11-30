@@ -18,6 +18,21 @@ Two classes in one library, `.local/native_bin/railcore.dll`:
 | Block occupancy | copied | wherever the script rebuilds `_cached_occupancy` (start of step, after service entry) and after each train moves |
 | Route direction claims | derived from the mirrored routes | whenever the script rebuilds its route index |
 
+Added on `native/phase2`:
+
+| Data | Held natively | Kept in step by |
+|---|---|---|
+| Train geometry: head position, length, path directions | copied | with the occupancy, and after each train moves |
+| `cancel_pending` of each signal | copied | with the rest of the signal state; part of the fingerprint |
+| Order of `RailWorld._route_signals` | copied | at its three change sites (start of step, `set_route`, `_release_routes`) |
+| Route index: edge, point and single-line section claims, section directions | rebuilt natively in that order, when the script would rebuild | written back into the script's dictionaries at the end of every `step()` |
+
+With these the mirror also answers `_train_near_switch` (and the all-trains scans in
+`route_reason` and `switch_lock_reason`), `conflicting_signals`, the claim lookup in
+`route_reason`, `single_line_directions`, and the list of signals `_release_routes` must
+visit. The native-only index is not used with `--simulation-workers`,
+`RailWorld.verify_route_index` or verify mode (those keep the script index and compare).
+
 The mirror answers only inside `RailWorld.step()` (`_native_live`). Outside a step the
 script answers, as before. Saves, the dispatcher desk and everything in `game/` read
 script state only; the save format is unchanged.
