@@ -9,6 +9,8 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute("res://.local/second-line")
 	var built: Dictionary=preload("res://sim/service_pack.gd").build(JSON.parse_string(FileAccess.get_file_as_string("res://art/timetables/kerala-coast-overtakes-v2.json")))
 	var w: RailWorld=built.world
+	# These checks are of the straightened diagram; the map in plan has its own (tools/capture_plan_map.gd).
+	preload("res://game/dispatch_desk.gd").plan_view=false
 	var desk=preload("res://game/dispatch_desk.gd").new()
 	root.add_child(desk);desk.setup(w);desk.set_open(true)
 	await process_frame;await process_frame

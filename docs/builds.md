@@ -1,3 +1,33 @@
+## R81 — One look for the whole game, the dispatcher's map in plan, benchmark on Home (local, 1 December 2026)
+
+Local play folder only (not published, not pushed): `export/TrainGame-Kerala-Coast-R81-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R81-Windows` (521 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `468da3b8`, no uncommitted changes. Tests 1145 passed; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). The day's proof is unchanged: nothing in `sim/` changed.
+
+- **What it is:** presentation only. `game/menu_theme.gd` as the one visual system; the
+  driver's strip, journey card and toolbar; the dispatcher's map in plan
+  (`docs/dispatcher-map.md`); "Benchmark this PC" on Home with a results page; restyled
+  loading screen, Home, settings pages and F10 overlay.
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, Vulkan): median frame 20.7 ms (48 fps), p95 25.3, p99 29.5, 24 frames over 30 ms a minute, slowest 70.0 ms (R80 the same night: median 20.9 ms, p95 26.0,
+  p99 30.6, 33 frames over 30 ms a minute). The new HUD is on screen throughout this run.
+- **Full benchmark from the package** (4K fullscreen, native core): cab live 21.9 ms (46 fps, p99 32.6); Ernakulam, Shoranur, Kozhikode, Kottayam live 16.3, 18.7, 20.2, 21.7 ms (p99 20.1, 22.7, 21.6, 22.5), each equal to its paused view; fast-forward asked x8 achieved x8.00, asked x16 achieved x12.35 (R80: x8.00 and x12.39). Exited by itself.
+
+Notes: `docs/r81-release-notes.md`.
+
+## R80 — The railway is stepped while the frame is drawn (local, 1 December 2026)
+
+Local play folder only (not published, not pushed): `export/TrainGame-Kerala-Coast-R80-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R80-Windows` (519 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `c8b10da1`, no uncommitted changes. Tests 1129 passed; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). The day's proof is unchanged: the change is in `game/` only.
+
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, Vulkan), the change off (`--step-on-main`) and on: median frame 21.5 →
+  20.9 ms (48 fps), p95 27.6 → 26.0, p99 38.8 → 30.6, frames over 30 ms in a minute
+  74 → 33, slowest frame 94.7 → 72.2 ms. No events in either run.
+- **Full benchmark from the package** (4K fullscreen, native core): cab live 21.7 ms
+  (46 fps, p99 32.6); Ernakulam, Shoranur, Kozhikode, Kottayam live 16.0, 18.8, 20.2,
+  21.9 ms (p99 20.2, 21.9, 21.6, 23.1), each equal to its paused view; fast-forward asked
+  x8 achieved x8.00, asked x16 achieved x12.39 (R79: x7.99 and x10.15). Exited by itself.
+
+Notes: `docs/r80-release-notes.md`.
+
 ## R79 — Frame rate in play, false overtake, native Phase 3 (local, 1 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R79-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R79-Windows` (518 files, all 164 checksums verified; headless start clean, no errors; native library included; `Play with Direct3D 12.cmd` in the folder). Built from d3c4db47; parallel suite 1127 passed (also 1127 with the script core and 1127 with the native core on the Phase 3 merge); `-SkipTests`.

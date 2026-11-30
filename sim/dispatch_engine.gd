@@ -265,7 +265,6 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 			if not best.stop.is_empty():
 				var stop: Dictionary = t.timetable.stop_ahead()
 				stop.block=best.stop.block; stop.s=best.stop.s
-				t.eta_calls={} # its next call moved: arrival estimates start afresh
 				platform_preferences.erase(t.id)
 			if not best.hold.is_empty() and w.time>=_advisory_release_until.get(t.id,-1): w.dispatch_holds[t.id]=best.hold
 			state.status="cleared"; state.reason="Route set to " + best.destination
@@ -374,7 +373,6 @@ func request_route(source: String, destination: String) -> Dictionary:
 			var t: Train=w.trains[preview.train]
 			var stop: Dictionary=t.timetable.stop_ahead()
 			stop.block=preview.stop.block;stop.s=preview.stop.s
-			t.eta_calls={}
 			platform_preferences.erase(t.id)
 	_record(w,"operator","",("Set " if result.ok else "Refused ")+source+" → "+destination+("" if result.ok else ": "+result.reason))
 	run_cycle(false)

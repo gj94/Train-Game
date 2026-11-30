@@ -6,6 +6,8 @@ func _initialize() -> void:
 func _check() -> void:
 	root.size=Vector2i(1600,900)
 	var w=preload("res://sim/layouts/kerala_coast.gd").build_traffic()
+	# These checks are of the straightened diagram; the map in plan has its own (tools/capture_plan_map.gd).
+	preload("res://game/dispatch_desk.gd").plan_view=false
 	var desk=preload("res://game/dispatch_desk.gd").new()
 	root.add_child(desk);desk.setup(w);desk.set_open(true)
 	var assigned: String=desk.selected_train

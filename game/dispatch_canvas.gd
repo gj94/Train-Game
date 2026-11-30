@@ -186,8 +186,11 @@ func _draw() -> void:
 		if to.x>0 and to.x<size.x+200:_text(Vector2(minf(size.x-170,to.x-150),size.y*.48+104),"To Kayamkulam Jn",RAIL,12)
 	var reserved:={}
 	var preview:={}
+	var held_points:={}
 	for sig in world.signals.values():
-		for r in sig.route:reserved[r.edge]=sig
+		for r in sig.route:
+			reserved[r.edge]=sig
+			if str(r.get("switch",""))!="":held_points[r.switch]=true
 	if world.signals.has(selected):
 		for option in world.route_options(selected):
 			if option.destination==destination:
@@ -238,7 +241,12 @@ func _draw() -> void:
 			var node: Dictionary=world.graph.nodes[id]
 			var p:=_p(_d(node.get("chainage",node.pos.x)),node.get("lateral",node.pos.z))
 			if not Rect2(Vector2.ZERO,size).has_point(p):continue
-			var locked: bool=world.switch_lock_reason(id)!=""
+			# Held by a route, or with a train on one of its legs. Asking the railway about
+			# each set of points walks every route each time (20 ms a redraw at a junction).
+			var locked: bool=held_points.has(id)
+			if not locked:
+				for leg in node.edges:
+					if occupancy.has(leg):locked=true;break
 			var diamond:=PackedVector2Array([p+Vector2(-4,0),p+Vector2(0,-4),p+Vector2(4,0),p+Vector2(0,4)])
 			draw_colored_polygon(diamond,AMBER if locked else RAIL)
 			if span<1600:_text(p+Vector2(6,18),id,RAIL,10)
