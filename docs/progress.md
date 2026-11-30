@@ -1,3 +1,36 @@
+## 1 December 2026 - R79: frame rate in play, false overtake, native Phase 3
+Built on this PC from `route/lines-and-kottayam` (d3c4db47), pushed to the private backup.
+Notes: `docs/r79-release-notes.md`; build record: `docs/builds.md`. The entry below has
+how each item was found during the user's R78 session.
+- **Frame rate in play:** 37 → 46 fps on the slot 5 save, which is the paused frame rate of
+  that view. Two causes, both on the main thread: 60 simulation steps a second (now 30,
+  `main.SIMULATION_HZ`), and `TrainMotion.begin_tick/end_tick` run for all 256 trains every
+  step (now only trains drawn, being assembled, or the player's: `main._ticking_motions`).
+  A step in the game fell from 5.7 to 3.1 ms; the 7840HS agent's headless figure is 2.2.
+- **Phase 3 merged** (`integrate/phase3`, a8a64df6): proofs and both test passes here. It
+  made no measurable difference at normal speed in the game (42 against 43 fps before the
+  bookkeeping fix); on screen fast-forward x16 now reaches x10.2 (R77 x8.8) and x8 is met.
+- **What still makes slow frames** (slot 5, one minute, frames over 30 ms: 78 of 2,716):
+  60 have the once-a-second dispatcher step (about 17 ms in one step), 16 nothing but a
+  slightly longer GPU frame, 2 scenery or a train. Fix candidates: the spread cycle (7840HS
+  Job A, changes results), the simulation on its own thread (7840HS Job B prototype and
+  `docs/sim-thread.md` on `job-b/sim-thread`; its inventory counts 65 game files reading
+  the live world, so the game side is a large job and is not started), or making the cycle
+  cheaper in compiled code.
+- **7840HS agent, as of 01:45:** `job-a/candidate-day` set up (Phase 3 + spread cycle +
+  a 30-step mode in the hash tool), rule not yet written, no days yet; `job-b/sim-thread`
+  has the runner, snapshot, command queue and proof tool, proof table not yet reported.
+  Note for it (given to the user to pass on): base on R79, take this line's fingerprint
+  files, Job A first, Job B stays at design.
+- **Open:** the graphics-driver hang (cause unknown; Direct3D 12 launcher is the thing to
+  try; no extra autosave, by the user's decision); one benchmark run in which the game did
+  not simulate; `export/update-payloads` (18 GB) awaiting the user's word; test-log noise
+  listed under R78.
+- **To playtest (R79):** ride and drive where it felt slow (smoother? any stepping or
+  jumping of trains?); hand driving feel at 30 steps a second; skip to an overtake or
+  crossing (the named train must really pass); fast-forward x8/x16/x32;
+  `Play with Direct3D 12.cmd` (same look, any hang?).
+
 ## 1 December 2026 - From the user's R78 play session: a false overtake, and a hang in the graphics driver
 Both found while the user played R78 (Madurai–Pune Vande Bharat V008 from Nagercoil).
 - **False "You begin being overtaken by" (fixed in source, not yet in a build).** After a
@@ -159,6 +192,7 @@ the user's word so the 7840HS agent can base Phase 3 on it. Notes:
     activation budget. Eight workers on 32 threads.
   - Instrumentation added: `game/startup_trace.gd` (`--startup-trace`, and `startup` in the
     benchmark report) and `train_builds` (assembly steps over 30 ms) in the report.
+
 ## 30 November 2026 - R77 full day with the native core on; native Phase 3 (branch `native/phase3`)
 On the 7840HS PC, CPU simulation only (headless), from R77 (`route/lines-and-kottayam` at
 98c3df67). Speeds are ratios on that machine.
