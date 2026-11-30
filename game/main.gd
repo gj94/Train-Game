@@ -1,6 +1,7 @@
 extends Node3D
 ## Southern corridor: rendering and controls consume the independent sim.
 
+const SIMULATION_HZ := 30
 const StartupTrace := preload("res://game/startup_trace.gd")
 const FirstLine := preload("res://sim/layouts/first_line.gd")
 const Corridor := preload("res://sim/layouts/southern_corridor.gd")
@@ -121,8 +122,14 @@ func _ready() -> void:
 	graphics_options.game=self
 	# Custom railway interpolation needs a clock without physics-jitter correction.
 	Engine.physics_jitter_fix = 0.0
-	# `--simulation-hz=30` steps the railway that many times a second (trial option:
-	# train positions are drawn interpolated between steps whatever the rate).
+	# The railway is stepped SIMULATION_HZ times a second, not at the engine's 60.
+	# A step costs about 5 ms on the main thread however short it is, and train
+	# positions are drawn interpolated between steps (train_motion.gd), so 60 steps
+	# a second bought nothing visible: on the user's slot 5 save at 4K, 60 steps gave
+	# 26.7 ms a frame (37 fps), 30 steps 23.9 ms (42 fps), 20 steps 20.9 ms median
+	# but uneven. A 1/30 s step is finer than the 0.05 s slice the day is audited at.
+	# `--simulation-hz=60` restores the old rate for comparison.
+	Engine.physics_ticks_per_second=SIMULATION_HZ
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--simulation-hz="):Engine.physics_ticks_per_second=clampi(int(argument.trim_prefix("--simulation-hz=")),20,120)
 	AudioServer.playback_speed_scale=1.0

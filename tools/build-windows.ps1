@@ -91,6 +91,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/portable-readme.txt') -Destination (Join-Path $buildRoot 'README.txt')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'benchmark-windows.ps1') -Destination (Join-Path $buildRoot 'Benchmark.ps1')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'run-performance-benchmark.cmd') -Destination (Join-Path $buildRoot 'Run Performance Benchmark.cmd')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'play-with-direct3d-12.cmd') -Destination (Join-Path $buildRoot 'Play with Direct3D 12.cmd')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/assets.md') -Destination (Join-Path $buildRoot 'ASSET-SOURCES.md')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/streaming-and-passenger-qol.md') -Destination (Join-Path $buildRoot 'guides/streaming-and-passenger-qol.md')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/journey-library.md') -Destination (Join-Path $buildRoot 'guides/journey-library.md')
