@@ -38,7 +38,34 @@ Both found while the user played R78 (Madurai–Pune Vande Bharat V008 from Nage
   library, and the Home screen draws correctly. Not yet known: frame rate and appearance in
   play on Direct3D 12, and whether the hang recurs there. If it holds, make it a launcher
   in the package (`Play with Direct3D 12.cmd`) or the default.
-- **Frame rate while riding** (entry below) is still to do, from save slot 5.
+- **Frame rate while riding: measured from save slot 5, first lever in source.** New
+  benchmark mode `--benchmark-save=<slot>` (staging packages `R78-profile`, `-profile2`;
+  reports `.local/freeze/hz60`, `hz30b`, `hz20`; analysis `.local/ridecmp.py`). Riding V008
+  into Nagercoil at 4K, the user's own graphics settings, Vulkan, native core:
+
+  | Simulation steps a second | Median frame | Mean | p95 | p99 |
+  |---|---|---|---|---|
+  | 60 (R78) | 26.7 ms (37 fps) | 26.5 | 32.8 | 45.8 |
+  | 30 | 23.9 ms (42 fps) | 23.5 | 30.9 | 42.2 |
+  | 20 | 20.9 ms (48 fps) | 23.1 | 31.9 | 43.8 |
+
+  Paused, the same view is 21.7 ms and limited by the graphics card (21.2 ms). Running, the
+  main thread is the limit: a simulation step of about 5 ms (the same cost at any step
+  length) taken 1.6 times a frame, train sound control 4.1 ms, draw preparation 5.3 ms,
+  the game's own per-frame code 3.3 ms. Same end position and zero events at all three
+  rates. **Default is now 30** (`main.SIMULATION_HZ`, override `--simulation-hz=`): most of
+  the mean gain with steadier pacing than 20. In the user's own readings the graphics card
+  needed only 12.5 to 15.9 ms, so the gain there should be larger than in this view.
+  Still on the main thread after this: sound control (4 ms with a 16-car train), draw
+  preparation (5 to 7 thousand draw calls), and the once-a-second dispatcher step that
+  makes the p95 and p99 (the 7840HS agent's Phase 3 and spread cycle address that). The
+  full answer is the simulation on its own thread; not started, and a large change.
+  One of four runs did not simulate at all (the clock moved 1.7 s in a minute; cause not
+  looked at); its numbers were discarded.
+- **Other agent, 00:55:** full day 1.51 times faster with native (84.5 against 127.5 min);
+  Phase 3 clean figures: fast-forward x11-14 → x20-25 on its PC, steps over 50 ms nearly
+  gone, results identical. It awaits two decisions that change results (spread cycle; a
+  Cherthala-Vayalar rule). Not merged here.
 
 ## 30 November 2026 - R78: loading time
 Asked by the user: "find details on the loading issue and fix it". Built on this PC from
