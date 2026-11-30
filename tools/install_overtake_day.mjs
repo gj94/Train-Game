@@ -61,6 +61,8 @@ async function traffic(folder,stations){
 if(process.argv[1]?.endsWith('install_overtake_day.mjs')){
   const [folder,delayedFolder,destination]=process.argv.slice(2);
   assert.ok(folder&&delayedFolder&&destination,'Usage: install_overtake_day.mjs <normal run> <delayed run> <destination>');
+  // A run made with --defer-verify has not yet proved that its saved states restore.
+  assert.ok(!await readFile(folder+'/verify-pending.json').then(()=>true,()=>false),'Saved states are unverified: run node tools/verify-checkpoints.mjs '+folder);
   const packBytes=await readFile(PACK),pack=JSON.parse(packBytes),packSha=sha(packBytes);
   assert.equal(pack.dispatcher,'predictive');
   const auditBytes=await readFile(folder+'/audit.json'),audit=JSON.parse(auditBytes);

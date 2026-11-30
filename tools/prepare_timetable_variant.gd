@@ -10,6 +10,12 @@ const Observer:=preload("res://tools/record_service_traffic.gd")
 var pack_path:="res://art/timetables/kerala-coast-intensive.json"
 var output:="res://.local/intensive-candidate"
 var snapshots:=false
+## With --defer-verify the run only writes each saved state. Proving that it
+## restores to the same state (a fresh railway each time, about 7 s on the
+## Kozhikode map, 544 times a day) is left to tools/verify-checkpoints.mjs,
+## which does it afterwards in parallel. `verify-pending.json` marks the
+## folder until then, and the installer refuses a folder that still has it.
+var defer_verify:=false
 var delay:=0.0
 var delay_service:="K1"
 var delay_at:=0.0
@@ -48,6 +54,7 @@ func run() -> void:
 		if arg.begins_with("--pack="):pack_path=arg.trim_prefix("--pack=")
 		elif arg.begins_with("--output="):output=arg.trim_prefix("--output=")
 		elif arg=="--snapshots":snapshots=true
+		elif arg=="--defer-verify":defer_verify=true
 		elif arg=="--standard":standard=true
 		elif arg=="--predictive":predictive=true
 		elif arg=="--network":network=true
@@ -98,6 +105,7 @@ func run() -> void:
 	if snapshots and delay>0:printerr("Disturbed runs are audits, never baseline starts");quit(1);return
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output))
 	for sub in ["starts","times"]:DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output.path_join(sub)))
+	if snapshots and defer_verify:json_file(output+"/verify-pending.json",{reason="Saved states were written without the restore check. Run tools/verify-checkpoints.mjs on this folder."})
 	var began:=Time.get_ticks_msec()
 	var sources:=preload("res://persistence/prepared_sources.gd").collect()
 	if not standard:sources[pack_path.trim_prefix("res://")]=FileAccess.get_file_as_string(pack_path).replace("\r\n","\n").sha256_text()
@@ -128,8 +136,9 @@ func run() -> void:
 					stops=t.timetable.stops.size(),cars=formation.size(),file=id+".bin"})
 				var state:=Snapshot.capture(w)
 				row.sha256=write_state(output+"/starts/"+row.file,state)
-				var restored:=Starts.load_start(row,output+"/starts")
-				if not restored.ok or var_to_bytes(Snapshot.capture(restored.world))!=var_to_bytes(state):printerr("Departure restore mismatch "+id);quit(1);return
+				if not defer_verify:
+					var restored:=Starts.load_start(row,output+"/starts")
+					if not restored.ok or var_to_bytes(Snapshot.capture(restored.world))!=var_to_bytes(state):printerr("Departure restore mismatch "+id);quit(1);return
 				catalogue.services.append(row);pending.erase(id)
 				json_file(output+"/starts/catalogue.json",catalogue)
 			if w.clock_seconds()>=next_snapshot-.001:
@@ -210,8 +219,9 @@ func write_time(w: RailWorld, timeline: Dictionary) -> bool:
 	var row:={id=id,file=id+".bin",clock=float(roundi(w.clock_seconds())),active=Times.available(w).size()}
 	var state:=Snapshot.capture(w)
 	row.sha256=write_state(output+"/times/"+row.file,state)
-	var restored:=Times.load_state(row,output+"/times")
-	if not restored.ok or var_to_bytes(Snapshot.capture(restored.world))!=var_to_bytes(state):printerr("Timeline restore mismatch "+id+": "+restored.get("reason","state differs"));return false
+	if not defer_verify:
+		var restored:=Times.load_state(row,output+"/times")
+		if not restored.ok or var_to_bytes(Snapshot.capture(restored.world))!=var_to_bytes(state):printerr("Timeline restore mismatch "+id+": "+restored.get("reason","state differs"));return false
 	timeline.states.append(row)
 	return true
 
