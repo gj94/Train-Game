@@ -539,7 +539,7 @@ func _settle_step() -> void:
 	if _step_due.is_empty():_step_take_up()
 
 func _step_take_up() -> void:
-	for motion in _step_ticking: motion.end_tick()
+	for motion in _step_ticking: motion.take_up()
 	_step_ticking=[]
 	_boundary_check()
 
@@ -565,6 +565,7 @@ func _step_after_draw() -> void:
 			step_in_draw=false;break
 		OS.delay_usec(50)
 	_step_running=false
+	for motion in _step_ticking: motion.hold()
 	step_wait_ms=(Time.get_ticks_usec()-began)*.001
 	step_count+=1;step_ms_total+=step_ms;step_wait_ms_total+=step_wait_ms
 	# What the frame paid for the step: only the wait.
