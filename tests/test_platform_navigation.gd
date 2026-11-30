@@ -19,10 +19,11 @@ func test_platform_sweeps_stop_at_edges_and_obstacles():
 
 func test_all_detailed_models_have_bilateral_source_doors():
 	var doors: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://data/interiors/exterior_doors.json"))
-	if doors.size()!=26:return "Expected all 26 detailed masters"
+	if doors.size()!=44:return "Expected all 44 detailed masters"
 	for model in doors:
 		var row: Dictionary=doors[model]
-		if row.doors.size()<4 or row.source_sha256.length()!=64:return "Missing model door provenance: "+model
+		# One entrance a side is enough: the Vistadome, and a single-cab diesel.
+		if row.doors.size()<(2 if model.begins_with("ir_") else 4) or row.source_sha256.length()!=64:return "Missing model door provenance: "+model
 		if not row.doors.any(func(d):return d.point[0]<-1.5) or not row.doors.any(func(d):return d.point[0]>1.5):return "Missing one side: "+model
 	return true
 

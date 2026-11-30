@@ -68,6 +68,13 @@ func run() -> void:
 		var resumed:=resume_world(w)
 		if not resumed.ok:printerr("Resume: "+resumed.reason);quit(1);return
 		w=resumed.world
+	if "--watch" in OS.get_cmdline_user_args():
+		w.profile_enabled=true
+		var watcher:=Thread.new()
+		watcher.start(func():
+			while true:
+				OS.delay_msec(15000)
+				printerr("WATCH clock=",w.clock_seconds()," ",w.profile_usec))
 	for rule in disabled_rules:
 		if not w.dispatcher().rules.has(rule):printerr("Unknown rule "+rule);quit(1);return
 		w.dispatcher().rules[rule]=false

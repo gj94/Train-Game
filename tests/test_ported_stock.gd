@@ -44,7 +44,8 @@ func test_imported_consists_have_safe_station_capacity():
 		var train: Train = world.trains.T1
 		if train.length >= 600: return "platform capacity: " + key
 		if train.path.size() != 1 or train.head_s < train.length: return "initial full train placement: " + key
-		if train.can_change_ends != (key not in ["icf", "lhb"]): return "run-round protection: " + key
+		# Hauled rakes cannot change ends; multiple units and push-pull sets can.
+		if train.can_change_ends != (Stock.base(key) not in ["icf", "lhb"] and not Stock.IR_RAKES.has(key)): return "run-round protection: " + key
 		if world.speed_limit_for(train) > train.max_speed: return "stock speed cap: " + key
 	return true
 
