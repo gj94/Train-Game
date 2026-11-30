@@ -91,6 +91,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/portable-readme.txt') -Destination (Join-Path $buildRoot 'README.txt')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'benchmark-windows.ps1') -Destination (Join-Path $buildRoot 'Benchmark.ps1')
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'run-performance-benchmark.cmd') -Destination (Join-Path $buildRoot 'Run Performance Benchmark.cmd')
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'play-with-direct3d-12.cmd') -Destination (Join-Path $buildRoot 'Play with Direct3D 12.cmd')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/assets.md') -Destination (Join-Path $buildRoot 'ASSET-SOURCES.md')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/streaming-and-passenger-qol.md') -Destination (Join-Path $buildRoot 'guides/streaming-and-passenger-qol.md')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/journey-library.md') -Destination (Join-Path $buildRoot 'guides/journey-library.md')
@@ -139,7 +140,7 @@ try {
     Add-Content -LiteralPath (Join-Path $buildRoot 'MAP-DATA-LICENSE.md') -Value ("`n---`n`n" + [IO.File]::ReadAllText((Join-Path $projectRoot 'data/routes/kerala_north/README.md'))) -Encoding utf8
     Copy-Item -LiteralPath (Join-Path $projectRoot 'art/scenery/coastal-fidelity') -Destination (Join-Path $buildRoot 'guides') -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $projectRoot 'art/scenery/kerala-variety') -Destination (Join-Path $buildRoot 'guides') -Recurse -Force
-    foreach ($guide in @('kerala-coast.md', 'kottayam-line.md', 'kozhikode-line.md', 'passenger-stock.md', 'r77-release-notes.md', 'r76-release-notes.md', 'r75-release-notes.md', 'r74-release-notes.md', 'r73-release-notes.md', 'benchmark-2026-11-30.md', 'kerala-station-audit.md', 'kerala-station-browser-audit.md', 'dispatcher-overhaul.md', 'ride-dynamics.md', 'rakes.md', 'coach-detail.md', 'walking.md', 'controllers.md', 'dispatching.md', 'timetables.md', 'services.md', 'lhb.md', 'wap7.md', 'wap7-detail.md', 'stations.md', 'visual-fidelity.md', 'imported-fleet.md', 'track.md', 'body-v2-audio.md', 'enhanced-audio.md')) {
+    foreach ($guide in @('kerala-coast.md', 'kottayam-line.md', 'kozhikode-line.md', 'passenger-stock.md', 'r78-release-notes.md', 'r77-release-notes.md', 'r76-release-notes.md', 'r75-release-notes.md', 'r74-release-notes.md', 'r73-release-notes.md', 'benchmark-2026-11-30.md', 'kerala-station-audit.md', 'kerala-station-browser-audit.md', 'dispatcher-overhaul.md', 'ride-dynamics.md', 'rakes.md', 'coach-detail.md', 'walking.md', 'controllers.md', 'dispatching.md', 'timetables.md', 'services.md', 'lhb.md', 'wap7.md', 'wap7-detail.md', 'stations.md', 'visual-fidelity.md', 'imported-fleet.md', 'track.md', 'body-v2-audio.md', 'enhanced-audio.md')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot "docs/$guide") -Destination (Join-Path $buildRoot "guides/$guide")
     }
     $gitRoot = $projectRoot.Replace("\", "/")
@@ -157,8 +158,11 @@ try {
     $nativeLibrary = Join-Path $projectRoot '.local/native_bin/railcore.dll'
     if (Test-Path -LiteralPath $nativeLibrary) {
         # Brought up to date with its source first: an incremental build, seconds when nothing changed.
-        $nativeBuild = Start-Process -FilePath cmd.exe -ArgumentList '/c', ('"' + [IO.Path]::Combine($PSScriptRoot, 'native', 'railcore', 'build.bat') + '"') -Wait -PassThru -NoNewWindow `
+        $nativeBuild = Start-Process -FilePath cmd.exe -ArgumentList '/c', ('"' + [IO.Path]::Combine($PSScriptRoot, 'native', 'railcore', 'build.bat') + '"') -PassThru -NoNewWindow `
             -RedirectStandardOutput (Join-Path $projectRoot '.local/railcore-build.log') -RedirectStandardError (Join-Path $projectRoot '.local/railcore-build.err')
+        # Not -Wait: that also waits for the compiler's telemetry helper, which lingers for minutes.
+        $null = $nativeBuild.Handle   # keeps the exit code readable after it ends
+        $nativeBuild.WaitForExit()
         if ($nativeBuild.ExitCode -ne 0) { throw "The native library did not build: see .local/railcore-build.log." }
         Copy-Item -LiteralPath $nativeLibrary -Destination (Join-Path $buildRoot 'railcore.dll')
         @('[configuration]', 'entry_symbol = "railcore_library_init"', 'compatibility_minimum = "4.7"', '', '[libraries]', 'windows.x86_64 = "railcore.dll"') |

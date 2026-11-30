@@ -5,8 +5,11 @@ extends RefCounted
 # The finite rolling-stock catalogue retains its existing reusable bundles.
 static var _cache:=preload("res://game/immutable_asset_cache.gd").new(8,"station_")
 
-static func apply(model: Node3D, key: String) -> Dictionary:
-	var bundle:=_bundle(model,key)
+## `portals`: a passenger vehicle, whose materials get the door and gangway
+## cut-out shader straight away (game/passenger_portals.gd) and not the plain
+## one first: each is a separate compile on the main thread.
+static func apply(model: Node3D, key: String, portals: bool=false) -> Dictionary:
+	var bundle:=_bundle(model,key,portals)
 	var materials: Dictionary=bundle.materials
 	var stats:={paint=0,metal=0,glass=0,authored=true}
 	for mesh in model.find_children("*","MeshInstance3D",true,false):
@@ -31,7 +34,7 @@ static func apply(model: Node3D, key: String) -> Dictionary:
 	model.set_meta("detailed_vande_bharat",key.begins_with("vb_"))
 	return stats
 
-static func _bundle(model: Node3D,key: String) -> Dictionary:
+static func _bundle(model: Node3D,key: String,portals: bool=false) -> Dictionary:
 	var cached: Dictionary=_cache.fetch(key)
 	if not cached.is_empty():return cached
 	# Build privately, then publish an immutable bundle. A station loader never
@@ -63,7 +66,9 @@ static func _bundle(model: Node3D,key: String) -> Dictionary:
 				assert(not entry.is_empty(),"Missing authored material: "+original.resource_name)
 				var material:=ShaderMaterial.new()
 				material.resource_name=original.resource_name
-				material.shader=load(root+"shaders/"+entry.shader)
+				# Coach types and stations each carry a copy of the same shader files.
+				var shader: Shader=preload("res://game/shared_shaders.gd").canonical(load(root+"shaders/"+entry.shader))
+				material.shader=preload("res://game/passenger_portals.gd").variant(shader) if portals else shader
 				material.set_shader_parameter("author_from_mesh",transform)
 				material.set_shader_parameter("source_values",preload("res://game/coach_livery.gd").values(key,entry))
 				for uniform in entry.get("textures",{}):

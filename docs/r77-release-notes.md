@@ -58,7 +58,7 @@ game runs on script by itself. Saves are interchangeable between the two.
 After a full `Benchmark.ps1` run the game has twice written its report and then frozen
 while closing (last frame left on screen). The report is complete when this happens: end
 the game from Task Manager and the launcher packs the results as usual. It has not
-happened in four runs started without the launcher or in a short launcher run, and it happens with either
+happened in seven later runs (direct or through the launcher, short or full), and it happened with either
 simulation core. The cause is not yet known.
 
 ## Benchmark

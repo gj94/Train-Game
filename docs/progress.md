@@ -1,3 +1,165 @@
+## 1 December 2026 - From the user's R78 play session: a false overtake, and a hang in the graphics driver
+Both found while the user played R78 (Madurai–Pune Vande Bharat V008 from Nagercoil).
+- **False "You begin being overtaken by" (fixed in source, not yet in a build).** After a
+  skip, R78 announced the Thiruvananthapuram–Ernakulam Antyodaya (M032) as overtaking V008
+  near Amaravila. Reproduced off screen with the new `tools/probe_encounter.gd` from the
+  17:25 state: at 17:27:03 the two trains are 196.8 km apart. Cause: `sim/skip_encounters.gd`
+  compares chainage spans, and M032, coming off the Kottayam line (axis from 400 km) onto
+  the Ernakulam junction lead (coast axis, about −0.5 km), had its head on one axis and its
+  tail on the other, so its span covered the whole coast. Present since R71 for any train
+  through the Ernakulam or Kayamkulam junctions. Fix: a train whose chainage span exceeds
+  its length by more than 500 m is left out until it is on one axis again (and nothing is
+  announced when it returns), and a pass needs the two trains to be alongside on the ground
+  (`beside`). After the fix the same replay announces no overtake and still announces the
+  real crossing with L051 at 17:35:43. `tests/test_skip_events.gd`: 22 pass, two new. The
+  day's fingerprints are re-recorded for that file (it does not take part in stepping).
+- **Hang during play, captured.** About 00:27, driving manually between Balaramapuram and
+  Neyyattinkara, the game stopped responding. `.local/thread-stacks.ps1` twice, 54 s apart
+  (`.local/freeze/play-freeze-002732.txt`, `-002828.txt`): the main thread is in the same
+  place both times, waiting inside the NVIDIA Vulkan driver (`nvoglv64.dll`, reached through
+  `vulkan-1.dll`), with other driver threads parked in presentation waits. Not in game code.
+  The same signature would explain the two benchmark exit freezes of 30 November (not
+  captured, so an inference). **The streaming lead is wrong:** the user was playing directly
+  on a 4K TV, with no stream and no resolution change. The game's own watchdog agrees with
+  the capture: `user://logs/hang.jsonl` has the stall in stage `draw` at frame 88,319, from
+  about 00:27:03. Win+Ctrl+Shift+B (driver restart) went through and did not release it;
+  the main thread stayed in the same wait. The game uses borderless fullscreen
+  (`WINDOW_MODE_FULLSCREEN`) on Vulkan, and NVIDIA's D3D user-mode driver is loaded in the
+  process, so the Vulkan swap chain is being presented through DXGI. No driver event in the
+  System log. Trigger unknown. To be honest about one coincidence: I had headless engine
+  runs going almost continuously from 00:22 to 00:27 (a replay started about five seconds
+  before the stall). They use no GPU and I know of no mechanism, but it is not excluded; the
+  two benchmark freezes had no such run alongside. Things to try, none tested yet: the
+  Direct3D 12 renderer (`--rendering-driver d3d12`), NVIDIA's "Vulkan/OpenGL present
+  method: prefer native", and an autosave so a hang costs little.
+  **User's decisions (00:35):** no extra autosave ("each auto save causes a small
+  stutter"); play on Direct3D 12. The hung game was ended and R78 restarted with
+  `--rendering-driver d3d12`: it starts, loads `D3D12.dll` and `D3D12Core.dll` and no Vulkan
+  library, and the Home screen draws correctly. Not yet known: frame rate and appearance in
+  play on Direct3D 12, and whether the hang recurs there. If it holds, make it a launcher
+  in the package (`Play with Direct3D 12.cmd`) or the default.
+- **Frame rate while riding: measured from save slot 5, first lever in source.** New
+  benchmark mode `--benchmark-save=<slot>` (staging packages `R78-profile`, `-profile2`;
+  reports `.local/freeze/hz60`, `hz30b`, `hz20`; analysis `.local/ridecmp.py`). Riding V008
+  into Nagercoil at 4K, the user's own graphics settings, Vulkan, native core:
+
+  | Simulation steps a second | Median frame | Mean | p95 | p99 |
+  |---|---|---|---|---|
+  | 60 (R78) | 26.7 ms (37 fps) | 26.5 | 32.8 | 45.8 |
+  | 30 | 23.9 ms (42 fps) | 23.5 | 30.9 | 42.2 |
+  | 20 | 20.9 ms (48 fps) | 23.1 | 31.9 | 43.8 |
+
+  Paused, the same view is 21.7 ms and limited by the graphics card (21.2 ms). Running, the
+  main thread is the limit: a simulation step of about 5 ms (the same cost at any step
+  length) taken 1.6 times a frame, train sound control 4.1 ms, draw preparation 5.3 ms,
+  the game's own per-frame code 3.3 ms. Same end position and zero events at all three
+  rates. **Default is now 30** (`main.SIMULATION_HZ`, override `--simulation-hz=`): most of
+  the mean gain with steadier pacing than 20. In the user's own readings the graphics card
+  needed only 12.5 to 15.9 ms, so the gain there should be larger than in this view.
+  Still on the main thread after this: sound control (4 ms with a 16-car train), draw
+  preparation (5 to 7 thousand draw calls), and the once-a-second dispatcher step that
+  makes the p95 and p99 (the 7840HS agent's Phase 3 and spread cycle address that). The
+  full answer is the simulation on its own thread; not started, and a large change.
+  One of four runs did not simulate at all (the clock moved 1.7 s in a minute; cause not
+  looked at); its numbers were discarded.
+- **Other agent, 00:55:** full day 1.51 times faster with native (84.5 against 127.5 min);
+  Phase 3 clean figures: fast-forward x11-14 → x20-25 on its PC, steps over 50 ms nearly
+  gone, results identical. It awaits two decisions that change results (spread cycle; a
+  Cherthala-Vayalar rule). Not merged here.
+
+## 30 November 2026 - R78: loading time
+Asked by the user: "find details on the loading issue and fix it". Built on this PC from
+`route/lines-and-kottayam` (b11b6420), game-side only. Notes: `docs/r78-release-notes.md`;
+build record: `docs/builds.md`. **Not pushed** (R77 is the backup's tip).
+- **Result, package against package:** launch to first frame 25 s → 14.5 s; loading screen
+  per jump 5.3–9.4 s → 4.5–6.6 s; freezes as trains appear 7.8 s in the test sequence → none.
+- **What it was** (found with the benchmark's own job trace and frame log, then
+  `game/startup_trace.gd` and per-part assembly timing, both now in the report):
+  - Start-up: about 20 s of single-threaded preparation in `geographic_world.build`. Now
+    four threaded lanes (route data → station sites → road reservations; clearance → speed
+    boards; wire layout; rail-joint layout in `main.gd`) beside the main thread's models and
+    materials. The route lane (about 7 s on the test build, 5.5 s in the package) sets the pace.
+  - Train freezes: 310 per-model shader files with 57 distinct texts, each compiled per
+    model on the main thread, coach shaders twice. `game/shared_shaders.gd`, the cut-out
+    shader applied directly, background loading of a model's material files, and
+    `ported_train_view.prepare_materials` on a worker thread before assembly.
+  - Loading screens: several loader passes a frame, tiles first, hidden view at quarter
+    scale, faster train assembly while the screen is up.
+- **Tried, measured, dropped:** twelve scenery builders (every tile slower, screen up longer:
+  74 and 60 s against 51 s); builders at normal thread priority (no change); a 24 ms
+  activation budget (made frames long with no gain).
+- **Still slow, with the cause known:** a jump is 5–6.5 s of loading screen, which is now
+  the nearest terrain tiles being built (3–5 s each of script work on a builder thread).
+  Next step there is profiling `SceneryChunk.build` or saving built tiles to disk. Start-up
+  could go further by computing the route lane at the Home screen or caching it on disk,
+  and the model library (3 s) is processing, not file reading.
+- **Machine finding that affects every long run here:** processes started from my background
+  shells run on the i9-13980HX's efficiency cores at about 1.5 GHz while the fast cores idle
+  (seen with the user away on Remote Control). The test suite took 534 s; the full-day
+  simulation runs on this PC will have been slowed the same way. Above-normal priority moves
+  them to the fast cores (3.5 GHz). `tools/run-tests-parallel.ps1` now does that itself;
+  `tools/build-windows.ps1` and the day tools do not yet.
+- **Test log noise, older than this work:** seven `'jobs' on Nil` errors in bare scenery-view
+  tests (`_index_static` with no speed boards) and three `'tv' on Dictionary` in
+  `test_walking_interactions`; all those tests pass. Worth a tidy-up.
+- **Open from the user:** "the VBs, check once if both sides are the same colour or one side
+  is silver". Model data checked with `tools/inspect_body_sides.gd`: body skin materials are
+  the same on both sides of the chair car and the driving car (blue, white, window band).
+  Not yet checked: surface directions per side, and pictures of both sides in the same light.
+- **From the 7840HS agent (fetched 23:45, not merged here):** `native/phase3` at b1e58fa7.
+  (1) R77's open item is closed: a full day with the native core on, normal and K1 +10 min,
+  256 of 256, zero events, and all 8,238 recorded call times equal the shipped audits.
+  (2) Phase 3 so far: arrival forecast legs and stop-distance solves native; six hash pairs
+  equal the R77 references; 1120 tests off, on and verify; mean 2 s call about 1.9 to 2.1
+  times faster than script (indicative, machine shared). Its quiet Phase 2 figures:
+  fast-forward x11-13 → x16-20 on that PC. (3) `job3/dispatch-spread` at 445a5e98: the
+  dispatcher cycle spread over slices, ported onto R77; changes results, no full-day replay
+  reported yet. Merging Phase 3 here means the R77 procedure again (proofs on this PC,
+  fingerprints re-recorded, library rebuilt, fast-forward measured on screen).
+- **Next, at the user's word ("we need to figure this out after my play session"): the main
+  thread while riding.** From the user's own session in R78 (F10 overlay, 23:45): riding
+  V008 at 79 km/h on the causeway towards Nagercoil at 4K, 43 fps (23.3 ms a frame, p95
+  29.1, p99 39.6) with only 12.5 ms of GPU time, so the main thread is the limit there, not
+  the graphics card. Audio control 3.0 ms, 4,186 draw calls, 9.2 M primitives, 32,692
+  nodes, scenery loader idle. Not yet known which part: candidates are two simulation
+  ticks a frame once a frame passes 16.7 ms, the player's own train sound, and train
+  presentation. Needs a measured run while riding at speed (the benchmark's per-frame
+  columns give the breakdown; its cab stretch is the nearest existing case), with the
+  screen free. Do not start it while the game is running. The user saved the spot in
+  **save slot 5** to reproduce it. The game itself was on the P cores (two of them at about
+  4.6 GHz, efficiency cores idle), so this is not the slow-core problem.
+- **To playtest (R78):** start a journey; jump to Ernakulam and Shoranur and skip time
+  (shorter loading screen, no freezes as trains appear); a WAP-7 and an LHB train appearing
+  while driving; walk through an LHB train and a Vande Bharat (doors, gangways); stations
+  and night lighting unchanged. R77's list (native core) still applies.
+
+## 30 November 2026 - R77: native simulation core on
+Built on this PC from `route/lines-and-kottayam` (98c3df67), pushed to the private backup at
+the user's word so the 7840HS agent can base Phase 3 on it. Notes:
+`docs/r77-release-notes.md`; build record: `docs/builds.md`.
+- **What shipped:** the integration entry below, plus native on by default in a packaged
+  game (`sim/native_core.gd`: `--script-core` or `TRAIN_GAME_NATIVE_CORE=0` turns it off;
+  from the project folder it stays off unless asked).
+- **Brief sent to the 7840HS agent (via the user):** new base R77; job 1 a full day with
+  native on (normal and K1 +10); job 2 Phase 3 in profile order (stop distances, train
+  movement with state in native arrays, route release, block signals, then a dispatcher
+  profile before porting anything); job 3, as separate decisions needing replays, spreading
+  the dispatcher cycle and the Cherthala-Vayalar platform swap.
+- **Exit freeze: shelved** by the user until it recurs. If the game freezes: leave it, run
+  `.local/thread-stacks.ps1` (every thread's stack, nothing to install), then end it.
+- **Next on this PC (user's word): loading time.** Findings so far from the benchmark's own
+  job trace and frame log (`TrainGame-Benchmark-20261130-210031`):
+  - Launch to first frame of the journey 24.5 s; first scenery 16.5 s; each jump 9–19 s.
+  - The longest stalls are train models, not scenery: at Ernakulam five consecutive frames
+    of about 1 s and at Shoranur one of 2.5 s, all in train presentation
+    (`train_build_queue.gd` assembles on the main thread). Scenery starves meanwhile.
+  - Scenery workers are busy only 37–61% of a loading stage: the pipeline is tied to the
+    frame rate (38 fps at 4K behind the loading screen), tiles (3–5 s each, 12–16 per place)
+    queue behind a hundred small track jobs, and finished pieces wait on an 8 ms a frame
+    activation budget. Eight workers on 32 threads.
+  - Instrumentation added: `game/startup_trace.gd` (`--startup-trace`, and `startup` in the
+    benchmark report) and `train_builds` (assembly steps over 30 ms) in the report.
+
 ## 30 November 2026 - R77 full day with the native core on; native Phase 3 (branch `native/phase3`)
 On the 7840HS PC, CPU simulation only (headless), from R77 (`route/lines-and-kottayam` at
 98c3df67). Speeds are ratios on that machine.

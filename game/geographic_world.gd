@@ -1,5 +1,6 @@
 extends "res://game/world_view.gd"
 ## Bounded streamed presentation of a full-scale geographic simulation.
+const StartupTrace := preload("res://game/startup_trace.gd")
 const GeoData := preload("res://game/geographic_data.gd")
 const SceneryChunk := preload("res://game/geographic_scenery_chunk.gd")
 const RailwayChunk := preload("res://game/geographic_railway_chunk.gd")
@@ -40,6 +41,26 @@ var _static_indexed := false
 var _last_cell := Vector2i(999999,999999)
 var _last_focus := Vector3(INF,0,INF)
 var loading := true
+## While the loading screen is up nobody needs smooth frames: assemble for most
+## of each frame, let finished pieces queue, and draw the hidden view small.
+## Per pass of the loader; a loading frame runs many passes (LOADING_FRAME_USEC).
+const LOADING_ACTIVATION_USEC:=2000
+const LOADING_ACTIVATION_CHILDREN:=96
+const LOADING_FRAME_USEC:=14000
+const LOADING_BACKLOG:=64
+const LOADING_SCAN:=400
+const LOADING_RENDER_SCALE:=.25
+var _render_saved:={}
+## Without a display (tests, tools) nothing paces the loop, and holding each
+## update for LOADING_FRAME_USEC would only slow them.
+var _paced_by_frames:=DisplayServer.get_name()!="headless"
+var _lane_clearance_result
+var _lane_route_ms:=[0,0,0]
+var _lane_clearance_ms:=[0,0]
+var _lane_wires_ms:=0
+var _lane_ms: Dictionary:
+	get:return {"railway into route data":_lane_route_ms[0],"station sites":_lane_route_ms[1],"road reservations":_lane_route_ms[2],
+		"vegetation clearance":_lane_clearance_ms[0],"speed boards":_lane_clearance_ms[1],"wire layout":_lane_wires_ms}
 var closing := false
 var _loading_label: Label
 var _loading_layer: CanvasLayer
@@ -78,32 +99,38 @@ func build(w: RailWorld,parent: Node3D) -> void:
 	var position:=world.graph.position(t.path[0].edge,t.head_s)
 	coordinate_origin=Vector3(floorf(position.x/1024)*1024,0,floorf(position.z/1024)*1024)
 	geo=GeoData.new(world.scenery.route)
-	geo.install_railway(world)
-	geo.station_sites=preload("res://game/coastal_station_sites.gd").build(world,geo)
-	geo.vegetation_clearance=preload("res://game/vegetation_clearance.gd").build(world)
-	geo.road_reservations=preload("res://game/geographic_road_reservations.gd").new(world,geo.station_sites)
+	StartupTrace.mark("scenery: route data")
+	# Three lanes of pure calculation run on threads while the main thread loads
+	# the model library and materials (which need the renderer). Each lane reads
+	# the railway and writes only its own results; they were a single queue of
+	# about 14 s on the main thread.
+	var lane_route:=Thread.new();lane_route.start(_lane_route)
+	var lane_clearance:=Thread.new();lane_clearance.start(_lane_clearance)
+	var lane_wires:=Thread.new();lane_wires.start(_lane_wires)
+	assets=Library.new(self)
+	assets.catalog=JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/scenery/manifest.json"))
+	# Model files are read by background threads from now; asset() below collects them.
+	var kinds: Array=[]
+	kinds.append_array(preload("res://game/geographic_building_layout.gd").KINDS+preload("res://game/kerala_scenery.gd").ASSETS+["young_palm","tree_small_02","shrub","reeds"])
+	kinds.append_array(preload("res://game/geographic_life.gd").KINDS+preload("res://game/geographic_landmarks.gd").KINDS)
+	kinds.append_array(["coconut_palm","mango_tree","rain_tree","verge_patch","kerala_tvc_heritage","kerala_ers_entry","kerala_ncj_entry","kerala_coastal_station","passenger_man","passenger_sari","passenger_phone","passenger_sari_blue","tea_kiosk","hatchback","auto_rickshaw","motorcycle","utility_pole","passenger_seated","passenger_seated_sari","passenger_seated_blue","passenger_seated_man","passenger_seated_phone","villager_mundu","villager_checked","villager_umbrella"])
+	assets.request(kinds)
 	_noise_tex=NoiseTexture2D.new()
 	_noise_tex.width=256; _noise_tex.height=256; _noise_tex.seamless=true
 	var noise:=FastNoiseLite.new(); noise.frequency=.012
 	_noise_tex.noise=noise
 	_build_environment()
-	night_lights.add_forecourts(world,geo.station_sites)
-	assets=Library.new(self)
-	assets.catalog=JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/scenery/manifest.json"))
-	for kind in preload("res://game/geographic_building_layout.gd").KINDS+preload("res://game/kerala_scenery.gd").ASSETS+["young_palm","tree_small_02","shrub","reeds"]:
-		assets.asset(kind)
-	for kind in preload("res://game/geographic_life.gd").KINDS+preload("res://game/geographic_landmarks.gd").KINDS:
-		assets.asset(kind)
-	for kind in ["coconut_palm","mango_tree","rain_tree","verge_patch","kerala_tvc_heritage","kerala_ers_entry","kerala_ncj_entry","kerala_coastal_station","passenger_man","passenger_sari","passenger_phone","passenger_sari_blue","tea_kiosk","hatchback","auto_rickshaw","motorcycle","utility_pole","passenger_seated","passenger_seated_sari","passenger_seated_blue","passenger_seated_man","passenger_seated_phone","villager_mundu","villager_checked","villager_umbrella"]:
-		assets.asset(kind)
+	StartupTrace.mark("scenery: sky and lights")
+	for kind: String in kinds:assets.asset(kind)
 	assets.meshes["coastal_grass"]=[{mesh=preload("res://game/coastal_groundcover.gd").mesh(assets.material("grass")),transform=Transform3D.IDENTITY}]
 	assets.meshes["coastal_grass_medium"]=[{mesh=preload("res://game/coastal_groundcover.gd").mesh(assets.material("grass"),96,2.0),transform=Transform3D.IDENTITY}]
 	assets.meshes["coastal_grass_far"]=[{mesh=preload("res://game/coastal_groundcover.gd").mesh(assets.material("grass"),24,4.0),transform=Transform3D.IDENTITY}]
 	assets.prepare_impostors()
 	preload("res://game/trackside_assets.gd").prepare(assets)
+	StartupTrace.mark("scenery: model library")
 	_make_materials()
 	day_night.bind_scenery(assets,[materials.architecture])
-	tunnels=preload("res://game/geographic_tunnels.gd").build(world,root,coordinate_origin,geo)
+	StartupTrace.mark("scenery: materials")
 	var Horizon:=preload("res://game/geographic_horizon.gd")
 	if Horizon.available():
 		horizon=Horizon.new()
@@ -111,6 +138,7 @@ func build(w: RailWorld,parent: Node3D) -> void:
 		root.add_child(horizon)
 		horizon.update(position,400) # the first view is complete before play
 	residential_lights=preload("res://game/residential_lighting.gd").new(root)
+	StartupTrace.mark("scenery: horizon")
 	track_template=TrackView.new()
 	track_template.wv=self
 	track_template._materials()
@@ -122,32 +150,34 @@ func build(w: RailWorld,parent: Node3D) -> void:
 	track_template.single_fishplate=track_template._fishplate_mesh(true)
 	track_template.wv=null
 	_index_track()
+	StartupTrace.mark("scenery: track template and index")
+	lane_route.wait_to_finish();lane_clearance.wait_to_finish();lane_wires.wait_to_finish()
+	StartupTrace.mark("scenery: waiting for the lanes")
+	for lane: String in _lane_ms:StartupTrace.note("scenery lane: "+lane,_lane_ms[lane])
+	geo.vegetation_clearance=_lane_clearance_result
+	night_lights.add_forecourts(world,geo.station_sites)
 	corridor_tiles=Budget.corridor_tiles(geo.segments)
-	speed_boards=preload("res://game/track_speed_board_view.gd").new(world,geo.vegetation_clearance)
-	for board in speed_boards.jobs:
-		var p:=Vector2(board.point.x,board.point.z)
-		geo.vegetation_clearance.add_road(p,p,1.2)
+	tunnels=preload("res://game/geographic_tunnels.gd").build(world,root,coordinate_origin,geo)
+	StartupTrace.mark("scenery: tunnels")
 	lineside=preload("res://game/lineside_furniture_view.gd").new(world,geo,geo.vegetation_clearance)
 	for item in lineside.jobs:
 		var p:=Vector2(item.point.x,item.point.z)
 		geo.vegetation_clearance.add_road(p,p,1.0)
+	StartupTrace.mark("scenery: lineside furniture")
 	work_sites=preload("res://game/work_sites.gd").new()
 	root.add_child(work_sites)
 	work_sites.setup(world,coordinate_origin,geo)
-	ohe_layout=preload("res://game/geographic_ohe_layout.gd").new(world)
+	StartupTrace.mark("scenery: work sites")
 	performance=preload("res://game/performance_profile.gd").settings()
 	for i in performance.workers:
-		var data:=GeoData.new(world.scenery.route)
-		data.share_railway(geo)
-		data.station_sites=geo.station_sites
-		data.vegetation_clearance=geo.vegetation_clearance
-		data.road_profiles=geo.road_profiles
-		data.road_reservations=geo.road_reservations
+		# Each builder makes its own copy of the route data on its first job
+		# (_worker): eight copies took most of a second here.
 		var runner:=StreamWorker.new()
-		workers.append({runner=runner,geo=data})
+		workers.append({runner=runner,geo=null})
 		runner.start(_worker.bind(i))
 	_asset_worker=StreamWorker.new()
 	_asset_worker.start(_prepare_station)
+	StartupTrace.mark("scenery: worker threads")
 	_loading_layer=CanvasLayer.new(); _loading_layer.layer=8
 	parent.add_child(_loading_layer)
 	_loading_screen=preload("res://game/loading_screen.gd").new()
@@ -155,6 +185,46 @@ func build(w: RailWorld,parent: Node3D) -> void:
 	_loading_layer.add_child(_loading_screen)
 	_loading_label=_loading_screen.detail
 	_request(position)
+	StartupTrace.mark("scenery: first request")
+
+## A builder thread's own view of the route data: the elevation cache is per copy.
+func _worker_data():
+	var data:=GeoData.new(world.scenery.route)
+	data.share_railway(geo)
+	data.station_sites=geo.station_sites
+	data.vegetation_clearance=geo.vegetation_clearance
+	data.road_profiles=geo.road_profiles
+	data.road_reservations=geo.road_reservations
+	return data
+
+## Start-up lane: the railway into the route data, then what is derived from it.
+func _lane_route() -> void:
+	var began:=Time.get_ticks_msec()
+	geo.install_railway(world)
+	var installed:=Time.get_ticks_msec()
+	geo.station_sites=preload("res://game/coastal_station_sites.gd").build(world,geo)
+	var sited:=Time.get_ticks_msec()
+	geo.road_reservations=preload("res://game/geographic_road_reservations.gd").new(world,geo.station_sites)
+	_lane_route_ms=[installed-began,sited-installed,Time.get_ticks_msec()-sited]
+
+## Start-up lane: where vegetation must keep clear, then the speed boards that
+## are placed against it.
+func _lane_clearance() -> void:
+	var began:=Time.get_ticks_msec()
+	var clearance=preload("res://game/vegetation_clearance.gd").build(world)
+	var cleared:=Time.get_ticks_msec()
+	speed_boards=preload("res://game/track_speed_board_view.gd").new(world,clearance)
+	for board in speed_boards.jobs:
+		var p:=Vector2(board.point.x,board.point.z)
+		clearance.add_road(p,p,1.2)
+	_lane_clearance_result=clearance
+	_lane_clearance_ms=[cleared-began,Time.get_ticks_msec()-cleared]
+
+## Start-up lane: the overhead wire layout.
+func _lane_wires() -> void:
+	var began:=Time.get_ticks_msec()
+	ohe_layout=preload("res://game/geographic_ohe_layout.gd").new(world)
+	_lane_wires_ms=Time.get_ticks_msec()-began
 
 func _make_materials() -> void:
 	var ground:=ShaderMaterial.new()
@@ -390,6 +460,7 @@ func _remove(id: String) -> void:
 	_warm.erase(id)
 
 func _worker(job: Dictionary,index: int) -> Dictionary:
+	if workers[index].geo==null:workers[index].geo=_worker_data()
 	var data=workers[index].geo
 	match job.kind:
 		"tile","landscape","far": return SceneryChunk.new(data,materials,assets).build(job.key,job.kind=="far",job.get("holes",[]),job.kind!="landscape")
@@ -427,12 +498,43 @@ func _stage(id: String,result: Dictionary) -> void:
 	root.add_child(holder)
 	_activating[id]={result=result,holder=holder}
 
+## Behind the loading screen the terrain tiles decide when it lifts: each takes
+## seconds to build where a length of track takes a fraction of one, and they
+## used to wait their turn behind a hundred track jobs. Start them first.
+func _next_job() -> Dictionary:
+	if loading:
+		for i in mini(queue.size(),LOADING_SCAN):
+			var job: Dictionary=queue[i]
+			if job.priority>850000:break
+			if job.kind=="tile":return queue.pop_at(i)
+	return queue.pop_front()
+
+## The loading screen is opaque. Streaming is paced by frames (one submission a
+## worker and one activation budget a frame), and drawing the railway at full
+## size behind the screen held that to under 40 frames a second at 4K. Draw it
+## small while the screen is up; it is still drawn, so meshes and pipelines are
+## ready when the screen lifts.
+func _loading_render(reduced: bool) -> void:
+	var viewport:=root.get_viewport() if root!=null and root.is_inside_tree() else null
+	if viewport==null:return
+	if reduced:
+		if not is_equal_approx(viewport.scaling_3d_scale,LOADING_RENDER_SCALE):
+			# First time, or the graphics settings were applied meanwhile: remember theirs.
+			_render_saved={scale=viewport.scaling_3d_scale,mode=viewport.scaling_3d_mode}
+			viewport.scaling_3d_mode=Viewport.SCALING_3D_MODE_BILINEAR
+			viewport.scaling_3d_scale=LOADING_RENDER_SCALE
+	elif not _render_saved.is_empty():
+		if is_equal_approx(viewport.scaling_3d_scale,LOADING_RENDER_SCALE):
+			viewport.scaling_3d_mode=_render_saved.mode
+			viewport.scaling_3d_scale=_render_saved.scale
+		_render_saved={}
+
 func _activate() -> void:
 	var began:=Time.get_ticks_usec()
 	var children:=0
 	# Use idle loading frames for assembly; retain the driving-time hitch budget.
-	var usec_budget: int=8000 if loading else performance.activation_usec
-	var child_budget: int=96 if loading else performance.activation_children
+	var usec_budget: int=LOADING_ACTIVATION_USEC if loading else performance.activation_usec
+	var child_budget: int=LOADING_ACTIVATION_CHILDREN if loading else performance.activation_children
 	var pending_ids:=_activating.keys()
 	pending_ids.sort_custom(func(a,b):return wanted.get(a,{}).get("priority",INF)<wanted.get(b,{}).get("priority",INF))
 	for id in pending_ids:
@@ -494,6 +596,7 @@ func _refresh_loading() -> void:
 		if not loaded.has(id): missing+=1
 	loading=missing>0
 	_loading_panel.visible=loading
+	_loading_render(loading)
 	if loading and _loading_screen!=null:
 		var generating:=0
 		for worker in workers:
@@ -508,17 +611,9 @@ func _refresh_loading() -> void:
 			if wanted.has(job.id) and job.priority<=850000:station=str(world.stations[job.index].name)
 		_loading_screen.report(required-missing,required,station,generating,maxi(0,missing-generating-attaching),attaching)
 
-func update() -> void:
-	if closing: return
-	var began:=Time.get_ticks_usec()
-	update_environment()
-	var camera:=root.get_viewport().get_camera_3d()
-	if camera!=null:
-		camera_absolute=camera.global_position+coordinate_origin
-		if horizon!=null and horizon.visible:horizon.update(camera_absolute)
-		var cell:=Vector2i(floori(camera_absolute.x/512),floori(camera_absolute.z/512))
-		if _travel_dirty or cell!=_last_cell or Vector2(camera_absolute.x-_last_focus.x,camera_absolute.z-_last_focus.z).length_squared()>220*220:
-			_request(camera_absolute)
+## One pass of the loader: collect finished builds, hand out new ones, attach
+## what is ready.
+func _stream_step() -> void:
 	if hang_watch!=null:hang_watch.at("stream_take")
 	var prepared: Dictionary=_asset_worker.take()
 	if not prepared.is_empty():
@@ -537,8 +632,8 @@ func update() -> void:
 				if wanted.has(id):
 					_stage(id,result)
 				else: result.node.free()
-		if worker.runner.job.is_empty() and not queue.is_empty() and _activating.size()<workers.size()*2:
-			var job: Dictionary=queue.pop_front()
+		if worker.runner.job.is_empty() and not queue.is_empty() and _activating.size()<(LOADING_BACKLOG if loading else workers.size()*2):
+			var job: Dictionary=_next_job()
 			if job.kind in ["signal","speed_board","lineside"]:
 				if hang_watch!=null:hang_watch.at("stream_build",job.id)
 				var result: Dictionary=_signal(job) if job.kind=="signal" else (lineside.build(job,geo) if job.kind=="lineside" else speed_boards.build(job,geo))
@@ -553,6 +648,30 @@ func update() -> void:
 					queue.append(job)
 				else:worker.runner.submit(job)
 	_activate()
+
+func update() -> void:
+	if closing: return
+	var began:=Time.get_ticks_usec()
+	update_environment()
+	var camera:=root.get_viewport().get_camera_3d()
+	if camera!=null:
+		camera_absolute=camera.global_position+coordinate_origin
+		if horizon!=null and horizon.visible:horizon.update(camera_absolute)
+		var cell:=Vector2i(floori(camera_absolute.x/512),floori(camera_absolute.z/512))
+		if _travel_dirty or cell!=_last_cell or Vector2(camera_absolute.x-_last_focus.x,camera_absolute.z-_last_focus.z).length_squared()>220*220:
+			_request(camera_absolute)
+	_stream_step()
+	# Behind the loading screen, run the loader many times a frame, so handing out
+	# work, attaching finished pieces and answering the builder threads' renderer
+	# requests are not paced by the frame rate. Measured together with tiles-first
+	# and the small hidden view (30 Nov 2026): the loading screen is up about a
+	# fifth less. Twelve builders in place of eight made every tile slower and the
+	# screen stay up longer, so performance_profile.gd keeps eight.
+	if loading and _paced_by_frames:
+		while Time.get_ticks_usec()-began<LOADING_FRAME_USEC:
+			RenderingServer.force_sync()
+			_stream_step()
+			OS.delay_usec(200)
 	if hang_watch!=null:hang_watch.at("stream_trim")
 	_trim_warm()
 	if hang_watch!=null:hang_watch.at("stream_points")
@@ -640,6 +759,7 @@ func set_labels_visible(value: bool) -> void:
 
 func _shutdown() -> void:
 	closing=true
+	_loading_render(false)
 	if _asset_worker!=null:_asset_worker.close()
 	for worker in workers:
 		var finished: Dictionary=worker.runner.close()

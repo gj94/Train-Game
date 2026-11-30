@@ -1,6 +1,8 @@
 extends Node3D
 ## Southern corridor: rendering and controls consume the independent sim.
 
+const SIMULATION_HZ := 30
+const StartupTrace := preload("res://game/startup_trace.gd")
 const FirstLine := preload("res://sim/layouts/first_line.gd")
 const Corridor := preload("res://sim/layouts/southern_corridor.gd")
 const DispatchPlan := preload("res://sim/dispatch_plan.gd")
@@ -91,16 +93,27 @@ var hang_watch:=preload("res://game/hang_watchdog.gd").new()
 
 
 func _ready() -> void:
+	StartupTrace.mark("engine start and scene load")
 	var benchmark:="--benchmark" in OS.get_cmdline_user_args()
 	profiling=benchmark
 	if benchmark:
 		get_tree().set_meta("traffic_seed",0)
 		get_tree().set_meta("benchmark",true)
 		# The benchmark measures inside the shipped operating day.
-		var day_start: Dictionary=preload("res://game/performance_benchmark.gd").prepared_day_start()
-		if not day_start.is_empty():
-			get_tree().set_meta("prepared_start",day_start)
-			get_tree().set_meta("benchmark_day",true)
+		# `--benchmark-save=5` measures a saved journey as the player left it.
+		var saved:=""
+		for argument in OS.get_cmdline_user_args():
+			if argument.begins_with("--benchmark-save="):saved=argument.trim_prefix("--benchmark-save=")
+		var journey: Dictionary=preload("res://game/performance_benchmark.gd").saved_journey(saved) if not saved.is_empty() else {}
+		if not journey.is_empty():
+			get_tree().set_meta("resume_session",journey)
+			get_tree().set_meta("benchmark_save",saved)
+		else:
+			var day_start: Dictionary=preload("res://game/performance_benchmark.gd").prepared_day_start()
+			if not day_start.is_empty():
+				get_tree().set_meta("prepared_start",day_start)
+				get_tree().set_meta("benchmark_day",true)
+	StartupTrace.mark("prepared day (benchmark only)")
 	if "--script" not in OS.get_cmdline_args() and not benchmark:
 		display_options.restore()
 		graphics_options.restore()
@@ -109,6 +122,16 @@ func _ready() -> void:
 	graphics_options.game=self
 	# Custom railway interpolation needs a clock without physics-jitter correction.
 	Engine.physics_jitter_fix = 0.0
+	# The railway is stepped SIMULATION_HZ times a second, not at the engine's 60.
+	# A step costs about 5 ms on the main thread however short it is, and train
+	# positions are drawn interpolated between steps (train_motion.gd), so 60 steps
+	# a second bought nothing visible: on the user's slot 5 save at 4K, 60 steps gave
+	# 26.7 ms a frame (37 fps), 30 steps 23.9 ms (42 fps), 20 steps 20.9 ms median
+	# but uneven. A 1/30 s step is finer than the 0.05 s slice the day is audited at.
+	# `--simulation-hz=60` restores the old rate for comparison.
+	Engine.physics_ticks_per_second=SIMULATION_HZ
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--simulation-hz="):Engine.physics_ticks_per_second=clampi(int(argument.trim_prefix("--simulation-hz=")),20,120)
 	AudioServer.playback_speed_scale=1.0
 	_resume=get_tree().get_meta("resume_session",{})
 	_prepared=get_tree().get_meta("prepared_start",{})
@@ -187,6 +210,7 @@ func _ready() -> void:
 		if not service.stock_kind.begins_with("ported:"):
 			PortedStock.configure(service,"lhb")
 			world.place_train(service,service.path[0].edge,service.head_s,service.path[0].dir)
+	StartupTrace.mark("railway built or restored")
 	train = world.trains.values()[0]
 	if not _prepared.is_empty():
 		train=world.trains[_prepared.service]
@@ -200,10 +224,16 @@ func _ready() -> void:
 		get_tree().set_meta("traffic_seed", seed_value)
 		get_tree().set_meta("traffic_drive", true)
 		train = world.active_trains()[posmod(seed_value,world.active_trains().size())] if geographic_drive else world.trains[Traffic.selected_service(seed_value)]
+	StartupTrace.mark("services, fleet and options")
 	wv = preload("res://game/geographic_world.gd").new() if geographic_drive else WorldView.new()
 	if geographic_drive: wv.selected_train = train.id
 	wv.graphics_options=graphics_options
+	# The rail-joint layout of the whole railway (train sound) is pure calculation:
+	# worked out on a thread while the scenery is set up. It took 1.6 s here.
+	var contacts:=Thread.new()
+	if geographic_drive:contacts.start(func():return preload("res://game/track_contacts.gd").new(world.graph))
 	wv.build(world, self)
+	StartupTrace.mark("scenery set up")
 	traffic_presentation=preload("res://game/traffic_presentation.gd").new()
 	traffic_presentation.game=self
 	for t in world.trains.values():
@@ -212,6 +242,7 @@ func _ready() -> void:
 		train_motions[t.id] = motion
 		if not geographic_drive or t.id==train.id: traffic_presentation.ensure_view(t.id)
 	tv = train_views[train.id]
+	StartupTrace.mark("train models")
 	cam = CameraRig.new()
 	if geographic_drive: cam.ground_height = wv.terrain_height
 	cam.cab_transform = tv.cab_transform
@@ -236,16 +267,19 @@ func _ready() -> void:
 		geographic_listener.coordinate_origin = wv.coordinate_origin
 		geographic_listener.sync(cam,wv.coordinate_origin)
 		cam.far = CameraRig.Budget.VIEW_DISTANCE
+	if contacts.is_started():traffic_presentation.shared_contacts=contacts.wait_to_finish()
 	for id in train_views: traffic_presentation.ensure_audio(id)
 	audio = train_audio[train.id]
 	# Rail-joint markers: yellow bars that flash red whenever an axle hits them (J toggles).
 	wv.build_joints(TrainAudio.JOINT_SPACING, TrainAudio.JOINT_OFFSET)
 	wv.set_joints_visible(false)
 
+	StartupTrace.mark("camera, listener, rail joints")
 	hud = Hud.new()
 	hud.graphics_options=graphics_options
 	add_child(hud)
 	hud.action_requested.connect(_ui_action)
+	StartupTrace.mark("HUD")
 	dispatcher = Dispatcher.new()
 	add_child(dispatcher)
 	dispatcher.selected_train = train.id
@@ -256,6 +290,7 @@ func _ready() -> void:
 	dispatcher.train_selected.connect(_select_train)
 	dispatcher.view_train_requested.connect(_view_train_only)
 	dispatcher.service_deleted.connect(_on_service_deleted)
+	StartupTrace.mark("dispatcher desk")
 	dispatcher.open_changed.connect(func(value): hud.set_desk_open(value))
 	if _resume.is_empty() and (_prepared.is_empty() or (_prepared.get("mode","departure")=="departure" and not _prepared.get("passenger_start",false))):
 		world.dispatcher().manual_service=train.id if traffic_drive else ""
@@ -293,6 +328,7 @@ func _ready() -> void:
 	else:
 		_enter_cab()
 		hud.toast("D opens dispatch · AUTO DISPATCH runs services · Tab exterior · F1 controls")
+	StartupTrace.mark("controls and first view")
 	walker=preload("res://game/train_walk.gd").new()
 	walker.game=self
 	add_child(walker)
@@ -306,6 +342,7 @@ func _ready() -> void:
 	performance_overlay=preload("res://game/performance_overlay.gd").new()
 	performance_overlay.game=self
 	add_child(performance_overlay)
+	StartupTrace.mark("walker, boards, controller")
 	passenger_crowd=preload("res://game/passenger_crowd.gd").new()
 	add_child(passenger_crowd)
 	passenger_crowd.setup(self)
@@ -315,6 +352,7 @@ func _ready() -> void:
 	journey_tools=preload("res://game/journey_tools.gd").new();journey_tools.game=self;add_child(journey_tools)
 	interior_sound=preload("res://game/interior_audio.gd").new();interior_sound.game=self;add_child(interior_sound)
 	passenger_bookmark=preload("res://game/passenger_bookmark.gd").new(self)
+	StartupTrace.mark("crowd, graphics, saves, sound")
 	time_skip=preload("res://game/time_skip.gd").new()
 	time_skip.game=self
 	add_child(time_skip)
@@ -329,6 +367,7 @@ func _ready() -> void:
 		_prepared.clear();_set_paused(true);_drive_keys_armed=false;controller.neutralize()
 		hud.show_modal("pause",labels_enabled)
 		hud.toast(message+" · "+world.clock_text()+" · Resume when ready")
+	StartupTrace.mark("time skip and view restore")
 	if benchmark:
 		var runner:=preload("res://game/performance_benchmark.gd").new()
 		add_child(runner)

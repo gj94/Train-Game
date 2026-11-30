@@ -22,6 +22,7 @@ const TREE_DETAIL_DISTANCE := 95.0
 var bounds := []
 var catalog: Dictionary = {}
 var use_batches:=true
+var _requested:={}
 func _init(world_view=null) -> void:
 	_view_ref=weakref(world_view) if world_view!=null else null
 func place(kind: String,position: Vector3,angle: float=0.0,scale: Vector3=Vector3.ONE) -> void:
@@ -116,6 +117,21 @@ func material(kind: String) -> Material:
 			mat.set_shader_parameter(pair[0],view.ph_tex(texture_name,pair[1]))
 	finishes[kind]=mat
 	return mat
+static func _path(kind: String) -> String:
+	return "res://assets/models/trackside/"+kind.trim_prefix("tf3_")+".gltf" if kind.begins_with("tf3_") else ROOT+kind+".glb"
+
+## Starts reading these models on background threads; asset() then collects
+## each one (waiting only if it is not read yet). At start-up the main thread
+## read some four seconds of model files one after another.
+func request(kinds: Array) -> void:
+	if DisplayServer.get_name()=="headless":return
+	for kind: String in kinds:
+		if meshes.has(kind):continue
+		if use_batches and kind.begins_with("tf3_") and ResourceLoader.exists("res://assets/models/trackside/batched/"+kind.trim_prefix("tf3_")+".res"):continue
+		var path:=_path(kind)
+		if _requested.has(path) or not ResourceLoader.exists(path):continue
+		if ResourceLoader.load_threaded_request(path)==OK:_requested[path]=true
+
 func asset(kind: String) -> Array:
 	if meshes.has(kind): return meshes[kind]
 	if use_batches and kind.begins_with("tf3_"):
@@ -123,8 +139,8 @@ func asset(kind: String) -> Array:
 		if ResourceLoader.exists(batch_path):
 			meshes[kind]=[{mesh=load(batch_path),transform=Transform3D.IDENTITY}]
 			return meshes[kind]
-	var path: String="res://assets/models/trackside/"+kind.trim_prefix("tf3_")+".gltf" if kind.begins_with("tf3_") else ROOT+kind+".glb"
-	var scene: PackedScene=load(path)
+	var path:=_path(kind)
+	var scene: PackedScene=ResourceLoader.load_threaded_get(path) if _requested.erase(path) else load(path)
 	assert(scene!=null,"Scenery asset missing: "+kind)
 	var instance:=scene.instantiate()
 	var parts:=[]
