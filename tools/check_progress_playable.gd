@@ -7,7 +7,7 @@ func run() -> void:
 	var start:=Time.get_ticks_msec()
 	while game.wv.loading and Time.get_ticks_msec()-start<90000:await process_frame
 	game.hud.show_modal("");game._set_paused(false)
-	var button: Button=game.hud._toolbar.get_children().filter(func(b):return b.text.begins_with("PROGRESS"))[0]
+	var button: Button=game.hud._toolbar.get_children().filter(func(b):return b.get_meta("action","")=="progress")[0]
 	button.pressed.emit()
 	assert(game.paused and game.hud.modal=="progress")
 	assert(game.hud._body.text.contains("1 / 56") and game.hud._body.text.contains("Stops left: 55"))
