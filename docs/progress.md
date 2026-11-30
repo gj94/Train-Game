@@ -1,24 +1,3 @@
-## 30 November 2026 - R74: the driver's view in every cab
-- **Cause (mine, from R72):** every imported cab had one generic eye point (3.1 m up, 1.75 m
-  in from the nose). The MEMU, DEMU and EMU eye was above the windscreen; the WAP-4, WDP-4s
-  and WDM-3s looked at wall. The user spotted it in the R73 benchmark's cab screenshot.
-- **Fix:** `tools/measure_cab_windscreens.gd` measures each model's forward glass;
-  `tools/capture_cab_views.gd` captures every cab with two signals ahead. Eye points are in
-  `assets/models/ported/manifest.json` and in `CAB_EYES` in `tools/blender/port_ir_stock.py`
-  so a re-import keeps them. WAP-7 driver and assistant moved 0.3 m towards the glass.
-- **WDM-3A and WDM-3D have no forward cab windows** in the models (11 cm corner strips):
-  their eye leans from the left side window. Proper windows need a model change.
-- **Driver on the left in every cab** (user): Vande Bharat, WAG-9 and WAG-12B eyes mirrored;
-  rule added to `tools/blender/port_tf3_assets.py`; `tests/test_cab_view.gd` holds it.
-- **Stone guards** (user: "reduce the size"): `game/stone_guards.gd` draws the gj94 guards
-  at a third of their bar thickness (12 mm to 4 mm), built once per model at load; the
-  source models are untouched. The WAP-7's guard is welded into a 121,000-vertex body
-  surface and is unchanged: it needs a re-export of that model.
-- **Zoom:** controller zoom already existed (hold R3 + left stick; triggers raise and lower
-  the eye). The cab view now zooms in to 24 degrees (was 38) on controller and mouse.
-- Parallel suite 1116 pass. R74 built and copied to D:\Games.
-- **Playtest R74:** `docs/r74-release-notes.md` -> What to test.
-
 ## 30 November 2026 - R73: the line to Kozhikode; simulation speed work
 - **Built:** Ernakulam–Thrissur–Shoranur–Kozhikode, 192 km, 34 stations, double line, on the
   coast chainage below zero (`docs/kozhikode-line.md`). Kozhikode is `w.stations[0]`;
@@ -56,37 +35,7 @@
   3. Passenger exchange indexed by door lane: identical state, mean 7–8% lower.
   4. AI driver decision window 0.2 s of simulated time at any slice size: identical at the
      audits' 0.05 s slices, mean 14% lower at 1/60 s.
-  Items 1 and 2 change results in their last decimals and need a full-day replay: their trial days
-  both finished 256 of 256 with zero events: normal day longest wait 31 min (unmodified 39),
-  delayed day 63 min (unmodified 24.5). Full-day run time is unchanged; the gain is in
-  hitches and normal-speed play.
-- **The 63 minutes is a dispatcher weakness, not the speed changes.** The two delayed days
-  differ by seconds from 06:43, choose a different order at Alappuzha at 08:30 and are
-  different days from there. At 15:21 M064 (northbound express) stood at Cherthala needing
-  the one suitable road at Vayalar, held for 58 min by L057 (southbound passenger), itself
-  waiting for a platform at Cherthala. The dispatcher then let L078 (lower priority,
-  arrived later) leave Cherthala ahead of M064 and gave the freed Cherthala road to M009
-  instead of L057. The unmodified day has the same trains there (M064 waits 24 min). To do:
-  recognise a swap across a single-line section and keep the next free road for the train
-  that unblocks the other. R73 as shipped has the weakness.
-- **Fast-forward days on the Kozhikode map** (speed prototypes plus `--slice=0.1`): 256 of
-  256, zero events, longest wait 31 min, whole day 1.33x faster; with `--dispatch-interval=2`
-  as well, longest wait 26 min and 1.49x faster. Normal day only; the delayed day at those
-  settings has not been run. In the game's configuration a simulated second costs about
-  88 ms: AI driving 32%, dispatcher 26%, movement 13%, passengers 9%, route release 8%,
-  automatic blocks 7%.
-- **Pushed:** the release line and `native/railcore`, `perf/sim-speed`, `perf/fast-forward`,
-  `perf/kozhikode-speed` to the private backup; a filtered code-only copy to the public
-  repo (local 984edb6d = remote 531396d0). `docs/native-core-brief.md` on `native/railcore`
-  is the task for the second PC.
-- **R73 benchmarked at a verified 3840x2160** (`docs/benchmark-2026-11-30.md`): GPU-limited
-  at 46-62 fps on the High baseline (8x MSAA); Ernakulam live is CPU-limited at 33 fps
-  (train audio control 7.2 ms a frame); fast-forward tops out at about x7 and drops to
-  7 fps while trying. The launcher gained `-Fullscreen`, which a true 4K run needs (the
-  R73 package's copy does not have it).
-- **Next (user to confirm the split between the two PCs):** on-screen 4K benchmark of R73;
-  benchmark on the Home screen with a results screen and true fullscreen; UI overhaul;
-  the Cherthala-Vayalar swap; remaining hitch sources; fast-forward wiring; native core.
+  Items 1 and 2 change results in their last decimals and need a full-day replay: their trial days were still running when R73 shipped (see the next entry or `docs/builds.md`).
 - **Measured and dropped:** the multicore lookahead (no gain with 4 or 8 workers), a
   road-to-station lookup table (no gain).
 - **Still slow:** a single train's route search at a big station (up to 10 ms), the

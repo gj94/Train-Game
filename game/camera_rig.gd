@@ -200,7 +200,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_look = Vector2.ZERO
 		if mode != Mode.OVERVIEW and mb.pressed:
 			if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
-				cab_fov = maxf(24.0, cab_fov - 4.0)
+				cab_fov = maxf(38.0, cab_fov - 4.0)
 			elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				cab_fov = minf(82.0, cab_fov + 4.0)
 		if mode == Mode.OVERVIEW and mb.pressed:
