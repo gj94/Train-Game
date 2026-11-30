@@ -1,20 +1,6 @@
-## R74 — The driver's view in every cab (local, 30 November 2026)
-
-BUILDSUMMARY
-
-- **No replay needed:** only `game/`, the stock manifest's eye points, tools and docs changed;
-  the R73 day and its proof ship unchanged.
-- **Changed:** an eye point per cab measured against its windscreen, driver on the left in
-  every cab, stone guards at a third of their thickness on the WAP-4, WAP-5 and WDP-4D, cab
-  zoom to a 24 degree field of view, `Benchmark.ps1 -Fullscreen`.
-- **Checked on screen:** all 13 cabs captured before and after with
-  `tools/capture_cab_views.gd` (sheets in `.local/cab-views/`).
-
-Notes: `docs/r74-release-notes.md`.
-
 ## R73 — The line to Kozhikode, 256-service day (local, 30 November 2026)
 
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R73-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R73-Windows` (506 files, 4.8 GB, all 162 checksums verified; headless start clean, no errors). Built from 984edb6d; parallel suite 1111 passed; `-SkipTests`.
+BUILDSUMMARY
 
 - **Day replayed in full:** normal and K1 +10 min runs, 256 of 256 each, zero safety events. Longest waits 39 min (L072 at Thiruvizha, on the coast single line) and 25 min; 249 real overtakes at 46 places. Both runs matched the earlier trial runs at every ten-minute mark.
 - **New in the package:** `data/routes/kerala_north` (302 elevation and 3,081 scenery tiles),
@@ -25,8 +11,6 @@ Local play folder only (not published): `export/TrainGame-Kerala-Coast-R73-Windo
   run and were byte-identical.
 - The audits ran in a git worktree (`.local/wt-r72c`) and were installed into the main
   checkout after the merge.
-- **Benchmark replaced:** `Benchmark.ps1` now measures the shipped day only (see
-  `docs/performance.md`); validated windowless in quick mode, not yet captured on screen.
 
 Notes: `docs/r73-release-notes.md`.
 
