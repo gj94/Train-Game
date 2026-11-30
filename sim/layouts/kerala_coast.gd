@@ -565,11 +565,15 @@ static var _curves := {}
 
 ## Curve zones along the route: [{from, to, limit (km/h)}], computed once.
 func curve_zones() -> Array:
-	var key := "lines" if line_start>0 else "coast"
+	var north: bool = distance[0] < 0.0
+	var key := ("lines" if line_start>0 else "coast") + ("+north" if north else "")
 	if _curves.has(key):return _curves[key]
 	var runs := []
 	var extents := [[0.0, distance[line_start-1] if line_start>0 else distance[-1]]]
 	if line_start>0:extents.append([LINE_BASE, distance[-1]])
+	# The continuation north of Ernakulam: coast chainage below zero. Scanned
+	# on its own so the original coast's restrictions stay exactly as they were.
+	if north:extents.push_front([distance[0], 0.0])
 	for extent in extents:
 		var run := {}
 		var s: float = extent[0] + CURVE_CHORD
