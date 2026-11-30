@@ -22,9 +22,9 @@ Nagercoil, your own graphics settings):
 
 | | R78 | R79 |
 |---|---:|---:|
-| Median frame while riding | 26.7 ms (37 fps) | 21.9 ms (46 fps) |
-| Slowest 5% of frames | 32.8 ms | 28.0 ms |
-| Slowest 1% of frames | 45.8 ms | 39.7 ms |
+| Median frame while riding | 26.7 ms (37 fps) | 21.7 ms (46 fps) |
+| Slowest 5% of frames | 32.8 ms | 27.8 ms |
+| Slowest 1% of frames | 45.8 ms | 39.0 ms |
 | Simulation on the main thread, per second | 290 ms (60 steps of 4.8 ms) | 93 ms (30 steps of 3.1 ms) |
 
 46 fps is what the same view gives when paused, so in that view the graphics card is the
@@ -69,7 +69,9 @@ distance calculations run as compiled code.
   a whole day on the R77 native core: all 8,238 recorded arrival and departure times equal
   the shipped day's, normal and delayed.
 - **What it gives:** on the second PC, fast-forward rises from about 1.5 to about 1.8 times
-  the script's speed, and the rare very long steps (over 50 ms) all but disappear. FASTFORWARD
+  the script's speed, and the rare very long steps (over 50 ms) all but disappear.
+  On this PC, on screen at 4K: fast-forward asked x8 now reaches x8.0 (R77: x7.8), and asked
+  x16 reaches x10.2 (R77: x8.8; script only: x7.3).
 - **At normal speed** it changes nothing measurable here (42 against 43 fps in the test
   ride); the gain in play above is from the two changes in the first section.
 

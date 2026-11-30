@@ -1,3 +1,25 @@
+## R79 — Frame rate in play, false overtake, native Phase 3 (local, 1 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R79-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R79-Windows` (518 files, all 164 checksums verified; headless start clean, no errors; native library included; `Play with Direct3D 12.cmd` in the folder). Built from d3c4db47; parallel suite 1127 passed (also 1127 with the script core and 1127 with the native core on the Phase 3 merge); `-SkipTests`.
+
+- **Day's proof re-recorded, not replayed,** twice: for `sim/skip_encounters.gd` (the skip's
+  pass detector, which does not step the day) and for the Phase 3 merge (off equals on at
+  08:00, 13:00 and 18:00 at both step sizes here, off equal to R75 at audit step).
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, Vulkan): median frame 21.7 ms (46 fps), p95 27.8, p99 39.0, simulation
+  step 3.08 ms at 30 a second, no events. R78's code on the same save: 26.7 ms (37 fps),
+  p95 32.8, p99 45.8, step 4.84 ms at 60 a second.
+- **Full benchmark from the package** (4K fullscreen, native core): cab live 22.2 ms
+  (45 fps); Ernakulam, Shoranur, Kozhikode, Kottayam live 15.9, 18.8, 20.0, 21.9 ms, each
+  equal to its paused view (graphics-card limited); fast-forward asked x8 achieved x7.99,
+  asked x16 achieved x10.15 (R77 native: x7.79 and x8.78). Exited by itself.
+- **Disk clean-up the same night, at the user's word:** export copies of R68 to R77, the
+  play folders of R68 to R75 and five measurement packages removed (E: 42 → 112 GB free,
+  D: 79 → 114 GB). Kept: R76 to R79 in `D:/Games`, the R78 and R79 exports,
+  `export/update-payloads` (18 GB, not touched).
+
+Notes: `docs/r79-release-notes.md`.
+
 ## R78 — Loading: parallel start-up, no train-model freezes (local, 30 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R78-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R78-Windows` (516 files, all 164 checksums verified; headless start clean, no errors; native library included). Built from b11b6420; parallel suite 1125 passed; `-SkipTests`.
