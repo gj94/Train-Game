@@ -18,7 +18,6 @@ const Depot := preload("res://sim/depot_workings.gd")
 const Passengers := preload("res://sim/passenger_service.gd")
 const AutomaticControl := preload("res://sim/automatic_control.gd")
 const ParallelLookahead := preload("res://sim/parallel_lookahead.gd")
-const NativeCore := preload("res://sim/native_core.gd")
 
 var graph := TrackGraph.new()
 var signals := {}        # route sections are immutable paths, independent of later point settings
@@ -95,20 +94,6 @@ var parallel_threads := {}
 var parallel_batches := 0
 var _parallel_lookahead
 var _point_revision := 0
-## Native track mirror (tools/native/railcore, docs/native-core-brief.md). Off by
-## default: the script below is the reference and every native answer equals it.
-## `_native_live` is true only inside step(), while the mirror is known to match
-## the script's signals, occupancy and route claims.
-static var native_core := NativeCore.requested()
-## Test aid: compute every native answer in script too and count differences.
-static var verify_native := NativeCore.verify_requested()
-static var native_mismatches := 0
-var _core: RefCounted
-var _native_live := false
-var _native_topology := -1
-var _native_resync := true
-var _native_signal_ids := PackedStringArray()
-var _native_geographic := false
 
 static func requested_simulation_workers() -> int:
 	for arg in OS.get_cmdline_user_args():
@@ -204,7 +189,6 @@ func _index_route_claims() -> void:
 				_section_claims[key][sig.id]=true
 	_claims_dirty=false
 	_claims_stamp=stamp
-	if _core!=null:_core.rebuild_claims()
 
 
 ## One locked route's share of the fingerprint: which signal, how many
@@ -302,13 +286,6 @@ func aspect(sig_id: String, _depth: int = 0) -> Aspect:
 ## Exactly aspect(sig_id) == RED, without following the signals beyond it
 ## (that chain only distinguishes yellow from green).
 func is_red(sig_id: String) -> bool:
-	if _native_live:
-		var red: bool=_core.is_red(sig_id)
-		if verify_native:
-			_native_live=false
-			if is_red(sig_id)!=red:_native_mismatch("is_red "+sig_id)
-			_native_live=true
-		return red
 	var sig: Dictionary = signals[sig_id]
 	if not sig.cleared or sig.route.is_empty() or sig.owner != "":
 		return true
@@ -324,15 +301,6 @@ func is_red(sig_id: String) -> bool:
 ## The next signal ahead of a train's head: {id, distance} or {} if none within `max_dist`.
 func next_signal(train: Train, max_dist: float = 5000.0) -> Dictionary:
 	if scenery.get("geographic",false) and max_dist==5000.0: max_dist=25000.0
-	if _native_live:
-		var head: Dictionary=train.path[0]
-		var found: int=_core.next_signal(head.edge,head.dir,train.head_s,max_dist)
-		var ahead:={} if found<0 else {id=_native_signal_ids[found],distance=_core.last_distance()}
-		if verify_native:
-			_native_live=false
-			if next_signal(train,max_dist)!=ahead:_native_mismatch("next_signal "+train.id)
-			_native_live=true
-		return ahead
 	var travelled := 0.0
 	var cur: Dictionary = train.path[0]
 	var from_s := train.head_s
@@ -360,14 +328,6 @@ func next_signal(train: Train, max_dist: float = 5000.0) -> Dictionary:
 ## Distance from a train's head to the buffer stop or the end of what it can
 ## see (max_dist), following current switches.
 func distance_to_buffer(train: Train, max_dist: float = 5000.0) -> float:
-	if _native_live:
-		var head: Dictionary=train.path[0]
-		var native: float=_core.distance_to_buffer(head.edge,head.dir,train.head_s,max_dist)
-		if verify_native:
-			_native_live=false
-			if distance_to_buffer(train,max_dist)!=native:_native_mismatch("distance_to_buffer "+train.id)
-			_native_live=true
-		return native
 	var cur: Dictionary = train.path[0]
 	var d := absf(graph.exit_s(cur.edge, cur.dir) - train.head_s)
 	while d < max_dist:
@@ -404,10 +364,6 @@ func switch_lock_reason(node_id: String) -> String:
 		for r in sig.route:
 			if r.switch == node_id:
 				return "locked by route from signal " + sig.id
-	if _native_live:
-		var near: PackedInt32Array=_core.trains_near_point(node_id)
-		if verify_native:_native_verify_near(node_id,near)
-		return "" if near.is_empty() else "train %s occupies the point clearance zone" % _active_trains[near[0]].id
 	for t in active_trains():
 		if _train_near_switch(t, node_id):
 			return "train %s occupies the point clearance zone" % t.id
@@ -417,14 +373,6 @@ func switch_lock_reason(node_id: String) -> String:
 ## A berth may be occupied while the throat behind its tail is free.
 ## Station turnouts have long clearance zones; small test points use 12 m.
 func _train_near_switch(t: Train, node_id: String) -> bool:
-	if _native_live:
-		var native: int=_core.train_near_point(t.id,node_id)
-		if native>=0:
-			if verify_native:
-				_native_live=false
-				if _train_near_switch(t,node_id)!=(native==1):_native_mismatch("train_near_switch %s %s" % [t.id,node_id])
-				_native_live=true
-			return native==1
 	var remaining := t.length
 	for i in t.path.size():
 		var seg: Dictionary = t.path[i]
@@ -479,7 +427,6 @@ func set_signal(sig_id: String, want: bool) -> Dictionary:
 			_claims_dirty=true
 		else:
 			sig.cancel_pending = true
-		_native_signal(sig)
 		return {ok = true, reason = ""}
 	if sig.cleared:
 		return {ok = true, reason = ""}
@@ -590,14 +537,7 @@ func route_reason(sig_id: String, destination: String) -> String:
 			return "Block %s occupied by %s" % [e.edge, occ[e.edge]]
 		var conflict: String=_edge_claims.get(e.edge,_point_claims.get(e.switch,""))
 		if not conflict.is_empty(): return "Conflicts with route from " + conflict
-		if e.switch != "" and _native_live:
-			var near: PackedInt32Array=_core.trains_near_point(e.switch)
-			if verify_native:_native_verify_near(e.switch,near)
-			for index in near:
-				var t: Train=_active_trains[index]
-				if not _train_waiting_before_point(t,e.switch,sig_id):
-					return "Point clearance zone occupied by " + t.id
-		elif e.switch != "":
+		if e.switch != "":
 			for t in active_trains():
 				if not _train_near_switch(t, e.switch):
 					continue
@@ -627,7 +567,6 @@ func set_route(sig_id: String, destination: String) -> Dictionary:
 		if not _route_signals.has(sig_id):_route_order_plain=false
 		_route_signals[sig_id] = sig
 	_claims_dirty=true
-	_native_signal(sig)
 	return {ok = true, reason = ""}
 
 
@@ -681,12 +620,11 @@ func step(dt: float) -> void:
 	_cached_occupancy = occupancy()
 	# Was any route changed since the index was built, by the world or behind
 	# its back (a test, a restored save)? Only then list and index them again.
-	var route_stamp := 0; var routed := 0; var native_stamp := 0
+	var route_stamp := 0; var routed := 0
 	for sig in signals.values():
 		if sig.route.is_empty():continue
 		routed += 1
 		route_stamp += _route_stamp(sig)
-		if native_core:native_stamp += (5308455 if sig.cleared else 0) + (39083849 if sig.owner != "" else 0)
 	if _claims_dirty or not _route_order_plain or route_stamp != _claims_stamp or routed != _route_signals.size():
 		_route_signals.clear()
 		_claims_dirty=true
@@ -696,7 +634,6 @@ func step(dt: float) -> void:
 	else:
 		route_index_kept += 1
 	_cache_occupancy = true
-	if native_core:_native_begin(route_stamp+native_stamp)
 	var remaining := maxf(dt, 0.0)
 	while remaining > 0.000001:
 		var slice := minf(remaining, 0.05)
@@ -705,15 +642,10 @@ func step(dt: float) -> void:
 		if time >= _next_service_entry:
 			_next_service_entry = time + 1.0
 			_cache_occupancy = false
-			var native_running:=_native_live
-			_native_live=false
 			preload("res://sim/service_lifecycle.gd").update(self)
 			_active_trains = active_trains()
 			_cached_occupancy = occupancy()
 			_cache_occupancy = true
-			if native_running:
-				_core.sync_trains(_active_trains)
-				_native_live=true
 		if _dispatcher != null: _dispatcher.advance()
 		_update_automatic_blocks()
 		if profile_enabled: stamp = _profile_phase("dispatch_and_signals", stamp)
@@ -748,7 +680,6 @@ func step(dt: float) -> void:
 				for seg in previous_path:
 					if _cached_occupancy.get(seg.edge, "") == t.id: _cached_occupancy.erase(seg.edge)
 				for seg in t.path: _cached_occupancy[seg.edge] = t.id
-				if _native_live:_core.move_train(train_index,t.path,t.head_s)
 			if profile_enabled: stamp = _profile_phase("movement", stamp)
 			if t.timetable != null:
 				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, _arrival_tolerance(t))
@@ -764,9 +695,7 @@ func step(dt: float) -> void:
 		if profile_enabled: stamp = _profile_phase("route_release", stamp)
 		_within_step=false
 		_step_route_directions={}
-		if verify_native and _native_live:_native_verify_state("slice end")
 		remaining -= slice
-	_native_live=false
 	_cache_occupancy = false
 	_cached_occupancy.clear()
 	_active_trains.clear()
@@ -803,7 +732,6 @@ func _update_automatic_blocks() -> void:
 		var section: String=single_line_sections.get(sig.edge,"")
 		if not section.is_empty() and not directions.has(section) and sig.owner.is_empty():
 			sig.route=[];sig.cleared=false;_claims_dirty=true
-			_native_signal(sig)
 	for sid in automatic_signals:
 		var section: String=single_line_sections.get(signals[sid].edge,"")
 		if not section.is_empty() and directions.get(section,0)!=signals[sid].dir:continue
@@ -902,38 +830,28 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 				if t.service_complete and not Depot.active(t):t.controller=-1.0
 				return
 		t.lookahead_cache={}
-	# Native: everything read from the track ahead in one call (see RailTrack.drive_scan).
-	var scan:=PackedFloat64Array()
-	if _native_live and prepared.is_empty():
-		if not _within_step:_index_route_claims()
-		scan=_core.drive_scan(t.path[0].edge,t.path[0].dir,t.head_s,t.id,t.speed,t.max_speed,t.service_decel,25000.0 if _native_geographic else 5000.0)
-		if verify_native and not scan.is_empty():_native_verify_scan(t,scan)
-	var scanned:=not scan.is_empty()
-	var lookahead: float=scan[0] if scanned else (AutomaticControl.horizon(t, speed_limit_for(t)) if prepared.is_empty() else prepared.envelope.horizon)
+	var lookahead: float=AutomaticControl.horizon(t, speed_limit_for(t)) if prepared.is_empty() else prepared.envelope.horizon
 	# The normal horizon already includes four seconds of anticipation, so a
 	# constraint entering view up to 0.2 s late is still braked for in time.
 	var caching: bool=lookahead_reuse_slices>1 and t.speed>2.0
-	var buffer: float=scan[1] if scanned else (distance_to_buffer(t, lookahead) if prepared.is_empty() else prepared.buffer)
+	var buffer: float=distance_to_buffer(t, lookahead) if prepared.is_empty() else prepared.buffer
 	if profile_enabled:pstamp=_profile_phase("drv.horizon_buffer",pstamp)
 	var stop_at := buffer - 7.0
-	var ns: Dictionary
-	if scanned:ns={} if scan[2]<0.0 else {id=_native_signal_ids[int(scan[2])],distance=scan[3]}
-	else:ns=next_signal(t) if prepared.is_empty() else prepared.next_signal
+	var ns: Dictionary=next_signal(t) if prepared.is_empty() else prepared.next_signal
 	t.status = "Empty stock to " + t.depot.name if Depot.active(t) else "Running to " + t.destination
 	var red_distance:=INF
-	if scanned:red_distance=scan[5]
-	elif prepared.is_empty():red_distance=_distance_to_red(t,lookahead)
+	if prepared.is_empty():red_distance=_distance_to_red(t,lookahead)
 	else:
 		for candidate in prepared.red_candidates:
 			if is_red(candidate.id):
 				red_distance=candidate.distance;break
 	stop_at = minf(stop_at, red_distance - 6.0)
 	if profile_enabled:pstamp=_profile_phase("drv.red",pstamp)
-	if not ns.is_empty() and (scan[4]>0.0 if scanned else is_red(ns.id)):
+	if not ns.is_empty() and is_red(ns.id):
 		stop_at = minf(stop_at, ns.distance - 6.0)
 		if t.speed < 0.1:
 			t.status = "Waiting for " + ns.id
-	stop_at = minf(stop_at, (scan[6] if scanned else _distance_to_obstruction(t, lookahead,prepared)) - 3.0)
+	stop_at = minf(stop_at, _distance_to_obstruction(t, lookahead,prepared) - 3.0)
 	if profile_enabled:pstamp=_profile_phase("drv.obstruction",pstamp)
 	var station_distance := INF
 	var station_zone := 0.0
@@ -963,8 +881,7 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 		lookahead_stats.cached+=1
 		t.lookahead_cache={odometer=t.odometer,stop_at=minf(stop_at,lookahead),station_distance=station_distance,station_zone=station_zone,
 			status=t.status,slices=1,edge=t.path[0].edge,call=t.timetable.index if t.timetable!=null else -1}
-	var envelope: Dictionary={target=scan[7],must_brake=scan[8]>0.0,horizon=scan[0]} if scanned else ({} if prepared.is_empty() else prepared.envelope)
-	var request: float=AutomaticControl.drive(self, t, stop_at, dt,envelope,station_distance,station_zone)
+	var request: float=AutomaticControl.drive(self, t, stop_at, dt,{} if prepared.is_empty() else prepared.envelope,station_distance,station_zone)
 	if not t.lookahead_cache.is_empty():t.lookahead_cache.request=request
 	if profile_enabled:pstamp=_profile_phase("drv.control",pstamp)
 	if t.service_complete and not Depot.active(t):
@@ -987,14 +904,6 @@ func _stop_distance(edge: String, dir: int, from_s: float, stop: Dictionary, vis
 
 
 func _distance_to_red(t: Train, horizon: float = 5000.0) -> float:
-	if _native_live:
-		var head: Dictionary=t.path[0]
-		var native: float=_core.distance_to_red(head.edge,head.dir,t.head_s,horizon)
-		if verify_native:
-			_native_live=false
-			if _distance_to_red(t,horizon)!=native:_native_mismatch("distance_to_red "+t.id)
-			_native_live=true
-		return native
 	var cur: Dictionary = t.path[0]
 	var from_s := t.head_s
 	var distance := 0.0
@@ -1020,15 +929,6 @@ func _reservation_directions() -> Dictionary:
 
 
 func _distance_to_obstruction(t: Train, horizon: float = INF, prepared: Dictionary = {}) -> float:
-	if _native_live and prepared.is_empty():
-		if not _within_step:_index_route_claims()
-		var head: Dictionary=t.path[0]
-		var native: float=_core.distance_to_obstruction(head.edge,head.dir,t.head_s,horizon,t.id)
-		if verify_native:
-			_native_live=false
-			if _distance_to_obstruction(t,horizon)!=native:_native_mismatch("distance_to_obstruction "+t.id)
-			_native_live=true
-		return native
 	# Route paths are constant within a physics slice; occupancy is not. Keep
 	# each earlier train's movement visible to the trains updated after it.
 	var occupied := occupancy()
@@ -1064,35 +964,14 @@ func _step_train(t: Train, dt: float) -> void:
 	var d := t.speed * dt
 	if d <= 0.0:
 		return
-	# Native: both probes in one call (see RailTrack.step_probe).
-	var probed:=_native_live
-	var obstruction: float
-	var probe_signal:=-1
-	var probe_distance:=0.0
-	if probed:
-		if not _within_step:_index_route_claims()
-		obstruction=_core.step_probe(t.path[0].edge,t.path[0].dir,t.head_s,d,t.id,_native_geographic)
-		probe_signal=_core.last_signal()
-		if probe_signal>=0:probe_distance=_core.last_distance()
-		if verify_native:
-			_native_live=false
-			if _distance_to_obstruction(t,d+1.0)!=obstruction:_native_mismatch("step obstruction "+t.id)
-			_native_live=true
-	else:obstruction=_distance_to_obstruction(t, d + 1.0)
+	var obstruction := _distance_to_obstruction(t, d + 1.0)
 	if d >= obstruction - 0.1:
 		d = maxf(0.0, obstruction - 0.1)
 		if not t.emergency:
 			_event("safety", "Train %s stopped at occupied or conflicting block boundary" % t.id, t.id)
 		t.emergency = true
 		t.speed = 0.0
-	var probe: Dictionary
-	if probed:
-		probe={} if probe_signal<0 else {id=_native_signal_ids[probe_signal],distance=probe_distance}
-		if verify_native:
-			_native_live=false
-			if next_signal(t,d+1.0)!=probe:_native_mismatch("step signal "+t.id)
-			_native_live=true
-	else:probe=next_signal(t, d + 1.0)
+	var probe := next_signal(t, d + 1.0)
 	if not probe.is_empty() and probe.distance <= d:
 		if is_red(probe.id) and protection:
 			if not t.emergency:
@@ -1127,7 +1006,6 @@ func _on_pass_signal(t: Train, sig_id: String) -> void:
 	sig.cleared = false  # the route stays locked until the train has cleared it
 	if not sig.route.is_empty():
 		sig.owner = t.id
-	if _core!=null:_core.set_signal_flags(sig_id,false,sig.owner!="")
 
 
 func _release_routes() -> void:
@@ -1141,10 +1019,8 @@ func _release_routes() -> void:
 			sig.route = []
 			sig.cancel_pending = false
 			_claims_dirty=true
-			_native_signal(sig)
 			continue
 		var keep := []
-		var altered:=false
 		for r in sig.route:
 			if sig.owner != "" and occ.get(r.edge, "") == sig.owner:
 				r.seen = true
@@ -1153,7 +1029,6 @@ func _release_routes() -> void:
 			if r.seen and r.switch != "" and not _train_near_switch(trains[sig.owner], r.switch):
 				r.switch = ""
 				_claims_dirty=true
-				altered=true
 			if occ.has(r.edge) or not r.seen:
 				keep.append(r)
 			# seen and now clear: released
@@ -1163,94 +1038,12 @@ func _release_routes() -> void:
 		# the entrance attached to that berth prevented multi-platform arrivals.
 		if sig.owner != "" and occ.get(sig.edge, "") != sig.owner and keep.all(func(r): return r.seen and r.switch == ""):
 			keep.clear()
-		if keep.size()!=sig.route.size():
-			_claims_dirty=true
-			altered=true
+		if keep.size()!=sig.route.size(): _claims_dirty=true
 		sig.route = keep
 		if keep.is_empty():
 			sig.owner = ""
 			sig.destination = ""
 			sig.cancel_pending = false
-		if altered:_native_signal(sig)
-
-
-# --- native track mirror ------------------------------------------------------
-
-## True while the native mirror is answering (inside step with the flag on).
-func native_live() -> bool:
-	return _native_live
-
-
-## Call after changing signals, routes or trains without RailWorld's own methods
-## (a restored state): the next step copies everything again.
-func native_invalidate() -> void:
-	_native_resync=true
-
-
-## One signal's state changed in script: copy it to the mirror.
-func _native_signal(sig: Dictionary) -> void:
-	if _core!=null:_core.set_signal(sig.id,sig.cleared,sig.owner!="",sig.route)
-
-
-## Start of step(): build the mirror if the track changed, copy the signals if
-## their fingerprint differs from the mirror's, and copy the occupancy.
-func _native_begin(stamp: int) -> void:
-	_native_live=false
-	if not NativeCore.available():
-		native_core=false
-		return
-	var topology: int=NativeCore.topology(self)
-	if _core==null or topology!=_native_topology:
-		_core=NativeCore.build(self)
-		_native_topology=topology
-		_native_signal_ids=PackedStringArray(signals.keys())
-		_native_resync=true
-	if _native_resync or _core.signal_stamp()!=stamp:
-		_core.sync_signals(signals)
-		_native_resync=false
-	_core.sync_trains(_active_trains)
-	_native_geographic=scenery.get("geographic",false)
-	_native_live=true
-	if verify_native:_native_verify_state("step start")
-
-
-func _native_mismatch(what: String) -> void:
-	native_mismatches+=1
-	if native_mismatches<=20:push_error("Native core differs from the script at %.2f s: %s" % [time,what])
-
-
-func _native_verify_state(where: String) -> void:
-	if not _core.occupancy_matches(_cached_occupancy,_active_trains):_native_mismatch("occupancy at "+where)
-	if not _core.signals_match(signals):_native_mismatch("signals at "+where)
-	if not _claims_dirty and not _core.claims_match(_direction_claims):_native_mismatch("route claims at "+where)
-
-
-func _native_verify_near(node_id: String, near: PackedInt32Array) -> void:
-	_native_live=false
-	var expected:=PackedInt32Array()
-	for index in _active_trains.size():
-		if _train_near_switch(_active_trains[index],node_id):expected.append(index)
-	_native_live=true
-	if expected!=near:_native_mismatch("trains near point "+node_id)
-
-
-func _native_verify_scan(t: Train, scan: PackedFloat64Array) -> void:
-	_native_live=false
-	var envelope: Dictionary=AutomaticControl.speed_envelope(self,t)
-	var ns:=next_signal(t)
-	var wrong:=[]
-	if envelope.horizon!=scan[0]:wrong.append("horizon")
-	if distance_to_buffer(t,envelope.horizon)!=scan[1]:wrong.append("buffer")
-	if ns.is_empty()!=(scan[2]<0.0):wrong.append("signal")
-	elif not ns.is_empty():
-		if ns.id!=_native_signal_ids[int(scan[2])] or ns.distance!=scan[3]:wrong.append("signal")
-		if is_red(ns.id)!=(scan[4]>0.0):wrong.append("signal aspect")
-	if _distance_to_red(t,envelope.horizon)!=scan[5]:wrong.append("red")
-	if _distance_to_obstruction(t,envelope.horizon)!=scan[6]:wrong.append("obstruction")
-	if envelope.target!=scan[7]:wrong.append("target")
-	if envelope.must_brake!=(scan[8]>0.0):wrong.append("must_brake")
-	_native_live=true
-	if not wrong.is_empty():_native_mismatch("drive_scan %s: %s" % [t.id,", ".join(wrong)])
 
 
 func _event(kind: String, text: String, train_id: String = "") -> void:

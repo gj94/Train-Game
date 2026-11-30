@@ -149,4 +149,4 @@ static func apply(camera, look: Vector2, pan: Vector2, zoom: float, delta: float
 	else:
 		camera._look.x = wrapf(camera._look.x-look.x*2.2*delta,-PI,PI) if camera.mode==4 else clampf(camera._look.x-look.x*2.2*delta,-camera.cab_yaw_limit,camera.cab_yaw_limit)
 		camera._look.y = clampf(camera._look.y-look.y*1.6*delta,-.95,.85)
-		camera.cab_fov = clampf(camera.cab_fov-zoom*32*delta,38,82)
+		camera.cab_fov = clampf(camera.cab_fov-zoom*32*delta,preload("res://game/controller_camera_shift.gd").FOV_RANGE.x,preload("res://game/controller_camera_shift.gd").FOV_RANGE.y)
