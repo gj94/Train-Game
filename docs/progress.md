@@ -1,3 +1,29 @@
+## 1 December 2026 - Measurement only: the candidate day's dispatcher with Phase 4 underneath (branch `job-a/candidate-plus-phase4`)
+
+Not a proposal to ship; one data point for the decision on spreading. This branch is
+`job-a/candidate-day` (R79 + spread cycle + the overtake-needs-a-road rule) with
+`native/phase4` merged in. The spread cycle keeps the script's order-of-service sort.
+
+- **Results are the candidate's:** native off, on and verify hash the same
+  (644146b4634b4b94 at 13:00, 3 minutes), equal to the candidate without Phase 4. So the
+  candidate days already recorded (normal longest wait 30.8 min; K1 +10 min 51.8 min,
+  target not met) stand for this branch too; no full day was run again.
+- **The once-a-second step** (six simulated minutes of 1/30 s steps, native on, forecasts
+  on worker threads, one process at a time; 08:00 / 13:00 / 18:00):
+
+  | Build | 99th percentile | Steps over 20 ms | Mean step |
+  |---|---|---|---|
+  | R79 | 22.1 / 24.3 / 21.0 ms | 173 / 216 / 133 | 2.72 / 2.79 / 2.56 ms |
+  | `native/phase4` (identical results) | 14.3 / 15.4 / 14.2 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
+  | Candidate (results change) | 11.2 / 13.2 / 11.9 | 2 / 5 / 4 | 2.66 / 2.76 / 2.62 |
+  | Candidate + Phase 4 (this branch) | 7.9 / 8.3 / 8.2 | 2 / 2 / 2 | 2.48 / 2.52 / 2.43 |
+
+  The two steps over 20 ms on this branch are the first steps after loading (57 to 74 ms),
+  not the dispatcher.
+- **What it means:** Phase 4 alone takes about 36% off the dispatcher step with no change
+  in results. Spreading on top takes it to about a third of R79's, but it needs a
+  re-recorded day and the delayed day's 51.8 minute wait is still open.
+
 ## 1 December 2026 - Job A candidate day with the hold-policy rule: delayed day still over 40 minutes; stopped (branch `job-a/candidate-day`)
 On the 7840HS PC. Branch = R79 + the spread dispatcher cycle + rule `overtake_road` (on) +
 rule `unblocker` (off). The decision was option 1 only; the stop condition applies, so
