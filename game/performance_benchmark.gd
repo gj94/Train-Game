@@ -65,7 +65,7 @@ func run(owner) -> void:
 	var settings:={}
 	for property in ProjectSettings.get_property_list():
 		if str(property.name).begins_with("rendering/"):settings[property.name]=ProjectSettings.get_setting(property.name)
-	report={schema=2,complete=false,startup=preload("res://game/startup_trace.gd").rows,quick_validation=_quick,utc_start=Time.get_datetime_string_from_system(true),unix_start=Time.get_unix_time_from_system(),
+	report={schema=2,complete=false,quick_validation=_quick,utc_start=Time.get_datetime_string_from_system(true),unix_start=Time.get_unix_time_from_system(),
 		adapter=RenderingServer.get_video_adapter_name(),vendor=RenderingServer.get_video_adapter_vendor(),
 		api=RenderingServer.get_video_adapter_api_version(),method=RenderingServer.get_current_rendering_method(),
 		logical_cpus=OS.get_processor_count(),engine=Engine.get_version_info(),os=OS.get_name(),debug_build=OS.is_debug_build(),
@@ -85,41 +85,12 @@ func run(owner) -> void:
 	game._set_paused(true);game.hud.show_modal("")
 	if not await _settle("startup"):return
 	report.ready_ms=Time.get_ticks_msec()
-	if get_tree().has_meta("benchmark_save"):await _saved_journey()
-	else:await _operating_day()
-	report.train_builds=game.traffic_presentation.builds.slow
+	await _operating_day()
 	report.complete=not report.has("error");report.finished_ms=Time.get_ticks_msec()
 	_write();_csv.close()
 	print("BENCHMARK_COMPLETE ",ProjectSettings.globalize_path(output))
 	# This runner belongs to game, so queue shutdown after all results are saved.
 	get_tree().quit(0 if report.complete else 1)
-
-## A saved journey for `--benchmark-save=<slot>`: the restored railway and session,
-## or nothing if the slot cannot be read.
-static func saved_journey(slot: String) -> Dictionary:
-	var read: Dictionary=preload("res://persistence/save_store.gd").new().read_slot(slot,false)
-	if not read.ok:
-		push_error("Benchmark: save slot %s cannot be read: %s" % [slot,read.get("reason","")]);return {}
-	var result: Dictionary=preload("res://sim/world_snapshot.gd").restore(read.data.checkpoint)
-	if not result.ok:
-		push_error("Benchmark: save slot %s cannot be restored: %s" % [slot,result.get("reason","")]);return {}
-	return result
-
-## The saved journey as the player left it: its train, seat and view, standing
-## for eight seconds and then running for a minute.
-func _saved_journey() -> void:
-	report.saved_journey={simulation_hz=Engine.physics_ticks_per_second,slot=str(get_tree().get_meta("benchmark_save")),clock=game.world.clock_seconds(),service=game.train.id,
-		service_name=game.train.service_name,active_trains=game.world.active_trains().size(),camera_mode=game.cam.mode,
-		simulation_core="native" if RailWorld.native_core and preload("res://sim/native_core.gd").available() else "script"}
-	await _capture("save_paused",8)
-	game._set_paused(false)
-	await _capture("save_live",60)
-	report.cases[-1].presented_trains=game.train_views.size()
-	report.saved_journey.events=game.world.events.size()
-	report.saved_journey.clock_end=game.world.clock_seconds()
-	report.saved_journey.train_s=[game.train.path[0].edge,game.train.head_s,game.train.speed]
-	game._set_paused(true)
-	_write()
 
 ## The shipped day: a cab stretch with every service running, the busiest
 ## stations of the three lines, then fast-forward at x8 and x16 with the rate

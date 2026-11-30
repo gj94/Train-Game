@@ -72,23 +72,6 @@ func build(t: Train, g: TrackGraph, parent: Node3D, _world_view) -> void:
 	while not build_next_car():pass
 	finish_build()
 
-var build_profile:={}
-## The material step of assembling a coach.
-static func apply_materials(model: Node3D,model_name: String,spec: Dictionary) -> void:
-	if model_name != "wap7" and spec.get("detailed_materials",false):
-		preload("res://game/authored_vehicle_materials.gd").apply(model,model_name,not spec.passengers.is_empty())
-	else:
-		preload("res://game/fleet_surface.gd").apply(model, model_name.begins_with("vb_") or Stock.gj94(model_name))
-
-## The same step on a throwaway copy, run on a worker thread ahead of assembly
-## (train_build_queue.gd). It leaves the model's materials and compiled shaders
-## in their caches, so the first coach of a type no longer stalls a frame: the
-## WAP-7 took about two seconds on the main thread, an LHB coach half a second.
-static func prepare_materials(scene: PackedScene,model_name: String,spec: Dictionary) -> void:
-	var model: Node3D=scene.instantiate()
-	apply_materials(model,model_name,spec)
-	model.free()
-
 func begin_build(t: Train,g: TrackGraph,parent: Node3D) -> void:
 	_build_parent=parent
 	train = t
@@ -109,17 +92,15 @@ func build_next_car() -> bool:
 	car.name = "%s_%s_%d" % [t.id, entry.model, cars.size()]
 	parent.add_child(car)
 	cars.append(car)
-	var _t0:=Time.get_ticks_usec()
 	var model: Node3D = (load("res://assets/models/ported/%s.glb" % entry.model) as PackedScene).instantiate()
-	var _t1:=Time.get_ticks_usec()
 	car.add_child(model)
-	var _t2:=Time.get_ticks_usec()
-	apply_materials(model,entry.model,spec)
+	if entry.model != "wap7" and spec.get("detailed_materials",false):
+		preload("res://game/authored_vehicle_materials.gd").apply(model,entry.model)
+	else:
+		preload("res://game/fleet_surface.gd").apply(model, entry.model.begins_with("vb_") or Stock.gj94(entry.model))
 	if Stock.gj94(entry.model): preload("res://game/stone_guards.gd").apply(model)
-	var _t3:=Time.get_ticks_usec()
 	models.append(model)
 	passenger_portals.append(preload("res://game/passenger_portals.gd").new(model,entry.model,spec,preload("res://game/gangway_connection.gd").connected_ends(formation,cars.size()-1)))
-	var _t4:=Time.get_ticks_usec()
 	var car_bogies := []
 	for pivot in spec.bogies:
 		car_bogies.append(model.find_child(pivot.node, true, false))
@@ -188,8 +169,6 @@ func build_next_car() -> bool:
 	front.visible=false;rear.visible=false
 	lamps.append([front, rear])
 	if not spec.passengers.is_empty():NightLights.window_spill(car,entry.pitch)
-	# Where this coach's assembly went, for the loading profile (train_build_queue.gd).
-	build_profile={instantiate_ms=(_t1-_t0)*.001,enter_tree_ms=(_t2-_t1)*.001,materials_ms=(_t3-_t2)*.001,portals_ms=(_t4-_t3)*.001,parts_ms=(Time.get_ticks_usec()-_t4)*.001}
 	return cars.size()==formation.size()
 
 func finish_build() -> void:

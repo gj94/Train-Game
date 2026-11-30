@@ -11,7 +11,6 @@ var followed_service := ""
 # Geometry is immutable for this world; every train keeps its own playback history.
 var shared_contacts
 var _check_in := 0.0
-const HIDDEN_ASSEMBLY_USEC:=8000
 var builds:=preload("res://game/train_build_queue.gd").new()
 
 func ensure_view(id: String) -> void:
@@ -69,23 +68,8 @@ func distance_to(id: String) -> float:
 func update(delta: float) -> void:
 	if not game.geographic_drive: return
 	builds.advance(game)
-	# Behind the loading screen (a journey starting, a jump, the end of a time
-	# skip) nobody needs smooth frames: assemble coaches for several milliseconds
-	# a frame, whichever train is ready, and ask for every train in range without
-	# the half-second spacing. In play it stays one coach a frame.
-	var hidden: bool=game.wv!=null and game.wv.get("loading")==true
-	if hidden:
-		var began:=Time.get_ticks_usec()
-		while Time.get_ticks_usec()-began<HIDDEN_ASSEMBLY_USEC:
-			var progressed:=false
-			for id: String in builds.pending.keys():
-				var before: int=builds.steps
-				builds.advance(game,id)
-				if builds.steps!=before:
-					progressed=true;break
-			if not progressed:break
 	_check_in-=delta
-	if _check_in>0 and not hidden: return
+	if _check_in>0: return
 	_check_in=.5
 	var candidate:=""
 	var nearest:=INF
