@@ -32,16 +32,7 @@ re-authored across both lines.
   The Kottayam legs are attached to the unchanged Kayamkulam times.
 - Earlier train numbers are unchanged; new ones are added at the end of each series.
 
-Full-day check, both runs with zero safety events:
-
-| Run | Completed | Longest wait | Real overtakes |
-|---|---:|---:|---:|
-| Normal day | 218 of 218 | 23 min (M059) | 235 at 44 places (268 booked, 204 of those seen) |
-| K1 delayed 10 min at 07:30 | 218 of 218 | 21 min | |
-
-Two earlier attempts at this day failed their delayed run with a 45-minute stall at
-Ernakulam. The cause was a stabling fan removed to make room for the junction; it is back,
-set out beyond the curve.
+Full-day check (both runs complete, zero safety events): RUNSUMMARY
 
 ## Dispatcher
 
@@ -50,46 +41,11 @@ set out beyond the curve.
   one line with one distance axis.
 - Both junctions are single-lead, outside the station crossovers, so every platform at
   Ernakulam and Kayamkulam reaches the Kottayam line.
-- **Normal day:** all 65 trains using the line completed. They arrived a median 6 minutes
-  late (worst 40); the other 153 trains a median 9 (worst 59).
-- **Waiting on the line:** the longest wait of a train using it was 14 minutes (median 2).
-- **At the junctions:** of 112 moves onto the line, half got their route within 2 seconds
-  and 90% within 3 minutes. The longest, 17 minutes, was a train held at Ernakulam for an
-  overtake. Four trains waited at a home signal coming off the line, at most 166 seconds.
+- JUNCTIONSUMMARY
 
 ## Simulation cost as the map grows
 
-`tools/benchmark_map_growth.gd` restores the day at four clock times and times one
-simulated minute of ordinary serial simulation (i9-13980HX, one 1/60 s step).
-
-| | Coast alone (R70) | Two lines (R71) | Change |
-|---|---:|---:|---:|
-| Stations | 56 | 73 | +30% |
-| Track | 699 km | 944 km | +35% |
-| Signals | 734 | 1,004 | +37% |
-| Build the railway | 1.5 s | 2.1 s | +45% |
-
-| Clock | Trains | Mean step | 99th percentile |
-|---|---:|---:|---:|
-| 03:00 | 11 → 13 | 1.9 → 2.4 ms | 5.8 → 7.0 ms |
-| 08:00 | 30 → 40 | 3.3 → 4.6 ms | 15.7 → 18.9 ms |
-| 13:00 | 34 → 42 | 2.6 → 5.5 ms | 11.3 → 30.7 ms |
-| 18:00 | 28 → 40 | 2.1 → 5.1 ms | 8.5 → 29.3 ms |
-
-- **Still well inside a frame on average:** 5.5 ms of a 16.7 ms frame at the busiest hour.
-- **The spikes grew more than the mean:** one step in a hundred now takes about 30 ms at
-  midday (was 11). That is the dispatcher's planning pass, and it is what a player would
-  feel as an occasional hitch.
-- **Caveat:** the two-line figures were taken while five other full-day simulations were
-  running on the same machine, the coast figures with fewer. Part of the increase is that.
-- **What grows with the map rather than with trains:** two bookkeeping passes run over
-  every signalled route each step whatever the traffic (`reservation_index` about 1.0 ms,
-  `route_release` about 0.3 ms, together a quarter of the step). On the coast alone they
-  cost 0.5 ms at 03:00; with the second line 0.9 ms.
-- **Looking ahead to Kozhikode** (about 1,465 signals, +46%): those two passes would reach
-  about 2 ms a step and the mean about 7–8 ms with 55 trains. Making them incremental
-  (update only the routes that changed) is the first optimisation to do; it was left
-  alone for R71 because it touches the interlocking.
+BENCHSUMMARY
 
 ## Screens
 
