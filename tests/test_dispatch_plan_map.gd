@@ -53,7 +53,7 @@ func test_spread_tracks_meet_at_the_points_between_them():
 		for end in [[e.a, 0.0], [e.b, 1.0]]:
 			var node: Dictionary = w.graph.nodes[end[0]]
 			if node.has("alias") or not node.has("chainage"): continue
-			var gap: float = map._edge_world(id, end[1]).distance_to(map._world(node.chainage, map._spread(node.lateral)))
+			var gap: float = map._edge_world(id, end[1]).distance_to(map._world(node.chainage, map._spread_at(node.chainage, node.lateral)))
 			if gap > worst:
 				worst = gap
 				worst_id = id
@@ -170,4 +170,42 @@ func test_turned_zooming_and_moving_still_follow_the_pointer():
 	map.free()
 	if before.distance_to(after) > .05: return "the place under the pointer moved %.2f m when zooming" % before.distance_to(after)
 	if moved.distance_to(Vector2(520, 255)) > .5: return "dragging by (120, -45) moved the map to %s" % moved
+	return true
+
+func test_on_the_inside_of_a_tight_curve_spread_tracks_stay_inside_it_and_in_order():
+	# Kollam: twelve roads on a curve of about 350 m. Spread at sixteen pixels apart
+	# they would cross the centre of the curve; they must stop short of it, in order.
+	var w := _kerala()
+	var map = _map(w)
+	var codes: Array = w.stations.map(func(st): return st.code)
+	var kollam: Dictionary = w.stations[codes.find("QLN")]
+	map.span = 2200.0
+	map._sync()
+	var tightest := 0.0
+	var place := 0.0
+	for step in range(-40, 41):
+		var s: float = float(kollam.s) + step * 25.0
+		var bend: float = absf(map._bends[map._at(s).x])
+		if bend > tightest:
+			tightest = bend
+			place = s
+	var radius := 1.0 / maxf(tightest, .000001)
+	var inside: float = signf(map._bends[map._at(place).x])
+	var previous := 0.0
+	var failure := ""
+	for metres in range(1, 121):
+		var shown: float = absf(map._spread_at(place, inside * metres))
+		if shown <= previous and failure.is_empty(): failure = "%d m is not drawn beyond %d m" % [metres, metres - 1]
+		if shown >= radius and failure.is_empty(): failure = "%d m is drawn %.0f m in, past the centre of a %.0f m curve" % [metres, shown, radius]
+		previous = shown
+	var outside: float = absf(map._spread_at(place, -inside * 60.0))
+	var free: float = absf(map._spread(60.0))
+	map.span = 100.0
+	map._sync()
+	var life: float = absf(map._spread_at(place, inside * 90.0))
+	map.free()
+	if radius > 700.0: return "expected a tight curve at Kollam, found %.0f m" % radius
+	if not failure.is_empty(): return failure
+	if not is_equal_approx(outside, free): return "the outside of the curve should be spread as on a straight"
+	if not is_equal_approx(life, 90.0): return "at true scale an offset of 90 m must be drawn as 90 m, got %.2f" % life
 	return true

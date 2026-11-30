@@ -29,6 +29,7 @@ var centre := Vector2.ZERO          # world x (east) and z (south), metres, at t
 var _xz := PackedVector2Array()     # the centre line of every line, as surveyed
 var _east := PackedFloat64Array()   # the same in full precision: a 5 m step 130 km from the
 var _south := PackedFloat64Array()  # origin has no trustworthy direction in single precision
+var _bends := PackedFloat32Array()  # how sharply the line turns at each point: 1 / radius, positive towards greater offsets
 var _ch := PackedFloat64Array()     # the chainage of each of those points
 var _line_start := 0                # first point of the second line; 0 when there is none
 var _line_base := INF
@@ -115,6 +116,20 @@ func _index() -> void:
 		fine.append(_xz[span_of[1]])
 		_trunk.append(fine)
 	_bounds = _bounds.grow(1500.0)
+	if not _tables[key].has("bends"):
+		# Over 60 m either side, within each line: enough to see a curve, not a rail joint.
+		var bends := PackedFloat32Array()
+		bends.resize(_ch.size())
+		for span_of: Array in ranges:
+			for i in range(span_of[0], span_of[1] + 1):
+				var a := maxi(span_of[0], i - 12)
+				var b := mini(span_of[1], i + 12)
+				if a == i or b == i: continue
+				var before := atan2(_south[i] - _south[a], _east[i] - _east[a])
+				var after := atan2(_south[b] - _south[i], _east[b] - _east[i])
+				bends[i] = wrapf(after - before, -PI, PI) / maxf(1.0, (_ch[b] - _ch[a]) * .5)
+		_tables[key].bends = bends
+	_bends = _tables[key].bends
 	var coast: PackedVector2Array = _outline[0]
 	_line_angle = (coast[-1] - coast[0]).angle()
 	var across := Rect2(coast[0].rotated(-_line_angle), Vector2.ZERO)
@@ -244,6 +259,22 @@ func _spread(lateral: float) -> float:
 	var near := minf(away, 32.0)
 	return signf(lateral) * (near * _k + (away - near) * maxf(1.0, _k * .3))
 
+## The same at a place on the line. On the inside of a curve the spreading is held
+## within the curve: twelve roads spread sixteen pixels apart on Kollam's 350 m curve
+## would otherwise cross its centre and come out the other side. Offsets no wider
+## than life are never touched, so true scale stays true.
+func _spread_at(s: float, lateral: float) -> float:
+	var shown := _spread(lateral)
+	if _k <= 1.0 or shown == 0.0: return shown
+	var bend: float = _bends[_at(s).x]
+	if bend * shown <= 0.0: return shown        # a straight, or the outside of the curve
+	var radius := 1.0 / absf(bend)
+	var free := maxf(radius * .45, absf(lateral))
+	var most := maxf(radius * .8, free + 1.0)
+	var away := absf(shown)
+	if away <= free: return shown
+	return signf(shown) * (free + (most - free) * tanh((away - free) / (most - free)))
+
 ## The offset of an edge part-way along, as the track was laid.
 func _edge_lateral(e: Dictionary, f: float) -> float:
 	if absf(e.lateral - (e.la + e.lb) * .5) < .01: return lerpf(e.la, e.lb, smoothstep(0.0, 1.0, f))
@@ -259,7 +290,7 @@ func _edge_world(edge: String, f: float, beside: float = 0.0) -> Vector2:
 	var at: float = world.graph.edges[edge].length * f
 	var laid: Vector3 = world.graph.position(edge, at)
 	var offset := _edge_lateral(e, f)
-	var extra := _spread(offset + beside) - offset
+	var extra := _spread_at(lerpf(e.start, e.end, f), offset + beside) - offset
 	if is_zero_approx(extra): return Vector2(laid.x, laid.z)
 	# Sideways is square to the track itself along its length, and square to the centre
 	# line at its ends, where it must meet whatever else shares the node.
@@ -310,7 +341,7 @@ func set_turned(value: bool) -> void:
 
 func _p(s: float, lateral: float = 0) -> Vector2:
 	if not geographic: return super(s, lateral)
-	return _view * _world(s, _spread(lateral))
+	return _view * _world(s, _spread_at(s, lateral))
 
 func _edge_p(edge: String, f: float) -> Vector2:
 	if not geographic or not _medges.has(edge): return super(edge, f)
@@ -705,8 +736,18 @@ func _draw() -> void:
 	_mark("furniture")
 	if has_focus():
 		draw_rect(Rect2(Vector2(1, 1), size - Vector2(2, 2)), MINT, false, 2)
+		var tagged := false
 		for hit in _hits:
-			if hit.key == _focus_key: draw_rect(hit.rect.grow(3), MINT, false, 2)
+			if hit.key == _focus_key and hit.get("role", "") == "label":
+				draw_rect(hit.rect.grow(3), MINT, false, 2)
+				tagged = true
+		if not tagged:
+			for hit in _hits:
+				if hit.key != _focus_key: continue
+				# A train's footprint on a curve is a long diagonal: a box round it says nothing.
+				if hit.kind == "train": draw_arc(hit.p, 13, 0, TAU, 28, MINT, 2, true)
+				else: draw_rect(hit.rect.grow(3), MINT, false, 2)
+				break
 	draw_ms = (Time.get_ticks_usec() - began) * .001
 
 ## Water where the line bridges it. The crossing is where it really is and as long
@@ -793,7 +834,7 @@ func _draw_stations(avoid: Array = []) -> void:
 		var seaward := _shown(Vector2(-1, 0)) * (-1.0 if Frames.on_line(_frames, s) else 1.0)
 		var side_sign := 1.0 if normal.dot(seaward) >= 0 else -1.0
 		var reach: Vector2 = _reach.get(index, Vector2.ZERO)
-		var rim := _view * _world(s, _spread((reach.y if side_sign > 0 else reach.x) + side_sign * 4.0))
+		var rim := _view * _world(s, _spread_at(s, (reach.y if side_sign > 0 else reach.x) + side_sign * 4.0))
 		var out := normal * side_sign
 		var anchor := rim + out * (16.0 if wide else 11.0)
 		var extent := Vector2(_width(caption, font_size, weight), 20)

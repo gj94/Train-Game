@@ -45,7 +45,7 @@ func _run() -> void:
 		if busiest.is_empty() or t.speed > w.trains[busiest].speed: busiest = t.id
 	map.inspected_train = busiest
 	DirAccess.make_dir_recursive_absolute("res://.local/ui/shots")
-	for view in [["railway", -1, 0.0], ["region", codes.find("KTYM"), 140000.0], ["section", codes.find("QLN"), 30000.0], ["approach", codes.find("ERS"), 9000.0], ["ers", codes.find("ERS"), 3600.0], ["srr", codes.find("SRR"), 4200.0], ["tvc", codes.find("TVC"), 2400.0], ["ktym", codes.find("KTYM"), 3000.0], ["close", codes.find("QLN"), 700.0], ["train", -2, 0.0]]:
+	for view in [["railway", -1, 0.0], ["region", codes.find("KTYM"), 140000.0], ["section", codes.find("QLN"), 30000.0], ["approach", codes.find("ERS"), 9000.0], ["ers", codes.find("ERS"), 3600.0], ["srr", codes.find("SRR"), 4200.0], ["tvc", codes.find("TVC"), 2400.0], ["ktym", codes.find("KTYM"), 3000.0], ["qln", codes.find("QLN"), 2200.0], ["close", codes.find("QLN"), 700.0], ["train", -2, 0.0]]:
 		if view[1] == -2: map.focus_train(busiest)
 		else: map.focus_station(view[1])
 		if view[2] > 0: map.span = view[2]
@@ -68,7 +68,7 @@ func _run() -> void:
 		busy = Time.get_ticks_usec() - busy
 		print("MAP ", view[0], " span=", snappedf(map.span, 1), " labels=", map.last_labels.size(), " hidden=", map.hidden_labels, " hits=", map._hits.size(), " draw_ms=", snappedf(map.draw_ms, .01), " ", " ".join(map.draw_parts.keys().map(func(part): return "%s %.1f" % [part, map.draw_parts[part]])))
 	map.set_turned(true)
-	for view in [["turned-railway", -1, 0.0], ["turned-region", codes.find("KTYM"), 140000.0], ["turned-ers", codes.find("ERS"), 9000.0], ["turned-tvc", codes.find("TVC"), 2400.0]]:
+	for view in [["turned-railway", -1, 0.0], ["turned-region", codes.find("KTYM"), 140000.0], ["turned-ers", codes.find("ERS"), 9000.0], ["turned-tvc", codes.find("TVC"), 2400.0], ["turned-qln", codes.find("QLN"), 2200.0]]:
 		map.focus_station(view[1])
 		if view[2] > 0: map.span = view[2]
 		map.queue_redraw()
