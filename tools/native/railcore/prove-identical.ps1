@@ -1,6 +1,7 @@
 # Identical-result proof for the native core (docs/native-core-brief.md, proof 1).
 # Runs tools/compare_state_hash.gd at each clock, flag off and on, at both step
-# sizes, always with --sync, and prints one row per pair. Exit code 0 = every
+# sizes (the audit's 2 s calls and the game's own step, 1/30 s since R78), always
+# with --sync, and prints one row per pair. Exit code 0 = every
 # pair of hashes matches.
 # Usage: powershell -NoProfile -ExecutionPolicy Bypass -File tools/native/railcore/prove-identical.ps1 [-Minutes 15] [-Parallel 3] [-Verify]
 # -Verify uses --native-core-verify (every native answer checked against the script; slower).
@@ -8,7 +9,9 @@ param(
     [int]$Minutes = 15,
     [ValidateRange(1,16)][int]$Parallel = 3,
     [string[]]$Clocks = @('08:00','13:00','18:00'),
-    [switch]$Verify
+    [switch]$Verify,
+    # The fine step, in steps a second: 30 is the game's (main.SIMULATION_HZ); 60 was R77's.
+    [int]$FineHz = 30
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..\..\..')).Path
@@ -25,7 +28,7 @@ foreach ($clock in $Clocks) {
             $name = "{0}-{1}-{2}" -f $clock.Replace(':',''), $step, $flag
             $arguments = @('--headless','--path',"`"$root`"",'--script','res://tools/compare_state_hash.gd','--',
                 "--clock=$clock","--minutes=$Minutes","--label=$name",'--sync')
-            if ($step -eq 'fine') { $arguments += '--fine' }
+            if ($step -eq 'fine') { $arguments += "--hz=$FineHz" }
             if ($flag -eq 'on') { $arguments += $nativeFlag }
             $jobs += @{ name = $name; clock = $clock; step = $step; flag = $flag; arguments = $arguments }
         }
