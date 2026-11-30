@@ -65,7 +65,7 @@ func setup(owner,train_view,track_sound) -> void:
 		AudioServer.set_bus_send(index,"Master")
 	for car in view.formation.size():
 		var model: String=view.formation[car].model
-		if model not in ["vb_mc","vb_mc2","ir_emu_dmc","ir_memu_dmc","ir_demu_dpc"] and model not in preload("res://sim/stock/ported_stock.gd").LOCOMOTIVES: continue
+		if model not in ["wap7","ab2_wap5","vb_mc","vb_mc2"]: continue
 		var players: Array[AudioStreamPlayer3D]=[]
 		for layer in 3:
 			var player:=_player(Layers.wave("fan-vb" if _is_vb else "fan-wap",true) if layer==0 else _loops[layer],view.cars[car],"TrainFans" if layer==0 else BUS)

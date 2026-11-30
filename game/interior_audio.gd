@@ -18,7 +18,7 @@ var _cooldown := 0.0
 var _car := -1
 # Gangway: footplate/bellows clatter (coach rattle PCM) and a slipstream draught.
 const Space := preload("res://game/listening_space.gd")
-const CLATTER := {"icf":1.0,"lhb":.6,"vb":.22,"ab2":.6,"ir":.6}
+const CLATTER := {"icf":1.0,"lhb":.6,"vb":.22,"ab2":.6}
 var clatter: AudioStreamPlayer
 var draught: AudioStreamPlayer
 var gangway_bus := {}

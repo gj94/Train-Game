@@ -49,9 +49,8 @@ func test_register_platform_counts_are_built():
 func test_every_platform_at_both_junctions_reaches_the_line():
 	var w := world()
 	# Ernakulam: the line leaves northwards (coast direction -1) and arrives southwards.
-	var ers: Dictionary = w.stations.filter(func(s): return s.code == "ERS")[0]
-	for road: String in ers.platform_tracks:
-		if ers.platform_details[road].get("storage", false): continue
+	for road: String in w.stations[0].platform_tracks:
+		if w.stations[0].platform_details[road].get("storage", false): continue
 		if not is_finite(_reach(w, road, -1, "TRTR_P1", 1)): return road + " cannot leave for Tripunithura"
 		if not is_finite(_reach(w, "TRTR_P2", -1, road, 1)): return road + " cannot be reached from Tripunithura"
 	var kyj: Dictionary = w.stations.filter(func(s): return s.code == "KYJ")[0]
@@ -67,8 +66,8 @@ func test_through_route_lengths():
 	var coast: float = _reach(w, "ERS_P1", 1, "KYJ_P1", 1)
 	if via < 113000 or via > 118000: return "Via Kottayam %.0f m" % via
 	if coast < 99000 or coast > 102000: return "Via Alappuzha %.0f m" % coast
-	# No way from the line to the main line north without reversing at Ernakulam.
-	if is_finite(_reach(w, "TRTR_P2", -1, "ERN_P2", -1)): return "The line reaches Ernakulam Town directly"
+	# No way from the line to the north portal without reversing at Ernakulam.
+	if is_finite(_reach(w, "TRTR_P2", -1, "ERS_PORTAL_U", -1)): return "The line reaches the north portal directly"
 	return true
 
 func test_double_line_keeps_left_hand_running():
@@ -84,7 +83,7 @@ func test_frames_measure_distance_through_the_junctions():
 	var w := world()
 	var frames: Array = Frames.of(w)
 	if frames.is_empty(): return "No chainage frames"
-	var ers: float = w.stations.filter(func(s): return s.code == "ERS")[0].s
+	var ers: float = w.stations[0].s
 	var kyj: float = w.stations.filter(func(s): return s.code == "KYJ")[0].s
 	var ktym: float = w.stations.filter(func(s): return s.code == "KTYM")[0].s
 	# From Ernakulam, Kottayam lies ahead of a train leaving northwards (-1).

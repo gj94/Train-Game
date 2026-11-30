@@ -2,7 +2,7 @@ extends RefCounted
 ## Deterministic passenger journeys; independent of scene residency and frame rate.
 const Stock := preload("res://sim/stock/ported_stock.gd")
 const Berth := preload("res://sim/berth_clearance.gd")
-const CAPACITY := {"ir_tejas_cc":80,"ir_humsafar_3a":80,"ir_garibrath_3a":80,"ir_antyodaya_gs":80,"ir_vistadome":44,"ir_ddeck":50,"ir_emu_dmc":18,"ir_memu_dmc":18,"ir_demu_dpc":14,"icf_1a":18,"icf_2a":46,"icf_3a":64,"icf_2s":108,"icf_cc":73,"icf_sl":72,"icf_gs":108,"lhb_1a":24,"lhb_2a":52,"lhb_3a":72,"lhb_2s":102,"lhb_cc":78,"lhb_sl":80,"lhb_gs":100,"vb_dtc":44,"vb_mc":78,"vb_mc2":78,"vb_tc_cc":78,"vb_tc_ec":52,"vb_ndtc_ec":52,"vb_ndtc_ec2":52,"ab2_sl":80,"ab2_gs":80,"ab2_slrd":8}
+const CAPACITY := {"icf_1a":18,"icf_2a":46,"icf_3a":64,"icf_2s":108,"icf_cc":73,"icf_sl":72,"icf_gs":108,"lhb_1a":24,"lhb_2a":52,"lhb_3a":72,"lhb_2s":102,"lhb_cc":78,"lhb_sl":80,"lhb_gs":100,"vb_dtc":44,"vb_mc":78,"vb_mc2":78,"vb_tc_cc":78,"vb_tc_ec":52,"vb_ndtc_ec":52,"vb_ndtc_ec2":52,"ab2_sl":80,"ab2_gs":80,"ab2_slrd":8}
 const OPEN_SECONDS := 3.0
 const CLOSE_SECONDS := 3.0
 
