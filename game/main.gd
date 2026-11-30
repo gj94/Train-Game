@@ -83,8 +83,6 @@ var _returning_menu := false
 var profiling := false
 var frame_costs := {}
 var simulation_ms := 0.0
-var _standing_state := {}
-var _standing_time := {}
 var journey_diagnostics:=preload("res://game/journey_diagnostics.gd").new()
 var hang_watch:=preload("res://game/hang_watchdog.gd").new()
 
@@ -448,22 +446,9 @@ func _render_trains(fraction: float,ride_delta: float=0.0) -> void:
 			# Far trains keep exact body poses; bogie steering and wheel spin
 			# are invisible beyond the far-parts range.
 			view.distant=view.far_detail_enabled and cam!=null and not (id==train.id and cam.mode!=0) and traffic_presentation.distance_to(id)>preload("res://game/ported_train_view.gd").FAR_PARTS_RANGE
-		# Another train that has stood still for three seconds has settled on its
-		# springs: no vehicle, bogie or wheel of it moves again until it does, the
-		# map origin shifts or it changes ends. Posing its hundred-odd parts every
-		# frame was most of the cost of presenting trains at a busy station.
-		var standing:=false
-		if id!=train.id and "distant" in view:
-			var state:=[train_motions[id].odometer(),train_motions[id].coordinate_origin,world.trains[id].cab_end,view.distant]
-			if world.trains[id].speed<=0.0 and state==_standing_state.get(id):
-				_standing_time[id]=float(_standing_time.get(id,0.0))+ride_delta
-				standing=_standing_time[id]>3.0
-			else:
-				_standing_state[id]=state;_standing_time[id]=0.0
-		if not standing:
-			if "ride" in view and view.ride!=null and train_audio.has(id):
-				view.ride.update(ride_delta,train_audio[id].layout)
-			view.update()
+		if "ride" in view and view.ride!=null and train_audio.has(id):
+			view.ride.update(ride_delta,train_audio[id].layout)
+		view.update()
 		if "interior_meshes" in view and cam!=null:
 			preload("res://game/train_visibility.gd").apply(self,view,id)
 

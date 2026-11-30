@@ -419,6 +419,7 @@ func delete_service(id: String, protected_service: String="") -> Dictionary:
 	for sig in w.signals.values():
 		if sig.owner!=id and not (sig.owner.is_empty() and sig.id==next.get("id","")):continue
 		sig.cleared=false;sig.route=[];sig.owner="";sig.destination="";sig.cancel_pending=false
+		w._native_signal(sig)
 		released.append(sig.id)
 	w.trains.erase(id)
 	for road in w.depot_reservations.keys():
