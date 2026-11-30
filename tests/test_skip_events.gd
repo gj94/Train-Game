@@ -198,3 +198,37 @@ func test_no_selected_event_is_bounded_and_does_not_change_default_settings():
 	var w:=pair();var skip:=EventSkip.new(w);skip.to_event("A",none())
 	skip.target_clock=w.clock_seconds()+.6
 	return run_to_end(skip,10) and not skip.ok and skip.last_event.kind=="timeout" and Options.DEFAULTS.crossing
+
+func test_a_train_crossing_from_another_line_is_not_announced_as_a_pass():
+	# R78: a train entering Ernakulam from the Kottayam line (its own chainage axis,
+	# from 400 km) had its head on the coast axis and its tail still on the other, so
+	# its span covered the whole coast and it "overtook" a train 197 km away.
+	var w:=RailWorld.new()
+	w.graph.add_node("ca",Vector3(0,0,0));w.graph.add_node("cb",Vector3(20000,0,0))
+	w.graph.add_edge("coast","ca","cb",[],45)
+	w.graph.add_node("la",Vector3(-200000,0,6));w.graph.add_node("lb",Vector3(-199000,0,6));w.graph.add_node("lc",Vector3(-198860,0,6))
+	w.graph.add_edge("line","la","lb",[],45);w.graph.add_edge("lead","lb","lc",[],45)
+	w.graph.edges.line.chainage_start=400500.0;w.graph.edges.line.chainage_end=401500.0
+	w.graph.edges.lead.chainage_start=5140.0;w.graph.edges.lead.chainage_end=5000.0
+	for id: String in ["la","lb","lc","ca","cb"]:w.graph.nodes[id].lateral=0.0
+	var own:=Train.new("A",200);var other:=Train.new("B",200)
+	for t: Train in [own,other]:
+		t.speed=20;t.max_speed=20;t.max_accel=.6;t.controller=.1;t.automatic=true
+	w.place_train(own,"coast",5200,1)
+	w.place_train(other,"line",900,1)
+	var tracker:=Encounters.new();var announced:=[];var straddled:=false
+	for i in 200:
+		w.step(.2)
+		if Encounters.row(w,other).straddles:straddled=true
+		announced.append_array(tracker.sample(w,"A"))
+	if not straddled:return "The test train never had its head and tail on different axes"
+	if not announced.is_empty():return "Announced %s by a train 200 km away" % announced[0].kind
+	return true
+
+func test_trains_far_apart_on_the_ground_are_never_alongside():
+	var w:=pair()
+	if not Encounters.beside(w,w.trains.A,w.trains.B):
+		w.place_train(w.trains.B,"road1",1100,1)
+	if not Encounters.beside(w,w.trains.A,w.trains.B):return "Trains 100 m apart on adjacent roads must count as alongside"
+	w.place_train(w.trains.B,"road1",15000,1)
+	return not Encounters.beside(w,w.trains.A,w.trains.B)

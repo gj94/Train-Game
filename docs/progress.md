@@ -1,3 +1,32 @@
+## 1 December 2026 - From the user's R78 play session: a false overtake, and a hang in the graphics driver
+Both found while the user played R78 (Madurai–Pune Vande Bharat V008 from Nagercoil).
+- **False "You begin being overtaken by" (fixed in source, not yet in a build).** After a
+  skip, R78 announced the Thiruvananthapuram–Ernakulam Antyodaya (M032) as overtaking V008
+  near Amaravila. Reproduced off screen with the new `tools/probe_encounter.gd` from the
+  17:25 state: at 17:27:03 the two trains are 196.8 km apart. Cause: `sim/skip_encounters.gd`
+  compares chainage spans, and M032, coming off the Kottayam line (axis from 400 km) onto
+  the Ernakulam junction lead (coast axis, about −0.5 km), had its head on one axis and its
+  tail on the other, so its span covered the whole coast. Present since R71 for any train
+  through the Ernakulam or Kayamkulam junctions. Fix: a train whose chainage span exceeds
+  its length by more than 500 m is left out until it is on one axis again (and nothing is
+  announced when it returns), and a pass needs the two trains to be alongside on the ground
+  (`beside`). After the fix the same replay announces no overtake and still announces the
+  real crossing with L051 at 17:35:43. `tests/test_skip_events.gd`: 22 pass, two new. The
+  day's fingerprints are re-recorded for that file (it does not take part in stepping).
+- **Hang during play, captured.** About 00:27, driving manually between Balaramapuram and
+  Neyyattinkara, the game stopped responding. `.local/thread-stacks.ps1` twice, 54 s apart
+  (`.local/freeze/play-freeze-002732.txt`, `-002828.txt`): the main thread is in the same
+  place both times, waiting inside the NVIDIA Vulkan driver (`nvoglv64.dll`, reached through
+  `vulkan-1.dll`), with other driver threads parked in presentation waits. Not in game code.
+  The same signature would explain the two benchmark exit freezes of 30 November. Lead, not
+  yet confirmed: the Sunshine streaming host is running with its virtual display active at
+  3024×1890 and the desktop scale Windows reports differs from earlier in the evening; a
+  display mode change under a fullscreen game is a known way to hang a driver. Asked the
+  user whether the stream reconnected or changed around the hang. No driver event in the
+  System log. Options once confirmed: borderless window in place of exclusive fullscreen,
+  or handling the display change in the game.
+- **Frame rate while riding** (entry below) is still to do, from save slot 5.
+
 ## 30 November 2026 - R78: loading time
 Asked by the user: "find details on the loading issue and fix it". Built on this PC from
 `route/lines-and-kottayam` (b11b6420), game-side only. Notes: `docs/r78-release-notes.md`;
