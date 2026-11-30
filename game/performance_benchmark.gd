@@ -116,10 +116,6 @@ func _saved_journey() -> void:
 	await _capture("save_live",60)
 	report.cases[-1].presented_trains=game.train_views.size()
 	report.saved_journey.events=game.world.events.size()
-	report.saved_journey.step_in_draw=game.step_in_draw
-	report.saved_journey.steps=game.step_count
-	report.saved_journey.step_ms_mean=game.step_ms_total/maxf(1.0,game.step_count)
-	report.saved_journey.step_wait_ms_mean=game.step_wait_ms_total/maxf(1.0,game.step_count)
 	report.saved_journey.clock_end=game.world.clock_seconds()
 	report.saved_journey.train_s=[game.train.path[0].edge,game.train.head_s,game.train.speed]
 	game._set_paused(true)
