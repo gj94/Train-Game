@@ -1,8 +1,10 @@
 extends RefCounted
 ## Loads the railcore GDExtension and hands RailWorld's track to its RailTrack
-## class (tools/native/railcore). Off unless asked for: `--native-core` after
-## `--`, or the environment variable TRAIN_GAME_NATIVE_CORE (1, or "verify" to
-## also check every native answer against the script).
+## class (tools/native/railcore). From the project folder it is off unless
+## asked for: `--native-core` after `--`, or the environment variable
+## TRAIN_GAME_NATIVE_CORE (1, or "verify" to also check every native answer
+## against the script). A packaged game with the library beside it uses it
+## unless told not to: `--script-core` after `--`, or TRAIN_GAME_NATIVE_CORE=0.
 const EXTENSION := "res://tools/native/railcore/railcore.gdextension"
 const LIBRARY := "res://.local/native_bin/railcore.dll"
 static var _checked := false
@@ -10,8 +12,21 @@ static var _available := false
 
 
 static func requested() -> bool:
-	return "--native-core" in OS.get_cmdline_user_args() or "--native-core-verify" in OS.get_cmdline_user_args() \
-		or OS.get_environment("TRAIN_GAME_NATIVE_CORE") not in ["", "0"]
+	var arguments := OS.get_cmdline_user_args()
+	var setting := OS.get_environment("TRAIN_GAME_NATIVE_CORE")
+	if "--script-core" in arguments or setting == "0":
+		return false
+	if "--native-core" in arguments or "--native-core-verify" in arguments or setting != "":
+		return true
+	# A packaged game uses the native core when its build put the library
+	# beside the executable (R77). Everything run from the project folder -
+	# tests, audits, tools - stays on the script path unless asked.
+	return FileAccess.file_exists(packaged())
+
+
+## Where a packaged game finds the extension: beside its executable.
+static func packaged() -> String:
+	return OS.get_executable_path().get_base_dir().path_join("railcore.gdextension")
 
 
 static func verify_requested() -> bool:
@@ -31,9 +46,8 @@ static func available() -> bool:
 		else:
 			# A packaged game has no project folder: the build puts the library
 			# and its description beside the executable.
-			var packaged := OS.get_executable_path().get_base_dir().path_join("railcore.gdextension")
-			if FileAccess.file_exists(packaged):
-				GDExtensionManager.load_extension(packaged)
+			if FileAccess.file_exists(packaged()):
+				GDExtensionManager.load_extension(packaged())
 	_available = ClassDB.class_exists(&"RailTrack") and ClassDB.can_instantiate(&"RailTrack")
 	if not _available:
 		push_error("Native core requested, but the railcore extension is not built (tools/native/railcore/build.bat). Using the script path.")

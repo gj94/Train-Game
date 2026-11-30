@@ -139,7 +139,7 @@ try {
     Add-Content -LiteralPath (Join-Path $buildRoot 'MAP-DATA-LICENSE.md') -Value ("`n---`n`n" + [IO.File]::ReadAllText((Join-Path $projectRoot 'data/routes/kerala_north/README.md'))) -Encoding utf8
     Copy-Item -LiteralPath (Join-Path $projectRoot 'art/scenery/coastal-fidelity') -Destination (Join-Path $buildRoot 'guides') -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $projectRoot 'art/scenery/kerala-variety') -Destination (Join-Path $buildRoot 'guides') -Recurse -Force
-    foreach ($guide in @('kerala-coast.md', 'kottayam-line.md', 'kozhikode-line.md', 'passenger-stock.md', 'r76-release-notes.md', 'r75-release-notes.md', 'r74-release-notes.md', 'r73-release-notes.md', 'benchmark-2026-11-30.md', 'kerala-station-audit.md', 'kerala-station-browser-audit.md', 'dispatcher-overhaul.md', 'ride-dynamics.md', 'rakes.md', 'coach-detail.md', 'walking.md', 'controllers.md', 'dispatching.md', 'timetables.md', 'services.md', 'lhb.md', 'wap7.md', 'wap7-detail.md', 'stations.md', 'visual-fidelity.md', 'imported-fleet.md', 'track.md', 'body-v2-audio.md', 'enhanced-audio.md')) {
+    foreach ($guide in @('kerala-coast.md', 'kottayam-line.md', 'kozhikode-line.md', 'passenger-stock.md', 'r77-release-notes.md', 'r76-release-notes.md', 'r75-release-notes.md', 'r74-release-notes.md', 'r73-release-notes.md', 'benchmark-2026-11-30.md', 'kerala-station-audit.md', 'kerala-station-browser-audit.md', 'dispatcher-overhaul.md', 'ride-dynamics.md', 'rakes.md', 'coach-detail.md', 'walking.md', 'controllers.md', 'dispatching.md', 'timetables.md', 'services.md', 'lhb.md', 'wap7.md', 'wap7-detail.md', 'stations.md', 'visual-fidelity.md', 'imported-fleet.md', 'track.md', 'body-v2-audio.md', 'enhanced-audio.md')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot "docs/$guide") -Destination (Join-Path $buildRoot "guides/$guide")
     }
     $gitRoot = $projectRoot.Replace("\", "/")
@@ -150,17 +150,22 @@ try {
     @("Build: $BuildName", "Built: $(Get-Date -Format o)", "Godot: 4.7.2 stable; Windows x86-64 release", "Source base: $revision", "Uncommitted tracked changes included: $([bool]$dirty)") |
         Set-Content -LiteralPath (Join-Path $buildRoot 'BUILD.txt') -Encoding utf8
     # The native simulation library, when it has been built on this PC
-    # (tools/native/railcore/build.bat). It is used only when asked for
-    # (--native-core after --, or TRAIN_GAME_NATIVE_CORE=1); sim/native_core.gd
-    # loads it from beside the executable.
+    # (tools/native/railcore/build.bat). A packaged game that has it uses it
+    # (sim/native_core.gd loads it from beside the executable) unless started
+    # with --script-core after --, or TRAIN_GAME_NATIVE_CORE=0.
     $nativeNames = @()
     $nativeLibrary = Join-Path $projectRoot '.local/native_bin/railcore.dll'
     if (Test-Path -LiteralPath $nativeLibrary) {
+        $built = (Get-Item -LiteralPath $nativeLibrary).LastWriteTimeUtc
+        $newer = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'native/railcore/src') -File | Where-Object { $_.LastWriteTimeUtc -gt $built })
+        if ($newer.Count) { throw "The native library is older than its source ($($newer[0].Name)): run tools/native/railcore/build.bat first." }
         Copy-Item -LiteralPath $nativeLibrary -Destination (Join-Path $buildRoot 'railcore.dll')
         @('[configuration]', 'entry_symbol = "railcore_library_init"', 'compatibility_minimum = "4.7"', '', '[libraries]', 'windows.x86_64 = "railcore.dll"') |
             Set-Content -LiteralPath (Join-Path $buildRoot 'railcore.gdextension') -Encoding ascii
         $nativeNames = @('railcore.dll', 'railcore.gdextension')
+        Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'play-with-script-simulation.cmd') -Destination (Join-Path $buildRoot 'Play with script simulation.cmd')
     }
+    Add-Content -LiteralPath (Join-Path $buildRoot 'BUILD.txt') -Encoding utf8 -Value "Native simulation library: $(if ($nativeNames.Count) { 'included (used unless started with -- --script-core)' } else { 'not built on this PC; the script simulation runs' })"
     $hashNames = @('TrainGame.exe', 'TrainGame.pck') + $nativeNames + @(Get-ChildItem -LiteralPath (Join-Path $buildRoot 'packs') -File | Sort-Object Name | ForEach-Object { 'packs/' + $_.Name })
     $hashes = foreach ($name in $hashNames) {
         $file = Join-Path $buildRoot $name
