@@ -15,6 +15,7 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include <cstdint>
+#include <mutex>
 #include <unordered_map>
 #include <vector>
 
@@ -33,7 +34,11 @@ class RailForecast : public RefCounted {
 	std::vector<double> edge_length, edge_limit;
 	// Successors of state (edge * 2 + (dir == 1)), in the script's order.
 	std::vector<int32_t> next_offsets, next_states;
+	// One forecast object may serve several worker threads: the topology is
+	// read-only after setup and the route cache is guarded. A cached route is
+	// the route the script would find afresh, so sharing it changes nothing.
 	std::unordered_map<int64_t, std::vector<int32_t>> paths;
+	std::mutex paths_mutex;
 
 	const std::vector<int32_t> &route(int32_t p_state, int32_t p_target);
 

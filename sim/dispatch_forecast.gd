@@ -58,10 +58,24 @@ func _pop(heap: Array) -> Dictionary:
 		heap[i]=heap[child];i=child
 	heap[i]=last;return result
 
+## Builds the native forecast for a topology once and keeps it in the topology
+## itself, for every forecast object made from it (the dispatcher makes one per
+## train per cycle, on worker threads). Call from the owner before any worker.
+static func prepare_native(network: Dictionary) -> void:
+	if network.has("native_forecast") or not RailWorld.native_core or not NativeCore.available() or not ClassDB.class_exists(&"RailForecast"):return
+	network.native_forecast=_build_native(network)
+
 ## The native forecast for this topology, or null on the script path.
 func _native_forecast() -> RefCounted:
 	if not RailWorld.native_core or not NativeCore.available() or not ClassDB.class_exists(&"RailForecast"):return null
+	var shared=topology.get("native_forecast")
+	if shared!=null:return shared
 	if _native!=null and _native_edges==topology.edges.size():return _native
+	_native=_build_native(topology)
+	_native_edges=topology.edges.size()
+	return _native
+
+static func _build_native(topology: Dictionary) -> RefCounted:
 	var ids:=PackedStringArray(topology.edges.keys());var at:={}
 	var lengths:=PackedFloat64Array();var limits:=PackedFloat64Array()
 	for id in ids:
@@ -72,10 +86,9 @@ func _native_forecast() -> RefCounted:
 			for next: Dictionary in topology.edges[id].next[direction]:
 				if at.has(next.edge):states.append(at[next.edge]*2+(1 if next.dir==1 else 0))
 			offsets.append(states.size())
-	_native=ClassDB.instantiate(&"RailForecast")
-	_native.setup(ids,lengths,limits,offsets,states)
-	_native_edges=ids.size()
-	return _native
+	var built: RefCounted=ClassDB.instantiate(&"RailForecast")
+	built.setup(ids,lengths,limits,offsets,states)
+	return built
 
 ## Test aid (RailWorld.verify_native): the script's answer for one native leg.
 func _verify_leg(leg_train: Dictionary, native: PackedFloat64Array, edge: String, direction: int, from_s: float, checkpoint: Dictionary, speed: float, stop: bool, cautious: bool) -> void:

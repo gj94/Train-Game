@@ -90,9 +90,12 @@ void RailForecast::setup(const PackedStringArray &p_ids, const PackedFloat64Arra
 // popped on the target edge; empty when there is none within reach.
 const std::vector<int32_t> &RailForecast::route(int32_t p_state, int32_t p_target) {
 	const int64_t cache_key = (int64_t)p_state * (int64_t)edge_length.size() + p_target;
-	auto cached = paths.find(cache_key);
-	if (cached != paths.end()) {
-		return cached->second;
+	{
+		std::lock_guard<std::mutex> lock(paths_mutex);
+		auto cached = paths.find(cache_key);
+		if (cached != paths.end()) {
+			return cached->second;
+		}
 	}
 	const size_t states = edge_length.size() * 2;
 	std::vector<double> costs(states, INF);
@@ -129,9 +132,13 @@ const std::vector<int32_t> &RailForecast::route(int32_t p_state, int32_t p_targe
 		reversed.push_back(found);
 		found = previous[found];
 	}
-	std::vector<int32_t> &result = paths[cache_key];
-	result.assign(reversed.rbegin(), reversed.rend());
-	return result;
+	// References into an unordered_map stay valid when it grows.
+	std::lock_guard<std::mutex> lock(paths_mutex);
+	auto stored = paths.find(cache_key);
+	if (stored == paths.end()) {
+		stored = paths.emplace(cache_key, std::vector<int32_t>(reversed.rbegin(), reversed.rend())).first;
+	}
+	return stored->second;
 }
 
 PackedFloat64Array RailForecast::leg(const String &p_edge, int p_direction, double p_from_s, const String &p_target, double p_target_s, double p_start_speed, bool p_stop, bool p_cautious, double p_max_speed, double p_length, double p_decel, double p_accel, double p_power, double p_mass, double p_drag, const PackedFloat64Array &p_tail) {
