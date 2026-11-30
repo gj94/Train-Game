@@ -52,14 +52,23 @@ PASSES = 64
 INLAND = ROOT/"data/routes/kerala_inland"
 
 
+# Scenery of the line north of Ernakulam (R73). Its tiles replace both others'.
+NORTH = ROOT/"data/routes/kerala_north"
+
+
 def tile_paths(source):
-    inland = {p.name: p for p in (INLAND/"tiles").glob("*.json")} if source == ROOT/"data/routes/kerala_coast" and INLAND.exists() else {}
-    return [p for p in sorted((source/"tiles").glob("*.json")) if p.name not in inland] + sorted(inland.values())
+    extra = {}
+    if source == ROOT/"data/routes/kerala_coast":
+        for root in (INLAND, NORTH):
+            if root.exists(): extra.update({p.name: p for p in (root/"tiles").glob("*.json")})
+    return [p for p in sorted((source/"tiles").glob("*.json")) if p.name not in extra] + sorted(extra.values(), key=lambda p: p.name)
 
 
 def elevation_path(source, tx, tz):
     path = source / f"elevation/{tx}_{tz}.bin"
-    return path if path.exists() or source != ROOT/"data/routes/kerala_coast" else INLAND / f"elevation/{tx}_{tz}.bin"
+    if path.exists() or source != ROOT/"data/routes/kerala_coast": return path
+    inland = INLAND / f"elevation/{tx}_{tz}.bin"
+    return inland if inland.exists() else NORTH / f"elevation/{tx}_{tz}.bin"
 
 
 class Ground:
@@ -396,6 +405,7 @@ def prepare(context, source, output, report_path, context_path):
                   context_sha256=file_digest(context_path), inputs=inputs,
                   tile_names_sha256=hashlib.sha256("\n".join(sorted(p.name for p in (source/"tiles").glob("*.json"))).encode()).hexdigest(),
                   inland_tile_names_sha256=hashlib.sha256("\n".join(sorted(p.name for p in (INLAND/"tiles").glob("*.json"))).encode()).hexdigest(),
+                  north_tile_names_sha256=hashlib.sha256("\n".join(sorted(p.name for p in (NORTH/"tiles").glob("*.json"))).encode()).hexdigest(),
                   note="OSM/SRTM rendering reconstruction; no railway/simulation inputs changed",
                   station_pedestrian_ways=sorted(station_walkways),
                   support_posts=sorted({(round(o[key][0],3),round(o[key][1],3))

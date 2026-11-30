@@ -59,6 +59,10 @@ func test_double_running_lines_keep_their_physical_sides():
 			if section.has("line")==on_line[code]:paired[code]=true
 	for station in world().stations:
 		if not paired.has(station.code):continue
+		# Ernakulam's own lane names are mirrored (its Down stem is the west
+		# track). The line continued north joins it stem for stem, without a
+		# crossing: test_north_line.gd checks that instead.
+		if station.code==world().scenery.get("north",{}).get("join",{}).get("station",""):continue
 		var roads: Array=station.operating_roads
 		if roads[1].offset-roads[0].offset<4.2:return "Main-line side reversal at "+station.code
 	return true

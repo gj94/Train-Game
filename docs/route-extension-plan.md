@@ -11,8 +11,16 @@ is the combined plan; this file is how we execute it.
 | M0 baseline, M1 lines and junctions | **Done.** The coast alone still builds R70's railway (same layout signature) |
 | M2 Kottayam geometry and scenery | **Done.** 112.8 km, 17 stations, 37 bridges, 1,780 scenery tiles |
 | M3 playable | **Done** |
-| M4 day re-authored on both lines | **Done** for R71: 218 services, 66 via Kottayam |
-| M5 North, M6 Palakkad Gap, M7 polish | Not started. Kozhikode is next (after new Amrit Bharat models) |
+| M4 day re-authored on both lines | **Done** for R71: 218 services, 65 on the Kottayam line |
+| M5 North (Kozhikode) | **Track, stations, day and tests done** on `route/kozhikode`; **scenery blocked** on four SRTM tiles. See `docs/kozhikode-line.md` |
+| M6 Palakkad Gap, M7 polish | Not started |
+
+M5 differs from the plan in three ways:
+- **No new axis:** the mapped line runs straight on from Ernakulam's throat, so the coast
+  chainage simply continues below zero (the plan's option C, a separate line, was not needed).
+- **Ernakulam–Kozhikode only for now:** Shoranur is a seven-platform through station. Its
+  Palakkad and Nilambur lines, the B-cabin chord and the C–D chord at Ernakulam wait for M6.
+- **Stabling was added** at Kozhikode, Shoranur and Thrissur.
 
 How it was built, and where it differs from this plan: `docs/kottayam-line.md`. Two things
 changed against the plan below:
