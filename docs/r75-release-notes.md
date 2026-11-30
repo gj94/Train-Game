@@ -24,20 +24,37 @@ sound near Ernakulam, no rendering):
 | Joint look-ahead without building an object per axle | | Identical |
 | A standing train's axles not located again | | Identical |
 | Squeal travel time solved to 0.1 ms instead of 0.00001 ms | 6.7 | No audible difference expected |
-| Trains other than yours controlled every 2nd frame beyond 200 m, every 3rd beyond 700 m | 3.9 | Should be inaudible: listen for it |
+| Trains other than yours controlled every 2nd frame beyond 200 m | | Should be inaudible: listen for it |
+| Trains other than yours make no rolling, joint or squeal sound beyond 400 m | 2.6 | A deliberate change: see below |
 
 Your own train, the train the microphone follows and anything within 200 m are still
 controlled every frame. Rail-joint timing does not get coarser at a distance: contacts are
 still timed within each interval and predicted ahead.
 
+## Other trains beyond 400 m
+
+Another train's rolling, rail joints and squeal now fade out between 300 m and 400 m and
+are not computed beyond that; at 300 m they were already about 40 dB below a train passing
+beside you. **Its horn and its engine sound are separate and unchanged**, so a distant
+train is still heard hooting and humming.
+
+Distances are from where you are listening: the camera, so your seat when you ride in the
+last coach, not the locomotive. They are measured to the nearest part of the other train.
+A train meeting yours is therefore heard as engine and horn first, then its wheels and
+joints fading in over the last 400 m (about seven seconds at a 200 km/h closing speed),
+and they fade out the same way after its tail has gone.
+
 The mixing of the voices themselves runs on the audio thread and is unchanged.
 
 ## What to test
 
-1. **Stand on a platform at Ernakulam** (or ride through) while other trains arrive, leave
-   and pass. Do distant and approaching trains still sound continuous, with no stepping,
-   pumping or late joint clacks as they come closer than about 700 m and then 200 m?
-2. **Curve squeal:** ride a slow train into Ernakulam or through a station's points. It
+1. **Ride in the last coach** and let a train meet you: engine and horn first, then its
+   wheels and joints as it passes your window, receding after the tail. Does the track
+   sound arrive and leave smoothly, or do you notice it switching in around 300-400 m?
+2. **Stand on a platform at Ernakulam** while other trains arrive, leave and pass. Is 400 m
+   the right place for the track sound of other trains to stop, or should it carry further
+   on a quiet platform?
+3. **Curve squeal:** ride a slow train into Ernakulam or through a station's points. It
    should start and stop as before.
-3. **A standing train beside you, then departing:** rolling and joints should begin cleanly.
-4. **F10** shows the sound's share of the frame, if you want to compare with R74.
+4. **A standing train beside you, then departing:** rolling and joints should begin cleanly.
+5. **F10** shows the sound's share of the frame, if you want to compare with R74.

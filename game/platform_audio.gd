@@ -48,6 +48,11 @@ const REMOTE_OPEN_ROLLING_DB := -8.0   # head out of a window or door
 const REMOTE_OPEN_IMPACT_DB := 5.0
 var culled_impacts := 0
 var last_process_ms := 0.0
+const FADE_DISTANCE := 300.0
+const SILENT_DISTANCE := 400.0
+const WAKE_DISTANCE := 380.0
+var _asleep := false
+var _wake_in := 0.0
 var _pending_delta := 0.0
 var _pending_frames := 0
 ## Distance from the ear to this train's nearest bogie, from the last update.
@@ -253,23 +258,59 @@ func _process(delta: float) -> void:
 	last_process_ms=0
 	if train==null or _paused or _track.stream_paused: return
 	var started := Time.get_ticks_usec()
-	# Another train some way off is controlled every second or third frame, with
-	# the time that has passed: its contacts are still timed within the interval
-	# and looked ahead for, and its levels change slowly at that distance.
+	# Another train too far off to hear makes no track sound at all (its horn and
+	# engine are separate and carry on). It is only watched, four times a second,
+	# for coming back within earshot of wherever the listener is.
+	if _asleep:
+		_wake_in-=delta
+		if _wake_in>0: return
+		_wake_in=.25
+		if distance_to_listener()>WAKE_DISTANCE: return
+		_asleep=false;nearest_distance=WAKE_DISTANCE
+	# Another train some way off is controlled every second frame, with the time
+	# that has passed: its contacts are still timed within the interval and
+	# looked ahead for, and its levels change slowly at that distance.
 	_pending_delta+=delta*simulation_rate
 	_pending_frames+=1
 	if _pending_frames<update_interval(): return
 	var step := _pending_delta
 	_pending_delta=0.0;_pending_frames=0
 	_track_sound(train.speed,train.speed*3.6,step)
+	if not is_own() and nearest_distance>SILENT_DISTANCE: _sleep()
 	last_process_ms=(Time.get_ticks_usec()-started)*.001
 
-## Frames between control updates: every frame for the train you are on, the
-## one the microphone follows and anything within 200 m.
+## The train the listener is on, the one the microphone follows, and every
+## train when there is no game (tools, tests, the reference player).
+func is_own() -> bool:
+	return game==null or game.train==train or listener_owner==self or reference_mode
+
+## Frames between control updates: every frame for your own train and for
+## anything within 200 m of the listener.
 func update_interval() -> int:
-	if game==null or game.train==train or listener_owner==self or reference_mode: return 1
-	if nearest_distance<200.0: return 1
-	return 2 if nearest_distance<700.0 else 3
+	if is_own() or nearest_distance<200.0: return 1
+	return 2
+
+## Rolling, joints and squeal of another train fade out between 300 and 400 m
+## from the listener (already about 40 dB below a train passing beside you).
+func track_fade() -> float:
+	return 1.0 if is_own() else 1.0-smoothstep(FADE_DISTANCE,SILENT_DISTANCE,nearest_distance)
+
+## Distance from the listener (the camera: your seat, not the locomotive) to the
+## nearest part of this train, sampled at five points along it.
+func distance_to_listener() -> float:
+	var ear: Vector3=_listener().position
+	var nearest:=INF
+	for i in 5: nearest=minf(nearest,_point_at(train.length*i/4.0).distance_to(ear))
+	return nearest
+
+func _sleep() -> void:
+	_asleep=true;_wake_in=.25
+	reset_positions()
+	_roll_gain=0.0
+	for b in _bogies:
+		for side in 2:
+			if b.has("ids") and _roll_pb!=null: _roll_pb.set_stream_volume(b.ids[side],-120.0)
+	_standing_positions=[]
 
 func signature_now() -> String:
 	return str(train.path[0]) if not train.path.is_empty() else ""
@@ -379,7 +420,7 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	var jid: int=0 if reference_mode else contact.id
 	var identity: Dictionary=_identities[axle]
 	var variant := Acoustics.variant(identity,jid)
-	var gain: float=identity.load*contact.strength*Data.MASTER*track_level
+	var gain: float=identity.load*contact.strength*Data.MASTER*track_level*track_fade()
 	if identity.order==1: gain*=db_to_linear(clang_balance_db)
 	if _passenger(): gain*=sqrt(2)
 	gain*=db_to_linear(remote_balance().y)
@@ -532,12 +573,13 @@ func _update_rolling(v: float,delta: float) -> void:
 	# Godot's shelf gain is RBJ A=10^(dB/40), not the amplitude ratio.
 	if _hiss!=null: _hiss.gain=pow(10,_hiss_db/40)
 	var shell := db_to_linear(remote_balance().x)
+	var fade := track_fade()
 	for i in _bogies.size():
 		var b: Dictionary=_bogies[i]
 		b.position=b.position.lerp(b.target,1-exp(-delta/(.008 if _onboard() else .04))) if b.started else b.target
 		b.started=true
 		b.pitch=lerpf(b.pitch,source_pitch(b.target,b.velocity,true),1-exp(-delta/.04))
-		var gains := Acoustics.stereo(b.position,_ear.position,_ear.forward,_ear.up,600)*_roll_gain*Data.MASTER*track_level*received().x*shell
+		var gains := Acoustics.stereo(b.position,_ear.position,_ear.forward,_ear.up,600)*_roll_gain*Data.MASTER*track_level*received().x*shell*fade
 		for side in 2:
 			_roll_pb.set_stream_volume(b.ids[side],linear_to_db(maxf(gains[side],.000001)))
 			_roll_pb.set_stream_pitch_scale(b.ids[side],b.pitch)
@@ -665,7 +707,7 @@ func _update_squeal(v: float,delta: float) -> void:
 			voice.filter.cutoff_hz=voice.cutoff
 			voice.edge_db=lerpf(voice.edge_db,state.edge_db,1-exp(-delta/.08))
 			voice.texture.gain=pow(10,voice.edge_db/40)
-		var gains: Vector2 = Acoustics.stereo(voice.position,_ear.position,_ear.forward,_ear.up)*voice.gain*Data.MASTER*track_level*received().x
+		var gains: Vector2 = Acoustics.stereo(voice.position,_ear.position,_ear.forward,_ear.up)*voice.gain*Data.MASTER*track_level*received().x*track_fade()
 		for side in 2:
 			voice.playback.set_stream_volume(voice.ids[side],linear_to_db(maxf(.000001,gains[side])))
 			voice.playback.set_stream_pitch_scale(voice.ids[side],voice.pitch)

@@ -9,14 +9,18 @@
   level is exactly zero (straight for the whole 5 s history); look-ahead through a static
   `Sweep.between`; standing trains keep their axle positions; squeal travel time solved to
   0.1 ms; other trains controlled every 2nd frame beyond 200 m and every 3rd beyond 700 m
-  (`update_interval`). 9.8 -> 6.7 -> 3.9 ms a frame for four trains
+  (`update_interval`). 9.8 -> 6.7 -> 3.9 -> 2.6 ms a frame for four trains
   (`tools/profile_station_audio.gd`). `tests/test_audio_cost.gd`.
+- **Cut-off for other trains (user: "why even bother ... further away than a few hundred
+  metres"):** their rolling, joints and squeal fade from 300 m to 400 m and are dormant
+  beyond (`track_fade`, `_sleep`, woken at 380 m by a four-times-a-second check at five
+  points along the train). Horn and engine sound are separate nodes and unchanged.
+  Distances are from the listener (the camera or seat), to the nearest part of the train.
 - **Not done:** the rolling voice per bogie and the per-event stereo update still scale with
-  train length; an audibility cut-off for joint impacts beyond a few hundred metres; the
-  audio thread's own mixing load (up to 128 impact voices and 2 rolling voices per bogie
-  per train) is unmeasured.
+  train length for trains in earshot; the audio thread's own mixing load (up to 128 impact
+  voices and 2 rolling voices per bogie per train) is unmeasured.
 - **Not listened to** (PC muted): the distance rule needs the user's ears.
-- Parallel suite 1119 pass. R75 built and copied to D:/Games; nothing pushed since R74.
+- Parallel suite 1120 pass. R75 built and copied to D:/Games; nothing pushed since R74.
 - **Playtest R75:** `docs/r75-release-notes.md` -> What to test.
 
 ## 30 November 2026 - R74: the driver's view in every cab

@@ -1,10 +1,12 @@
 ## R75 — Train sound takes less of the main thread (local, 30 November 2026)
 
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R75-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R75-Windows` (510 files, all 162 checksums verified; headless start clean, no errors). Built from be5045fc; parallel suite 1119 passed; `-SkipTests`.
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R75-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R75-Windows` (510 files, all 162 checksums verified; headless start clean, no errors). Built from REBUILDSHA; parallel suite 1120 passed; `-SkipTests`.
 
 - **No replay needed:** only `game/platform_audio.gd`, `game/contact_sweep.gd`, a tool, tests
   and docs changed.
-- **Measured:** sound control for four trains near Ernakulam at 08:00 went from 9.8 to 3.9 ms
+- **Rebuilt once the same day** to add the 400 m cut-off for other trains' track sound; the
+  first R75 folder (from be5045fc) was replaced before anyone played it.
+- **Measured:** sound control for four trains near Ernakulam at 08:00 went from 9.8 to 2.6 ms
   a frame (`tools/profile_station_audio.gd -- --lod`); the recorded-sound regression
   (`tools/check_free_camera_audio.gd`) reports no failures. **Not listened to:** the PC was
   muted, so the distance rule needs the user's ears.
