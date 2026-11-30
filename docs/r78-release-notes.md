@@ -6,15 +6,19 @@ timetable or map changed; R73 to R77 saves load, and the native simulation core 
 
 ## What was slow, and what changed
 
-Measured with the benchmark's quick run at 4K from the project folder, same sequence each
-time (start in the cab of a Kozhikode–Shoranur MEMU, then jump to Ernakulam, Shoranur, Kozhikode,
-Kottayam and back). PACKAGE_NUMBERS
+Measured from the packaged games, R77 against R78, with the benchmark's quick run
+fullscreen at 4K: start in the cab of a Kozhikode–Shoranur MEMU, then jump to Ernakulam,
+Shoranur, Kozhikode, Kottayam and back. Each package was run twice; the two runs agree to
+within a second.
 
-| | Before | R78 |
+| | R77 | R78 |
 |---|---:|---:|
-| Starting a journey, until the first frame | 32.0 s | 21.1 s |
-| Loading screen up, six stages added together | 50.7 s | 38.9 s |
-| Frames frozen while train models were assembled | 8.1 s | 0.4 s |
+| Launch to the first frame of the journey | 24.4 and 25.1 s | 14.1 and 14.8 s |
+| Loading screen up, six stages added together | 40.2 and 41.1 s | 32.5 and 32.6 s |
+| Frames frozen for over a quarter of a second by train models | 6 (7.6 to 7.9 s in all) | none |
+| Longest single freeze as a train appeared | 2.4 to 2.5 s (Shoranur) | 0.06 s |
+
+Per stage, the loading screen is up 4.5 to 6.6 s in R78 where it was 5.3 to 9.4 s.
 
 ### Starting a journey
 
@@ -60,7 +64,7 @@ and the loading screen stayed up longer, so the count stays at eight.
 
 ## What is left
 
-- The loading screen after a jump is still 6 to 9 s. That is now the time to build the
+- The loading screen after a jump is still 5 to 6.5 s. That is now the time to build the
   nearest terrain tiles (3 to 5 s each), not scheduling: making it shorter means building
   tiles faster or saving built tiles to disk.
 - Starting a journey is paced by the 7 s route lane. Its results only change when the map

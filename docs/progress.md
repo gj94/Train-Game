@@ -1,3 +1,47 @@
+## 30 November 2026 - R78: loading time
+Asked by the user: "find details on the loading issue and fix it". Built on this PC from
+`route/lines-and-kottayam` (b11b6420), game-side only. Notes: `docs/r78-release-notes.md`;
+build record: `docs/builds.md`. **Not pushed** (R77 is the backup's tip).
+- **Result, package against package:** launch to first frame 25 s → 14.5 s; loading screen
+  per jump 5.3–9.4 s → 4.5–6.6 s; freezes as trains appear 7.8 s in the test sequence → none.
+- **What it was** (found with the benchmark's own job trace and frame log, then
+  `game/startup_trace.gd` and per-part assembly timing, both now in the report):
+  - Start-up: about 20 s of single-threaded preparation in `geographic_world.build`. Now
+    four threaded lanes (route data → station sites → road reservations; clearance → speed
+    boards; wire layout; rail-joint layout in `main.gd`) beside the main thread's models and
+    materials. The route lane (about 7 s on the test build, 5.5 s in the package) sets the pace.
+  - Train freezes: 310 per-model shader files with 57 distinct texts, each compiled per
+    model on the main thread, coach shaders twice. `game/shared_shaders.gd`, the cut-out
+    shader applied directly, background loading of a model's material files, and
+    `ported_train_view.prepare_materials` on a worker thread before assembly.
+  - Loading screens: several loader passes a frame, tiles first, hidden view at quarter
+    scale, faster train assembly while the screen is up.
+- **Tried, measured, dropped:** twelve scenery builders (every tile slower, screen up longer:
+  74 and 60 s against 51 s); builders at normal thread priority (no change); a 24 ms
+  activation budget (made frames long with no gain).
+- **Still slow, with the cause known:** a jump is 5–6.5 s of loading screen, which is now
+  the nearest terrain tiles being built (3–5 s each of script work on a builder thread).
+  Next step there is profiling `SceneryChunk.build` or saving built tiles to disk. Start-up
+  could go further by computing the route lane at the Home screen or caching it on disk,
+  and the model library (3 s) is processing, not file reading.
+- **Machine finding that affects every long run here:** processes started from my background
+  shells run on the i9-13980HX's efficiency cores at about 1.5 GHz while the fast cores idle
+  (seen with the user away on Remote Control). The test suite took 534 s; the full-day
+  simulation runs on this PC will have been slowed the same way. Above-normal priority moves
+  them to the fast cores (3.5 GHz). `tools/run-tests-parallel.ps1` now does that itself;
+  `tools/build-windows.ps1` and the day tools do not yet.
+- **Test log noise, older than this work:** seven `'jobs' on Nil` errors in bare scenery-view
+  tests (`_index_static` with no speed boards) and three `'tv' on Dictionary` in
+  `test_walking_interactions`; all those tests pass. Worth a tidy-up.
+- **Open from the user:** "the VBs, check once if both sides are the same colour or one side
+  is silver". Model data checked with `tools/inspect_body_sides.gd`: body skin materials are
+  the same on both sides of the chair car and the driving car (blue, white, window band).
+  Not yet checked: surface directions per side, and pictures of both sides in the same light.
+- **To playtest (R78):** start a journey; jump to Ernakulam and Shoranur and skip time
+  (shorter loading screen, no freezes as trains appear); a WAP-7 and an LHB train appearing
+  while driving; walk through an LHB train and a Vande Bharat (doors, gangways); stations
+  and night lighting unchanged. R77's list (native core) still applies.
+
 ## 30 November 2026 - R77: native simulation core on
 Built on this PC from `route/lines-and-kottayam` (98c3df67), pushed to the private backup at
 the user's word so the 7840HS agent can base Phase 3 on it. Notes:

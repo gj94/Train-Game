@@ -1,3 +1,20 @@
+## R78 — Loading: parallel start-up, no train-model freezes (local, 30 November 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R78-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R78-Windows` (516 files, all 164 checksums verified; headless start clean, no errors; native library included). Built from b11b6420; parallel suite 1125 passed; `-SkipTests`.
+
+- **No replay and no re-record:** only `game/`, tests, tools and docs changed; the day verifies as recorded for R77.
+- **Measured from the packages, R77 against R78** (quick benchmark, 4K fullscreen, two runs
+  each): launch to first frame 24.4/25.1 s → 14.1/14.8 s; loading screen up over six stages
+  40.2/41.1 s → 32.5/32.6 s; frames frozen over 0.25 s by train models 6 (7.6–7.9 s) → 0;
+  longest train freeze 2.5 s → 0.06 s. Reports in `.local/freeze/r77-load*.json`,
+  `r78-load*.json`.
+- **The export took about three minutes, not ten:** the build's engine processes were raised
+  to above-normal priority by hand this time. Started from a background shell they run on
+  the efficiency cores (see the progress log); the build script does not do this itself yet.
+- **Notes completed after the build** with the package figures (guides are not checksummed).
+
+Notes: `docs/r78-release-notes.md`.
+
 ## R77 — Native simulation core on (local, 30 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R77-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R77-Windows` (515 files, all 164 checksums verified, `railcore.dll` and `railcore.gdextension` among them; headless start clean, no errors). Built from 98c3df67; parallel suite 1120 passed with the script core and 1120 with the native core; `-SkipTests`.
