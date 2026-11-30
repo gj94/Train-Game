@@ -1,3 +1,30 @@
+## 30 November 2026 - R76: faster busy station, native code merged (off)
+Built on this PC from `route/lines-and-kottayam`. Notes: `docs/r76-release-notes.md`; build
+record: `docs/builds.md`. **Nothing pushed since R74** (backup at 42769973): the user wanted
+the sound checked first, and has not yet said to push R75 or R76.
+- **Merged** `integrate/native`: the 7840HS agent's native track mirror (entry below), the
+  passenger exchange index and the driver decision window. With native off the whole-world
+  hash equals R75's at 08:00, 13:00 and 18:00 at audit step size, so the day's fingerprints
+  were re-recorded (`tools/refresh-prepared-fingerprints.mjs`, new `--added` and
+  `--observers` options), not replayed. `verify-timetable-variants.mjs --day=overtakes_v2`
+  passes. Parallel suite after the merge: 1120 passed.
+- **Native stays off in the package.** `tools/native/railcore/.gdignore` keeps the extension
+  out of the project's extension list (the library is not built here, and a missing library
+  is an export error); `sim/native_core.gd` still loads it on request. To switch it on:
+  its full-day run must pass on the 7840HS, then build the DLL here and ship it.
+- **Ernakulam, live traffic, 4K fullscreen:** median 20.6 ms (49 fps), p99 42.9 ms, GPU 14.8 ms;
+  R75 29.6 ms (34 fps), R73 30.4 ms (33 fps). The same view with traffic frozen: 15.8 ms.
+  The gain is from two `game/` changes: body sway worked out only for the player's train and
+  trains within 120 m of the camera (was 3.4 ms a frame), and trains standing three seconds
+  not re-posed. The benchmark report now breaks train presentation down by part
+  (`train_parts`), which is what found the sway cost after two wrong guesses.
+- **Next, awaiting the user:** push R75/R76 to the backup and the code-only repo; confirm
+  the two-PC split; then on this PC the Home-screen benchmark and the UI overhaul.
+- **To playtest (R76):** Ernakulam at a busy hour from a platform and from a passing train;
+  sway starting without a jump as a train comes within about 120 m; a train leaving a
+  platform after standing (wheels and bogies right from the first frame); plus the R75
+  sound and R74 cab-view lists, which nobody has played yet.
+
 ## 30 November 2026 - Native core, Phase 1: the walks ahead of a train (branch `native/railcore`)
 Brief: `docs/native-core-brief.md`. Details: `tools/native/railcore/README.md`. Done on the
 7840HS PC, CPU simulation only (headless); speeds are ratios on that machine.

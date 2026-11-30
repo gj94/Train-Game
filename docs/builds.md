@@ -1,6 +1,12 @@
 ## R76 — Faster busy station; native code merged, switched off (local, 30 November 2026)
 
-BUILDSUMMARY
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R76-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R76-Windows` (511 files, all 162 checksums verified; headless start clean, no errors). Built from 845eef1d; parallel suite 1120 passed after the merge; `-SkipTests`.
+
+- **Ernakulam with live traffic, 4K fullscreen (verified 3840x2160), day at 08:00:** median
+  20.6 ms (49 fps), p99 42.9 ms; R75 29.6 ms (34 fps), R73 30.4 ms (33 fps). GPU 14.8 ms, so
+  the card is now the larger share. Report: `TrainGame-Benchmark-20261130-195948`.
+- **The packaged release notes were completed after the build** with that figure (guides are
+  not in `SHA256SUMS.txt`).
 
 - **Day's proof re-recorded, not replayed** (`tools/refresh-prepared-fingerprints.mjs`, which
   now accepts a named new input with `--added`): five changed simulation files and the new
