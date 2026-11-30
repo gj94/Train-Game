@@ -33,6 +33,21 @@ full interiors"). Full list and lengths: `docs/passenger-stock.md`.
 - **Why:** the first R72 day let the named rakes and units run faster. Its full-day check
   stalled at Aroor at midday, on the coast single line, so the day was pinned back to the
   running behaviour R71 is proven on.
+
+## Dispatcher: a standstill fixed
+
+Pinning the day was not enough. Two more full-day runs stopped for good at single-line
+stations (Turavur in the delayed day, Cherthala in the normal one), each time the same way:
+
+- a train stands in the station and can only leave by the single line to the south;
+- a train is already on that line coming towards it;
+- another train is on the line from the north;
+- both approaching trains are held outside to keep the last free road for each other.
+
+Nothing could ever move. The dispatcher now receives the train whose arrival frees the
+standing one (`_frees_a_standing_train` in `sim/dispatch_planner.gd`, with
+`tests/test_standing_train_release.gd`). R71 has the same weakness: its two audited days
+never met the situation, but a player's driving could. R72 carries the fix.
 - **The suburban EMU is not timetabled** (3.8 m wide, built for Mumbai clearances). Drive it
   from F9 or the Service Designer.
 

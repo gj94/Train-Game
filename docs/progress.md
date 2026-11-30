@@ -1,3 +1,34 @@
+## 30 November 2026 - R71: the Kottayam line, a re-authored day (overnight)
+- **Built:** Ernakulam–Kottayam–Kayamkulam as a second line. 112.8 km, 17 stations, double
+  line, own chainage axis from 400 km (`docs/kottayam-line.md`). `Kerala.branch_lines = false`
+  still builds the R70 coast exactly (signature test).
+- **It leaves Ernakulam's north end,** not the south end the research notes said. The
+  mapped track decided. Trains between the lines reverse sense at Ernakulam.
+- **Dispatcher:** distances are measured through the junctions (`sim/line_frames.gd`);
+  planner, forecast, clearances and depot workings are line-aware.
+- **Day:** 218 services, 65 on the line. Every coast train keeps its R70 times; the Kottayam
+  legs are attached to unchanged Kayamkulam times (`plan_pinned`). K1 still 06:00.
+- **Audits:** normal and K1+10 both 218/218, zero events; longest waits 23 and 21 min;
+  235 real overtakes at 44 places. Parallel suite 1088 pass.
+- **What went wrong on the way:** two delayed runs stalled 45 min at Ernakulam. Cause:
+  the north Up-side stabling fan had been dropped for the junction, delaying departures.
+  `depot_setback` restores both fans beyond the line's curve. A fallback day (no trains on
+  the line) later failed its own delayed run at Thiruvananthapuram, so it is not kept.
+- **CPU as the map grows:** mean step 1.9–3.3 ms → 2.4–5.5 ms; 99th percentile up to 30 ms.
+  Two map-wide passes (`reservation_index`, `route_release`) are the thing to make
+  incremental before the map grows again. Numbers in `docs/r71-release-notes.md`.
+- R71 built and copied to D:\Games.
+- **R72 (new gj94 passenger stock), in progress on `stock/ir-fleet`:** 18 vehicles ported,
+  16 families, interiors, doors and routes baked, tests green. Its first day (units
+  re-timed, named rakes at their own performance) stalled at Aroor in its full-day run.
+  The day now keeps every R71 time and the new trains run to the performance they are
+  booked as; two candidate days are being audited. `docs/passenger-stock.md`.
+- **Kozhikode (R73), groundwork on `route/kozhikode`:** alignment (196.7 km, 34 stations),
+  track joined at Ernakulam on the coast axis, portal at Kozhikode, a 256-service day that
+  authors cleanly, suite green apart from the prepared-day test. **Blocked on four SRTM
+  tiles** (needs your OK to download). `docs/kozhikode-line.md` on that branch.
+- **Playtest R71:** `docs/r71-release-notes.md` → What to test.
+
 ## 30 November 2026 - Amrit Bharat 2.0 added (local, no build)
 - The user's gj94/Amrit-Bharat (WAP-5 push-pull + SL/GS/SLRD coaches) is the fifth
   imported formation `ab2`: WAP-5 + SLRD + 4 GS + 12 SL + 4 GS + SLRD + WAP-5, 565 m,

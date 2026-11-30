@@ -8,7 +8,7 @@ const Berth := preload("res://sim/berth_clearance.gd")
 
 func definition(w, north: bool, entering: bool) -> Dictionary:
 	var direction:=1 if north==entering else -1
-	var code: String=w.stations[0].code if north else "NCJ"
+	var code:="ERS" if north else "NCJ"
 	var road:=code+"_PORTAL_"+("D" if direction>0 else "U")
 	var station:=code+"_P"+("1" if direction>0 else "2")
 	if code=="NCJ" and direction<0:station="NCJ_P4"
@@ -113,5 +113,5 @@ func test_outward_portal_is_running_but_emergency_and_operator_holds_still_win()
 	t.emergency=false;engine.operator_holds[t.id]=true
 	if engine._evaluate(w,t,false).status!="held":return "Boundary hid operator hold"
 	engine.operator_holds.clear()
-	w.place_train(t,"CLT_END_U",100,-1)
+	w.place_train(t,"ERS_END_U",100,-1)
 	return engine._evaluate(w,t,false).status=="attention"

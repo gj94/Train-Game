@@ -53,19 +53,6 @@ func run() -> void:
 		["bridge_pamba",base+91815.0,"D",-240.0,-80.0,30.0,60.0,0.0],
 		["kayamkulam_junction",base+length-250.0,"D",-320.0,-60.0,60.0,200.0,0.0],
 		["kayamkulam_junction_cab",base+length-420.0,"D",0.0,0.0,3.0,150.0,2.5]]
-	if "--north" in OS.get_cmdline_user_args():
-		# The line continued north of Ernakulam (R73): coast chainage below zero.
-		views=[
-			["north_ers_join",-1000.0,"",-380.0,-70.0,90.0,-300.0,0.0],
-			["north_ernakulam_town",-1811.0,"D",-220.0,-45.0,30.0,60.0,0.0],
-			["north_link_curve",-2900.0,"D",-420.0,-140.0,170.0,150.0,0.0],
-			["north_aluva",-18161.0,"",-260.0,-55.0,40.0,60.0,0.0],
-			["north_periyar",-19570.0,"D",-240.0,-80.0,30.0,60.0,0.0],
-			["north_thrissur",-73309.0,"",-320.0,-70.0,60.0,80.0,0.0],
-			["north_plain_cab",-90000.0,"D",0.0,0.0,3.0,150.0,2.5],
-			["north_shoranur",-106033.0,"",-380.0,-90.0,80.0,100.0,0.0],
-			["north_kozhikode",-192005.0,"",-320.0,-70.0,60.0,80.0,0.0],
-			["north_kozhikode_cab",-191200.0,"D",0.0,0.0,3.0,150.0,2.5]]
 	if "sweep" in only:
 		# A driver's-eye frame every few kilometres, to spot gaps and glitches.
 		views.clear();only.clear()

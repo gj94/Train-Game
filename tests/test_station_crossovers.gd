@@ -50,11 +50,9 @@ func test_every_single_line_station_can_cross_trains():
 		var st: Dictionary=w.stations[i]
 		var single: bool=(i>0 and sections[i-1].tracks==1) or (i<sections.size() and sections[i].tracks==1)
 		if not single:continue
-		var record: Dictionary=mapped.stations.filter(func(m):return m.code==st.code)[0] if not st.get("north",false) and not st.has("line") else {}
-		if record.is_empty():continue
-		var was_halt: bool=record.through
+		var was_halt: bool=mapped.stations[i].through
 		var faces: Array=st.platform_tracks.filter(func(r):return st.platform_details[r].get("platform_width",0)>0)
 		if st.through_halt or st.platform_tracks.size()<2 or faces.is_empty():return st.code+" cannot cross trains"
 		if was_halt and (st.platform_tracks.size()!=2 or faces.size()!=2):return st.code+" should be a two-platform crossing station"
-		if not was_halt and st.platform_tracks.size()!=record.roads.size():return st.code+" gained a road it did not have"
+		if not was_halt and st.platform_tracks.size()!=mapped.stations[i].roads.size():return st.code+" gained a road it did not have"
 	return true
