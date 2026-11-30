@@ -17,7 +17,7 @@ Notes: `docs/r83-release-notes.md`; build record: `docs/builds.md`.
   fallback if dispatching looks wrong. **R82** is superseded and can be deleted; nothing
   was deleted overnight, as promised, so its two folders (about 7 GB each) are still
   there. E: has 92 GB free, D: 90 GB.
-- **Other agent, as last seen (04:50):** `job-a/candidate-day` 6b01b56e reports the
+- **Other agent, as last seen (04:50; nothing new at the 05:20 check):** `job-a/candidate-day` 6b01b56e reports the
   hold-policy rule `overtake_road`: normal day 256 of 256 with a longest wait of 30.8 min,
   K1 +10 min 256 of 256 with 51.8 min, so the 40-minute target is not met and it stopped
   for a decision. It changes results, so it is not merged. `job-b/sim-thread` unchanged.
