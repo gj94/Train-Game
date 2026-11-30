@@ -9,6 +9,7 @@ func run() -> void:
 	var check_only: bool = "--check" in OS.get_cmdline_user_args()
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--output="):PATH = arg.trim_prefix("--output=")
+	if "--units-as-built" in OS.get_cmdline_user_args():load("res://tools/timetables/kerala_overtakes.gd").units_as_built = true
 	if "--coast-services" in OS.get_cmdline_user_args():load("res://tools/timetables/kerala_overtakes.gd").via_kottayam = false
 	if "--free" not in OS.get_cmdline_user_args() and "--coast-services" not in OS.get_cmdline_user_args():load("res://tools/timetables/kerala_overtakes.gd").pinned = true
 	var w = load("res://sim/layouts/kerala_coast.gd").build(true)

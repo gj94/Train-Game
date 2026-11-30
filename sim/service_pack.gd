@@ -133,6 +133,17 @@ static func build(data, expected_layout: String = "") -> Dictionary:
 		if not journey_issue.is_empty():return _error(id+": "+journey_issue)
 		train.journey=definition.get("journey",{}).duplicate(true)
 		Stock.configure(train,stock,profile)
+		# A service can be booked on the timings of another family: the rake its
+		# path was planned for. It then runs to that family's mass and tractive
+		# performance and keeps its own formation, length and controls.
+		var booked=definition.get("booked","")
+		if not booked is String or (not booked.is_empty() and booked not in Stock.CHOICES):return _error(id+": unknown booked train family")
+		if not booked.is_empty():
+			var booked_rake=definition.get("booked_rake","")
+			if not booked_rake is String or Stock.resolve_profile(booked,booked_rake) not in Stock.profiles(booked):return _error(id+": invalid booked rake")
+			var reference:=Train.new(id,1)
+			Stock.configure(reference,booked,booked_rake)
+			train.mass=reference.mass;train.max_power=reference.max_power;train.max_accel=reference.max_accel;train.max_speed=reference.max_speed
 		var speed=definition.get("speed_limit_kmh",train.max_speed*3.6)
 		if not _number(speed) or speed<5 or speed>train.max_speed*3.6+.001:return _error(id+": speed cap must be between 5 km/h and this stock's maximum")
 		train.max_speed=float(speed)/3.6

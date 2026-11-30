@@ -4,13 +4,12 @@ OSM-derived outputs are ODbL 1.0; this converter is project code. Raw downloads
 stay in .local/kerala-route. No proprietary map tiles or traced imagery.
 """
 from __future__ import annotations
-import argparse, base64, hashlib, heapq, json, math, os, sys
+import argparse, base64, hashlib, heapq, json, math, sys
 from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-# KERALA_ROUTE_CACHE points a git worktree at the main checkout's downloads.
-CACHE = Path(os.environ.get('KERALA_ROUTE_CACHE', ROOT / '.local/kerala-route'))
+CACHE = ROOT / '.local/kerala-route'
 sys.path.insert(0, str(CACHE / 'python'))
 import osmium
 from pyproj import Transformer

@@ -71,11 +71,7 @@ static func km(scenery: Dictionary, x: float) -> float:
 	for line: Dictionary in scenery.get("lines", []):
 		if x >= float(line.base) - 20000.0: return (x - float(line.base) + float(line.get("km_offset", 0.0))) / 1000.0
 	var stations: Array = scenery.get("route", {}).get("stations", [])
-	# Measured from the first station of the original coast line (Ernakulam);
-	# the continuation north of it counts outwards from the same point.
-	for station: Dictionary in stations:
-		if not station.get("north", false): return absf(x - float(station.s)) / 1000.0 if x < float(station.s) and stations[0].get("north", false) else (x - float(station.s)) / 1000.0
-	return x / 1000.0
+	return (x - (float(stations[0].s) if not stations.is_empty() else 0.0)) / 1000.0
 
 ## A single strip for schematic maps: the second line follows the coast line
 ## after a short gap, instead of 120 km of empty chainage.

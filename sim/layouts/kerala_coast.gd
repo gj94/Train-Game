@@ -12,17 +12,11 @@ static var _source := {}
 const LINE_ROOT := "res://data/routes/kerala_coast/lines/"
 const LINE_BASE := 400000.0
 static var branch_lines := true
-## The coast line continued north of Ernakulam to Kozhikode (lines/kozhikode.json,
-## R73). It is not another axis: its positions are negative coast chainages and
-## its stations come first, so the map's north end is Kozhikode. Needs
-## branch_lines; `north_line = false` keeps Ernakulam as the north end.
-static var north_line := true
 static var _merged := {}
 var data: Dictionary
 var distance := PackedFloat64Array()
 var line_start := 0 # first alignment index of the second line; 0 when absent
 var branch := {}
-var northern := {} # the continuation north of Ernakulam, when built
 var adjacent := {} # station code -> {L: tracks, R: tracks}
 var by_code := {}
 var junction_switches := {}
@@ -39,49 +33,37 @@ static func source() -> Dictionary:
 ## Coast data with the second line appended: alignment and chainage (offset by
 ## LINE_BASE), stations, sections, spans and station operations.
 static func merged() -> Dictionary:
-	if not _merged.is_empty() and _merged.north==north_line:return _merged
+	if not _merged.is_empty():return _merged
 	var route: Dictionary=source()
 	var operations: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"operations.json"))
 	var line: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(LINE_ROOT+"kottayam.json"))
-	# The northern continuation is already in coast order and coast chainage.
-	var north: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(LINE_ROOT+"kozhikode.json")) if north_line else {}
 	var data:=route.duplicate(false)
-	var chain: Array=north.get("chainage",[])+route.chainage
+	var chain: Array=route.chainage.duplicate()
 	for s in line.chainage:chain.append(float(s)+LINE_BASE)
 	data.chainage=chain
-	data.alignment=north.get("alignment",[])+route.alignment+line.alignment
-	data.coast_start=north.get("alignment",[]).size()
-	data.line_start=data.coast_start+route.alignment.size()
-	var stations: Array=north.get("stations",[])+route.stations
+	data.alignment=route.alignment+line.alignment
+	data.line_start=route.alignment.size()
+	var stations: Array=route.stations.duplicate()
 	for st: Dictionary in line.stations:
 		var copy:=st.duplicate(true);copy.s=float(st.s)+LINE_BASE;stations.append(copy)
 	data.stations=stations
-	var sections: Array=north.get("sections",[])+operations.sections
+	var sections: Array=operations.sections.duplicate()
 	for section: Dictionary in line.sections:
 		var copy:=section.duplicate(true);copy.start=float(section.start)+LINE_BASE;copy.end=float(section.end)+LINE_BASE;sections.append(copy)
 	data.sections=sections
-	var spans: Array=north.get("spans",[])+route.spans
+	var spans: Array=route.spans.duplicate()
 	for span: Dictionary in line.spans:
 		var copy:=span.duplicate(true);copy.start=float(span.start)+LINE_BASE;copy.end=float(span.end)+LINE_BASE;spans.append(copy)
 	data.spans=spans
-	var bridges: Array=north.get("bridges",[]).duplicate(true)
+	var bridges:=[]
 	for bridge: Dictionary in line.bridges:
 		var copy:=bridge.duplicate(true);copy.start=float(bridge.start)+LINE_BASE;copy.end=float(bridge.end)+LINE_BASE;bridges.append(copy)
-	var signs: Dictionary=line.signs.duplicate();signs.merge(north.get("signs",{}))
-	var north_operations: Array=north.operations.stations if north_line else []
-	_merged={route=data,stations=north_operations+operations.stations+line.operations.stations,signs=signs,bridges=bridges,
-		north=north_line,north_stations=north_operations.size(),north_info={} if north.is_empty() else {id=north.id,name=north.name,length=float(north.length_m),join=north.join,codes=north.stations.map(func(st):return st.code)},
+	_merged={route=data,stations=operations.stations+line.operations.stations,signs=line.signs,bridges=bridges,
 		line={id=line.id,name=line.name,base=LINE_BASE,length=float(line.length_m),junctions=line.junctions,codes=line.stations.map(func(st):return st.code),
 			terminal_depots=line.get("terminal_depots",[]),
 			km_offset=float(line.stations[0].km_from_ers)*1000.0-float(line.stations[0].s)}}
 	data.frames=[{base=LINE_BASE,length=float(line.length_m),north=float(line.junctions.north.coast_s),south=float(line.junctions.south.coast_s)}]
 	return _merged
-
-## A station of the original coast line, Ernakulam to Nagercoil: not on the
-## Kottayam line and not on the continuation north of Ernakulam. The earlier
-## scenarios (K1-K7, the busy and network days) run on these.
-static func coastal(station: Dictionary) -> bool:
-	return not station.has("line") and not station.get("north",false)
 
 static func build(boundary_network: bool=false) -> RailWorld:
 	var builder = load("res://sim/layouts/kerala_coast.gd").new()
@@ -170,8 +152,6 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		signs=signs.duplicate();signs.merge(all.signs)
 		line_start=data.line_start
 		branch=all.line
-		coast_stations+=all.north_stations
-		northern=all.north_info
 	distance = PackedFloat64Array(data.chainage)
 	var on_branch:={}
 	for st: Dictionary in data.stations:
@@ -189,7 +169,6 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		var north: Dictionary=branch.junctions.north;var south: Dictionary=branch.junctions.south
 		w.scenery.frames=data.frames
 		w.scenery.lines=[branch]
-		if not northern.is_empty():w.scenery.north=northern
 		w.scenery.extra_bridges=merged().bridges
 	if boundary_network:
 		w.scenery.boundary_network=true
@@ -225,7 +204,6 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		w.stations.append(st)
 		by_code[st.code]=st
 		_station(w,st,i)
-	if not northern.is_empty():by_code[northern.join.station].north_join=true
 	if not branch.is_empty():
 		for key in ["north","south"]:_junction(w,branch.junctions[key],key=="north")
 		for depot: Dictionary in branch.get("terminal_depots",[]):
@@ -691,13 +669,6 @@ func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
 	for lane in ["D","U"]:
 		var start: String = _outer(a,"R",lane)
 		var end: String = _outer(b,"L",lane)
-		# Where the northern continuation meets Ernakulam its two tracks run
-		# straight into the throat. The junction's own lane names are mirrored
-		# there (its Down stem is the west track), so each lane takes the stem
-		# in front of it: no track crosses another.
-		var joins: bool=section.get("north",false) and not b.get("north",false)
-		var stem: String=("U" if lane=="D" else "D") if joins else lane
-		if joins:end=_outer(b,"L",stem)
 		if lined:
 			# The second line runs between junction points, not station throats.
 			if not a.has("line"):start=a.code+"_K"+lane
@@ -705,8 +676,7 @@ func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
 		else:
 			var lane_offset: float=section.get("down_offset",0) if lane=="D" else section.get("up_offset",section.parallel_offset)
 			start=_depot_exit(w,a,start,1,lane,DOUBLE_LINE_SPEED,lane_offset)
-			# The join keeps the throat exactly as it stood behind the old portal.
-			end=_depot_exit(w,b,end,-1,stem,80.0 if joins else DOUBLE_LINE_SPEED,INF if joins else lane_offset)
+			end=_depot_exit(w,b,end,-1,lane,DOUBLE_LINE_SPEED,lane_offset)
 		var sa: float = w.graph.nodes[start].chainage
 		var sb: float = w.graph.nodes[end].chainage
 		var blocks := maxi(1,ceili((sb-sa)/1000))
@@ -814,7 +784,7 @@ func _depot_edge(w: RailWorld, id: String, a: String, b: String, dir: int, speed
 
 static func build_traffic(busy: bool = false) -> RailWorld:
 	var w := build()
-	var calls: Array=w.stations.filter(func(s):return s.passenger_open and coastal(s)).map(func(s):return s.code)
+	var calls: Array=w.stations.filter(func(s):return s.passenger_open and not s.has("line")).map(func(s):return s.code)
 	var definitions := [
 		["K1","Coastal Stopping Passenger · Ernakulam to Nagercoil","icf",1,calls,1,1],
 		["K2","Northbound Morning LHB","lhb",-1,["TUVR","ERS"],3,4],

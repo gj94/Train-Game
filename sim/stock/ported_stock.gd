@@ -26,16 +26,16 @@ const IR_RAKES := {
 ## two-car units, cabs outward, coupled cab to cab.
 const IR_UNITS := {"memu3": ["ir_memu_dmc", 8], "demu": ["ir_demu_dpc", 6], "emu": ["ir_emu_dmc", 12]}
 const IR_GEOMETRY := {
-	"ir_wap4": {pitch = 18.754, bogie = 5.2, axle_offsets = [-1.95, 0.0, 1.95], radius = .546},
+	"ir_wap4": {pitch = 18.754, bogie = 5.2, axle_offsets = [-1.735, 0.0, 2.16], radius = .546},
 	"ir_wap5": {pitch = 18.122, bogie = 5.1, axle_offsets = [-1.4, 1.4], radius = .546},
-	"ir_wdm3a": {pitch = 17.092, bogie = 5.26, axle_offsets = [-1.9, 0.0, 1.9], radius = .546},
-	"ir_wdm3d": {pitch = 18.592, bogie = 5.72, axle_offsets = [-1.9, 0.0, 1.9], radius = .546},
-	"ir_wdp4": {pitch = 21.204, bogie = 6.93, axle_offsets = [-2.1, 0.0, 2.1], radius = .546},
-	"ir_wdp4b": {pitch = 21.204, bogie = 6.93, axle_offsets = [-2.1, 0.0, 2.1], radius = .546},
-	"ir_wdp4d": {pitch = 22.962, bogie = 7.85, axle_offsets = [-2.1, 0.0, 2.1], radius = .546},
-	"ir_emu_dmc": {pitch = 21.6, bogie = 7.32, axle_offsets = [-1.445, 1.445], radius = .48},
-	"ir_memu_dmc": {pitch = 22.297, bogie = 7.45, axle_offsets = [-1.45, 1.45], radius = .48},
-	"ir_demu_dpc": {pitch = 22.297, bogie = 7.45, axle_offsets = [-1.45, 1.45], radius = .48}}
+	"ir_wdm3a": {pitch = 17.092, bogie = 5.258, axle_offsets = [-1.9, 0.208, 1.91], radius = .546},
+	"ir_wdm3d": {pitch = 18.592, bogie = 5.725, axle_offsets = [-1.9, 0.0, 1.9], radius = .546},
+	"ir_wdp4": {pitch = 21.204, bogie = 6.934, axle_offsets = [-1.686, 0.397, 2.531], radius = .546},
+	"ir_wdp4b": {pitch = 21.204, bogie = 6.934, axle_offsets = [-1.686, 0.397, 2.531], radius = .546},
+	"ir_wdp4d": {pitch = 22.962, bogie = 7.848, axle_offsets = [-1.686, 0.397, 2.531], radius = .546},
+	"ir_emu_dmc": {pitch = 21.6, bogie = 7.315, axle_offsets = [-1.448, 1.448], radius = .476},
+	"ir_memu_dmc": {pitch = 22.297, bogie = 7.45, axle_offsets = [-1.448, 1.448], radius = .476},
+	"ir_demu_dpc": {pitch = 22.297, bogie = 7.45, axle_offsets = [-1.448, 1.448], radius = .476}}
 
 ## The coach family whose rules a choice follows: rake profiles, booking and
 ## driving performance. "lhb_wap4" is an LHB rake; "tejas" is its own.
@@ -272,7 +272,9 @@ static func sound_axles(choice: String, reversed: bool = false, profile: String 
 		var spec := geometry(car.model)
 		for bogie in 2:
 			for axle in spec.axle_offsets.size():
-				var back: float = car.center + (bogie * 2 - 1) * spec.bogie + spec.axle_offsets[axle]
+				# The rear bogie mirrors the front one (uneven three-axle bogies).
+				var offset: float = spec.axle_offsets[axle] if bogie == 0 else -spec.axle_offsets[spec.axle_offsets.size() - 1 - axle]
+				var back: float = car.center + (bogie * 2 - 1) * spec.bogie + offset
 				var order: int = spec.axle_offsets.size() - 1 - axle if reversed else axle
 				result.append({x = total - back if reversed else back, cls = bogie * 2 + order % 2, car = i})
 	return result

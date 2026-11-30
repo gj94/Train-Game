@@ -147,7 +147,7 @@ func test_terminal_arrival_can_use_another_compatible_platform():
 	if home.is_empty():return "Missing terminal approach"
 	w.place_train(t,home.edge,home.s+150,-1)
 	var parked:=Train.new("PARKED",180);w.place_train(parked,"ERS_P3",250,-1);parked.service_complete=true
-	var station: Dictionary=w.stations.filter(func(s):return s.code=="ERS")[0]
+	var station: Dictionary=w.stations[0]
 	var free: Array=station.platform_tracks.filter(func(r):return r!="ERS_P3")
 	var roads: Array=preload("res://sim/receiving_berths.gd").roads(w,t,station,home.edge,-1,free)
 	if roads.is_empty():return "Fixed destination blocked spare platforms"
