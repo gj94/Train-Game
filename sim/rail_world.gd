@@ -1173,7 +1173,9 @@ func _on_pass_signal(t: Train, sig_id: String) -> void:
 	sig.cleared = false  # the route stays locked until the train has cleared it
 	if not sig.route.is_empty():
 		sig.owner = t.id
-	if _core!=null:_core.set_signal_flags(sig_id,false,sig.owner!="")
+	if _core!=null:
+		_core.set_signal_flags(sig_id,false,sig.owner!="")
+		_core.set_signal_link(sig_id,sig.owner,sig.destination)
 
 
 func _release_routes() -> void:
@@ -1244,7 +1246,9 @@ func native_invalidate() -> void:
 
 ## One signal's state changed in script: copy it to the mirror.
 func _native_signal(sig: Dictionary) -> void:
-	if _core!=null:_core.set_signal(sig.id,sig.cleared,sig.owner!="",sig.cancel_pending,sig.route)
+	if _core!=null:
+		_core.set_signal(sig.id,sig.cleared,sig.owner!="",sig.cancel_pending,sig.route)
+		_core.set_signal_link(sig.id,sig.owner,sig.destination)
 
 
 ## Start of step(): build the mirror if the track changed, copy the signals if

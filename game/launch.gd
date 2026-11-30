@@ -82,8 +82,6 @@ var filter_row: HBoxContainer
 func _ready() -> void:
 	picker_input.use_explicit_controller_navigation()
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	# Development: `-- --ui-tour=<file>` walks the screens and saves pictures (not in the package).
-	if ResourceLoader.exists("res://tools/ui_tour.gd"):load("res://tools/ui_tour.gd").start(get_tree())
 	if _bypass():
 		get_tree().change_scene_to_file.call_deferred("res://game/main.tscn");return
 	if "--script" not in OS.get_cmdline_args():display.restore()
@@ -105,9 +103,6 @@ func _ready() -> void:
 	home=preload("res://game/launch_home.gd").new();add_child(home)
 	home.chosen.connect(_home_action);home.update_saves([],true)
 	content.hide();home.open()
-	if get_tree().has_meta("benchmark_result"):
-		var measured: Dictionary=get_tree().get_meta("benchmark_result");get_tree().remove_meta("benchmark_result")
-		home.show_benchmark(measured)
 	var restart: String=get_tree().get_meta("launch_service","")
 	if not restart.is_empty():
 		get_tree().remove_meta("launch_service")
@@ -151,7 +146,7 @@ func _bypass() -> bool:
 		if arg in ["--benchmark","--direct","--wap7","--lhb","--memu"] or arg.begins_with("--fleet=") or arg.begins_with("--route="):return true
 	return false
 
-func _label(parent: Node,text: String,size: int=18,colour: Color=preload("res://game/menu_theme.gd").TEXT) -> Label:
+func _label(parent: Node,text: String,size: int=18,colour: Color=Color("dce6e9")) -> Label:
 	var label:=Label.new();label.text=text;label.add_theme_font_size_override("font_size",size)
 	label.add_theme_color_override("font_color",colour);parent.add_child(label)
 	return label
@@ -163,7 +158,7 @@ func _button(parent: Node,text: String,action: Callable) -> Button:
 	button.add_theme_font_size_override("font_size",17);parent.add_child(button);button.pressed.connect(action)
 	return button
 
-func _box(colour: Color,border: Color=preload("res://game/menu_theme.gd").LINE) -> StyleBoxFlat:
+func _box(colour: Color,border: Color=Color("29424c")) -> StyleBoxFlat:
 	var box:=StyleBoxFlat.new();box.bg_color=colour;box.border_color=border
 	box.set_border_width_all(1);box.set_corner_radius_all(8);box.set_content_margin_all(14)
 	return box
@@ -178,7 +173,7 @@ func _build() -> void:
 	var outer:=VBoxContainer.new();outer.add_theme_constant_override("separation",8);margin.add_child(outer)
 	var top:=HBoxContainer.new();top.add_theme_constant_override("separation",12);outer.add_child(top)
 	var brand:=VBoxContainer.new();brand.size_flags_horizontal=SIZE_EXPAND_FILL;top.add_child(brand)
-	_label(brand,"KERALA COAST  /  JOURNEYS",13,preload("res://game/menu_theme.gd").ACCENT);page_title=_label(brand,"Find your next departure",28)
+	_label(brand,"KERALA COAST  /  JOURNEYS",13,Color("86e4be"));page_title=_label(brand,"Find your next departure",28)
 	_button(top,"Home",_show_home)
 	_button(top,"Explore by time",func():get_tree().change_scene_to_file("res://game/launch_timeline.tscn"))
 	continue_button=_button(top,"Continue latest save",_continue)
@@ -187,7 +182,7 @@ func _build() -> void:
 	timetable_picker=OptionButton.new();timetable_picker.custom_minimum_size=Vector2(330,42);day_row.add_child(timetable_picker)
 	for day in Days.DAYS:timetable_picker.add_item(day.name)
 	timetable_picker.select(Days.index_of(timetable_id));timetable_picker.item_selected.connect(select_timetable)
-	timetable_description=_label(day_row,Days.definition(timetable_id).description,15,preload("res://game/menu_theme.gd").MUTED)
+	timetable_description=_label(day_row,Days.definition(timetable_id).description,15,Color("a8bdc6"))
 	timetable_description.hide();timetable_picker.tooltip_text=Days.definition(timetable_id).description
 	stock_picker=OptionButton.new();stock_picker.custom_minimum_size=Vector2(190,42);day_row.add_child(stock_picker)
 	for label in library.STOCK_LABELS:stock_picker.add_item(label)
@@ -208,10 +203,10 @@ func _build() -> void:
 	for text in SORTS:sort_button.add_item(text)
 	sort_button.item_selected.connect(func(index):sort_mode=index;refresh())
 	var results_row:=HBoxContainer.new();outer.add_child(results_row)
-	count_label=_label(results_row,"",16,preload("res://game/menu_theme.gd").MUTED);count_label.size_flags_horizontal=SIZE_EXPAND_FILL
+	count_label=_label(results_row,"",16,Color("a8bdc6"));count_label.size_flags_horizontal=SIZE_EXPAND_FILL
 	var columns:=HBoxContainer.new();columns.add_theme_constant_override("separation",24);columns.size_flags_vertical=SIZE_EXPAND_FILL;outer.add_child(columns)
 	roster=ItemList.new();roster.size_flags_horizontal=SIZE_EXPAND_FILL;roster.size_flags_vertical=SIZE_EXPAND_FILL
-	roster.add_theme_font_size_override("font_size",18);roster.add_theme_constant_override("v_separation",16);roster.add_theme_font_override("font",preload("res://game/menu_theme.gd").figures(500))
+	roster.add_theme_font_size_override("font_size",18);roster.add_theme_constant_override("v_separation",16)
 	columns.add_child(roster);roster.item_selected.connect(_select);roster.item_activated.connect(func(_i):if not start_button.disabled:start_button.grab_focus())
 	var panel:=PanelContainer.new();panel.custom_minimum_size.x=390;panel.size_flags_horizontal=SIZE_EXPAND_FILL;panel.size_flags_stretch_ratio=.75
 	panel.add_theme_stylebox_override("panel",_box(Color("141e2a")));columns.add_child(panel)
@@ -223,30 +218,30 @@ func _build() -> void:
 	detail_tabs=HBoxContainer.new();detail_tabs.add_theme_constant_override("separation",8);details.add_child(detail_tabs)
 	stops_tab=_button(detail_tabs,"Stops",func():set_detail_mode(0));stops_tab.toggle_mode=true;stops_tab.size_flags_horizontal=SIZE_EXPAND_FILL
 	traffic_tab=_button(detail_tabs,"Traffic",func():set_detail_mode(1));traffic_tab.toggle_mode=true;traffic_tab.size_flags_horizontal=SIZE_EXPAND_FILL
-	traffic_summary=_label(details,"",14,preload("res://game/menu_theme.gd").MUTED);traffic_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	traffic_summary=_label(details,"",14,Color("a8bdc6"));traffic_summary.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	var scroll:=ScrollContainer.new();scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;details.add_child(scroll)
 	detail_scroll=scroll
 	var body:=VBoxContainer.new();body.size_flags_horizontal=SIZE_EXPAND_FILL;body.add_theme_constant_override("separation",8);scroll.add_child(body)
 	description=_label(body,"",16);description.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	calls_grid=GridContainer.new();calls_grid.columns=3;calls_grid.add_theme_constant_override("h_separation",18);calls_grid.add_theme_constant_override("v_separation",8);body.add_child(calls_grid)
-	briefing=_label(body,"",16,preload("res://game/menu_theme.gd").MUTED);briefing.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	briefing=_label(body,"",16,Color("a8bdc6"));briefing.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	traffic_list=VBoxContainer.new();traffic_list.add_theme_constant_override("separation",12);body.add_child(traffic_list)
 	var boarding:=HBoxContainer.new();boarding.add_theme_constant_override("separation",8);details.add_child(boarding)
 	start_button=_button(boarding,"Drive this service",start_selected);start_button.custom_minimum_size.y=52;start_button.size_flags_horizontal=SIZE_EXPAND_FILL
 	ride_button=_button(boarding,"Ride as passenger",func():start_selected(true));ride_button.custom_minimum_size.y=52;ride_button.size_flags_horizontal=SIZE_EXPAND_FILL
-	start_button.add_theme_stylebox_override("normal",_box(Color("253d48"),preload("res://game/menu_theme.gd").ACCENT))
-	status=_label(outer,"",16,preload("res://game/menu_theme.gd").GOLD);status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	browser_footer=_label(outer,"",15,preload("res://game/menu_theme.gd").MUTED);browser_footer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_label(outer,preload("res://game/build_version.gd").current(),13,preload("res://game/menu_theme.gd").FAINT)
+	start_button.add_theme_stylebox_override("normal",_box(Color("253d48"),Color("82d8cd")))
+	status=_label(outer,"",16,Color("efc382"));status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	browser_footer=_label(outer,"",15,Color("a8bdc6"));browser_footer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_label(outer,preload("res://game/build_version.gd").current(),13,Color("7895a2"))
 	busy_panel=PanelContainer.new();add_child(busy_panel);busy_panel.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	busy_panel.add_theme_stylebox_override("panel",_box(Color(.02,.06,.08,.98)))
 	var center:=CenterContainer.new();busy_panel.add_child(center)
 	var loading:=VBoxContainer.new();loading.add_theme_constant_override("separation",24);center.add_child(loading)
-	_label(loading,"PREPARING YOUR JOURNEY",28,preload("res://game/menu_theme.gd").ACCENT)
+	_label(loading,"PREPARING YOUR JOURNEY",28,Color("86e4be"))
 	busy_label=_label(loading,"",21)
 	busy_label.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART;busy_label.custom_minimum_size.x=720
-	_label(loading,"Railway state → Train resources → Nearby scenery → Ready to drive",15,preload("res://game/menu_theme.gd").MUTED)
-	_label(loading,preload("res://game/build_version.gd").current(),13,preload("res://game/menu_theme.gd").MUTED)
+	_label(loading,"Railway state → Train resources → Nearby scenery → Ready to drive",15,Color("9caebe"))
+	_label(loading,preload("res://game/build_version.gd").current(),13,Color("9caebe"))
 	cancel_button=_button(loading,"Cancel / B",_cancel);busy_panel.hide()
 
 static func in_period(clock: float,filter: int) -> bool:
@@ -295,8 +290,7 @@ func refresh() -> void:
 	if page=="services":shown=Briefing.ordered(shown,sort_mode)
 	sort_button.disabled=page!="services";sort_button.select(sort_mode)
 	for row in shown:
-		# A saved journey says when on the railway it was saved, so two saves of one service can be told apart.
-		var text: String=(Briefing.time_text(row.departure)+"  ·  "+row.id+"  ·  "+row.name) if page=="services" else (row.name+("      "+str(row.clock) if not str(row.get("clock","")).is_empty() else ""))
+		var text: String=(Briefing.time_text(row.departure)+"  ·  "+row.id+"  ·  "+row.name) if page=="services" else row.name
 		var tooltip:=text
 		if page=="services":
 			var journey: Dictionary=row.get("journey",{})
@@ -346,7 +340,7 @@ func _select(index: int) -> void:
 	description.text="%s · %d vehicles\n%d stops · %dh %02dm · %.1f km · %.1f km/h average\n%s · board at %s" % [STOCK.get(selected.stock,selected.stock),selected.cars,selected.stops,duration/60,duration%60,selected.distance_m/1000.0,selected.average_kmh,light,Briefing.time_text(selected.start_clock)]
 	if selected.has("journey"):
 		description.text="%s · %d vehicles\n%d passenger calls · %dh %02dm on this map · %.1f km\n%s → %s\nRepresentative game service. Boundary times mark entry/exit here; the distant part of the journey is outside the map." % [STOCK.get(selected.stock,selected.stock),selected.cars,selected.passenger_calls,duration/60,duration%60,selected.distance_m/1000.0,selected.journey.origin,selected.journey.destination]
-	for heading in ["SCHEDULED STOPS","ARR","DEP"]:_label(calls_grid,heading,13,preload("res://game/menu_theme.gd").ACCENT)
+	for heading in ["SCHEDULED STOPS","ARR","DEP"]:_label(calls_grid,heading,13,Color("86e4be"))
 	for i in selected.calls.size():
 		var call: Dictionary=selected.calls[i]
 		var name_label:=_label(calls_grid,"%02d  %s" % [i+1,call.name],16)
@@ -370,7 +364,7 @@ func set_detail_mode(mode: int) -> void:
 	description.visible=detail_mode==0;calls_grid.visible=detail_mode==0;briefing.visible=detail_mode==0;traffic_list.visible=detail_mode==1
 
 func _build_traffic() -> void:
-	var note:=_label(traffic_list,"Approximate times; your driving can change encounters. Crossings include opposing passes on double track, which may need no wait.",14,preload("res://game/menu_theme.gd").MUTED)
+	var note:=_label(traffic_list,"Approximate times; your driving can change encounters. Crossings include opposing passes on double track, which may need no wait.",14,Color("a8bdc6"))
 	note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	if traffic_data.is_empty() or traffic_rows.is_empty():
 		note=_label(traffic_list,traffic_reason if traffic_data.is_empty() else "No crossings or completed overtakes during this service in the baseline run.",17)
@@ -381,10 +375,10 @@ func _build_traffic() -> void:
 		var card:=PanelContainer.new();var style:=_box(Color("101b28"));style.set_content_margin_all(10);card.add_theme_stylebox_override("panel",style);traffic_list.add_child(card)
 		var lines:=VBoxContainer.new();lines.add_theme_constant_override("separation",4);card.add_child(lines)
 		var heading:=HBoxContainer.new();lines.add_child(heading)
-		_label(heading,Traffic.time_text(event.time),17,preload("res://game/menu_theme.gd").ACCENT)
-		var kind:=_label(heading,event.role,14,preload("res://game/menu_theme.gd").GOLD if event.kind=="overtake" else preload("res://game/menu_theme.gd").MUTED);kind.size_flags_horizontal=SIZE_EXPAND_FILL;kind.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+		_label(heading,Traffic.time_text(event.time),17,Color("86e4be"))
+		var kind:=_label(heading,event.role,14,Color("efc382") if event.kind=="overtake" else Color("a8bdc6"));kind.size_flags_horizontal=SIZE_EXPAND_FILL;kind.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
 		note=_label(lines,event.other+" · "+names.get(event.other,event.other),16);note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-		note=_label(lines,event.location+(" · "+_route_km(event.chainage_m) if event.station.is_empty() else ""),14,preload("res://game/menu_theme.gd").MUTED);note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+		note=_label(lines,event.location+(" · "+_route_km(event.chainage_m) if event.station.is_empty() else ""),14,Color("a8bdc6"));note.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 ## Kilometre text for a prepared traffic event: the second line counts from
 ## Ernakulam along its own axis.
@@ -584,14 +578,6 @@ func _home_action(action: String) -> void:
 		"saves":show_browser(true)
 		"continue":_continue()
 		"explore":get_tree().change_scene_to_file("res://game/launch_timeline.tscn")
-		"benchmark_full","benchmark_quick":
-			# The game itself runs it (game/performance_benchmark.gd) and comes back here with the result.
-			if worker!=null or starting:return
-			starting=true
-			get_tree().set_meta("benchmark_request",{quick=action=="benchmark_quick"})
-			home.hide();busy_panel.show();cancel_button.hide()
-			busy_label.text="Preparing the benchmark…\nThe 08:00 railway, all services running."
-			get_tree().change_scene_to_file.call_deferred("res://game/main.tscn")
 		"quit":_quit()
 
 func _restore_browser() -> void:

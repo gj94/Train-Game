@@ -1,103 +1,54 @@
-## 1 December 2026 - R81: one look for the whole game, the dispatcher's map in plan, benchmark on Home
-Built on this PC overnight from `route/lines-and-kottayam` (468da3b8). **Not pushed**: R79 is
-the last build on either remote; R80 and R81 wait for the user's word. Notes:
-`docs/r81-release-notes.md`; the map: `docs/dispatcher-map.md`; build record:
-`docs/builds.md`. The user asked, before sleeping, for a tasteful redesign of the UI
-without input, a real map with curves in the dispatcher view, and an hourly look at the
-other agent's branches.
-- **One visual system.** `game/menu_theme.gd` now holds the palette, the type scale
-  (Bahnschrift from Windows, falling back to Segoe UI; nothing is bundled, so no licence
-  entry) and the parts every screen uses: glass panels, cards, key caps, chips, the yellow
-  station nameboard. The old names are kept, so screens that were not rewritten took the
-  new look without edits. The journey browser's and the desk's own colour literals were
-  moved onto it.
-- **Driving HUD.** `game/hud_strip.gd` draws the driver's strip (speed, limit board,
-  handle bar, next-signal lamp, route-ahead line); `game/hud.gd` builds the toolbar with
-  key caps, the journey card (`journey_hud.parts()`), and panels for notices and toasts.
-  The old text labels are kept, invisible, because the playable-check tools read them.
-- **Dispatcher's map in plan** (`game/dispatch_plan_map.gd`, a subclass of the diagram):
-  north up, on the surveyed alignment. Each track is drawn from where it was laid
-  (`graph.position`), moved sideways only by however much wider than life its offset is
-  being drawn at that zoom. At true scale it reproduces the laid track to the centimetre
-  (test); spread tracks still meet at their shared nodes (test). Found on the way: the
-  centre line needs double precision (a 5 m step 130 km from the origin has no reliable
-  direction in single), and an edge on a curve is longer than its chainage, so fractions
-  of length and of chainage are not interchangeable (Kollam's outer roads were 70 m out
-  until tracks were taken from their laid points).
-- **Turn.** The same map laid along the line (Kozhikode left, Nagercoil right), so the
-  whole railway fills a wide desk; `set_turned()`. Station names go to seaward for the
-  coast line and to landward for the inland one, whichever way the map is turned.
-- **The desk is cheaper to keep open.** It redraws ten times a second. The diagram cost
-  16 to 61 ms a redraw; the map costs about 5 to 7. Most of the old cost was
-  `RailWorld.switch_lock_reason`, which walks every route for every set of points; the
-  map (and now the diagram) works locked points out once a redraw. Table in
-  `docs/dispatcher-map.md`.
-- **Benchmark on Home.** `launch_home.show_benchmark()`; the run is asked for through the
-  tree meta `benchmark_request`, uses saved graphics, shows a banner, stops on Esc or B,
-  and returns through `main._return_to_landing()` with `benchmark_result`. Reports go to
-  `user://benchmarks` (newest twelve kept); `performance_benchmark.summary()` is what the
-  page shows. The command-line benchmark is unchanged.
-- **Also restyled:** loading screen, Home (copy brought up to the map as built), settings
-  and benchmark pages at a readable width, controller guide backdrop, F10 overlay as a
-  panel in the lower left, help text (F1) for the railway as built.
-- **Seeing UI with nobody at the PC.** The PC was locked, so the screen could not be
-  captured. `tools/ui_tour.gd` (`-- --ui-tour=<file>`) drives the game through steps and
-  saves the game's own picture; `tools/capture_plan_map.gd` does the map alone and prints
-  its fidelity and redraw cost. Pictures from tonight: `.local/ui/shots/`.
-- **The other agent, checked hourly** (`backup` fetched, nothing pushed): at 03:19 `job-a/candidate-day`
-  had two new commits (a hold-policy rule, `overtake_road`, and its test) with no result
-  written up; at 04:09 a new branch, `native/phase4` (the once-a-second dispatcher step:
-  30.7-34.7 -> 21.8 ms of a simulated second on its PC, six proofs identical, 1127 tests
-  in three modes), which its own notes call unfinished (no full-day run, two later commits
-  with no proof recorded). Neither is in R81. Phase 4 is being tried here on a side branch
-  after this build: see the next entry if it proved out.
-- **Tests:** 1145 passed, 0 failed. New: `test_dispatch_plan_map.gd` (9), `test_benchmark_summary.gd` (4),
-  three more in `test_journey_hud.gd`.
-- **Measured from the package:** slot 5 ride median 20.7 ms (48 fps), p95 25.3, p99 29.5,
-  24 frames over 30 ms a minute (R80 the same night: 20.9, 26.0, 30.6, 33): the new HUD is
-  on screen throughout and costs nothing. Full benchmark as R80 (stations 46 to 61 fps,
-  fast-forward x8 met, x16 reaches x12.35).
-- **Not done, on purpose:** sea and hills on the map (terrain data stops at 10° N; the
-  SRTM tiles for N10 and N11 would be a download, so it waits for a yes); the journey browser's layout (it took the palette
-  and aligned figures only); the 65-file simulation thread; anything in sound.
-- **A mistake of mine, put right.** Running the old check tools to see whether the new
-  look broke them, `tools/check_railway_timeline.gd` boarded a journey and the game wrote
-  its "Before landing" checkpoint into the user's real Recovery 1 slot (03:52), so Home's
-  Continue would have resumed a test train. Recovery 1 was restored from its own backup
-  (the user's 00:45 checkpoint); the test file and the backup as found are kept in
-  `.local/ui/saves-kept/`. Every other slot was untouched (timestamps and summaries
-  checked with `tools/list_saves.gd`). What was lost: the older backup behind Recovery 1.
-  My two test benchmark runs were moved out of `user://benchmarks`. The check runner now
-  gives those tools a user folder of their own (`APPDATA`), and CLAUDE.md says why.
-- **Old check tools:** six pass with the new look (`check_home_resume_ui`,
-  `check_home_preferences`, `check_r44_menu`, `check_dispatch_desk`,
-  `check_dispatch_labels_ui`, `check_menu_shell`). `check_browser_navigation` and
-  `check_railway_timeline` fail on content that predates tonight (a 100-service day,
-  `B007`, the `intensive` timetable); they were stale before this work.
-- **Noticed, not fixed:** Home says "Checking saved journeys…" for about six seconds
-  with fifteen saves (every save is read in full for its summary).
-- **To playtest:** the list in `docs/r81-release-notes.md`.
+## 1 December 2026 - Native Phase 4: the once-a-second dispatcher step, identical results (branch `native/phase4`)
+On the 7840HS PC, from R79. Same rules as before: behind `RailWorld.native_core`, script
+path untouched, results identical. Aim: the dispatcher's once-a-second step, which is what
+is left between the player and a steady frame rate.
+- **Profiled first, forecasts on worker threads as in the game.** The cycle's main-thread
+  work was the hold policy (`priority_dispatch.update`, nearly all in `conflict`), then the
+  per-train evaluation, the forecast bookkeeping and approach preparation.
+- **A train's forecast plan is looked up once per conflict pass.** `conflict` asked
+  `predictive.choice` for every other train, and each call re-validated the same plan
+  against the whole railway (`valid()`: every active train). Nothing changes inside that
+  loop. On the fast path the plan is looked up once, at the moment the script path first
+  would (or never). Script-level, not C++, but flag-gated and verified like the rest.
+  Hold-policy phase 9.4-10.8 -> 4.8-5.1 ms a cycle.
+- **The planner's approach-signal chain is walked in the mirror**
+  (`RailTrack.approach_signals`; the mirror now also holds each locked route's owner and
+  destination). 157 calls a cycle, also behind `_committed_routes` and the forecast
+  claims. Stays script while any signal is operator-held.
+- **Also on the fast path** (script-level, flag-gated, verified): each train's effective
+  priority is worked out once for the order of service instead of at every comparison;
+  a train's remaining calls are placed once per instant for the arrival estimates inside
+  `conflict` (about 400 a cycle, `Train.eta_calls`, transient); and `Resources.blockers`
+  asks the mirror which trains stand in a point's clearance zone, skipping the pass over
+  every train when none does off a single line.
+- **The once-a-second step, measured clean** (six simulated minutes of 1/30 s steps,
+  native on, forecasts on worker threads as in the game, one process at a time;
+  08:00 / 13:00 / 18:00):
 
-## 1 December 2026 - R80: the railway is stepped while the frame is drawn
-Built on this PC from `route/lines-and-kottayam` (c8b10da1). **Not pushed** (the user was
-asleep; R79 is the last build on either remote). Notes: `docs/r80-release-notes.md`; build
-record: `docs/builds.md`.
-- **What changed:** `game/main.gd` hands each step to a worker thread at
-  `RenderingServer.frame_pre_draw` and waits for it at `frame_post_draw`, so the step uses
-  the time the main thread spends waiting for the graphics card. One thread touches the
-  world at a time, which is why this needed no change in the 65 `game/` files that read it
-  (the full simulation thread, `job-b/sim-thread` on the backup, would). `--step-on-main`
-  runs the old way; headless runs always do.
-- **The trap found on the way:** the first version moved trains unevenly, because
-  `TrainMotion` snapped to the new state the moment the background step finished. A step's
-  movement is now noted when it ends (`hold()`) and shown from the next step on
-  (`take_up()`), which draws trains one further thirtieth of a second behind the railway.
-- **Measured from the package (slot 5 ride, 4K):** slowest 1% of frames 38.8 → 30.6 ms,
-  frames over 30 ms in a minute 74 → 33, median 21.5 → 20.9 ms. Fast-forward x16 reaches
-  x12.4 (R79 x10.2). What is left over 27 ms is mostly the dispatcher's 17 ms step
-  spilling past the end of the draw; Job A's spread cycle (11 ms) would fit inside it.
-- **To playtest:** the list in `docs/r80-release-notes.md` (smoothness on a ride; stopping
-  at and leaving a platform; pause, save, load, skip; fast-forward; the desk).
+  | Build | 99th percentile | 99.9th | Steps over 20 ms | Mean step |
+  |---|---|---|---|---|
+  | R79 | 22.1 / 24.3 / 21.0 ms | 32 / 38 / 29 ms | 173 / 216 / 133 | 2.72 / 2.79 / 2.56 ms |
+  | `native/phase4` (identical results) | 14.3 / 15.4 / 14.2 | 21 / 22 / 20 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
+  | R79 + spread cycle + hold rule (results change) | 11.2 / 13.2 / 11.9 | 14 / 17 / 16 | 2 / 5 / 4 | 2.66 / 2.76 / 2.62 |
+
+  At 30 steps a second the 99th percentile is the dispatcher step. It is about 36% shorter
+  with no change in results. If the main PC's 17 ms scales the same way it becomes about
+  11 ms, the figure that fits inside the frame, without a re-recorded day.
+- **Dispatcher share of a simulated second** (`benchmark_fast_forward --profile`, 13:00,
+  ten minutes, clean): 23.7 -> 15.0 ms. Hold policy 7.8 -> 3.5, forecast bookkeeping
+  4.4 -> 3.3, evaluation 3.4 -> 2.1, approach preparation 2.6 -> 1.4. Fast-forward
+  x19.8 -> x23.9.
+- **Identical results** (15 minutes, `--sync`, off against on; fine step now 1/30 s): all
+  six pairs match. Audit step 08:00 `60d26068d5b5db7b`, 13:00 `ddba051977a7dca7`, 18:00
+  `5f172350d4c1c8e8` (unchanged). 1/30 s step 08:00 `6dbf4765d99135da`, 13:00
+  `330a2dfb9ef7354d`, 18:00 `a6b36014ab5f21e7` (first record of these on this PC).
+- **Tests:** 1127 passed, 0 failed with the flag off, on, and on in verify mode (no fast
+  or native answer differing from the script).
+- **Proof for the later fast paths and a full-day pair on this branch:** see the line
+  added below when they finish.
+- **Left in the cycle:** forecast bookkeeping (`InputData.claims` and `frame`), the
+  arithmetic of the arrival estimates, and route candidates for trains asking for a road.
+  Each is one or two milliseconds; none is repeated work of the kind removed here.
 
 ## 1 December 2026 - R79: frame rate in play, false overtake, native Phase 3
 Built on this PC from `route/lines-and-kottayam` (d3c4db47), pushed to the private backup.

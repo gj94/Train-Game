@@ -34,12 +34,6 @@ station is reachable from both lines through station crossovers
 (`docs/station-crossovers.md`). Prepared service departures and the
 five-minute baseline browser are described in `docs/service-selection.md`.
 Future trains enter from depot supply near departure; see `docs/busy-timetable.md`.
-Since R81 every screen draws from one visual system, `game/menu_theme.gd` (palette, type,
-panels, key caps, chips, the yellow nameboard): new UI takes its colours and parts from
-there, never its own. The dispatcher desk and Explore by time open on a map in plan on the
-surveyed alignment (`docs/dispatcher-map.md`, `game/dispatch_plan_map.gd`); the
-straightened diagram is one button away. Home has "Benchmark this PC" with a results page
-(`game/performance_benchmark.gd`, reports in `user://benchmarks`).
 Auto dispatch includes the selected manual driver. F1 explains the current
 scenario; PROGRESS/F12 shows stop counts and next-stop estimates. F9 offers
 a new random assignment or a solo fleet drive.
@@ -88,17 +82,6 @@ a new random assignment or a solo fleet drive.
   `game/axle_joint.gd` and `game/body_v2_audio.gd` retain the older reference tests.
   `train_audio.gd`, joint-video and physical-ICF profiles are historical.
   Preserve full decays, native impact pitch and the single-joint regression mode.
-- To look at UI with nobody at the PC (it also works with the PC locked, when the screen
-  cannot be captured): `-- --ui-tour=<file>` walks the game through a list of steps and
-  saves the game's own picture after each (`tools/ui_tour.gd` has the step names;
-  `tools/capture_plan_map.gd` does the same for the dispatcher's map alone). Run at
-  `--resolution 1600x900`, the size the UI is laid out for.
-- A run from source shares the packaged game's user folder (saves, preferences,
-  benchmark reports). Some `tools/check_*.gd` board a journey or return to the menu, and
-  the game then writes a recovery checkpoint: point `APPDATA` at a scratch folder for
-  those runs, so nothing lands in the player's real saves. Several of them are also stale
-  against the shipped day (they expect a 100-service day, `B007`, the `intensive`
-  timetable).
 - Parse-check scripts with `& $g --headless --path . --check-only --script res://<file>.gd` — the MCP
   `validate_scripts` tool misses errors (e.g. `var x := untyped.call()` "cannot infer type"). Values from untyped
   vars (like `_wv` in train_view.gd) need an explicit type: `var m: Material = _wv.mat(...)`.
