@@ -1,24 +1,3 @@
-## 1 December 2026 - R80: the railway is stepped while the frame is drawn
-Built on this PC from `route/lines-and-kottayam` (c8b10da1). **Not pushed** (the user was
-asleep; R79 is the last build on either remote). Notes: `docs/r80-release-notes.md`; build
-record: `docs/builds.md`.
-- **What changed:** `game/main.gd` hands each step to a worker thread at
-  `RenderingServer.frame_pre_draw` and waits for it at `frame_post_draw`, so the step uses
-  the time the main thread spends waiting for the graphics card. One thread touches the
-  world at a time, which is why this needed no change in the 65 `game/` files that read it
-  (the full simulation thread, `job-b/sim-thread` on the backup, would). `--step-on-main`
-  runs the old way; headless runs always do.
-- **The trap found on the way:** the first version moved trains unevenly, because
-  `TrainMotion` snapped to the new state the moment the background step finished. A step's
-  movement is now noted when it ends (`hold()`) and shown from the next step on
-  (`take_up()`), which draws trains one further thirtieth of a second behind the railway.
-- **Measured from the package (slot 5 ride, 4K):** slowest 1% of frames 38.8 → 30.6 ms,
-  frames over 30 ms in a minute 74 → 33, median 21.5 → 20.9 ms. Fast-forward x16 reaches
-  x12.4 (R79 x10.2). What is left over 27 ms is mostly the dispatcher's 17 ms step
-  spilling past the end of the draw; Job A's spread cycle (11 ms) would fit inside it.
-- **To playtest:** the list in `docs/r80-release-notes.md` (smoothness on a ride; stopping
-  at and leaving a platform; pause, save, load, skip; fast-forward; the desk).
-
 ## 1 December 2026 - R79: frame rate in play, false overtake, native Phase 3
 Built on this PC from `route/lines-and-kottayam` (d3c4db47), pushed to the private backup.
 Notes: `docs/r79-release-notes.md`; build record: `docs/builds.md`. The entry below has

@@ -1,18 +1,3 @@
-## R80 — The railway is stepped while the frame is drawn (local, 1 December 2026)
-
-Local play folder only (not published, not pushed): `export/TrainGame-Kerala-Coast-R80-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R80-Windows` (519 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `c8b10da1`, no uncommitted changes. Tests 1129 passed; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). The day's proof is unchanged: the change is in `game/` only.
-
-- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
-  graphics settings, Vulkan), the change off (`--step-on-main`) and on: median frame 21.5 →
-  20.9 ms (48 fps), p95 27.6 → 26.0, p99 38.8 → 30.6, frames over 30 ms in a minute
-  74 → 33, slowest frame 94.7 → 72.2 ms. No events in either run.
-- **Full benchmark from the package** (4K fullscreen, native core): cab live 21.7 ms
-  (46 fps, p99 32.6); Ernakulam, Shoranur, Kozhikode, Kottayam live 16.0, 18.8, 20.2,
-  21.9 ms (p99 20.2, 21.9, 21.6, 23.1), each equal to its paused view; fast-forward asked
-  x8 achieved x8.00, asked x16 achieved x12.39 (R79: x7.99 and x10.15). Exited by itself.
-
-Notes: `docs/r80-release-notes.md`.
-
 ## R79 — Frame rate in play, false overtake, native Phase 3 (local, 1 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R79-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R79-Windows` (518 files, all 164 checksums verified; headless start clean, no errors; native library included; `Play with Direct3D 12.cmd` in the folder). Built from d3c4db47; parallel suite 1127 passed (also 1127 with the script core and 1127 with the native core on the Phase 3 merge); `-SkipTests`.

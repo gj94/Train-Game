@@ -85,22 +85,6 @@ var _returning_menu := false
 var profiling := false
 var frame_costs := {}
 var simulation_ms := 0.0
-## Stepping while the frame is drawn (see `_step_loop`).
-var step_in_draw := "--step-on-main" not in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
-var step_ms := 0.0        # the last step, on its own thread
-var step_wait_ms := 0.0   # how long the main thread then had to wait for it
-var step_count := 0
-var step_ms_total := 0.0
-var step_wait_ms_total := 0.0
-var _step_thread := Thread.new()
-var _step_wake := Semaphore.new()
-var _step_done := Semaphore.new()
-var _step_running := false
-var _step_quit := false
-var _step_due: Array = []
-var _step_due_frame := -1
-var _step_work: Array = []
-var _step_ticking: Array = []
 const RIDE_RANGE := 120.0
 var _standing_state := {}
 var _standing_time := {}
@@ -384,7 +368,6 @@ func _ready() -> void:
 		hud.show_modal("pause",labels_enabled)
 		hud.toast(message+" · "+world.clock_text()+" · Resume when ready")
 	StartupTrace.mark("time skip and view restore")
-	_step_start()
 	if benchmark:
 		var runner:=preload("res://game/performance_benchmark.gd").new()
 		add_child(runner)
@@ -399,7 +382,6 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	_step_stop()
 	if journey_tools!=null:journey_tools.close()
 	journey_diagnostics.close()
 	hang_watch.close()
@@ -449,8 +431,7 @@ func _ticking_motions() -> Array:
 
 func _physics_process(delta: float) -> void:
 	hang_watch.at("physics")
-	if not step_in_draw:simulation_ms=0.0
-	_settle_step()
+	simulation_ms=0.0
 	if paused or (geographic_drive and wv.loading):
 		return
 	var began:=Time.get_ticks_usec() if profiling else 0
@@ -474,118 +455,19 @@ func _physics_process(delta: float) -> void:
 		# The strongest brake request wins across keyboard and controller.
 		train.controller=minf(key_target,pad_target) if dir<0 or pad_target<train.controller else maxf(key_target,pad_target)
 	if traffic_drive and not train.automatic:world.dispatcher().manual_service=train.id
-	if step_in_draw:
-		# Run while this frame is drawn (_step_before_draw), not here.
-		_step_due.append(delta*time_scale);_step_due_frame=Engine.get_process_frames()
-		return
 	var ticking:=_ticking_motions()
 	for motion in ticking: motion.begin_tick()
-	_run_steps([delta*time_scale])
+	var remaining:=delta*time_scale
+	while remaining>.000001:
+		var slice:=minf(remaining,.05)
+		remaining-=slice
+		world.step(slice) # The simulation owns dispatch timing, even with the desk closed.
+		if train.lifecycle=="exited":break
 	for motion in ticking: motion.end_tick()
-	_boundary_check()
-	if profiling:simulation_ms=(Time.get_ticks_usec()-began)*.001
-
-func _boundary_check() -> void:
 	if train.lifecycle=="exited" and _boundary_notice_for!=train.id:
 		_boundary_notice_for=train.id
 		preload("res://game/boundary_arrival.gd").show(self)
-
-## The railway advanced by each amount in turn, in slices of at most 0.05 s.
-func _run_steps(amounts: Array) -> void:
-	for amount: float in amounts:
-		var remaining:=amount
-		while remaining>.000001:
-			var slice:=minf(remaining,.05)
-			remaining-=slice
-			world.step(slice) # The simulation owns dispatch timing, even with the desk closed.
-			if train.lifecycle=="exited":return
-
-## --- Stepping the railway while the frame is drawn ---------------------------
-## A step costs about 3 ms and the dispatcher's once-a-second step about 17 ms,
-## all of it on the main thread, while for much of a frame the main thread only
-## waits for the graphics card. So the step runs on a worker thread between
-## `frame_pre_draw` and `frame_post_draw`, and the main thread waits there for
-## whatever did not fit. The railway is touched by one thread at a time: the
-## worker during the draw, the main thread at every other moment, so nothing that
-## reads or commands the railway had to change. (The 7840HS agent's Job B proved
-## that stepping off the main thread gives identical results.)
-##
-## What is drawn stays continuous because a step's result is taken up by the
-## train motions only when the next step falls due (`_settle_step`), one step
-## later than before: trains are drawn a further 1/30 s behind the simulation.
-## With no display (tests, tools) or `--step-on-main`, steps run in
-## `_physics_process` as they always did.
-func _step_loop() -> void:
-	while true:
-		_step_wake.wait()
-		if _step_quit:return
-		var began:=Time.get_ticks_usec()
-		_run_steps(_step_work)
-		step_ms=(Time.get_ticks_usec()-began)*.001
-		_step_done.post()
-
-## A step is due: the previous one, long finished, is taken up by the motions.
-## Steps that no frame picked up (window minimised) are run here and now.
-func _settle_step() -> void:
-	if not step_in_draw:return
-	if not _step_due.is_empty() and _step_due_frame!=Engine.get_process_frames():
-		_step_take_up()
-		var ticking:=_ticking_motions()
-		for motion in ticking: motion.begin_tick()
-		_run_steps(_step_due);_step_due=[]
-		for motion in ticking: motion.end_tick()
-		_boundary_check()
-		return
-	if _step_due.is_empty():_step_take_up()
-
-func _step_take_up() -> void:
-	for motion in _step_ticking: motion.take_up()
-	_step_ticking=[]
-	_boundary_check()
-
-func _step_before_draw() -> void:
-	if _step_due.is_empty() or _step_running:
-		if not _step_running:simulation_ms=0.0
-		return
-	if paused or (geographic_drive and wv.loading):
-		_step_due=[];simulation_ms=0.0;return
-	_step_ticking=_ticking_motions()
-	for motion in _step_ticking: motion.begin_tick()
-	_step_work=_step_due;_step_due=[]
-	_step_running=true
-	_step_wake.post()
-
-func _step_after_draw() -> void:
-	if not _step_running:return
-	var began:=Time.get_ticks_usec()
-	# Polled, not a plain wait: a script error on the worker must not hang the game.
-	while not _step_done.try_wait():
-		if not _step_thread.is_alive():
-			push_error("The simulation step thread stopped; stepping on the main thread from now on.")
-			step_in_draw=false;break
-		OS.delay_usec(50)
-	_step_running=false
-	for motion in _step_ticking: motion.hold()
-	step_wait_ms=(Time.get_ticks_usec()-began)*.001
-	step_count+=1;step_ms_total+=step_ms;step_wait_ms_total+=step_wait_ms
-	# What the frame paid for the step: only the wait.
-	simulation_ms=step_wait_ms
-
-func _step_start() -> void:
-	if not step_in_draw:return
-	_step_thread.start(_step_loop)
-	RenderingServer.frame_pre_draw.connect(_step_before_draw)
-	RenderingServer.frame_post_draw.connect(_step_after_draw)
-
-func _step_stop() -> void:
-	if not _step_thread.is_started():return
-	if RenderingServer.frame_pre_draw.is_connected(_step_before_draw):RenderingServer.frame_pre_draw.disconnect(_step_before_draw)
-	if RenderingServer.frame_post_draw.is_connected(_step_after_draw):RenderingServer.frame_post_draw.disconnect(_step_after_draw)
-	if _step_running:
-		while not _step_done.try_wait() and _step_thread.is_alive():OS.delay_usec(50)
-		_step_running=false
-	_step_quit=true;_step_wake.post()
-	_step_thread.wait_to_finish()
+	if profiling:simulation_ms=(Time.get_ticks_usec()-began)*.001
 
 
 func _geographic_frame() -> void:
