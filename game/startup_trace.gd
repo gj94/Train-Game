@@ -14,3 +14,9 @@ static func mark(label: String) -> void:
 	rows.append({stage=label, ms=now - _last, at_ms=now})
 	if "--startup-trace" in OS.get_cmdline_user_args(): print("STARTUP %-30s %6d ms" % [label, now - _last])
 	_last = now
+
+## A stage that ran on its own thread: recorded without moving the clock.
+static func note(label: String, ms: int) -> void:
+	if not enabled: return
+	rows.append({stage=label, ms=ms, lane=true})
+	if "--startup-trace" in OS.get_cmdline_user_args(): print("STARTUP   %-28s %6d ms (on its own thread)" % [label, ms])

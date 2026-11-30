@@ -33,7 +33,7 @@ static func apply(model: Node3D) -> Dictionary:
 				assert(not entry.is_empty(), "Missing authored material: "+original.resource_name)
 				var material := ShaderMaterial.new()
 				material.resource_name = original.resource_name
-				material.shader = load("res://assets/models/ported/wap7_detail/shaders/"+entry.shader)
+				material.shader = preload("res://game/shared_shaders.gd").canonical(load("res://assets/models/ported/wap7_detail/shaders/"+entry.shader))
 				material.set_shader_parameter("author_from_mesh",transform)
 				material.set_shader_parameter("source_values",PackedFloat32Array(entry.source_values))
 				material.set_shader_parameter("noise_volume",load("res://assets/models/ported/wap7_detail/microfinish.res"))

@@ -208,6 +208,10 @@ func _ready() -> void:
 	wv = preload("res://game/geographic_world.gd").new() if geographic_drive else WorldView.new()
 	if geographic_drive: wv.selected_train = train.id
 	wv.graphics_options=graphics_options
+	# The rail-joint layout of the whole railway (train sound) is pure calculation:
+	# worked out on a thread while the scenery is set up. It took 1.6 s here.
+	var contacts:=Thread.new()
+	if geographic_drive:contacts.start(func():return preload("res://game/track_contacts.gd").new(world.graph))
 	wv.build(world, self)
 	StartupTrace.mark("scenery set up")
 	traffic_presentation=preload("res://game/traffic_presentation.gd").new()
@@ -243,6 +247,7 @@ func _ready() -> void:
 		geographic_listener.coordinate_origin = wv.coordinate_origin
 		geographic_listener.sync(cam,wv.coordinate_origin)
 		cam.far = CameraRig.Budget.VIEW_DISTANCE
+	if contacts.is_started():traffic_presentation.shared_contacts=contacts.wait_to_finish()
 	for id in train_views: traffic_presentation.ensure_audio(id)
 	audio = train_audio[train.id]
 	# Rail-joint markers: yellow bars that flash red whenever an axle hits them (J toggles).

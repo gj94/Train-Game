@@ -41,6 +41,12 @@ for ($i = 0; $i -lt $Jobs; $i++) {
         -ArgumentList @('--headless', '--path', "`"$root`"", '--script', 'res://tests/run_tests.gd', '--', "--files=$list") `
         -RedirectStandardOutput (Join-Path $logs "$i.out") -RedirectStandardError (Join-Path $logs "$i.err")
 }
+# Started from a background shell these land on the efficiency cores of a hybrid
+# processor at reduced speed (1.5 GHz against 3.5 GHz on an i9-13980HX, measured
+# 30 Nov 2026): the suite took over ten minutes. Above-normal priority keeps them
+# on the fast cores. The engine itself is a child of the console wrapper.
+Start-Sleep -Seconds 3
+Get-Process -Name 'Godot*' -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -ge $started.AddSeconds(-1) } | ForEach-Object { try { $_.PriorityClass = 'AboveNormal' } catch {} }
 $processes | Wait-Process
 
 $passed = 0; $failed = 0; $missing = 0

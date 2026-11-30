@@ -3,6 +3,7 @@ extends RefCounted
 ## Interior VB saloon doors are replaced by separate sliding leaves the walker opens.
 const Doors := preload("res://game/passage_doors.gd")
 static var _shaders:={}
+static var _variants:={}
 static var _materials:={}
 static var _doors:={}
 var meshes: Array[MeshInstance3D]=[]
@@ -14,6 +15,20 @@ var passage_doors:=[]   # [{node, door}] VB saloon sliding glass leaves
 static var _glass: StandardMaterial3D
 static var _frame: StandardMaterial3D
 static var _frit: StandardMaterial3D
+
+## The source shader with the passenger cut-outs (door openings, gangway
+## passages) added: one per distinct source shader, compiled once.
+static func variant(source: Shader) -> Shader:
+	if _variants.has(source):return source
+	if _shaders.has(source):return _shaders[source]
+	var shader:=Shader.new()
+	var code: String=source.code
+	code=code.replace("void vertex() {","uniform vec4 passage_low[8];\nuniform vec4 passage_high[8];\nuniform int passage_count=0;\ninstance uniform vec2 passage_connected;\nvoid vertex() {")
+	code=code.replace("void vertex() {","uniform mat4 passenger_from_mesh;\nuniform vec2 passenger_vertical;\ninstance uniform vec4 passenger_openings;\nvarying vec3 passenger_local;\nvoid vertex() {\n passenger_local=(passenger_from_mesh*vec4(VERTEX,1.0)).xyz;")
+	code=code.replace("void fragment() {","void fragment() {\n if (passenger_openings.y>0.001 && passenger_local.x*passenger_openings.x>1.42 && passenger_local.y>passenger_vertical.x && passenger_local.y<passenger_vertical.y && min(abs(passenger_local.z-passenger_openings.z),abs(passenger_local.z-passenger_openings.w))<0.40*passenger_openings.y) { discard; }")
+	code=code.replace("void fragment() {","void fragment() {\n for (int i=0;i<8;i++) { if (i>=passage_count) break; float e=passage_low[i].w; bool opened=abs(e)<0.5 || (e<0.0 ? passage_connected.x>0.5 : passage_connected.y>0.5); if (opened && all(greaterThan(passenger_local,passage_low[i].xyz)) && all(lessThan(passenger_local,passage_high[i].xyz))) discard; }")
+	shader.code=code;_shaders[source]=shader;_variants[shader]=true
+	return shader
 
 func _init(model: Node3D, key: String, spec: Dictionary, connected: Array=[]) -> void:
 	model_key=key
@@ -42,16 +57,7 @@ func _init(model: Node3D, key: String, spec: Dictionary, connected: Array=[]) ->
 			var identity: String=key+"/"+str(mesh.name)+"/"+str(i)
 			if not _materials.has(identity):
 				var material: ShaderMaterial=source.duplicate()
-				var shader_id: String=source.shader.resource_path
-				if not _shaders.has(shader_id):
-					var shader:=Shader.new()
-					var code: String=source.shader.code
-					code=code.replace("void vertex() {","uniform vec4 passage_low[8];\nuniform vec4 passage_high[8];\nuniform int passage_count=0;\ninstance uniform vec2 passage_connected;\nvoid vertex() {")
-					code=code.replace("void vertex() {","uniform mat4 passenger_from_mesh;\nuniform vec2 passenger_vertical;\ninstance uniform vec4 passenger_openings;\nvarying vec3 passenger_local;\nvoid vertex() {\n passenger_local=(passenger_from_mesh*vec4(VERTEX,1.0)).xyz;")
-					code=code.replace("void fragment() {","void fragment() {\n if (passenger_openings.y>0.001 && passenger_local.x*passenger_openings.x>1.42 && passenger_local.y>passenger_vertical.x && passenger_local.y<passenger_vertical.y && min(abs(passenger_local.z-passenger_openings.z),abs(passenger_local.z-passenger_openings.w))<0.40*passenger_openings.y) { discard; }")
-					code=code.replace("void fragment() {","void fragment() {\n for (int i=0;i<8;i++) { if (i>=passage_count) break; float e=passage_low[i].w; bool opened=abs(e)<0.5 || (e<0.0 ? passage_connected.x>0.5 : passage_connected.y>0.5); if (opened && all(greaterThan(passenger_local,passage_low[i].xyz)) && all(lessThan(passenger_local,passage_high[i].xyz))) discard; }")
-					shader.code=code;_shaders[shader_id]=shader
-				material.shader=_shaders[shader_id]
+				material.shader=variant(source.shader)
 				material.set_shader_parameter("passenger_from_mesh",model.global_transform.affine_inverse()*mesh.global_transform)
 				material.set_shader_parameter("passenger_vertical",Vector2(floor,floor+1.93))
 				material.set_shader_parameter("passage_low",passage_low)
