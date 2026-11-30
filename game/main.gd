@@ -121,6 +121,10 @@ func _ready() -> void:
 	graphics_options.game=self
 	# Custom railway interpolation needs a clock without physics-jitter correction.
 	Engine.physics_jitter_fix = 0.0
+	# `--simulation-hz=30` steps the railway that many times a second (trial option:
+	# train positions are drawn interpolated between steps whatever the rate).
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--simulation-hz="):Engine.physics_ticks_per_second=clampi(int(argument.trim_prefix("--simulation-hz=")),20,120)
 	AudioServer.playback_speed_scale=1.0
 	_resume=get_tree().get_meta("resume_session",{})
 	_prepared=get_tree().get_meta("prepared_start",{})

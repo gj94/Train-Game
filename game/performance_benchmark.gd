@@ -108,13 +108,16 @@ static func saved_journey(slot: String) -> Dictionary:
 ## The saved journey as the player left it: its train, seat and view, standing
 ## for eight seconds and then running for a minute.
 func _saved_journey() -> void:
-	report.saved_journey={slot=str(get_tree().get_meta("benchmark_save")),clock=game.world.clock_seconds(),service=game.train.id,
+	report.saved_journey={simulation_hz=Engine.physics_ticks_per_second,slot=str(get_tree().get_meta("benchmark_save")),clock=game.world.clock_seconds(),service=game.train.id,
 		service_name=game.train.service_name,active_trains=game.world.active_trains().size(),camera_mode=game.cam.mode,
 		simulation_core="native" if RailWorld.native_core and preload("res://sim/native_core.gd").available() else "script"}
 	await _capture("save_paused",8)
 	game._set_paused(false)
 	await _capture("save_live",60)
 	report.cases[-1].presented_trains=game.train_views.size()
+	report.saved_journey.events=game.world.events.size()
+	report.saved_journey.clock_end=game.world.clock_seconds()
+	report.saved_journey.train_s=[game.train.path[0].edge,game.train.head_s,game.train.speed]
 	game._set_paused(true)
 	_write()
 
