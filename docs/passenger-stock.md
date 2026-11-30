@@ -46,9 +46,16 @@ the Service Designer and `-- --fleet=<key>`.
 - **LHB and ICF trains** rotate through the locomotives (`LHB_FLEET`, `ICF_FLEET`) by
   train number. K1 stays WAP-7 + ICF.
 - **Named rakes** (`NAMED`) run a Tejas, Humsafar, Garib Rath, Antyodaya or Double Decker
-  pair in place of LHB expresses. They are shorter and lighter than the rake they
-  replace and are booked on its times (`booked` in a row), so the pinned day holds.
-- **Kottayam line stopping trains** are MEMUs and DEMUs (`K_UNITS`), timed as themselves.
+  pair in place of LHB expresses.
+- **Kottayam line stopping trains** are MEMUs and DEMUs (`K_UNITS`).
+- **Booked performance:** a row's `booked` family is the one its path is timed for. Where it
+  differs from the train that runs, the pack entry carries `booked` and `booked_rake`, and
+  `sim/service_pack.gd` gives the train that family's mass, power, acceleration and top
+  speed. It keeps its own length, formation and controls. The day therefore keeps every
+  R71 time and running behaviour. The first R72 day, with these trains at their own
+  performance and the units re-timed, stalled at Aroor in its full-day run.
+- `--units-as-built` (author tool) lets the units use their own performance between the
+  same booked times; that day was audited as an alternative.
 - **The suburban EMU is not timetabled:** it is 3.8 m wide, built for Mumbai's
   clearances. It is available for solo drives.
 

@@ -24,11 +24,15 @@ full interiors"). Full list and lengths: `docs/passenger-stock.md`.
   7 WAP-4, 7 WDP-4, 5 WDP-4B, 2 WDP-4D, 6 with the Vistadome). K1 stays WAP-7 + ICF.
 - **18 expresses are named rakes:** 4 Tejas, 5 Humsafar, 4 Garib Rath, 3 Antyodaya and
   2 Double Decker, named so in the journey browser.
-- **All 24 Kottayam-line stopping trains are units:** 18 MEMU, 6 DEMU. They are faster
-  than the ICF rakes they replace (Ernakulam–Kottayam in about 62 minutes, was 73–88).
-- **Every other train keeps its R71 times to the minute** (194 of 218 identical, stop
-  markers included). Another locomotive performs exactly like the WAP-7 it replaces, and the
-  named rakes are booked on the times of the heavier LHB express.
+- **All 24 Kottayam-line stopping trains are units:** 18 MEMU, 6 DEMU.
+- **Every train keeps its R71 times to the minute** (all 218, stop markers included).
+- **In the timetable a new train runs to the performance of the rake it is booked as.**
+  Another locomotive is identical to the WAP-7 it replaces anyway. A Tejas or Humsafar runs
+  as the 22-coach LHB express its path was timed for, and a Kottayam MEMU as the stopping
+  rake it replaces. In a solo drive (F9) each has its own performance.
+- **Why:** the first R72 day let the named rakes and units run faster. Its full-day check
+  stalled at Aroor at midday, on the coast single line, so the day was pinned back to the
+  running behaviour R71 is proven on.
 - **The suburban EMU is not timetabled** (3.8 m wide, built for Mumbai clearances). Drive it
   from F9 or the Service Designer.
 
@@ -42,6 +46,8 @@ Full-day check: RUNSUMMARY
 
 ## Known limits
 
+- **Timetabled MEMUs and named rakes accelerate like the heavier trains they replace** (see
+  above). Their own, livelier performance is in F9 solo drives only.
 - **Units are driving cars only:** each unit is two cars; there is no walking between units.
 - **Double decker:** the walkable deck is the lower saloon. The stairs need crouching; the
   upper deck is not walkable.
