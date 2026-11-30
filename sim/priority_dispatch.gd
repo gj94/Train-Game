@@ -141,6 +141,13 @@ static func update(w: RailWorld) -> void:
 		var passed: bool=(chainage(w,other)-Frames.seen(w.scenery.get("frames",[]),hold.chainage,chainage(w,other)))*other.path[0].dir>other.length+500
 		var withdrawn: bool=eta(w,other,hold.chainage)>maxf(MAX_HOLD_ETA,hold.get("window",0.0)+60.0)
 		if hold.kind=="overtake" and w.dispatcher().predictive.enabled and w.dispatcher().predictive.maintains(w,t,hold):withdrawn=false
+		# No hold for an overtake the overtaker cannot arrive for (Cherthala, 1 Dec
+		# 2026): while it is still on its way, it must have a road to be received on
+		# at this station. Holds were already refused on this ground when made; one
+		# made while a road was free was kept after the station filled.
+		if hold.kind=="overtake" and not hold.get("arrived",false) and w.dispatcher().rules.get("overtake_road",true):
+			var held_at: Dictionary=station(w,t.path[0].edge)
+			if held_at.get("code","")==hold.station and not overtaker_has_road(w,other,held_at,t.path[0].edge):withdrawn=true
 		if withdrawn and hold.kind=="crossing":
 			var st: Dictionary=w.stations.filter(func(s):return s.code==hold.station)[0]
 			withdrawn=conflict(w,t,st).get("other","")!=other.id
@@ -162,6 +169,25 @@ static func update(w: RailWorld) -> void:
 		# A free opposite-line road is not necessarily reachable from this approach.
 		if _passing_road_available(w,w.trains[decision.other],st,t.path[0].edge):
 			w.dispatch_holds[t.id]=decision
+
+## A road at `st` the overtaking train `other` could be received on while the
+## held train stands on `held_edge`: not occupied, not promised to another
+## train, and not locked in a route that is for another train.
+static func overtaker_has_road(w: RailWorld,other: Train,st: Dictionary,held_edge: String) -> bool:
+	var occ:=w.occupancy()
+	var direction: int=other.path[0].dir
+	var future=w.dispatcher().future_clearances
+	var own_lane: String="D" if direction==1 else "U"
+	var both: bool=_single_both(w,st)
+	var locked:={}
+	var approached:={}
+	for ahead: Dictionary in w.dispatcher()._planner.approach_signals(w,other):approached[ahead.id]=true
+	for sig: Dictionary in w.routed_signals():
+		if sig.owner==other.id or (sig.owner.is_empty() and approached.has(sig.id)):continue
+		for part: Dictionary in sig.route:
+			if part.edge in st.platform_tracks:locked[part.edge]=true
+	var free: Array=st.platform_tracks.filter(func(r):return r!=held_edge and not locked.has(r) and occ.get(r,other.id)==other.id and future.owner(r) in ["",other.id] and (both or str(st.platform_details[r].get("lane",own_lane))==own_lane))
+	return not preload("res://sim/receiving_berths.gd").roads(w,other,st,other.path[0].edge,direction,free).is_empty()
 
 static func _passing_road_available(w: RailWorld,other: Train,st: Dictionary,held_edge: String) -> bool:
 	var occ:=w.occupancy()

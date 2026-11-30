@@ -14,7 +14,7 @@ const DEFAULT_SPREAD := 8
 var enabled := false
 ## Diagnostic switches for the 24 Nov 2026 rules (all on in the game). Not
 ## saved: trials set them from --disable-rule= to compare behaviour.
-var rules := {precedence=true,tier_aging=true,unblocker=false}
+var rules := {precedence=true,tier_aging=true,unblocker=false,overtake_road=true}
 var interval := INTERVAL
 var manual_service := ""
 var hold_maruthur := false
