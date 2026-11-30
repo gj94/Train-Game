@@ -50,7 +50,6 @@ func restore(w: RailWorld, state: Dictionary) -> void:
 	w._cache_occupancy=false;w._cached_occupancy.clear();w._active_trains.clear()
 	w._route_signals.clear();w._claims_dirty=true;w._step_route_directions.clear()
 	w._auto_direction_snapshot.clear();w._updating_automatic=false
-	w.native_invalidate() # the signals were replaced wholesale
 	for sig in w.signals.values():
 		if not sig.route.is_empty():w._route_signals[sig.id]=sig
 	w.dispatcher()._planner._claim_cache.clear();w.dispatcher()._planner._approach_cache.clear()

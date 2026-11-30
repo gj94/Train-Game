@@ -79,7 +79,7 @@ Follows Dovetail's published TSW Xbox layout
 | RS | Look around inside; orbit a following camera |
 | LS up/down | Zoom in the cab and passenger views (following views: distance/angle) |
 | Click R3 | Switch between the inside view you are in and the last outside camera |
-| Hold R3 + LS | Zoom |
+| Hold R3 + LS | Zoom (the cab view from an 82 to a 24 degree field of view) |
 | Hold R3 + LT / RT | Lower / raise the camera (inside views up to 0.4 m; outside the pitch) |
 | Hold R3 + L3 | Reset zoom, height and look |
 | Hold R3 + D-pad Left | Cycle inside cameras: driver → passenger → head-out left → head-out right |

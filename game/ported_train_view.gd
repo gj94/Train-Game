@@ -96,6 +96,7 @@ func build_next_car() -> bool:
 		preload("res://game/authored_vehicle_materials.gd").apply(model,entry.model)
 	else:
 		preload("res://game/fleet_surface.gd").apply(model, entry.model.begins_with("vb_") or Stock.gj94(entry.model))
+	if Stock.gj94(entry.model): preload("res://game/stone_guards.gd").apply(model)
 	models.append(model)
 	passenger_portals.append(preload("res://game/passenger_portals.gd").new(model,entry.model,spec,preload("res://game/gangway_connection.gd").connected_ends(formation,cars.size()-1)))
 	var car_bogies := []
@@ -385,7 +386,9 @@ func cab_transform() -> Transform3D:
 	var eye := _v(eyes[1 if opposite else 0].position)
 	var look := Vector3(0, -.06, 1 if opposite else -1)
 	if formation[i].model=="wap7" and specs[i].get("detailed_materials", false):
-		var positions := [Vector3(-.78,3.05,-7.98),Vector3(.90,3.05,-7.98),Vector3(0,3.13,-7.47),Vector3(0,3.0,-6.6)]
+		# Driver and assistant sit 1.4 m behind the windscreen (was 1.7 m: the screen was a
+		# narrow band above the desk and signals were hard to see).
+		var positions := [Vector3(-.78,3.10,-8.25),Vector3(.90,3.10,-8.25),Vector3(0,3.13,-7.47),Vector3(0,3.0,-6.6)]
 		eye = positions[cab_position]
 		if opposite: eye = Vector3(-eye.x,eye.y,-eye.z)
 		if cab_position == 3: look.z *= -1.0

@@ -48,6 +48,13 @@ const REMOTE_OPEN_ROLLING_DB := -8.0   # head out of a window or door
 const REMOTE_OPEN_IMPACT_DB := 5.0
 var culled_impacts := 0
 var last_process_ms := 0.0
+var _pending_delta := 0.0
+var _pending_frames := 0
+## Distance from the ear to this train's nearest bogie, from the last update.
+var nearest_distance := 0.0
+var _standing_positions: Array = []
+var _standing_odometer := -1.0
+var _standing_signature := ""
 signal contact_event(event: Dictionary)
 var listener_owner: Node
 var reference_mode := false
@@ -246,8 +253,26 @@ func _process(delta: float) -> void:
 	last_process_ms=0
 	if train==null or _paused or _track.stream_paused: return
 	var started := Time.get_ticks_usec()
-	_track_sound(train.speed,train.speed*3.6,delta*simulation_rate)
+	# Another train some way off is controlled every second or third frame, with
+	# the time that has passed: its contacts are still timed within the interval
+	# and looked ahead for, and its levels change slowly at that distance.
+	_pending_delta+=delta*simulation_rate
+	_pending_frames+=1
+	if _pending_frames<update_interval(): return
+	var step := _pending_delta
+	_pending_delta=0.0;_pending_frames=0
+	_track_sound(train.speed,train.speed*3.6,step)
 	last_process_ms=(Time.get_ticks_usec()-started)*.001
+
+## Frames between control updates: every frame for the train you are on, the
+## one the microphone follows and anything within 200 m.
+func update_interval() -> int:
+	if game==null or game.train==train or listener_owner==self or reference_mode: return 1
+	if nearest_distance<200.0: return 1
+	return 2 if nearest_distance<700.0 else 3
+
+func signature_now() -> String:
+	return str(train.path[0]) if not train.path.is_empty() else ""
 
 func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if layout==null or _paused: return
@@ -293,8 +318,13 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	_ear.position=_ear.position.lerp(target.position,smooth)
 	_ear.forward=_ear.forward.lerp(target.forward,smooth).normalized(); _ear.up=target.up
 	_prepare_receiver()
-	var positions := []
-	for a in _sched.axles: positions.append(_locate_at(a.x))
+	# A train that has not moved since the last frame is where it was: its axles
+	# need no locating again (a standing 22-coach train has 94 of them).
+	var positions: Array = _standing_positions
+	if v>.001 or positions.size()!=_sched.axles.size() or train.odometer!=_standing_odometer or signature_now()!=_standing_signature:
+		positions = []
+		for a in _sched.axles: positions.append(_locate_at(a.x))
+		_standing_positions=positions;_standing_odometer=train.odometer;_standing_signature=signature_now()
 	var hits := _sweep.advance(positions,layout,delta)
 	if _sweep.discontinuity or train.cab_end!=_last_cab:
 		_cancel_events(true); _history.clear(); _recent.clear()
@@ -315,9 +345,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 		for i in positions.size():
 			var now: Dictionary=positions[i]
 			var ahead := _locate_at(_sched.axles[i].x,lead)
-			var predictor := Sweep.new()
-			predictor.previous=[now]
-			for h in predictor.advance([ahead],layout,lead): _schedule(i,h.contact,lead+h.relative)
+			for h in Sweep.between(now,ahead,layout,lead,0): _schedule(i,h.contact,lead+h.relative)
 	if _time-_last_history>=.025 or _history.frames.is_empty():
 		_record_history(positions,v); _last_history=_time
 	_update_rolling(v,delta)
@@ -497,6 +525,7 @@ func _update_rolling(v: float,delta: float) -> void:
 		b.velocity=world.graph.tangent(loc.edge,loc.s,loc.dir)*v
 		distances.append(b.target.distance_to(_ear.position))
 	last_normalizer=Model.normalizer(distances)
+	nearest_distance=distances.min() if not distances.is_empty() else 0.0
 	var mix := Acoustics.rolling_mix(v*3.6)
 	_roll_gain=lerpf(_roll_gain,last_normalizer*mix.x,1-exp(-delta/.035))
 	_hiss_db=lerpf(_hiss_db,mix.y,1-exp(-delta/.08))
@@ -524,6 +553,13 @@ func _record_history(positions: Array,v: float) -> void:
 		tangents.append(world.graph.tangent(loc.edge,loc.s,loc.dir))
 		curves.append(layout.curvature(loc.edge,loc.s)*loc.dir)
 	_history.append(_time,v,points,tangents,curves)
+	# Remember when each bogie was last on a curve sharp enough to squeal at all
+	# (Acoustics.squeal_demand is exactly zero below this curvature).
+	for b in _bogies:
+		for index: int in b.get("indices",[]):
+			if index<curves.size() and absf(curves[index])*float(b.get("wb",2.6))*.5>.0004:
+				b.curved_at=_time
+				break
 
 func _heard_state(bogie: Dictionary) -> Dictionary:
 	var local_bogie := bogie.duplicate()
@@ -535,7 +571,8 @@ func _heard_state(bogie: Dictionary) -> Dictionary:
 		if sample.is_empty(): return {}
 		state=Acoustics.squeal_state(emission,sample.speed,local_bogie,sample.positions,sample.tangents,sample.curvatures)
 		var next_emission: float=_time-state.source.distance_to(_ear.position)/343.0
-		if absf(next_emission-emission)<.00000001:
+		# Within a tenth of a millisecond (3 cm of travel) the ear cannot tell.
+		if absf(next_emission-emission)<.0001:
 			emission=next_emission
 			break
 		emission=next_emission
@@ -564,6 +601,9 @@ func _update_squeal(v: float,delta: float) -> void:
 			# Even at the maximum recent speed, a five-second history cannot
 			# bring these distant sources into the 1.6 km audible region.
 			if b.target.distance_squared_to(_ear.position)>pow(1600+500,2): continue
+			# On track that has been straight for the whole five-second history the
+			# squeal level is exactly zero at every moment the ear could be hearing.
+			if _time-float(b.get("curved_at",-1000000.0))>5.2: continue
 			var state := _heard_state(b)
 			if state.is_empty() or state.received<=.0015 or state.distance>1600: continue
 			power+=state.received*state.received; candidates.append(state)
