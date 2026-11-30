@@ -3,13 +3,8 @@ extends RefCounted
 ## of live trains. A worker owns this instance and its route cache exclusively.
 const SAMPLE_METRES := 60.0
 const MAX_DISTANCE := 60000.0
-const NativeCore := preload("res://sim/native_core.gd")
 var topology: Dictionary
 var _paths := {}
-## Native twin of route, pieces and running (tools/native/railcore RailForecast),
-## used by arrival() when RailWorld.native_core is on. Same numbers as the script.
-var _native: RefCounted
-var _native_edges := -1
 
 func _init(network: Dictionary) -> void:topology=network
 
@@ -57,52 +52,6 @@ func _pop(heap: Array) -> Dictionary:
 		if last.cost<=heap[child].cost:break
 		heap[i]=heap[child];i=child
 	heap[i]=last;return result
-
-## Builds the native forecast for a topology once and keeps it in the topology
-## itself, for every forecast object made from it (the dispatcher makes one per
-## train per cycle, on worker threads). Call from the owner before any worker.
-static func prepare_native(network: Dictionary) -> void:
-	if network.has("native_forecast") or not RailWorld.native_core or not NativeCore.available() or not ClassDB.class_exists(&"RailForecast"):return
-	network.native_forecast=_build_native(network)
-
-## The native forecast for this topology, or null on the script path.
-func _native_forecast() -> RefCounted:
-	if not RailWorld.native_core or not NativeCore.available() or not ClassDB.class_exists(&"RailForecast"):return null
-	var shared=topology.get("native_forecast")
-	if shared!=null:return shared
-	if _native!=null and _native_edges==topology.edges.size():return _native
-	_native=_build_native(topology)
-	_native_edges=topology.edges.size()
-	return _native
-
-static func _build_native(topology: Dictionary) -> RefCounted:
-	var ids:=PackedStringArray(topology.edges.keys());var at:={}
-	var lengths:=PackedFloat64Array();var limits:=PackedFloat64Array()
-	for id in ids:
-		at[id]=at.size();lengths.append(float(topology.edges[id].length));limits.append(float(topology.edges[id].limit))
-	var offsets:=PackedInt32Array([0]);var states:=PackedInt32Array()
-	for id in ids:
-		for direction in ["-1","1"]:
-			for next: Dictionary in topology.edges[id].next[direction]:
-				if at.has(next.edge):states.append(at[next.edge]*2+(1 if next.dir==1 else 0))
-			offsets.append(states.size())
-	var built: RefCounted=ClassDB.instantiate(&"RailForecast")
-	built.setup(ids,lengths,limits,offsets,states)
-	return built
-
-## Test aid (RailWorld.verify_native): the script's answer for one native leg.
-func _verify_leg(leg_train: Dictionary, native: PackedFloat64Array, edge: String, direction: int, from_s: float, checkpoint: Dictionary, speed: float, stop: bool, cautious: bool) -> void:
-	var sections:=pieces(edge,direction,from_s,checkpoint.road,checkpoint.s)
-	var leg:=running(leg_train,sections,speed,stop,cautious)
-	var same: bool=leg.ok==(native[0]>0.0)
-	if same and leg.ok:
-		var tail:=PackedFloat64Array()
-		for item: Dictionary in leg.get("tail_limits",[]):
-			tail.append(float(item.behind));tail.append(float(item.limit))
-		same=leg.seconds==native[1] and leg.speed==native[2] and leg.distance==native[3] and sections[-1].dir==int(native[4]) and tail==native.slice(5)
-	if not same:
-		RailWorld.native_mismatches+=1
-		if RailWorld.native_mismatches<=20:push_error("Native forecast differs from the script: %s to %s" % [edge,checkpoint.road])
 
 func pieces(edge: String, direction: int, from_s: float, target: String, target_s: float) -> Array:
 	var path:=route(edge,direction,target)
@@ -183,27 +132,6 @@ func arrival(train: Dictionary, road: String, at_s: float, stop: bool, cautious:
 		if (target_chainage-call.chainage)*direction<=1:break
 		checkpoints.append(call)
 	checkpoints.append({road=road,s=at_s,final=true})
-	var core:=_native_forecast()
-	if core!=null:
-		var tail:=PackedFloat64Array()
-		for item: Dictionary in train.get("tail_limits",[]):
-			tail.append(float(item.behind));tail.append(float(item.limit))
-		for checkpoint: Dictionary in checkpoints:
-			var last: bool=checkpoint.get("final",false)
-			var ran: PackedFloat64Array=core.leg(edge,direction,from_s,checkpoint.road,checkpoint.s,speed,stop if last else true,cautious,
-				train.max_speed,train.length,train.decel,train.accel,train.power,train.mass,float(train.get("drag",1.0)),tail)
-			if RailWorld.verify_native:_verify_leg(leg_train,ran,edge,direction,from_s,checkpoint,speed,stop if last else true,cautious)
-			if ran[0]==0.0:return {ok=false,reason="No compatible forward route"}
-			clock+=ran[1];distance+=ran[3];speed=ran[2]
-			if not last:clock=maxf(clock+checkpoint.dwell,checkpoint.departure)+train.get("departure_allowance",5.0)
-			direction=int(ran[4])
-			tail=ran.slice(5)
-			if RailWorld.verify_native:
-				var limits:=[]
-				for i in range(0,tail.size(),2):limits.append({behind=tail[i],limit=tail[i+1]})
-				leg_train.tail_limits=limits
-			edge=checkpoint.road;from_s=checkpoint.s
-		return {ok=true,arrival=clock,seconds=clock-train.clock,speed=speed,distance=distance}
 	for checkpoint: Dictionary in checkpoints:
 		var sections:=pieces(edge,direction,from_s,checkpoint.road,checkpoint.s)
 		var final: bool=checkpoint.get("final",false)

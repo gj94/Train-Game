@@ -5,7 +5,6 @@
 #include <godot_cpp/godot.hpp>
 
 #include "rail_core.h"
-#include "rail_forecast.h"
 #include "rail_track.h"
 
 using namespace godot;
@@ -16,7 +15,6 @@ void initialize_railcore(ModuleInitializationLevel p_level) {
 	}
 	GDREGISTER_CLASS(RailCore);
 	GDREGISTER_CLASS(RailTrack);
-	GDREGISTER_CLASS(RailForecast);
 }
 
 void uninitialize_railcore(ModuleInitializationLevel p_level) {

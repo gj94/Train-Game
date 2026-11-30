@@ -16,17 +16,10 @@ const CREAM := Color(.86,.80,.64)
 const AMBER_LIT := Color(1.0,.52,.08,0.0)
 const WARM_LIT := Color(1.0,.80,.52,0.0)
 
-## `face` is a drawn face (station_platform_bands.faces): its platform_width is
-## the drawn width; stalls and booths still go by the data's own width. On an
-## island the open-platform benches stand back to back down the middle.
 static func draw(batch,root: Node3D,graph: TrackGraph,station: Dictionary,face: Dictionary,origin: Vector3,placed: Dictionary) -> void:
-	var Bands:=preload("res://game/station_platform_bands.gd")
-	if face.has("nominal_width") and not Bands.usable(face):return
 	var road: String=face.edge
 	var side: float=face.platform_side
 	var width: float=face.platform_width
-	var nominal: float=face.get("nominal_width",width)
-	var island: bool=face.get("island",false)
 	var length: float=graph.edges[road].length
 	var mid:=length*.5
 	var half:=48.0 if station.get("through_halt",false) else 180.0
@@ -34,7 +27,7 @@ static func draw(batch,root: Node3D,graph: TrackGraph,station: Dictionary,face: 
 	var span:=_span(length)
 	var number: int=station.platform_tracks.find(road)+1
 	var major: bool=station.get("major",false)
-	var bridge:=func(s: float)->bool:return preload("res://game/station_platform_civil.gd").near_bridge(graph,station,road,s,-20,32)
+	var bridge:=func(s: float)->bool:return preload("res://game/station_platform_civil.gd").has_bridge(station) and s-mid>40 and s-mid<92
 	var frame:=func(s: float,across: float)->Dictionary:
 		var f:=graph.tangent(road,s,1)
 		var right:=f.cross(Vector3.UP)
@@ -57,36 +50,22 @@ static func draw(batch,root: Node3D,graph: TrackGraph,station: Dictionary,face: 
 				if bridge.call(s):continue
 				var at: Dictionary=frame.call(s,width*.5-1.0)
 				_coach_indicator(batch,at)
-		if nominal>=5.2:
+		if width>=5.2:
 			var at: Dictionary=frame.call(mid+half*.42,0.0)
 			if claim.call(at.p,6.0) and not bridge.call(mid+half*.42):_tea_stall(batch,at)
-		if nominal>=4.2:
+		if width>=4.2:
 			var at: Dictionary=frame.call(mid-half*.46,0.0)
 			if claim.call(at.p,6.0) and not bridge.call(mid-half*.46):_water_booth(batch,at)
 	# Benches and bins between lamp posts on the open platform.
 	var posts:=Lighting.post_positions(span,mid,half)
-	var bench_across:=bench_lateral(face)-2.02-width*.5
 	for k in range(posts.size()-1):
 		if k%2==1:continue
 		var s: float=(posts[k]+posts[k+1])*.5
 		if posts[k+1]-posts[k]>40 or bridge.call(s):continue
-		var at: Dictionary=frame.call(s,bench_across)
-		# Back-to-back island benches are two benches, a hand's width apart.
-		if not island and not claim.call(at.p,4.0):continue
-		if island:
-			# Backrest towards the midline, seat facing this face's track.
-			at.basis=Basis.looking_at(at.f*side)
+		var at: Dictionary=frame.call(s,0.0)
+		if not claim.call(at.p,4.0):continue
 		_bench(batch,at)
-		if k%4==0:
-			var bins: Dictionary=frame.call(s+2.4,bench_across)
-			if island:bins.basis=at.basis
-			_bins(batch,bins)
-
-## Bench centre, metres out from the track centre: the middle of a face, or on
-## an island just in from the midline, back to back with the other face's.
-static func bench_lateral(face: Dictionary) -> float:
-	var width: float=face.platform_width
-	return 2.02+(width-.45 if face.get("island",false) else width*.5)
+		if k%4==0:_bins(batch,frame.call(s+2.4,0.0))
 
 ## Same span rule as berth_clearance.platform_span (no world needed here).
 static func _span(length: float) -> Vector2:

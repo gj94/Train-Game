@@ -35,36 +35,14 @@ static func chainage(w: RailWorld,t: Train) -> float:
 	var e: Dictionary=w.graph.edges[t.path[0].edge]
 	return lerpf(e.get("chainage_start",0.0),e.get("chainage_end",0.0),t.head_s/e.length)
 
-static func _calls(w: RailWorld,t: Train,frames: Array,here: float) -> Array:
-	var tt=t.timetable;var calls:=[]
-	for i in range(tt.index+(1 if tt.at_stop else 0),tt.stops.size()):
-		var stop: Dictionary=tt.stops[i];var e: Dictionary=w.graph.edges[stop.block]
-		calls.append({code=str(stop.block).get_slice("_P",0),road=stop.block,s=stop.s,chainage=preload("res://sim/line_frames.gd").seen(frames,lerpf(e.get("chainage_start",0.0),e.get("chainage_end",0.0),stop.s/e.length),here),
-			arrival=tt.planned_arrival(i),departure=tt.planned_departure(i),dwell=stop.dwell_minutes*60,final=i==tt.stops.size()-1})
-	return calls
-
 static func train(w: RailWorld,t: Train) -> Dictionary:
 	var tt=t.timetable;var calls:=[]
 	# Calls on another line are expressed on this train's present axis.
 	var frames: Array=w.scenery.get("frames",[]);var here:=chainage(w,t)
-	if RailWorld.native_core:
-		# Fast path: the list is the same from one forecast to the next until the
-		# train makes a call, is given another road, or crosses to the other
-		# line's axis. Workers only ever see a copy (Worker.Job).
-		var first: int=tt.index+(1 if tt.at_stop else 0)
-		var side:=0
-		if not frames.is_empty():
-			var f: Dictionary=frames[0]
-			side=(1 if here>=float(f.base)-20000.0 else 0)+(2 if here>=float(f.south) else 0)
-		var next_road: String=tt.stops[first].block if first<tt.stops.size() else ""
-		var next_marker: float=tt.stops[first].s if first<tt.stops.size() else 0.0
-		var kept: Dictionary=t.forecast_calls
-		if kept.is_empty() or not is_same(kept.table,tt) or kept.first!=first or kept.count!=tt.stops.size() or kept.departure!=tt.departure or kept.side!=side or kept.road!=next_road or kept.marker!=next_marker:
-			kept={table=tt,first=first,count=tt.stops.size(),departure=tt.departure,side=side,road=next_road,marker=next_marker,calls=_calls(w,t,frames,here)}
-			t.forecast_calls=kept
-		calls=kept.calls
-		if RailWorld.verify_native and calls!=_calls(w,t,frames,here):w._native_mismatch("forecast calls "+t.id)
-	else:calls=_calls(w,t,frames,here)
+	for i in range(tt.index+(1 if tt.at_stop else 0),tt.stops.size()):
+		var stop: Dictionary=tt.stops[i];var e: Dictionary=w.graph.edges[stop.block]
+		calls.append({code=str(stop.block).get_slice("_P",0),road=stop.block,s=stop.s,chainage=preload("res://sim/line_frames.gd").seen(frames,lerpf(e.get("chainage_start",0.0),e.get("chainage_end",0.0),stop.s/e.length),here),
+			arrival=tt.planned_arrival(i),departure=tt.planned_departure(i),dwell=stop.dwell_minutes*60,final=i==tt.stops.size()-1})
 	var tail:=[];var behind: float=t.head_s if t.path[0].dir==1 else w.graph.edges[t.path[0].edge].length-t.head_s
 	for part: Dictionary in t.path.slice(1):
 		tail.append({behind=behind,limit=w.graph.edges[part.edge].speed_limit});behind+=w.graph.edges[part.edge].length
@@ -76,8 +54,7 @@ static func train(w: RailWorld,t: Train) -> Dictionary:
 		departure_allowance=maxf(0,t.horn_ready_at-w.time) if t.horn_ready_at>=0 else 5.0,
 		manual=not t.automatic,emergency=t.emergency,call_index=tt.index,missed=tt.missed_stop}
 
-## `known_claims`: claims(w) already worked out at this instant (fast path), or null.
-static func frame(w: RailWorld,known_claims=null) -> Dictionary:
+static func frame(w: RailWorld) -> Dictionary:
 	var engine=w.dispatcher();var trains:=[];var occupied:=w.occupancy().duplicate()
 	for t: Train in w.active_trains():
 		if t.timetable==null or t.service_complete:continue
@@ -89,14 +66,7 @@ static func frame(w: RailWorld,known_claims=null) -> Dictionary:
 		var ahead_signal: Dictionary=w.next_signal(t)
 		item.inhibited=not ahead_signal.is_empty() and engine.inhibited_signals.has(ahead_signal.id)
 		trains.append(item)
-	var held: Dictionary
-	if known_claims==null:held=claims(w)
-	else:
-		held=known_claims
-		if RailWorld.verify_native:
-			var scripted:=claims(w)
-			if scripted!=held or scripted.keys()!=held.keys():w._native_mismatch("forecast claims")
-	return {clock=w.clock_seconds(),time=w.time,trains=trains,occupied=occupied,claims=held,holds=w.dispatch_holds.duplicate(true)}
+	return {clock=w.clock_seconds(),time=w.time,trains=trains,occupied=occupied,claims=claims(w),holds=w.dispatch_holds.duplicate(true)}
 
 static func claims(w: RailWorld) -> Dictionary:
 	var engine=w.dispatcher();var result:={}
@@ -105,22 +75,9 @@ static func claims(w: RailWorld) -> Dictionary:
 		if t.timetable==null or t.service_complete:continue
 		for ahead: Dictionary in engine._planner.approach_signals(w,t):
 			if not approaching.has(ahead.id) or ahead.distance<approaching[ahead.id].distance:approaching[ahead.id]={id=t.id,distance=ahead.distance}
-	if w.native_live():
-		# Fast path: the mirror walks the routes and names the platform roads.
-		var held: Dictionary=w._core.platform_claims()
-		for road: String in held:
-			var sig: Dictionary=w.signals[w._native_signal_ids[held[road]]]
-			result[road]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
-		if RailWorld.verify_native:
-			var scripted:={}
-			for sig: Dictionary in w.routed_signals():
-				for part: Dictionary in sig.route:
-					if part.edge.get_slice("_P",1).is_valid_int():scripted[part.edge]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
-			if scripted!=result or scripted.keys()!=result.keys():w._native_mismatch("platform claims")
-	else:
-		for sig: Dictionary in w.routed_signals():
-			for part: Dictionary in sig.route:
-				if part.edge.get_slice("_P",1).is_valid_int():result[part.edge]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
+	for sig: Dictionary in w.routed_signals():
+		for part: Dictionary in sig.route:
+			if part.edge.get_slice("_P",1).is_valid_int():result[part.edge]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
 	for st: Dictionary in w.stations:
 		for road: String in st.platform_tracks:
 			var owner: String=engine.future_clearances.owner(road)

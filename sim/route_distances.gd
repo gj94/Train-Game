@@ -5,11 +5,6 @@ var graph: TrackGraph
 var incoming := {}
 var cache := {}
 var revision := ""
-## RailWorld's native track mirror (tools/native/railcore), when it has one.
-## While `mirror_live` a new stop is solved natively and cached as a packed
-## array of distances by state; the result equals _solve's dictionary.
-var mirror: RefCounted
-var mirror_live := false
 
 func _init(g: TrackGraph) -> void:
 	graph = g
@@ -29,28 +24,9 @@ func distance(edge: String, direction: int, from_s: float, stop: Dictionary) -> 
 	var target := "%s|%d|%.6f" % [stop.block,stop.direction,stop.s]
 	if not cache.has(target):
 		if cache.size() >= 96: cache.clear()
-		var solved=_solve_native(stop) if mirror_live and mirror!=null else null
-		cache[target] = solved if solved!=null else _solve(stop)
-	var entry_distance: float
-	var kept=cache[target]
-	if kept is PackedFloat64Array:entry_distance=mirror.solved_entry(kept,edge,direction)
-	else:entry_distance=kept.get(_key(edge,direction),INF)
+		cache[target] = _solve(stop)
+	var entry_distance: float = cache[target].get(_key(edge,direction),INF)
 	return entry_distance - absf(from_s-graph.entry_s(edge,direction))
-
-## The native solve, or null when the mirror does not know the block.
-func _solve_native(stop: Dictionary):
-	var solved: PackedFloat64Array=mirror.solve_stop(stop.block,stop.direction,stop.s)
-	if solved.is_empty():return null
-	if RailWorld.verify_native:
-		var scripted:=_solve(stop);var reached:=0
-		for value in solved:reached+=int(not is_inf(value))
-		var same:=reached==scripted.size()
-		for key: String in scripted:
-			if mirror.solved_entry(solved,key.get_slice("|",0),int(key.get_slice("|",1)))!=scripted[key]:same=false
-		if not same:
-			RailWorld.native_mismatches+=1
-			if RailWorld.native_mismatches<=20:push_error("Native stop distances differ from the script for "+str(stop.block))
-	return solved
 
 func _index() -> void:
 	incoming.clear()

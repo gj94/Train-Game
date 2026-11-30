@@ -3,22 +3,20 @@ extends SceneTree
 ## world state with step-time statistics. Two code paths give the same hash only if
 ## they leave the railway bit-identical.
 ##   <godot> --headless --path . --script res://tools/compare_state_hash.gd --
-##     --clock=13:00 --minutes=15 --label=flag-off --sync [--fine | --hz=30] [--workers=N]
+##     --clock=13:00 --minutes=15 --label=flag-off --sync [--fine] [--workers=N]
 ## --sync computes dispatcher forecasts in step (never by wall time): required for
-## a meaningful comparison. --fine uses 1/60 s steps instead of 2 s calls;
-## --hz=30 uses the game's own step (main.SIMULATION_HZ, 1/30 s since R78).
+## a meaningful comparison. --fine uses 1/60 s steps instead of 2 s calls.
 const Times := preload("res://persistence/railway_times.gd")
 const Clock := preload("res://sim/world_clock.gd")
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
 	var directory := "res://data/timetables/overtakes_v2/times"
-	var text := "12:00"; var label := "?"; var minutes := 30; var fine := false; var hz := 0
+	var text := "12:00"; var label := "?"; var minutes := 30; var fine := false
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--clock="):text = arg.trim_prefix("--clock=")
 		if arg.begins_with("--label="):label = arg.trim_prefix("--label=")
 		if arg.begins_with("--minutes="):minutes = int(arg.trim_prefix("--minutes="))
 		if arg == "--fine":fine = true
-		if arg.begins_with("--hz="):hz = int(arg.trim_prefix("--hz="))
 	var clock := Clock.parse_time(text)
 	var id := "T%06d" % roundi(clock)
 	var restored: Dictionary = Times.load_state({id=id, file=id + ".bin", clock=clock, sha256=FileAccess.get_sha256(directory.path_join(id + ".bin"))}, directory)
@@ -33,7 +31,7 @@ func run() -> void:
 	print("LOADED ", label, " ", text)
 	var began := Time.get_ticks_msec()
 	var samples := PackedFloat64Array()
-	var dt := 1.0 / hz if hz > 0 else (1.0 / 60.0 if fine else 2.0)
+	var dt := 1.0 / 60.0 if fine else 2.0
 	for i in int(minutes * 60 / dt):
 		var t := Time.get_ticks_usec()
 		w.step(dt)

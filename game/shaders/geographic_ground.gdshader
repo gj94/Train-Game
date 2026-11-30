@@ -25,14 +25,7 @@ void fragment(){
  float detail=texture(macro_noise,uv/2.7).r;
  vec3 grass=mix(texture(grass_albedo,uv).rgb,texture(grass_albedo,uv*.237+vec2(.43,.18)).rgb,.32);
  vec3 soil=texture(soil_albedo,uv*.7).rgb;
- // Earthwork corners (alpha >= 235/255, geographic_scenery_chunk.gd
- // EARTH_ALPHA; land cover stays <= .90) carry e, linear in the slope: grass
- // on the flat (.08 bare), bare 1:2 banks (.45), laterite face from e .35.
- const float EARTH_ALPHA=235.0/255.0;
- float earth=step(EARTH_ALPHA-.006,COLOR.a);
- float e=clamp((COLOR.a-EARTH_ALPHA)/(1.0-EARTH_ALPHA),0.0,1.0);
- float base_bare=mix(COLOR.a,mix(.08,.45,smoothstep(.0,.3,e)),earth);
- float bare=clamp(base_bare+smoothstep(.54,.76,patches*.78+detail*.22)*.52,0.0,1.0);
+ float bare=clamp(COLOR.a+smoothstep(.54,.76,patches*.78+detail*.22)*.52,0.0,1.0);
  vec3 vegetation=grass*COLOR.rgb*mix(.66,1.19,broad);
  vegetation*=mix(vec3(.69,.93,.69),vec3(1.10,.97,.69),smoothstep(.28,.76,patches));
  // Less lawn, more tropical ground: muted, darker greens with leaf litter and
@@ -54,9 +47,8 @@ void fragment(){
  NORMAL_MAP=mix(texture(grass_normal,uv).rgb,texture(soil_normal,uv*.7).rgb,bare);
  // Laterite cut faces (vertex alpha >= .98): project the soil texture side-on
  // and add the horizontal banding of weathered laterite.
- float face=earth*smoothstep(.33,.37,e);
+ float face=step(.975,COLOR.a);
  if(face>0.0){
-  vec3 ground_albedo=ALBEDO;vec3 ground_normal=NORMAL_MAP;
   // Triplanar on the two vertical planes: no swirl where the face curves.
   vec2 w=abs(world_normal.xz)+vec2(.001);w/=w.x+w.y;
   vec2 uv_x=vec2(uv.y*3.5,world_y)/2.6;
@@ -70,15 +62,12 @@ void fragment(){
   laterite=mix(laterite,vec3(dot(laterite,vec3(.33))),.18);
   // Grass and creepers hang over the crest and gather at the foot.
   float growth=smoothstep(.5,.78,texture(macro_noise,face_uv*.31+vec2(.13,.57)).r);
-  // Weight 0 at the rock line (rough grassed slope) to 1 on a steep face.
-  float rock_weight=smoothstep(.35,.75,e);
+  // Weight 0 at alpha .975 (rough grassed slope) to 1 at alpha 1 (bare face).
+  float rock_weight=clamp((COLOR.a-.975)/.025,0.0,1.0);
   float cover=mix(.85,growth*.55,rock_weight);
   ALBEDO=mix(laterite,vegetation*.8,cover);
   NORMAL_MAP=mix(texture(soil_normal,face_uv).rgb,texture(grass_normal,face_uv).rgb,cover);
-  // A narrow (per-pixel) blend at the rock line, not a hard cut.
-  ALBEDO=mix(ground_albedo,ALBEDO,face);
-  NORMAL_MAP=mix(ground_normal,NORMAL_MAP,face);
-  bare=mix(bare,1.0-cover,face);
+  bare=1.0-cover;
  }
  // Past the sun-shadow range the ground is lit evenly and reads as lawn. Mottle
  // it with canopy shade at the scale of tree clumps until the far canopy takes over.

@@ -7,9 +7,6 @@ const Finishes:=preload("res://game/geographic_road_finishes.gd")
 
 static func draw(c,feature: Dictionary) -> void:
 	var tags: Dictionary=feature.tags
-	# Mapped steps up to a raised footway deck become stair flights (raised: station fix).
-	if tags.get("highway","")=="steps" and tags.get("tunnel","no")=="no":
-		preload("res://game/geographic_road_steps.gd").draw(c,feature);return
 	if tags.get("highway","") in ["proposed","construction","steps"] or tags.get("tunnel","no")!="no" or tags.get("railway","")=="platform" or float(tags.get("layer","0"))<0:return
 	var width: float=WIDTHS.get(tags.get("highway",""),4.0)
 	var profiles=c.geo.road_profiles
@@ -152,7 +149,7 @@ static func _surface(c,kind: String,corners: Array[Vector3],a: Vector3,b: Vector
 	for p in corners:ring.append(Vector2(p.x,p.z))
 	if Geometry2D.is_polygon_clockwise(ring):ring.reverse()
 	var pieces: Array=[ring]
-	var junctions=null;var crossings:=[];var level=null
+	var junctions=null;var crossings:=[]
 	var parallel_check: bool=c.geo.road_reservations!=null and c.geo.road_reservations.near_parallel(ring,c.origin,Vector2(b.x-a.x,b.z-a.z))
 	if not way.is_empty():
 		junctions=c.get_meta("road_junctions") if c.has_meta("road_junctions") else null
@@ -160,13 +157,7 @@ static func _surface(c,kind: String,corners: Array[Vector3],a: Vector3,b: Vector
 			junctions=preload("res://game/geographic_road_junctions.gd").new(c.geo,c.origin,c.tile_features)
 			c.set_meta("road_junctions",junctions)
 		if parallel_check:crossings=junctions.crossing_aprons(c,way,ring,a,b)
-		# Level crossings the map records; anything else at rail level ends
-		# at the railway boundary.
-		level=c.get_meta("level_crossings") if c.has_meta("level_crossings") else null
-		if level==null:
-			level=preload("res://game/geographic_level_crossings.gd").new(c.geo,Vector2i(floori(c.origin.x/512),floori(c.origin.z/512)),c.tile_features)
-			c.set_meta("level_crossings",level)
-	if c.geo.road_reservations!=null:pieces=c.geo.road_reservations.clip(ring,c.origin,minf(a.y,b.y)-.45,maxf(a.y,b.y)+.02,Vector2(b.x-a.x,b.z-a.z),crossings,level,way)
+	if c.geo.road_reservations!=null:pieces=c.geo.road_reservations.clip(ring,c.origin,minf(a.y,b.y)-.45,maxf(a.y,b.y)+.02,Vector2(b.x-a.x,b.z-a.z),crossings)
 	if not over_water and c.road_water!=null:pieces=c.road_water.clip(pieces)
 	if not pieces.is_empty() and not way.is_empty() and kind in ["road_shoulder","paint"]:
 		pieces=junctions.clip(c,way,pieces,a,b)
@@ -201,7 +192,7 @@ static func _surface(c,kind: String,corners: Array[Vector3],a: Vector3,b: Vector
 					positions.append(Vector3(v.x,lerpf(a.y,b.y,t),v.y))
 				projected.append(positions)
 		if drape and parallel_check:
-			projected=clip_projected(projected,c.geo.road_reservations,c.origin,axis,crossings,level,way)
+			projected=clip_projected(projected,c.geo.road_reservations,c.origin,axis,crossings)
 		for positions: PackedVector3Array in projected:
 			var first:=Vector2(positions[0].x,positions[0].z)
 			var second:=Vector2(positions[1].x,positions[1].z)
@@ -221,7 +212,7 @@ static func _surface(c,kind: String,corners: Array[Vector3],a: Vector3,b: Vector
 			c.batch.triangle(kind,positions[0],positions[1],positions[2],normal,color,uvs,edge_uvs)
 	return area
 
-static func clip_projected(triangles: Array,reservations,origin: Vector3,axis: Vector2,crossings: Array=[],level=null,way: String="") -> Array:
+static func clip_projected(triangles: Array,reservations,origin: Vector3,axis: Vector2,crossings: Array=[]) -> Array:
 	# Ground-following road edges can be higher than their centreline. Check
 	# the emitted triangle, and interpolate cuts on its original plane.
 	var result:=[]
@@ -230,7 +221,7 @@ static func clip_projected(triangles: Array,reservations,origin: Vector3,axis: V
 		for p in triangle:ring.append(Vector2(p.x,p.z));low=minf(low,p.y);high=maxf(high,p.y)
 		var normal: Vector3=(triangle[1]-triangle[0]).cross(triangle[2]-triangle[0])
 		if absf(normal.y)<.000001:continue
-		for part in reservations.clip(ring,origin,low-.02,high+.02,axis,crossings,level,way):
+		for part in reservations.clip(ring,origin,low-.02,high+.02,axis,crossings):
 			var indices:=Geometry2D.triangulate_polygon(part)
 			for j in range(0,indices.size(),3):
 				var points:=PackedVector3Array()

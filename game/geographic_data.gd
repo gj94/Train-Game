@@ -200,8 +200,6 @@ func bridge_at(s: float) -> Dictionary:
 func ground_at(x: float,z: float) -> float:
 	var height := height_at(x,z)
 	var rail := nearest_rail(x,z)
-	var plain: bool=rail.get("depot",false) or rail.get("yard",false)
-	var width: float=12.0 if plain else Earthworks.half_width(formation_bins,rail.s)
-	height=Earthworks.grade(height,rail,width,-1.0 if plain else Earthworks.cut_half_width(formation_bins,rail.s))
-	height=Earthworks.underpass(self,x,z,rail,height)
+	var width: float=12.0 if rail.get("depot",false) or rail.get("yard",false) else Earthworks.half_width(formation_bins,rail.s)
+	height=Earthworks.grade(height,rail,width)
 	return preload("res://game/coastal_station_sites.gd").ground(station_sites,x,z,height)

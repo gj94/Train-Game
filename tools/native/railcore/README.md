@@ -44,56 +44,6 @@ obstruction in one call) and `step_probe`. The arithmetic repeats the script's i
 order on doubles, compiled with `/fp:precise` and no contraction, so answers are
 bit-identical.
 
-## Phase 3 additions (`native/phase3`)
-
-- **`RailForecast`** (`src/rail_forecast.*`): the native twin of `route`, `pieces` and
-  `running` in `sim/dispatch_forecast.gd`, over the detached forecast topology (no live
-  railway state). It uses the script's own binary heap, so the route chosen among equal
-  costs is the same, and the same arithmetic. `arrival()` keeps its script prelude and
-  calls `leg()` once per leg. The dispatcher makes a forecast object per train per cycle on
-  worker threads, so `dispatch_forecast_worker.gd` builds one `RailForecast` into its own
-  topology copy (`prepare_native`, key `native_forecast`) and every solver shares it; the
-  route cache is guarded by a mutex. A forecast made from any other topology builds its own.
-- **`RailTrack.solve_stop` / `solved_entry`**: the shortest-path solve of
-  `sim/route_distances.gd`, used while the mirror is live. The cache, its six-decimal keys
-  and its eviction stay in the script: a separate native cache was tried and gave different
-  answers, because the script's result depends on which stop position reached a key first.
-- **Verify mode** also checks every forecast leg and every stop solve against the script.
-- **`compare-day.py`**: compares two full-day rehearsals (`audit.json` files, optionally
-  their console logs): every recorded arrival and departure of every service, the audit
-  headline figures and the ten-minute marks. Exit code 0 means the same day.
-
-## Phase 4 additions (`native/phase4`): the dispatcher's once-a-second step
-
-Same flag, same rule (script path untouched, identical results). Two kinds of change:
-
-- **In the mirror:** `RailTrack.approach_signals`, the chain of signals ahead of a train
-  through clear automatic routes (`dispatch_planner.approach_signals`). For it the mirror
-  also holds each locked route's owner and destination signal (`set_signal_link`, sent
-  wherever the signal state is sent). Stays script while any signal is operator-held.
-- **Fast paths in script, behind the same flag** (`RailWorld.native_core`), each with the
-  original loop kept beside it and compared in verify mode:
-  a train's forecast plan looked up once per `priority_dispatch.conflict` pass
-  (`predictive.choice_from`); effective priority worked out once per train for the order
-  of service; a train's remaining calls placed once per instant for
-  `dispatch_prediction.arrival_seconds` (`Train.eta_calls`, transient, checked against
-  the next call's road and marker and cleared when the dispatcher moves that call); and
-  `dispatch_resources.blockers` asking the mirror which trains stand in a point's
-  clearance zone.
-
-- **Second round, in the mirror:** `set_arrivals` / `arrivals`, every active train's
-  arrival estimate to one station in one call for `priority_dispatch.conflict` (the table
-  is built by `priority_dispatch.update` for its own pass, during which no train moves,
-  and used nowhere else); and `platform_claims`, the platform roads on the listed routes
-  for `DispatchForecastInput.claims`.
-- **Second round, in script:** the forecast capture keeps each train's list of remaining
-  calls (`Train.forecast_calls`, transient, same clearing rule as `eta_calls`) and is
-  given the claims table the plans were just checked against.
-
-These are flag-gated only to keep the script path as the untouched reference; none needs
-the library except `approach_signals`, the blockers list, `arrivals` and
-`platform_claims`.
-
 ## Switching it on
 
 - `--native-core` after `--` on any Godot command line, or the environment variable

@@ -13,7 +13,6 @@ var footer: Label
 var options: PanelContainer
 var option_list: VBoxContainer
 var settings_title: Label
-var settings_kicker: Label
 var settings_status: Label
 var preferences:=preload("res://game/home_preferences.gd").new()
 var guide
@@ -36,28 +35,17 @@ func _ready() -> void:
 	for edge in ["top","bottom"]:margin.add_theme_constant_override("margin_"+edge,28)
 	var col:=VBoxContainer.new();col.add_theme_constant_override("separation",12);margin.add_child(col)
 	var top:=HBoxContainer.new();col.add_child(top)
-	Style.kicker(top,"Train Game   /   Indian Railways").size_flags_horizontal=SIZE_EXPAND_FILL
-	Style.kicker(top,"Drive   ·   Ride   ·   Dispatch",Style.MUTED)
+	Style.label(top,"TRAIN GAME   /   INDIAN RAILWAYS",13,Style.ACCENT).size_flags_horizontal=SIZE_EXPAND_FILL
+	Style.label(top,"DRIVE. RIDE. EXPLORE.",13,Style.MUTED)
 	var space:=Control.new();space.custom_minimum_size.y=18;col.add_child(space)
 	var hero:=Style.label(col,"KERALA\nCOAST",68);hero.add_theme_constant_override("line_spacing",-6)
-	hero.add_theme_font_override("font",Style.font(700,100,false,1))
-	subtitle=Style.label(col,"Kozhikode to Nagercoil. One living railway.",20,Style.ACCENT)
-	var places:=HBoxContainer.new();places.add_theme_constant_override("separation",8);col.add_child(places)
-	for place in ["Kozhikode","Shoranur","Ernakulam","Alappuzha","Kottayam","Thiruvananthapuram","Nagercoil"]:
-		if places.get_child_count()>0:Style.label(places,"·",15,Style.FAINT)
-		Style.label(places,place,15,Style.MUTED)
+	subtitle=Style.label(col,"277 kilometres. A living railway.",20,Style.ACCENT)
+	Style.label(col,"Ernakulam  /  Alappuzha  /  Thiruvananthapuram  /  Nagercoil",15,Style.MUTED)
 	var main:=HBoxContainer.new();main.size_flags_vertical=SIZE_EXPAND_FILL;main.add_theme_constant_override("separation",40);col.add_child(main)
 	var menu:=VBoxContainer.new();menu.custom_minimum_size.x=360;menu.add_theme_constant_override("separation",6);main.add_child(menu)
-	for entry in [["services","Choose your journey","Departures, stops and encounters for every service."],["continue","Continue journey","Resume your most recent saved railway."],["explore","Explore by time","Visit a station or join a service throughout the day."],["saves","Saved journeys","Your manual saves and recovery checkpoints."],["settings","Settings & controls","Tune your experience before you travel."],["benchmark","Benchmark this PC","Measure frame rate and fast-forward here, with your own graphics settings."],["quit","Quit to desktop","Leave the railway for now."]]:
-		var b:=Button.new();b.text=entry[1];b.alignment=HORIZONTAL_ALIGNMENT_LEFT;Style.button(b,46);b.add_theme_font_size_override("font_size",19)
-		b.add_theme_font_override("font",Style.font(500))
-		# Quiet rows over the picture; the one in hand is lit and marked at its left edge.
-		var row:=Style.glass(0,.62,8);row.content_margin_left=18;row.content_margin_right=14;row.shadow_size=0;row.border_color=Color(1,1,1,.06)
-		var lit:=Style.glass(0,.90,8);lit.content_margin_left=18;lit.content_margin_right=14;lit.shadow_size=0
-		lit.border_color=Style.ACCENT;lit.set_border_width_all(0);lit.border_width_left=3
-		b.add_theme_stylebox_override("normal",row);b.add_theme_stylebox_override("hover",lit);b.add_theme_stylebox_override("pressed",lit)
-		var ring:=Style.focus();ring.set_border_width_all(0);ring.border_width_left=3;ring.bg_color=Color(Style.ACCENT.r,Style.ACCENT.g,Style.ACCENT.b,.10)
-		b.add_theme_stylebox_override("focus",ring)
+	for entry in [["services","Choose your journey","Departures, stops and encounters for every service."],["continue","Continue journey","Resume your most recent saved railway."],["explore","Explore by time","Visit a station or join a service throughout the day."],["saves","Saved journeys","Your manual saves and recovery checkpoints."],["settings","Settings & controls","Tune your experience before you travel."],["quit","Quit to desktop","Leave the railway for now."]]:
+		var b:=Button.new();b.text=entry[1];b.alignment=HORIZONTAL_ALIGNMENT_LEFT;Style.button(b,46);b.add_theme_font_size_override("font_size",20)
+		b.add_theme_stylebox_override("normal",Style.box(Color(.035,.07,.10,.82),12,Color(.23,.35,.40,.35)))
 		menu.add_child(b);buttons[entry[0]]=b
 		b.pressed.connect(func():_activate(entry[0]))
 		_hints[entry[0]]=entry[2]
@@ -65,30 +53,20 @@ func _ready() -> void:
 		b.mouse_entered.connect(func():_show_hint(entry[0]))
 	var right:=VBoxContainer.new();right.size_flags_horizontal=SIZE_EXPAND_FILL;main.add_child(right)
 	var fill:=Control.new();fill.size_flags_vertical=SIZE_EXPAND_FILL;right.add_child(fill)
-	var card:=PanelContainer.new();card.add_theme_stylebox_override("panel",Style.glass(22,.84,12));right.add_child(card)
+	var card:=PanelContainer.new();card.add_theme_stylebox_override("panel",Style.box(Color(.025,.06,.09,.86),20));right.add_child(card)
 	var notes:=VBoxContainer.new();notes.add_theme_constant_override("separation",10);card.add_child(notes)
-	info_heading=Style.kicker(notes,"ONE RAILWAY. YOUR WAY TO TRAVEL.")
+	info_heading=Style.label(notes,"ONE RAILWAY. YOUR WAY TO TRAVEL.",12,Style.ACCENT)
 	info_title=Style.label(notes,"Take the controls, find a window seat, or watch the traffic from a platform.",22)
 	info_title.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	info=Style.label(notes,"Departures, stops and encounters for every service.",16,Style.MUTED);info.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	Style.divider(col)
 	var bottom:=HBoxContainer.new();col.add_child(bottom)
-	var keys:=HBoxContainer.new();keys.add_theme_constant_override("separation",8);keys.size_flags_horizontal=SIZE_EXPAND_FILL;bottom.add_child(keys)
-	for hint in [["A","Enter","Select"],["D-pad","↑ ↓","Move"],["F11","","Fullscreen"]]:
-		Style.keycap(keys,hint[0])
-		if not hint[1].is_empty():Style.keycap(keys,hint[1])
-		Style.label(keys,hint[2]+"      ",14,Style.MUTED)
-	footer=Style.label(bottom,"",14,Style.MUTED);footer.hide()
+	footer=Style.label(bottom,"A / Enter select     D-pad / LS navigate     F11 fullscreen",14,Style.MUTED);footer.size_flags_horizontal=SIZE_EXPAND_FILL
 	Style.label(bottom,preload("res://game/build_version.gd").current(),12,Style.MUTED)
 	options=PanelContainer.new();add_child(options);options.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	# A page of its own: a comfortable measure on the left, not rows the width of the screen.
-	var page:=Style.box(Style.INK,0);page.set_border_width_all(0);page.set_corner_radius_all(0)
-	page.content_margin_left=64;page.content_margin_right=64;page.content_margin_top=44;page.content_margin_bottom=34
-	options.add_theme_stylebox_override("panel",page);options.hide()
-	var opt:=VBoxContainer.new();opt.add_theme_constant_override("separation",14);options.add_child(opt)
-	opt.custom_minimum_size.x=1080;opt.size_flags_horizontal=SIZE_SHRINK_BEGIN
-	settings_kicker=Style.kicker(opt,"Make yourself at home");settings_title=Style.label(opt,"Settings & controls",36)
-	settings_title.add_theme_font_override("font",Style.font(600))
+	options.add_theme_stylebox_override("panel",Style.box(Style.INK,36));options.hide()
+	var opt:=VBoxContainer.new();opt.add_theme_constant_override("separation",16);options.add_child(opt)
+	Style.label(opt,"MAKE YOURSELF AT HOME",13,Style.ACCENT);settings_title=Style.label(opt,"Settings & controls",36)
 	var scroll:=ScrollContainer.new();scroll.follow_focus=true;scroll.size_flags_vertical=SIZE_EXPAND_FILL;scroll.horizontal_scroll_mode=ScrollContainer.SCROLL_MODE_DISABLED;opt.add_child(scroll)
 	option_list=VBoxContainer.new();option_list.size_flags_horizontal=SIZE_EXPAND_FILL;option_list.add_theme_constant_override("separation",8);scroll.add_child(option_list)
 	settings_status=Style.label(opt,"Changes are saved for your next journey.  B / Esc back",15,Style.MUTED)
@@ -96,10 +74,6 @@ func _ready() -> void:
 	guide=preload("res://game/controller_guide.gd").new()
 	guide.go_back=func():guide.hide();show_settings();focus_setting("Controller layout")
 	# The guide must be a sibling of the settings panel, above it.
-	# The page behind is dimmed away while the guide is up, so the guide reads on its own.
-	var shade:=ColorRect.new();shade.color=Color(Style.INK.r,Style.INK.g,Style.INK.b,.94);shade.mouse_filter=MOUSE_FILTER_STOP
-	add_child(shade);shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT);shade.hide()
-	guide.visibility_changed.connect(func():shade.visible=guide.visible)
 	if guide.get_parent()==null:add_child(guide)
 	guide.hide();resized.connect(queue_redraw)
 	resized.connect(_fit.bind(margin,col,hero,space));_fit(margin,col,hero,space)
@@ -125,120 +99,7 @@ func _draw() -> void:
 
 func _activate(action: String) -> void:
 	if action=="settings":show_settings()
-	elif action=="benchmark":show_benchmark()
 	else:chosen.emit(action)
-
-# ---- Benchmark ----
-
-const Benchmark:=preload("res://game/performance_benchmark.gd")
-
-## The benchmark page: what it does, the two ways to run it, and what the last
-## runs found. `latest` is the run just finished, when there is one.
-func show_benchmark(latest: Dictionary={}) -> void:
-	_settings_group="benchmark";options.show();guide.hide()
-	settings_kicker.text="HOW DOES IT RUN HERE?"
-	settings_title.text="Benchmark this PC"
-	settings_status.text="Runs with your own graphics settings, V-sync off.  B / Esc back";settings_status.modulate=Color.WHITE
-	for c in option_list.get_children():option_list.remove_child(c);c.queue_free()
-	_setting("Back",func():back())
-	var runs: Array=Benchmark.history(6)
-	if not latest.is_empty() and (runs.is_empty() or str(runs[0].get("when",""))!=str(latest.get("when",""))):runs.push_front(latest)
-	var explain:=Style.label(option_list,"The game takes the 08:00 railway with all 256 services, rides in a cab, stands at the four busiest stations with trains running and paused, then fast-forwards at ×8 and ×16. Nothing is saved to your journeys.",16,Style.MUTED)
-	explain.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	_setting("Run the full benchmark  ·  about 6 minutes",func():chosen.emit("benchmark_full"))
-	_setting("Run a quick check  ·  about 2 minutes, rougher figures",func():chosen.emit("benchmark_quick"))
-	if runs.is_empty():
-		Style.label(option_list,"No runs yet. Results will be kept here, newest first.",16,Style.MUTED)
-	else:
-		var before:={}
-		if _state(runs[0]) in ["full run","quick check"]:
-			for index in range(1,runs.size()):
-				if _state(runs[index])==_state(runs[0]):
-					before=runs[index];break
-		_benchmark_result(runs[0],before,not latest.is_empty())
-		if runs.size()>1:
-			Style.kicker(option_list,"Earlier runs",Style.MUTED)
-			for index in range(1,runs.size()):_benchmark_line(runs[index])
-	option_list.get_child(2 if latest.is_empty() else 0).grab_focus()
-
-static func _when(run: Dictionary) -> String:
-	var unix:=float(run.get("unix",0))
-	if unix<=0:return str(run.get("when",""))
-	var zone: Dictionary=Time.get_time_zone_from_system()
-	var local:=Time.get_datetime_dict_from_unix_time(int(unix)+int(zone.get("bias",0))*60)
-	return "%d %s %d, %02d:%02d" % [local.day,["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][local.month-1],local.year,local.hour,local.minute]
-
-static func _state(run: Dictionary) -> String:
-	if run.get("cancelled",false):return "stopped early"
-	if not str(run.get("error","")).is_empty():return "did not finish"
-	return "quick check" if run.get("quick",false) else "full run"
-
-## Typical frame rate with the railway running: the middle of the running views.
-static func _typical(run: Dictionary) -> float:
-	var rates:=[]
-	for row: Dictionary in run.get("views",[]):
-		if str(row.view).ends_with("_live") or str(row.view)=="day_live_cab":rates.append(float(row.fps))
-	if rates.is_empty():
-		for row: Dictionary in run.get("views",[]):rates.append(float(row.fps))
-	if rates.is_empty():return 0.0
-	rates.sort()
-	return rates[rates.size()/2]
-
-func _benchmark_line(run: Dictionary) -> void:
-	var forward:=""
-	for row: Dictionary in run.get("fast_forward",[]):forward+="   ×%d reached ×%.1f" % [int(row.asked),float(row.reached)]
-	var line:=Style.label(option_list,"%s   ·   %s   ·   %d fps typical%s   ·   %s" % [_when(run),_state(run),roundi(_typical(run)),forward,str(run.get("build",""))],15,Style.MUTED)
-	line.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-
-func _figure(parent: Node, caption: String, value: String, note: String, colour: Color=Style.TEXT) -> void:
-	var tile:=PanelContainer.new();tile.size_flags_horizontal=SIZE_EXPAND_FILL
-	tile.add_theme_stylebox_override("panel",Style.box(Style.RAISED,18));parent.add_child(tile)
-	var column:=VBoxContainer.new();column.add_theme_constant_override("separation",2);tile.add_child(column)
-	Style.kicker(column,caption,Style.MUTED)
-	var number:=Style.label(column,value,40,colour);number.add_theme_font_override("font",Style.figures(600))
-	Style.label(column,note,14,Style.MUTED)
-
-func _benchmark_result(run: Dictionary, before: Dictionary, fresh: bool) -> void:
-	var card:=PanelContainer.new();card.add_theme_stylebox_override("panel",Style.card(Style.SURFACE,24));option_list.add_child(card)
-	var column:=VBoxContainer.new();column.add_theme_constant_override("separation",14);card.add_child(column)
-	var heading:=HBoxContainer.new();heading.add_theme_constant_override("separation",10);column.add_child(heading)
-	Style.kicker(heading,"Just measured" if fresh else "Latest run")
-	Style.chip(heading,_state(run).to_upper(),Style.GOLD if _state(run)!="full run" else Style.ACCENT)
-	var resolution: Array=run.get("resolution",[])
-	var where:=Style.label(heading,"%s   ·   %s%s   ·   %s graphics   ·   %s" % [_when(run),str(run.get("adapter","")),("   ·   %d × %d" % [int(resolution[0]),int(resolution[1])]) if resolution.size()==2 else "",str(run.get("preset","Custom")),str(run.get("build",""))],14,Style.MUTED)
-	# On a line of its own: beside the heading, a packaged build's long name pushed the date out of sight.
-	heading.remove_child(where);column.add_child(where);where.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
-	if not str(run.get("error","")).is_empty():Style.label(column,str(run.error),15,Style.GOLD)
-	var views: Array=run.get("views",[])
-	if views.is_empty():
-		Style.label(column,"Stopped before the first view was measured.",16,Style.MUTED);return
-	var tiles:=HBoxContainer.new();tiles.add_theme_constant_override("separation",12);column.add_child(tiles)
-	var typical:=_typical(run)
-	var change:=""
-	if not before.is_empty() and _typical(before)>0:
-		var difference:=typical-_typical(before)
-		var kind:="full run" if _state(run)=="full run" else "quick check"
-		change=("no change since the last %s" % kind) if absf(difference)<.5 else "%s%d fps since the last %s" % ["+" if difference>0 else "−",roundi(absf(difference)),kind]
-	_figure(tiles,"Typical, railway running","%d fps" % roundi(typical),change if not change.is_empty() else "the middle of the running views")
-	var worst: Dictionary=views[0]
-	for row: Dictionary in views:
-		if float(row.low)<float(worst.low):worst=row
-	_figure(tiles,"Roughest moments","%d fps" % roundi(float(worst.low)),"slowest 1% of frames, "+str(worst.name).get_slice(",",0))
-	for row: Dictionary in run.get("fast_forward",[]):
-		var met: bool=float(row.reached)>=float(row.asked)*.97
-		_figure(tiles,"Fast-forward ×%d" % int(row.asked),"×%.1f" % float(row.reached),"keeps up" if met else "the simulation is the limit",Style.TEXT if met else Style.GOLD)
-	var table:=GridContainer.new();table.columns=4;table.add_theme_constant_override("h_separation",28);table.add_theme_constant_override("v_separation",6);column.add_child(table)
-	for title in ["View","Frame rate","Slowest 1%","A typical frame"]:
-		var head:=Style.kicker(table,title,Style.MUTED)
-		if title=="View":head.size_flags_horizontal=SIZE_EXPAND_FILL
-		else:head.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-	for row: Dictionary in views:
-		Style.label(table,str(row.name),16).size_flags_horizontal=SIZE_EXPAND_FILL
-		for cell in ["%d fps" % roundi(float(row.fps)),"%d fps" % roundi(float(row.low)),"%.1f ms" % float(row.median_ms)]:
-			var figure:=Style.label(table,cell,16,Style.TEXT if cell.ends_with("fps") else Style.MUTED)
-			figure.add_theme_font_override("font",Style.figures(500));figure.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
-	if run.has("file"):
-		var kept:=Style.label(column,"Full report: "+str(run.file),13,Style.FAINT);kept.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 
 func open() -> void:
 	show();options.hide();guide.hide();buttons.get(_last_action,buttons.services).grab_focus()
@@ -274,7 +135,6 @@ func load_feedback(message: String,failed: bool=false) -> void:
 
 func show_settings(group: String="") -> void:
 	_settings_group=group;graphics.restore();options.show()
-	settings_kicker.text="MAKE YOURSELF AT HOME"
 	settings_title.text="Settings & controls"
 	settings_status.text="Changes are saved for your next journey.  B / Esc back";settings_status.modulate=Color.WHITE
 	for c in option_list.get_children():option_list.remove_child(c);c.queue_free()
@@ -317,9 +177,7 @@ func _setting(text: String, callback: Callable) -> Button:
 func back() -> void:
 	if guide.visible:guide.hide();option_list.get_child(1).grab_focus()
 	elif options.visible:
-		if _settings_group=="benchmark":
-			options.hide();buttons.benchmark.grab_focus()
-		elif _settings_group=="controller" or _settings_group.begins_with("sound"):
+		if _settings_group=="controller" or _settings_group.begins_with("sound"):
 			var parent: Dictionary=preferences.parent(_settings_group);show_settings(parent.page);focus_setting(parent.focus)
 		elif not _settings_group.is_empty():
 			var prefix: String="Graphics preset" if _settings_group=="presets" else graphics.GROUPS.get(_settings_group,_settings_group).capitalize()

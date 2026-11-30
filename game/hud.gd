@@ -68,11 +68,6 @@ func set_desk_open(value: bool) -> void:
 	desk_open=value
 	_refresh_visibility()
 var _info: RichTextLabel
-var _strip
-var _journey: Control      # the line ahead: game/line_ahead_card.gd
-var _dispatch_key: Label
-var _notice_panel: PanelContainer
-var _toast_panel: PanelContainer
 var _mode: Label
 var _dispatch_notice: Label
 var _toast: Label
@@ -89,7 +84,6 @@ var pause_menu
 var _modal_content: BoxContainer
 var _modal_buttons: VBoxContainer
 var _menu_context := {}
-var _pause_awaits_facts := false   # the pause menu was opened before the first refresh
 var _dialog: PanelContainer
 var _toast_time := 0.0
 var _critical_toast := false
@@ -98,64 +92,51 @@ var _log_lines: Array[String] = []
 
 func _ready() -> void:
 	layer = 5
-	# Everything the player reads while driving. Plain text mirrors (`_info`,
-	# `_mode`) are kept, unseen, for the playable-check tools that read them.
-	_strip = preload("res://game/hud_strip.gd").new()
-	add_child(_strip)
-	_strip.position = Vector2(16, 16)
 	_info = _rich(Vector2(16, 16), Vector2(650, 96), 18)
-	_info.modulate.a = 0.0
+	_info.add_theme_stylebox_override("normal", _panel_style())
 	_mode = Label.new()
 	add_child(_mode)
-	_mode.modulate.a = 0.0
+	_mode.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_mode.offset_left = -600
+	_mode.offset_right = -16
+	_mode.offset_top = 64
+	_mode.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_mode.add_theme_font_size_override("font_size", 16)
+	_mode.add_theme_constant_override("outline_size", 6)
 	_mode.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toolbar = HBoxContainer.new()
 	add_child(_toolbar)
-	_toolbar.theme = MenuSkin.theme()
 	_toolbar.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_toolbar.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_toolbar.offset_left = -600
 	_toolbar.offset_right = -16
 	_toolbar.offset_top = 16
 	_toolbar.add_theme_constant_override("separation", 8)
-	_tool("Progress", "F12", "progress")
-	_dispatch_key = _tool("Dispatch", "D", "dispatch")
-	_tool("Help", "F1", "help")
-	_tool("Menu", "Esc", "pause")
-	_build_journey_card()
-	_notice_panel = PanelContainer.new()
-	add_child(_notice_panel)
-	_notice_panel.position = Vector2(16, 116)
-	_notice_panel.custom_minimum_size.x = 596
-	_notice_panel.size.x = 596
-	var notice_box := MenuSkin.glass(12, .86)
-	notice_box.border_color = MenuSkin.GOLD; notice_box.set_border_width_all(0); notice_box.border_width_left = 3
-	notice_box.content_margin_left = 16
-	_notice_panel.add_theme_stylebox_override("panel", notice_box)
-	_notice_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_dispatch_notice = Label.new()
-	_notice_panel.add_child(_dispatch_notice)
-	_dispatch_notice.custom_minimum_size.x = 560
-	_dispatch_notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_dispatch_notice.add_theme_font_override("font", MenuSkin.font(500))
-	_dispatch_notice.add_theme_font_size_override("font_size", 15)
-	_dispatch_notice.add_theme_color_override("font_color", MenuSkin.TEXT)
-	_dispatch_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel = PanelContainer.new()
-	add_child(_toast_panel)
-	_toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_toast_panel.offset_top = 150
-	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_button(_toolbar, "PROGRESS  F12", "progress")
+	_button(_toolbar, "DISPATCH  D", "dispatch")
+	_button(_toolbar, "HELP  F1", "help")
+	_button(_toolbar, "MENU  Esc", "pause")
+	_dispatch_notice=Label.new()
+	add_child(_dispatch_notice)
+	_dispatch_notice.position=Vector2(18,112)
+	_dispatch_notice.size=Vector2(1050,58)
+	_dispatch_notice.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	_dispatch_notice.add_theme_font_size_override("font_size",17)
+	_dispatch_notice.add_theme_color_override("font_color",Color("ffca72"))
+	_dispatch_notice.add_theme_constant_override("outline_size",8)
+	_dispatch_notice.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	_toast = Label.new()
-	_toast_panel.add_child(_toast)
+	add_child(_toast)
+	_toast.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_toast.offset_left = -540
+	_toast.offset_right = 540
+	_toast.offset_top = 178
 	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_toast.add_theme_font_override("font", MenuSkin.font(500))
-	_toast.add_theme_font_size_override("font_size", 17)
-	_toast.add_theme_color_override("font_color", MenuSkin.TEXT)
+	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_toast.add_theme_font_size_override("font_size", 18)
+	_toast.add_theme_color_override("font_color", Color("ffca72"))
+	_toast.add_theme_constant_override("outline_size", 8)
 	_toast.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_toast_panel.visible = false
-	_log = _rich(Vector2(16, 184), Vector2(596, 200), 15)
-	_log.theme = MenuSkin.theme()
+	_log = _rich(Vector2(16, 184), Vector2(640, 200), 16)
 	_log.add_theme_stylebox_override("normal", _panel_style())
 	_log.scroll_active = true
 	_log.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -165,33 +146,26 @@ func _ready() -> void:
 	_pad_hint = Label.new()
 	add_child(_pad_hint)
 	_pad_hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	_pad_hint.offset_top = -36
+	_pad_hint.offset_left = 20
+	_pad_hint.offset_right = -20
+	_pad_hint.offset_top = -34
+	_pad_hint.offset_bottom = -6
 	_pad_hint.clip_text = true
-	_pad_hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_pad_hint.add_theme_font_override("font", MenuSkin.font(500))
-	_pad_hint.add_theme_font_size_override("font_size", 14)
-	_pad_hint.add_theme_color_override("font_color", MenuSkin.MUTED)
-	var hint_box := StyleBoxFlat.new()
-	hint_box.bg_color = Color(MenuSkin.INK.r, MenuSkin.INK.g, MenuSkin.INK.b, .72)
-	hint_box.content_margin_left = 22; hint_box.content_margin_right = 22
-	_pad_hint.add_theme_stylebox_override("normal", hint_box)
+	_pad_hint.add_theme_font_size_override("font_size", 16)
+	_pad_hint.add_theme_constant_override("outline_size", 5)
 	_pad_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pad_hint.visible = false
 	get_viewport().size_changed.connect(_resize_modal)
 	_resize_modal()
 
-## The card under the toolbar: the line ahead (the stations coming, the road taken
-## through each, the next stop and how late the train is running) and the clock.
-func _build_journey_card() -> void:
-	_journey = preload("res://game/line_ahead_card.gd").new()
-	add_child(_journey)
-	_journey.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
-	_journey.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	_journey.offset_right = -16
-	_journey.offset_top = 66
-
 func _panel_style() -> StyleBoxFlat:
-	return MenuSkin.glass(14, .88)
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.025, 0.062, 0.086, 0.94)
+	style.border_color = Color("36525d")
+	style.set_border_width_all(1)
+	style.set_content_margin_all(14)
+	style.set_corner_radius_all(8)
+	return style
 
 func _rich(pos: Vector2, dimensions: Vector2, font: int) -> RichTextLabel:
 	var rich := RichTextLabel.new()
@@ -206,39 +180,9 @@ func _rich(pos: Vector2, dimensions: Vector2, font: int) -> RichTextLabel:
 	add_child(rich)
 	return rich
 
-## A toolbar button: its name, and the key that does the same.
-func _tool(text: String, key: String, action: String) -> Label:
-	var button := Button.new()
-	button.focus_mode = Control.FOCUS_ALL
-	button.set_meta("action", action)
-	button.set_meta("label", text)
-	var box := MenuSkin.glass(0, .82, 9)
-	box.shadow_size = 6
-	var hover := MenuSkin.glass(0, .92, 9)
-	hover.border_color = Color(MenuSkin.ACCENT.r, MenuSkin.ACCENT.g, MenuSkin.ACCENT.b, .5); hover.shadow_size = 6
-	button.add_theme_stylebox_override("normal", box)
-	button.add_theme_stylebox_override("hover", hover)
-	button.add_theme_stylebox_override("pressed", hover)
-	button.add_theme_stylebox_override("focus", MenuSkin.focus())
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	button.add_child(row)
-	var name_label := MenuSkin.label(row, text, 14, MenuSkin.TEXT)
-	name_label.add_theme_font_override("font", MenuSkin.font(500))
-	var key_label := MenuSkin.keycap(row, key)
-	key_label.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	button.custom_minimum_size = Vector2(row.get_combined_minimum_size().x + 30, 38)
-	button.pressed.connect(func(): action_requested.emit(action))
-	_toolbar.add_child(button)
-	return key_label
-
 func _button(parent: Node, text: String, action: String) -> Button:
 	var button := Button.new()
 	button.text=text;button.focus_mode=Control.FOCUS_ALL
-	button.alignment=HORIZONTAL_ALIGNMENT_LEFT
 	button.set_meta("action",action);button.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	MenuSkin.button(button)
 	button.theme=MenuSkin.theme()
@@ -250,7 +194,7 @@ func _build_modal() -> void:
 	_shade = ColorRect.new()
 	add_child(_shade)
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_shade.color = Color(MenuSkin.INK.r, MenuSkin.INK.g, MenuSkin.INK.b, 0.90)
+	_shade.color = Color(0.015, 0.025, 0.04, 0.96)
 	_shade.theme=MenuSkin.theme()
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	var dialog := PanelContainer.new()
@@ -261,13 +205,12 @@ func _build_modal() -> void:
 	dialog.offset_right = 400
 	dialog.offset_top = -365
 	dialog.offset_bottom = 365
-	dialog.add_theme_stylebox_override("panel", MenuSkin.card(MenuSkin.SURFACE,30))
+	dialog.add_theme_stylebox_override("panel", MenuSkin.box(MenuSkin.INK,28))
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 20)
 	dialog.add_child(column)
 	_heading = Label.new()
-	_heading.add_theme_font_size_override("font_size", 26)
-	_heading.add_theme_font_override("font", MenuSkin.font(600, 100, false, 1))
+	_heading.add_theme_font_size_override("font_size", 30)
 	_heading.add_theme_color_override("font_color", MenuSkin.TEXT)
 	column.add_child(_heading)
 	MenuSkin.divider(column)
@@ -278,9 +221,8 @@ func _build_modal() -> void:
 	_body = RichTextLabel.new()
 	_body.bbcode_enabled = true
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_body.add_theme_font_size_override("normal_font_size", 17)
-	_body.add_theme_font_size_override("bold_font_size", 17)
-	_body.add_theme_color_override("default_color", Color(MenuSkin.TEXT.r, MenuSkin.TEXT.g, MenuSkin.TEXT.b, .92))
+	_body.add_theme_font_size_override("normal_font_size", 18)
+	_body.add_theme_font_size_override("bold_font_size", 18)
 	reading.add_child(_body)
 	time_skip_map=preload("res://game/skip_map.gd").new()
 	reading.add_child(time_skip_map);time_skip_map.hide()
@@ -295,10 +237,7 @@ func _build_modal() -> void:
 	_button_scroll.add_child(_buttons)
 	_modal_buttons=_buttons
 	MenuSkin.divider(column)
-	var hints:=HBoxContainer.new();hints.add_theme_constant_override("separation",8);column.add_child(hints)
-	for hint in [["A","Enter","Select"],["B","Esc","Back"],["RS","Wheel","Scroll"]]:
-		MenuSkin.keycap(hints,hint[0]);MenuSkin.keycap(hints,hint[1])
-		MenuSkin.label(hints,hint[2]+"      ",14,MenuSkin.MUTED)
+	MenuSkin.label(column,"A / Enter  Select     B / Esc  Back     RS / Mouse wheel  Scroll",14,MenuSkin.MUTED)
 	pause_menu=preload("res://game/pause_menu.gd").new();pause_menu.hud=self
 	_shade.add_child(pause_menu);pause_menu.hide()
 	_shade.visible = false
@@ -323,7 +262,6 @@ func show_modal(kind: String, labels_on: bool = false, description: String = "")
 	control_guide.visible=kind=="controller_guide"
 	if kind=="pause":
 		pause_menu.open(labels_on,_menu_context);_refresh_visibility()
-		_pause_awaits_facts=not _menu_context.has("train_id")
 		if controller_active:call_deferred("focus_first")
 		return
 	if kind=="controller_guide":
@@ -456,42 +394,19 @@ func toggle_history() -> void:
 	_refresh_visibility()
 
 func _refresh_visibility() -> void:
-	if _dispatch_notice != null: _show_notice(not clean_view and not desk_open and modal.is_empty() and not _dispatch_notice.text.is_empty())
+	if _dispatch_notice != null: _dispatch_notice.visible=not clean_view and not desk_open and modal.is_empty() and not _dispatch_notice.text.is_empty()
 	if _pad_hint != null: _pad_hint.visible = controller_active and modal!="pause" and (not desk_open or modal != "") and (not clean_view or modal != "")
 	_info.visible = not clean_view and not desk_open and modal == ""
-	_strip.visible = _info.visible
 	_mode.visible = not clean_view and not desk_open and modal == ""
-	_journey.visible = _mode.visible
 	_toolbar.visible = not clean_view and not desk_open and modal == ""
 	_log.visible = history_open and not clean_view and not desk_open and modal == ""
 	_toast.visible = _toast_time > 0 and (not clean_view or _critical_toast)
-	_toast_panel.visible = _toast.visible
-
-func _show_notice(shown: bool) -> void:
-	_dispatch_notice.visible=shown
-	_notice_panel.visible=shown
-	if shown:
-		_notice_panel.position=Vector2(16,_strip.position.y+_strip.size.y+8)
-		_notice_panel.reset_size()
-	_log.position.y=(_notice_panel.position.y+_notice_panel.size.y+8) if shown else _strip.position.y+_strip.size.y+8
 
 func toast(text: String, critical: bool = false) -> void:
 	_toast.text = text
 	_toast_time = 6.0 if critical else 4.0
 	_critical_toast = critical
 	_toast.modulate.a = 1.0
-	_toast_panel.modulate.a = 1.0
-	var box := MenuSkin.glass(12, .90, 12)
-	box.content_margin_left = 22; box.content_margin_right = 22
-	if critical:
-		box.border_color = MenuSkin.DANGER; box.set_border_width_all(0); box.border_width_left = 3
-	_toast_panel.add_theme_stylebox_override("panel", box)
-	# Long messages wrap at a comfortable measure; short ones keep a tight pill.
-	_toast.custom_minimum_size.x = 820 if text.length() > 90 else 0
-	_toast.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if text.length() > 90 else TextServer.AUTOWRAP_OFF
-	_toast_panel.reset_size()
-	# Shrinking to fit keeps the left edge where it was: put the panel back in the middle.
-	_toast_panel.position.x = (get_viewport().get_visible_rect().size.x - _toast_panel.size.x) * .5
 	_refresh_visibility()
 
 func log_event(event: Dictionary) -> void:
@@ -506,17 +421,12 @@ func _process(delta: float) -> void:
 	if _toast_time > 0:
 		_toast_time = maxf(0, _toast_time - delta)
 		_toast.modulate.a = clampf(_toast_time, 0, 1)
-		_toast_panel.modulate.a = _toast.modulate.a
 		if _toast_time == 0:
 			_toast.visible = false
-			_toast_panel.visible = false
 
 func refresh(s: Dictionary) -> void:
 	_menu_context=s.duplicate()
-	if _pause_awaits_facts:
-		_pause_awaits_facts=false
-		if modal=="pause":pause_menu.show_context(_menu_context)
-	_dispatch_key.text="9" if s.get("on_foot",false) else "D"
+	_toolbar.get_child(1).text="DISPATCH  9" if s.get("on_foot",false) else "DISPATCH  D"
 	var kmh := roundi(s.speed * 3.6)
 	var lim := roundi(s.limit * 3.6)
 	var over: bool = s.speed > s.limit + 3.0 / 3.6
@@ -535,17 +445,13 @@ func refresh(s: Dictionary) -> void:
 	elif s.buffer < 500.0:
 		signal_text += "  ·  Buffer %d m" % roundi(s.buffer)
 	_info.text = "%s   ·   %s\n%s   ·   %s / %s%s" % [speed, handle, signal_text, s.train_id, "AI" if s.automatic else "MANUAL", "  [color=#ffca72]PROTECTION OFF[/color]" if not s.protection else ""]
-	_strip.show_state(s,str(s.get("route_ahead","")))
 	_dispatch_notice.text=s.get("dispatch_expectation","")
-	_show_notice(not clean_view and not desk_open and modal.is_empty() and not _dispatch_notice.text.is_empty())
+	_dispatch_notice.visible=not clean_view and not desk_open and modal.is_empty() and not _dispatch_notice.text.is_empty()
 	_info.text+="\n"+s.get("route_ahead","") if not s.get("route_ahead","").is_empty() else ""
 	_mode.text = preload("res://game/journey_hud.gd").text(s.get("journey",{}))+"\nD%d  %s  ·  ×%d" % [s.world_day, s.world_clock, s.time_scale]
-	var journey: Dictionary=s.get("journey",{})
-	_journey.show_state(journey,journey.get("line",{}),str(s.world_clock),int(s.world_day),int(s.time_scale))
 	# Emergency feedback survives clean view; other diagnostics stay optional.
 	if clean_view and s.emergency and modal == "":
 		_info.text = "[color=#ff7868][b]EMERGENCY BRAKE[/b][/color]  ·  %d km/h\nSpace to release once stopped" % kmh
 		_info.visible = true
 	elif clean_view:
 		_info.visible = false
-	_strip.visible = _info.visible

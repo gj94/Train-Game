@@ -1025,10 +1025,6 @@ func _decide_rarely(t: Train, stop_at: float, station_distance: float) -> bool:
 ## set later. Actual movement still follows only dispatcher-set points.
 func _stop_distance(edge: String, dir: int, from_s: float, stop: Dictionary, visited: Array) -> float:
 	if _route_distances == null: _route_distances = preload("res://sim/route_distances.gd").new(graph)
-	# Native: the mirror solves new stops while it is live; the cache, its
-	# keys and its eviction stay the script's, so the answers keep one history.
-	_route_distances.mirror=_core
-	_route_distances.mirror_live=_native_live
 	return _route_distances.distance(edge,dir,from_s,stop)
 
 
@@ -1173,9 +1169,7 @@ func _on_pass_signal(t: Train, sig_id: String) -> void:
 	sig.cleared = false  # the route stays locked until the train has cleared it
 	if not sig.route.is_empty():
 		sig.owner = t.id
-	if _core!=null:
-		_core.set_signal_flags(sig_id,false,sig.owner!="")
-		_core.set_signal_link(sig_id,sig.owner,sig.destination)
+	if _core!=null:_core.set_signal_flags(sig_id,false,sig.owner!="")
 
 
 func _release_routes() -> void:
@@ -1246,9 +1240,7 @@ func native_invalidate() -> void:
 
 ## One signal's state changed in script: copy it to the mirror.
 func _native_signal(sig: Dictionary) -> void:
-	if _core!=null:
-		_core.set_signal(sig.id,sig.cleared,sig.owner!="",sig.cancel_pending,sig.route)
-		_core.set_signal_link(sig.id,sig.owner,sig.destination)
+	if _core!=null:_core.set_signal(sig.id,sig.cleared,sig.owner!="",sig.cancel_pending,sig.route)
 
 
 ## Start of step(): build the mirror if the track changed, copy the signals if

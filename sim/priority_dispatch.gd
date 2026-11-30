@@ -7,8 +7,6 @@ const LOOKAHEAD_SECONDS := 240.0
 const MAX_HOLD_ETA := 300.0
 const STATION_WAIT_TARGET := 600.0
 const STATION_WAIT_BUDGET := 1800.0
-## Verify mode only: set while `conflict` is answered again by the script alone.
-static var _script_only := false
 
 static func ready_wait(w: RailWorld,t: Train,station_code: String) -> float:
 	# One budget for the whole booked call, not one new timer per express.
@@ -42,37 +40,7 @@ static func departure_committed(w: RailWorld,t: Train) -> bool:
 	var sig: Dictionary=w.signals[next.id]
 	return sig.edge==t.path[0].edge and sig.cleared and not sig.route.is_empty() and sig.owner in ["",t.id]
 
-## Fast path (RailWorld.native_core): hands the track mirror what an arrival
-## estimate needs for every active train, so that `conflict` can ask for all of
-## them against one station in a single call. Only valid while no train moves:
-## `update` builds it for its own pass and nothing else uses it.
-static func arrival_table(w: RailWorld) -> Dictionary:
-	const Prediction:=preload("res://sim/dispatch_prediction.gd")
-	var trains: Array=w.active_trains()
-	var frames: Array=w.scenery.get("frames",[])
-	var frame:=PackedFloat64Array()
-	if not frames.is_empty():
-		var f: Dictionary=frames[0]
-		frame=PackedFloat64Array([float(f.base),float(f.length),float(f.north),float(f.south)])
-	var rows:=PackedFloat64Array();rows.resize(trains.size()*8)
-	var offsets:=PackedInt32Array([0]);var places:=PackedFloat64Array();var adds:=PackedFloat64Array()
-	var k:=0
-	for other: Train in trains:
-		var at:=Prediction.chainage(w,other)
-		var limit:=Prediction.cruise(other)
-		rows[k]=at;rows[k+1]=chainage(w,other);rows[k+2]=other.path[0].dir;rows[k+3]=other.length
-		rows[k+4]=other.speed;rows[k+5]=limit;rows[k+6]=other.max_accel
-		var tt=other.timetable
-		if tt==null:rows[k+7]=-1.0
-		else:
-			rows[k+7]=maxf(0,tt.release_time()-w.clock_seconds()) if tt.at_stop else 0.0
-			var calls:=Prediction.remaining_calls(w,other,at,frames,limit)
-			places.append_array(calls.places);adds.append_array(calls.adds)
-		offsets.append(places.size());k+=8
-	w._core.set_arrivals(rows,offsets,places,adds,frame)
-	return {count=trains.size()}
-
-static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) -> Dictionary:
+static func conflict(w: RailWorld,t: Train,st: Dictionary) -> Dictionary:
 	if st.is_empty() or st.through_halt:return {}
 	if departure_committed(w,t):return {}
 	if w.dispatcher().future_clearances.controls_order(t.id):return {}
@@ -84,32 +52,10 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 	var best:={}
 	var best_eta:=INF
 	var waited:=ready_wait(w,t,st.code)
-	# Fast path (RailWorld.native_core): this train's forecast plan is looked up
-	# once for the whole pass instead of once per other train. Nothing in the
-	# loop changes the railway, so the plan is the same each time; it is still
-	# looked up at the moment the script path first would, or never.
-	var predictive=w.dispatcher().predictive
-	var fast: bool=RailWorld.native_core and predictive.enabled and not _script_only
-	var planned:={};var planned_known:=false
-	# Fast path: every other train's estimate to this station and its position
-	# seen from here come from the mirror in one call (see arrival_table).
-	var batch:=PackedFloat64Array()
-	var count: int=table.get("count",0)
-	if count>0 and not _script_only and count==w.active_trains().size():batch=w._core.arrivals(st.s,at)
-	var i:=-1
 	for other: Train in w.active_trains():
-		i+=1
 		if other==t or other.service_complete:continue
-		var other_at: float
-		var other_eta: float
-		if batch.is_empty():
-			other_at=Frames.seen(frames,chainage(w,other),at)
-			other_eta=eta(w,other,st.s)
-		else:
-			other_eta=batch[i];other_at=batch[count+i]
-			if RailWorld.verify_native and (other_at!=Frames.seen(frames,chainage(w,other),at) or other_eta!=eta(w,other,st.s)):
-				RailWorld.native_mismatches+=1
-				push_error("Fast path differs from the script: arrival table for %s seen by %s" % [other.id,t.id])
+		var other_at:=Frames.seen(frames,chainage(w,other),at)
+		var other_eta:=eta(w,other,st.s)
 		if other_eta>best_eta:continue
 		var opposing: bool=other.path[0].dir!=direction
 		if opposing:
@@ -125,15 +71,7 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 			if (other_at-st_at)*direction<500:continue # already in/past this station
 		var window:=LOOKAHEAD_SECONDS
 		if not opposing:
-			var forecast: int=-1
-			if fast:
-				if not planned_known:
-					planned=predictive.plan(w,t);planned_known=true
-				forecast=predictive.choice_from(planned,other,st)
-				if RailWorld.verify_native and forecast!=predictive.choice(w,t,other,st):
-					RailWorld.native_mismatches+=1
-					push_error("Fast path differs from the script: forecast choice for %s against %s" % [t.id,other.id])
-			elif predictive.enabled:forecast=predictive.choice(w,t,other,st)
+			var forecast: int=w.dispatcher().predictive.choice(w,t,other,st) if w.dispatcher().predictive.enabled else -1
 			if forecast==0:continue
 			# Each category has its own budget for successive optional passes at
 			# one station: passengers are sidelined far longer than a superfast.
@@ -149,13 +87,6 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 			if forecast<0 and other.max_speed<=t.max_speed and not (t.timetable!=null and t.timetable.at_stop):continue
 		best={other=other.id,station=st.code,chainage=st.s,kind="crossing" if opposing else "overtake",direction=direction,created=w.time,window=window}
 		best_eta=other_eta
-	if RailWorld.verify_native and not _script_only and (fast or not batch.is_empty()):
-		_script_only=true
-		var scripted:=conflict(w,t,st)
-		_script_only=false
-		if scripted!=best:
-			RailWorld.native_mismatches+=1
-			push_error("Fast path differs from the script: conflict for %s at %s" % [t.id,st.code])
 	return best
 
 static func next_loop(w: RailWorld,st: Dictionary,direction: int) -> Dictionary:
@@ -222,13 +153,10 @@ static func update(w: RailWorld) -> void:
 				if w.dispatch_history.size()>128:w.dispatch_history.pop_front()
 			w.dispatch_holds.erase(id)
 	# A newly approaching express can also overtake a service already dwelling.
-	var table:={}
 	for t: Train in w.active_trains():
 		if t.service_complete or w.dispatch_holds.has(t.id) or t.timetable==null or not t.timetable.at_stop:continue
 		var st:=station(w,t.path[0].edge)
-		# No train moves during this pass, so one table serves every station.
-		if table.is_empty() and w.native_live() and not st.is_empty() and not st.through_halt:table=arrival_table(w)
-		var decision:=conflict(w,t,st,table)
+		var decision:=conflict(w,t,st)
 		if decision.is_empty() or decision.kind!="overtake":continue
 		if st.platform_tracks.size()<3 and not _single_both(w,st):continue
 		# A free opposite-line road is not necessarily reachable from this approach.

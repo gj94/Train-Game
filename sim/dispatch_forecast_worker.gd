@@ -30,10 +30,7 @@ class Job extends RefCounted:
 		return {clock=frame.clock,time=frame.time,generation=frame.get("generation",0),plans=plans,inputs=frame.trains,
 			occupied=frame.occupied,claims=frame.claims,worker_threads=threads,cpu_usec=cpu,wall_usec=Time.get_ticks_usec()-began}
 
-func _init(topology: Dictionary) -> void:
-	_topology=topology.duplicate(true)
-	# One native forecast for every solver made from this copy (native core only).
-	preload("res://sim/dispatch_forecast.gd").prepare_native(_topology)
+func _init(topology: Dictionary) -> void:_topology=topology.duplicate(true)
 
 func submit(frame: Dictionary,threads: int=2) -> bool:
 	if _group>=0 or frame.trains.is_empty():return false

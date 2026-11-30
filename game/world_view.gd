@@ -239,12 +239,6 @@ func _build_environment() -> void:
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
 	sun.directional_shadow_max_distance = 300.0
 	sun.directional_shadow_blend_splits = true
-	# No shadow "pancake". The engine's default (20) flattens casters that lie between
-	# the light and each shadow split to gain depth resolution, and with a low sun that
-	# let sunlight through large objects: a tunnel's floor glowed orange at 17:45 under
-	# 10 m of hill and its lining, exactly as with shadows switched off (1 December 2026,
-	# pictures in art/ui/tunnel-light). At 0 the tunnel is dark at every hour.
-	sun.directional_shadow_pancake_size = 0.0
 	sun.rotation_degrees = Vector3(-32, -42, 0)
 	sun.name="Sunlight"
 	root.add_child(sun)

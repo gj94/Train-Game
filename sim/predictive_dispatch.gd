@@ -42,9 +42,7 @@ func update(w: RailWorld,engine) -> void:
 		if not valid(w,engine,plans[id]):plans.erase(id)
 	if w.time+0.000001<_next_refresh or _worker.busy():return
 	_next_refresh=w.time+REFRESH_SECONDS
-	# Fast path: the claims a plan was just checked against, in this same call,
-	# are the ones the forecast is given (the worker takes its own copy).
-	var began:=Time.get_ticks_usec();var frame:=InputData.frame(w,_road_owners if RailWorld.native_core and not _claims_dirty else null)
+	var began:=Time.get_ticks_usec();var frame:=InputData.frame(w)
 	frame.generation=_generation
 	metrics.capture_usec=Time.get_ticks_usec()-began
 	if asynchronous:_worker.submit(frame,worker_count)
@@ -176,13 +174,7 @@ static func _seen(w: RailWorld,x: float,from: float) -> float:
 
 func choice(w: RailWorld,t: Train,other: Train,st: Dictionary) -> int:
 	# -1 Classic fallback; 0 do not detain here; 1 planned pass here.
-	return choice_from(plan(w,t),other,st)
-
-## choice() for a plan already looked up. plan(w,t) checks the plan against the
-## whole railway each time (valid(): every active train), and a caller that asks
-## about many `other` trains in one pass, with nothing changing in between, gets
-## the same plan every time (priority_dispatch.conflict, fast path).
-func choice_from(p: Dictionary,other: Train,st: Dictionary) -> int:
+	var p:=plan(w,t)
 	if p.is_empty() or other.id not in p.get("participants",[p.other]):return -1
 	if p.get("action","pass")=="follow" and (p.chainage-st.s)*p.direction>=0:return 0
 	if st.code==p.station:return 1 if other.id==p.other else 0

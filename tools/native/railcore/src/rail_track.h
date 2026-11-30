@@ -24,9 +24,6 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include <cstdint>
-#include <map>
-#include <mutex>
-#include <utility>
 #include <vector>
 
 namespace godot {
@@ -69,10 +66,6 @@ class RailTrack : public RefCounted {
 
 	// --- dynamic ---
 	std::vector<uint8_t> signal_cleared, signal_owned, signal_cancel;
-	// Who owns each locked route and where it leads (signal index, -1 for a
-	// buffer or none): for dispatch_planner.approach_signals.
-	std::vector<String> signal_owner;
-	std::vector<int32_t> signal_destination;
 	std::vector<std::vector<RouteEntry>> signal_route;
 	std::vector<int32_t> routed, routed_slot;
 	std::vector<int32_t> occupant; // edge -> train index, -1 when free
@@ -96,13 +89,6 @@ class RailTrack : public RefCounted {
 	std::vector<std::vector<int32_t>> section_claims; // [section * 2 + (dir > 0)]
 	inline int64_t route_stamp(int32_t p_signal) const;
 
-	// sim/route_distances.gd: reverse shortest paths over directed track states
-	// (edge * 2 + (dir > 0)), by topology alone. One solve per stop, kept.
-	mutable bool stops_indexed = false;
-	mutable std::vector<int32_t> incoming_offsets, incoming_from;
-	mutable std::vector<double> incoming_length;
-	mutable std::mutex stop_mutex;
-	void index_stops() const;
 	int32_t edge_of(const String &p_edge) const;
 	inline bool point_reversed(int32_t p_point) const;
 	inline bool next(int32_t p_edge, int32_t p_dir, Step &r_step) const;
@@ -134,10 +120,6 @@ public:
 	// Listed signals RailWorld._release_routes has anything to do for, in order.
 	PackedInt32Array release_candidates() const;
 	void set_signal_flags(const String &p_id, bool p_cleared, bool p_owned);
-	void set_signal_link(const String &p_id, const String &p_owner, const String &p_destination);
-	// dispatch_planner.approach_signals: the chain of signals ahead of a train
-	// through clear automatic routes, as (signal index, distance) pairs.
-	PackedFloat64Array approach_signals(const String &p_edge, int p_dir, double p_head_s, double p_range, const String &p_train) const;
 	int64_t signal_stamp() const;
 	void rebuild_claims();
 	void set_sections(const PackedStringArray &p_names, const PackedInt32Array &p_edge_sections, const PackedInt32Array &p_automatic);
@@ -171,37 +153,12 @@ public:
 	int train_near_point(const String &p_train, const String &p_point) const;
 	// Active trains (indices, in order) inside the clearance zone of a point.
 	PackedInt32Array trains_near_point(const String &p_point) const;
-	// RouteDistances._solve and one lookup in its result.
-	PackedFloat64Array solve_stop(const String &p_block, int p_stop_dir, double p_stop_s) const;
-	double solved_entry(const PackedFloat64Array &p_solved, const String &p_edge, int p_dir) const;
 	double step_probe(const String &p_edge, int p_dir, double p_head_s, double p_distance, const String &p_train, bool p_geographic) const;
 
 	// Checks against the script state (test aid).
 	bool occupancy_matches(const Dictionary &p_occupancy, const Array &p_trains) const;
 	bool claims_match(const Dictionary &p_directions) const;
 	bool signals_match(const Dictionary &p_signals) const;
-
-	// Arrival estimates (DispatchPrediction.arrival_seconds) for every active
-	// train against one target, for priority_dispatch.conflict. `p_rows` holds
-	// eight values a train: its chainage as the estimate reads it, its chainage
-	// as conflict reads it, direction, length, speed, cruise speed, acceleration
-	// and the wait before it can leave (below zero: no timetable). `p_offsets`
-	// bounds each train's remaining calls in `p_places` / `p_adds`. `p_frame` is
-	// empty or the second line's base, length, north and south.
-	void set_arrivals(const PackedFloat64Array &p_rows, const PackedInt32Array &p_offsets, const PackedFloat64Array &p_places, const PackedFloat64Array &p_adds, const PackedFloat64Array &p_frame);
-	// For each train its estimate to `p_target`, then for each train its
-	// chainage as seen from `p_from` (LineFrames.seen).
-	PackedFloat64Array arrivals(double p_target, double p_from) const;
-	// DispatchForecastInput.claims: the platform roads on the listed routes, in
-	// the order the script first meets them, each with the last listed signal
-	// (index) whose route holds it.
-	Dictionary platform_claims() const;
-
-private:
-	mutable std::vector<uint8_t> edge_platform; // 0 unknown, 1 no, 2 a platform road
-	PackedFloat64Array arrival_rows, arrival_places, arrival_adds, arrival_frame;
-	PackedInt32Array arrival_offsets;
-	double frame_seen(double p_x, double p_from) const;
 };
 
 } // namespace godot

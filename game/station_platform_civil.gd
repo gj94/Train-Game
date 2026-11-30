@@ -52,40 +52,6 @@ static func ramp(batch,geo,graph: TrackGraph,road: String,s: float,direction: fl
 	var last: int=steps
 	batch.quad("concrete",Vector3(near[last].x,ground[last],near[last].z),Vector3(far[last].x,ground[last],far[last].z),far[last],near[last],graph.tangent(road,s_low,1)*direction)
 
-## Platform shelters of one drawn face (station_platform_bands.faces): a row of
-## columns every 12 m down the face's middle. An island gets ONE wider canopy on
-## its midline, drawn by its primary face; strips too narrow to use get none.
-static func shelters(batch,graph: TrackGraph,station: Dictionary,face: Dictionary,origin: Vector3) -> void:
-	var Bands:=preload("res://game/station_platform_bands.gd")
-	if not Bands.usable(face) or (face.island and not face.primary):return
-	var road: String=face.edge
-	var side: float=face.platform_side
-	var width: float=face.platform_width
-	var length: float=graph.edges[road].length
-	var shelter_half:=48.0 if station.get("through_halt",false) else 180.0
-	if station.code=="VRLR":shelter_half=0.0 # Exact authored open shelters.
-	var lateral:=2.02+(width if face.island else width*.5)
-	var roof:=width*2.0+1.0 if face.island else minf(4.8,width+1.0)
-	var reach:=roof*.5-.3 if face.island else 2.1
-	for s in range(ceili(length*.5-shelter_half),floori(length*.5+shelter_half),12):
-		if near_bridge(graph,station,road,s,-10,22):continue
-		var p:=graph.position_relative(road,s,origin)
-		var f:=graph.tangent(road,s,1)
-		var right:=f.cross(Vector3.UP)
-		var centre: Vector3=p+right*side*lateral
-		var basis:=Basis.looking_at(f)
-		batch.box("metal",centre+Vector3.UP*3.8,Vector3(.16,5.15,.16),Color.WHITE,basis)
-		batch.box("roof",centre+Vector3.UP*6.35,Vector3(roof,.10,12.25),Color.WHITE,basis)
-		batch.beam("metal",centre+Vector3.UP*5.1,centre+right*reach+Vector3.UP*6.27,.07)
-		batch.beam("metal",centre+Vector3.UP*5.1,centre-right*reach+Vector3.UP*6.27,.07)
-		var purlins:=maxi(2,roundi(roof/1.2))
-		for i in purlins:
-			var off:=lerpf(-roof*.5+.4,roof*.5-.4,float(i)/(purlins-1))
-			batch.beam("metal",centre+right*off-f*6+Vector3.UP*6.24,centre+right*off+f*6+Vector3.UP*6.24,.045)
-		if posmod(s,36)<12:
-			batch.box("metal",centre+Vector3.UP*1.85,Vector3(2.1,.09,.48),Color.WHITE,basis)
-			for x in [-.8,.8]: batch.box("metal",centre+right*x+Vector3.UP*1.54,Vector3(.07,.50,.38),Color.WHITE,basis)
-
 static func perimeter(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3) -> void:
 	preload("res://game/station_platform_boundary.gd").draw(batch,geo,world,station,origin)
 
@@ -100,95 +66,19 @@ static func has_bridge(station: Dictionary) -> bool:
 		if not duplicate:offsets.append(offset)
 	return offsets.size()>1
 
-static var _bridge_plans:={}
-## The station footbridge crosses square to the first platform road on ONE line,
-## and every stairway lands where that line meets its own platform (on a curve
-## the roads' own "middle + 60 m" points lie up to 108 m apart along the track).
-## The line is moved, from that road's middle + 60 m, to the nearest place where
-## every stair still lands on its platform. Islands get one stair, on the
-## midline. Shared with everything that keeps clear of the stairs.
-## {p, f, r: on the line (world coordinates); landings: {edge: {s, dir, lateral}}}
-static func bridge_plan(graph,station: Dictionary) -> Dictionary:
-	var key:=str(graph.get_instance_id())+"/"+str(station.get("code",""))
-	if _bridge_plans.has(key):return _bridge_plans[key]
-	var plan:={}
-	if has_bridge(station):plan=_plan_bridge(graph,station)
-	_bridge_plans[key]=plan
-	return plan
-
-static func _plan_bridge(graph,station: Dictionary) -> Dictionary:
-	var Bands:=preload("res://game/station_platform_bands.gd")
-	var faces:=Bands.faces(station).filter(func(face):return face.platform_width>=2.6 or (face.island and face.platform_width*2.0>=2.6))
-	var road: String=station.platform_tracks[0]
-	var length: float=graph.edges[road].length
-	var best:={}
-	for k in 61:
-		# 60, 64, 56, 68, 52 ... metres past the middle: nearest valid first.
-		var shift:=60.0+(4.0*ceilf(k*.5))*(1.0 if k%2==1 else -1.0)
-		var s_ref:=length*.5+shift
-		var p: Vector3=graph.position(road,s_ref)
-		var f: Vector3=graph.tangent(road,s_ref,1);f=Vector3(f.x,0,f.z).normalized()
-		var landings:={};var valid:=true
-		for face: Dictionary in faces:
-			if face.island and not face.primary:continue
-			var s:=Bands.closest_s(graph,face.edge,p)
-			var own: Vector3=graph.tangent(face.edge,s,1)
-			var dir:=1.0 if own.dot(f)>=0 else -1.0
-			var span:=_span(graph,face.edge)
-			# The stair runs 1.6-12.9 m along the track from the landing.
-			var lo:=s+dir*-2.0;var hi:=s+dir*14.0
-			if minf(lo,hi)<span.x+4 or maxf(lo,hi)>span.y-4:valid=false;break
-			var lateral: float=2.02+face.platform_width*(1.0 if face.island else .5)
-			landings[face.edge+"/"+str(int(face.platform_side))]={edge=face.edge,s=s,dir=dir,lateral=lateral,side=face.platform_side}
-		if valid:
-			if landings.size()<2:return {}
-			best={p=p,f=f,r=f.cross(Vector3.UP),landings=landings,windows={}}
-			break
-	return best
-
-static func _span(graph,road: String) -> Vector2:
-	var midpoint: float=graph.edges[road].length*.5
-	var half:=maxf(0,minf(320,midpoint-200))
-	return Vector2(midpoint-half,midpoint+half)
-
-## True when s on `road` lies in the window (from..to metres along the stair's
-## run, measured from its landing) that the stairs of the footbridge occupy.
-static func near_bridge(graph,station: Dictionary,road: String,s: float,from: float,to: float) -> bool:
-	var plan:=bridge_plan(graph,station)
-	if plan.is_empty():return false
-	if not plan.windows.has(road):
-		# Landings on this road, or on its island partner mapped onto it: [s, dir].
-		var list:=[]
-		for landing in plan.landings.values():
-			if landing.edge!=road and not _island_partner_of(station,road,landing.edge):continue
-			var s0: float=landing.s
-			if landing.edge!=road:s0=preload("res://game/station_platform_bands.gd").closest_s(graph,road,graph.position(landing.edge,landing.s))
-			list.append([s0,float(landing.dir)])
-		plan.windows[road]=list
-	for window: Array in plan.windows[road]:
-		var along: float=(s-float(window[0]))*float(window[1])
-		if along>from and along<to:return true
-	return false
-
-static func _island_partner_of(station: Dictionary,road: String,other: String) -> bool:
-	for face in preload("res://game/station_platform_bands.gd").faces(station):
-		if face.edge==road and face.island and face.partner==other:return true
-	return false
-
 static func bridge(batch,world: RailWorld,station: Dictionary,origin: Vector3) -> void:
-	var plan:=bridge_plan(world.graph,station)
-	if plan.is_empty():return
-	var f: Vector3=plan.f
-	var r: Vector3=plan.r
-	var line_p: Vector3=plan.p-origin
+	var faces: Array=preload("res://sim/platform_faces.gd").entries(station)
+	if not has_bridge(station):return
+	var road: String=station.platform_tracks[0]
+	var mid: float=world.graph.edges[road].length*.5+60
+	var p:=world.graph.position_relative(road,mid,origin)
+	var f:=world.graph.tangent(road,mid,1);f=Vector3(f.x,0,f.z).normalized()
+	var r:=f.cross(Vector3.UP)
 	var landings: Array[Vector3]=[]
-	for landing in plan.landings.values():
-		var at:=world.graph.position_relative(landing.edge,landing.s,origin)
-		var own:=world.graph.tangent(landing.edge,landing.s,1).cross(Vector3.UP)
-		at+=own*float(landing.side)*float(landing.lateral)
-		# Onto the crossing line itself, so the deck meets every stair square.
-		var across:=(at-line_p).dot(r)
-		at=Vector3(line_p.x,at.y,line_p.z)+r*across
+	for face in faces:
+		if face.platform_width<2.6:continue
+		var at:=world.graph.position_relative(face.edge,world.graph.edges[face.edge].length*.5+60,origin)
+		at+=r*face.platform_side*(2.02+face.platform_width*.5)
 		var duplicate:=false
 		for previous in landings:
 			if absf((at-previous).dot(r))<2.0:duplicate=true
