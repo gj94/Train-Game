@@ -66,6 +66,13 @@ func test_overtakes_day_is_available_and_every_vande_bharat_runs_the_whole_line(
 	var vb: Array=pack.services.filter(func(s):return s.journey.category=="vb")
 	if vb.size()!=12:return "Expected six Vande Bharat pairs"
 	if pack.services.any(func(s):return s.get("speed_limit_kmh",0)!=(130 if s.journey.category=="vb" else 110)):return "Booked speeds: Vande Bharat 130, others 110"
+	# Since R73 a Vande Bharat named for Kozhikode, Shoranur or Thrissur starts or ends
+	# there; every other end of a Vande Bharat working is beyond the railway.
+	var inside:=["Kozhikode","Shoranur Junction","Thrissur"]
 	for s in vb:
-		if s.stock!="vb16" or s.stops[0].get("boundary","")!="entry" or s.stops[-1].get("boundary","")!="exit":return s.id+" does not run boundary to boundary"
+		var enters: bool=s.stops[0].get("boundary","")=="entry"
+		var leaves: bool=s.stops[-1].get("boundary","")=="exit"
+		if s.stock!="vb16":return s.id+" is not a 16-car Vande Bharat"
+		if not (enters or s.stops[0].name in inside) or not (leaves or s.stops[-1].name in inside):return s.id+" starts or ends short of a boundary or northern terminal"
+		if not enters and not leaves:return s.id+" never crosses an edge of the railway"
 	return true

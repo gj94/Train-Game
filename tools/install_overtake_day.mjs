@@ -40,9 +40,14 @@ export function assertCompleteDay(report,pack,packSha,delay){
   }
   const vb=pack.services.filter(s=>s.journey.category==='vb');
   assert.ok(vb.length>=8,'Expected eight Vande Bharat workings');
+  // Since R73 a Vande Bharat named for Kozhikode, Shoranur or Thrissur starts or ends
+  // there; every other end of a Vande Bharat working is beyond the railway.
+  const inside=['Kozhikode','Shoranur Junction','Thrissur'];
   for(const s of vb){
-    assert.equal(s.stops[0].boundary,'entry',s.id+' must enter from beyond the railway');
-    assert.equal(s.stops.at(-1).boundary,'exit',s.id+' must leave beyond the railway');
+    const enters=s.stops[0].boundary==='entry',leaves=s.stops.at(-1).boundary==='exit';
+    assert.ok(enters||inside.includes(s.stops[0].name),s.id+' must enter from beyond the railway or start at a northern terminal');
+    assert.ok(leaves||inside.includes(s.stops.at(-1).name),s.id+' must leave beyond the railway or end at a northern terminal');
+    assert.ok(enters||leaves,s.id+' must cross at least one edge of the railway');
     assert.equal(s.stock,'vb16',s.id+' must be a 16-car Vande Bharat');
   }
   return {services:ids.length,maximum_wait:a.maximum_wait};

@@ -1,3 +1,52 @@
+## 30 November 2026 - R73: the line to Kozhikode; simulation speed work
+- **Built:** Ernakulam–Thrissur–Shoranur–Kozhikode, 192 km, 34 stations, double line, on the
+  coast chainage below zero (`docs/kozhikode-line.md`). Kozhikode is `w.stations[0]`;
+  `Kerala.north_line = false` still builds the R72 map exactly (signature test).
+- **Terrain and scenery** from four more SRTM tiles (download approved 30 Nov) and the same
+  OSM extract: 302 elevation and 3,081 scenery tiles in `data/routes/kerala_north`.
+- **Day:** 256 services (the save format's limit). Every R72 train keeps its times at and
+  south of Ernakulam; 52 gain a northern leg, 38 are new.
+- **Full-day runs:** normal and K1 +10 min runs, 256 of 256 each, zero safety events. Longest waits 39 min (L072 at Thiruvizha, on the coast single line) and 25 min; 249 real overtakes at 46 places. Both runs matched the earlier trial runs at every ten-minute mark.
+- **What went wrong on the way:** a trial crawled at 07:10 because a train ending at Shoranur
+  searched every stabling road on the map each step (stabling added at Kozhikode, Shoranur,
+  Thrissur; the search retries every 30 s, own station first). The first link out of
+  Ernakulam cut the mapped curve. The north had no curve speed limits until they were added.
+- **Route index kept between steps** (`sim/rail_world.gd`): identical world state, mean
+  step 13–29% lower on two lines. In R73.
+- **Checkpoints proved after the run** (`--defer-verify`, `tools/verify-checkpoints.mjs`):
+  the restore proof was 7 of each checkpoint's 9 seconds, 607 times a day (351 time states,
+  256 departures). Proved afterwards in 11 minutes on 16 processes.
+- **Benchmark rebuilt around the shipped day** (user request): `--benchmark` restores the
+  256-service day at 08:00, rides the fastest train, visits Ernakulam, Shoranur, Kozhikode
+  and Kottayam, then measures x8 and x16. The old 32-service route sequence, the five-train
+  stages, `-CrowdedOnly`, `-RenderCosts` and `game/render_cost_benchmark.gd` are removed.
+- **Installer rule changed:** a Vande Bharat may start or end at Kozhikode, Shoranur or
+  Thrissur (three do); every other end is still beyond the railway.
+- **Fast-forward and native code explored** (`perf/fast-forward`): `RailWorld.max_slice`,
+  `--slice=` in the audit tool, `tools/benchmark_fast_forward.gd`; a C++ GDExtension
+  prototype (`tools/native/railcore`): x43 on a shortest-path solve, x2.9 over script
+  objects. Standing trains are only 5-8% of simulation time, so "sleeping" them is not
+  worth doing.
+- **Speed prototypes, not in R73** (`perf/sim-speed` on R72 code, `perf/kozhikode-speed`):
+  1. Route distances: every solved target kept, packed solver, a depot search solved
+     together on the worker pool. Worst step 331–400 ms → 75–107 ms.
+  2. Dispatcher cycle spread over about ten slices. Steps over 50 ms 59–71 → 1–2 in six
+     simulated minutes; 99th percentile halved.
+  3. Passenger exchange indexed by door lane: identical state, mean 7–8% lower.
+  4. AI driver decision window 0.2 s of simulated time at any slice size: identical at the
+     audits' 0.05 s slices, mean 14% lower at 1/60 s.
+  Items 1 and 2 change results in their last decimals and need a full-day replay: their trial days were still running when R73 shipped (see the next entry or `docs/builds.md`).
+- **Measured and dropped:** the multicore lookahead (no gain with 4 or 8 workers), a
+  road-to-station lookup table (no gain).
+- **Still slow:** a single train's route search at a big station (up to 10 ms), the
+  hold-planning stage (5–6 ms in one slice). The mean is spread across per-train script
+  work: driving 38%, passengers and depots 17%, movement 16%, dispatcher 14%, route
+  release 10%.
+- **Not built:** Shoranur's Palakkad and Nilambur lines and B-cabin chord, the Guruvayur
+  branch, the chord from the Kottayam line to Ernakulam Town, station buildings on the new
+  line. Diesel sound and a timetabled EMU are still open from R72.
+- **Playtest R73:** `docs/r73-release-notes.md` → What to test.
+
 ## 30 November 2026 - R72: the gj94 passenger stock, a dispatcher standstill fixed
 - **Stock:** 18 vehicles from gj94/Amrit-Bharat `6d8c599` as 16 families (Tejas, Humsafar,
   Garib Rath, Antyodaya, Double Decker, MEMU, DEMU, EMU; WAP-4/5, WDM-3A/3D, WDP-4/4B/4D on

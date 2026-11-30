@@ -66,6 +66,12 @@ See [the first target-PC analysis](benchmark-2026-10-10.md) for results and
 limitations, including the non-4K size of the run labelled 4K, train-creation
 stalls and the cache profile's RTX 4080-only rule.
 
+**Removed in R73:** the route sequence over a separate 32-service scenario (cab, Kumbalam,
+Nagercoil), the five-train stages and the `-CrowdedOnly` and `-RenderCosts` switches. The
+paragraphs below, and the dated benchmark notes they link to, describe the benchmark as it
+was up to R72; their figures are not comparable with the day run. The five-train fixture
+itself (`game/traffic_benchmark.gd`) remains for the developer check tools.
+
 The new scenery/performance build adds a reproducible five-train stress fixture:
 WAP-7 + ICF passenger, WAP-7 + LHB express, another ICF rake, VB8 and VB16 on
 separate ERS roads. **91 vehicles and 5,580 onboard passengers** remain resident.
@@ -88,13 +94,7 @@ Passenger meshes are observer-local: at most 140 seated and 80 platform/moving
 actors, not one mesh for every simulated passenger. Pilot view skips the seated
 population entirely. Counts for both groups appear in each stress-case JSON.
 
-To run only the crowded fixture on the other PC after updating:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Benchmark.ps1 -CrowdedOnly -Resolution 1440p
-```
-
-The ordinary launcher runs it automatically after the existing route sequence.
+Until R72 the launcher ran it automatically after the route sequence.
 Each case records the actual captured pixel dimensions. Keep the game focused;
 do not infer native 4K from a requested resolution alone.
 
@@ -114,9 +114,7 @@ five-train comparison, moving-phase results and remaining loading hitches.
 
 ## Run on the target PC
 
-Use **Update & Play v2** to install the current build before benchmarking. R24
-includes the crowded fixture and its `-CrowdedOnly` switch; the original R23
-launcher does not support that switch.
+Use the current build's own `Benchmark.ps1`: R73's measures the shipped operating day.
 
 **Historical R23 launcher fix:** if you downloaded the original R23 game ZIP, also download
 `TrainGame-Benchmark-Fix-1.zip` from the LAN page and extract its contents beside
@@ -154,6 +152,14 @@ For a shorter first run, open PowerShell in the extracted folder:
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Benchmark.ps1 -Resolution 1440p
 ```
+
+Since R73 the benchmark runs **inside the shipped operating day** and nothing else. It
+restores the 256-service day at 08:00 with the dispatcher live, rides the fastest running
+service for a minute, visits Ernakulam Junction, Shoranur, Kozhikode and Kottayam (a still
+view and 20 live seconds each), then asks for ×8 and ×16 and records the rate actually
+achieved. SUMMARY.txt starts with what each run really rendered (`RESOLUTION OK` or
+`RESOLUTION MISMATCH`) and gives the simulation time and over-budget frame counts for every
+view. `-DayClock 18:00` picks another prepared time.
 
 Options: `-Resolution 4K`, `-Passes 2` for repeatability, and
 `-RenderThread separate` for a separately labelled experimental renderer-thread
@@ -276,15 +282,5 @@ The existing five-train benchmark records camera height, far clip and requested
 chunk kinds alongside frame timings. Its overview now uses a 55 m offset;
 older 95 m overview captures are not directly comparable.
 
-Source profiling can additionally isolate render costs with
-`--benchmark --benchmark-traffic-only --benchmark-diagnose --benchmark-render-costs`.
-This holds the five-train overview still and removes one geometry group or
-effect at a time, restoring it before the next capture. Compare median GPU
-milliseconds with the starting/ending baselines. Savings overlap and must not
-be added: hiding an object also changes its shadows, occlusion and lighting.
-Station-asset contents are grouped together; the source-triangle inventory is
-only a geometry estimate, not a substitute for GPU timing.
-
-On the playing PC, run `powershell -NoProfile -ExecutionPolicy Bypass -File
-.\Benchmark.ps1 -CrowdedOnly -RenderCosts -Resolution 1440p` from the game
-folder. The returned ZIP includes GPU timings and the category screenshots.
+The render-cost breakdown (`--benchmark-render-costs`, one geometry group or effect removed
+at a time over the five-train overview) was removed with the old benchmark in R73.

@@ -93,6 +93,11 @@ func _ready() -> void:
 	if benchmark:
 		get_tree().set_meta("traffic_seed",0)
 		get_tree().set_meta("benchmark",true)
+		# The benchmark measures inside the shipped operating day.
+		var day_start: Dictionary=preload("res://game/performance_benchmark.gd").prepared_day_start()
+		if not day_start.is_empty():
+			get_tree().set_meta("prepared_start",day_start)
+			get_tree().set_meta("benchmark_day",true)
 	if "--script" not in OS.get_cmdline_args() and not benchmark:
 		display_options.restore()
 		graphics_options.restore()
@@ -163,8 +168,8 @@ func _ready() -> void:
 	elif not authored_pack.is_empty():
 		pass
 	elif geographic_drive:
-		# Keep the established graphics benchmark and historical source fixtures comparable.
-		world = Kerala.build_traffic(not benchmark and not get_tree().get_meta("legacy_kerala_traffic",false))
+		# Historical source fixtures keep the original built-in traffic.
+		world = Kerala.build_traffic(not get_tree().get_meta("legacy_kerala_traffic",false))
 		traffic_drive = true
 		imported_fleet = ""
 		wap7_drive = false

@@ -5,9 +5,8 @@ param(
     [string]$Executable='',
     [string]$ProjectPath='',
     [switch]$Quick,
-    [switch]$CrowdedOnly,
-    [switch]$RenderCosts,
     [switch]$SavedGraphics,
+    [ValidatePattern('^\d\d:\d\d$')][string]$DayClock='08:00',
     [switch]$SkipHardware,
     [ValidateSet('','inventory','counters')][string]$Collector='',
     [string]$CollectorFolder='',
@@ -129,8 +128,7 @@ function Read-Inventory {
         passes=$Passes
         render_thread=$RenderThread
         quick_validation=[bool]$Quick
-        crowded_only=[bool]$CrowdedOnly
-        render_costs=[bool]$RenderCosts
+        operating_day=$DayClock
         saved_graphics=[bool]$SavedGraphics
         telemetry_interval_seconds=1
         cpu_temperature='Unavailable through standard Windows counters; not estimated.'
@@ -203,9 +201,9 @@ try {
                 $arguments+=@('--path',('"'+$resolvedProject+'"'))
             }
             $arguments+=@('--','--benchmark',('"--benchmark-output='+$output.Replace('\','/')+'"'))
+            # The benchmark runs inside the shipped operating day from this prepared time.
+            $arguments+="--benchmark-day=$DayClock"
             if ($Quick) { $arguments+='--benchmark-quick' }
-            if ($CrowdedOnly) { $arguments+='--benchmark-traffic-only' }
-            if ($RenderCosts) { $arguments+='--benchmark-render-costs' }
             if ($SavedGraphics) { $arguments+='--benchmark-saved-graphics' }
             Write-BenchmarkStatus "Running $label. Leave the game focused; it controls the cameras and exits automatically."
             # This is the visible game under test. Helpers remain hidden; keeping
@@ -298,6 +296,15 @@ try {
     $summary=[Collections.Generic.List[string]]::new()
     $summary.Add("Train Game benchmark - $stamp")
     $summary.Add("All runs completed without detected errors: $allPassed")
+    foreach ($entry in $results) {
+        $requested=$sizes[$entry.run.Split('-')[0]]
+        $shot=$entry.report.cases | Where-Object { $_.captured_pixels } | Select-Object -First 1
+        if ($shot) {
+            $rendered=('{0}x{1}' -f $shot.captured_pixels[0],$shot.captured_pixels[1])
+            if ($rendered -eq $requested) { $summary.Add("RESOLUTION OK: $($entry.run) rendered $rendered") }
+            else { $summary.Add("RESOLUTION MISMATCH: $($entry.run) rendered $rendered, not the requested $requested. Its figures are for $rendered.") }
+        }
+    }
     $summary.Add('Frame percentiles are milliseconds; lower is better. 60 FPS = 16.67 ms; 120 FPS = 8.33 ms.')
     $summary.Add('NVIDIA memory is whole-GPU use. Engine GPU allocations are game-side estimates, not a VRAM residency guarantee.')
     $summary.Add('Static engine RAM is unavailable in release builds; use process working/private RAM in system-telemetry.jsonl.')
@@ -305,8 +312,18 @@ try {
     foreach ($entry in $results) {
         $summary.Add("")
         $summary.Add($entry.run+' - '+$entry.report.adapter)
+        if ($entry.report.operating_day) {
+            $day=$entry.report.operating_day
+            $summary.Add(('Operating day at {0}: {1} services, {2} trains running, observer {3} ({4})' -f $day.clock,$day.services,$day.active_trains,$day.observer,$day.observer_service))
+        }
         foreach ($case in $entry.report.cases) {
             $m=$case.metrics
+            if ($case.view -notlike 'loading_*') {
+                $summary.Add(('{0,-25} simulation median {1,6:N2}  p99 {2,6:N2}  max {3,7:N2} ms; frames over 16.7 ms: {4} of {5}; over 33.3 ms: {6}' -f $case.view,$m.simulation_ms.median,$m.simulation_ms.p99,$m.simulation_ms.maximum,$m.frame_ms.over_16_7,$case.frames,$m.frame_ms.over_33_3))
+            }
+            if ($case.fast_forward) {
+                $summary.Add(('{0,-25} fast-forward requested x{1}, achieved x{2:N1} with {3} trains running' -f $case.view,$case.fast_forward.requested,$case.fast_forward.achieved,$case.fast_forward.active_trains))
+            }
             $summary.Add(('{0,-25} median {1,7:N2}  p95 {2,7:N2}  p99 {3,7:N2}  max {4,8:N2}  GPU {5,7:N2}  VRAM peak {6:N2} GiB  loading {7}' -f $case.view,$m.frame_ms.median,$m.frame_ms.p95,$m.frame_ms.p99,$m.frame_ms.maximum,$m.gpu_ms.median,($m.gpu_bytes.maximum/1GB),$case.loading_frames))
         }
     }

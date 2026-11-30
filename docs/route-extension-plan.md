@@ -12,7 +12,7 @@ is the combined plan; this file is how we execute it.
 | M2 Kottayam geometry and scenery | **Done.** 112.8 km, 17 stations, 37 bridges, 1,780 scenery tiles |
 | M3 playable | **Done** |
 | M4 day re-authored on both lines | **Done** for R71: 218 services, 65 on the Kottayam line |
-| M5 North (Kozhikode) | **Track, stations, day and tests done** on `route/kozhikode`; **scenery blocked** on four SRTM tiles. See `docs/kozhikode-line.md` |
+| M5 North (Kozhikode) | **Done** for R73: 192 km, 34 stations, terrain and scenery, a 256-service day. See `docs/kozhikode-line.md` |
 | M6 Palakkad Gap, M7 polish | Not started |
 
 M5 differs from the plan in three ways:

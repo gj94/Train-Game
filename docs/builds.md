@@ -1,3 +1,19 @@
+## R73 — The line to Kozhikode, 256-service day (local, 30 November 2026)
+
+BUILDSUMMARY
+
+- **Day replayed in full:** normal and K1 +10 min runs, 256 of 256 each, zero safety events. Longest waits 39 min (L072 at Thiruvizha, on the coast single line) and 25 min; 249 real overtakes at 46 places. Both runs matched the earlier trial runs at every ten-minute mark.
+- **New in the package:** `data/routes/kerala_north` (302 elevation and 3,081 scenery tiles),
+  `data/routes/kerala_coast/lines/kozhikode.json`; the map-data licence note covers them;
+  `guides/kozhikode-line.md`.
+- **Saved states proved after the run, not inside it** (`--defer-verify`, then
+  `tools/verify-checkpoints.mjs`). The first 213 states were also written by an ordinary
+  run and were byte-identical.
+- The audits ran in a git worktree (`.local/wt-r72c`) and were installed into the main
+  checkout after the merge.
+
+Notes: `docs/r73-release-notes.md`.
+
 ## R72 — New passenger stock, dispatcher standstill fix (local, 30 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R72-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R72-Windows` (504 files, 4.4 GB, all 162 checksums verified; headless start clean). Built from f12929a0; parallel suite passed 1098; `-SkipTests`.

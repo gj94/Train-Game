@@ -71,7 +71,7 @@ tuning starting points, not measured frame-rate promises on that laptop.
 To benchmark your saved preferences, close the game and run from the build folder:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\Benchmark.ps1 -CrowdedOnly -SavedGraphics -Resolution 1440p
+powershell -NoProfile -ExecutionPolicy Bypass -File .\Benchmark.ps1 -SavedGraphics -Resolution 1440p
 ```
 
 Without `-SavedGraphics`, benchmarks use High for reproducibility. Both modes turn

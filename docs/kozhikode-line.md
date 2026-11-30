@@ -90,9 +90,9 @@ Ernakulam north of it ("73.3 km north of Ernakulam").
 - **Trains named for Kozhikode, Shoranur and Thrissur start and end there**
   (`NORTH_TERMINALS`); 30 trains run through the Kozhikode portal.
 - 256 services, none unresolved by the planner.
-- **Trial runs on flat track** (before the SRTM heights): normal and delayed both
-  completed 256 of 256 with zero safety events. The longest wait, 50 minutes, was on the
-  coast single line at Cherthala. Runs on the final heights are in progress.
+- **Full-day runs:** normal and K1 +10 min runs, 256 of 256 each, zero safety events. Longest waits 39 min (L072 at Thiruvizha, on the coast single line) and 25 min; 249 real overtakes at 46 places. Both runs matched the earlier trial runs at every ten-minute mark.
+- Earlier trial runs on flat track (before the SRTM heights) also completed 256 of 256
+  with zero events; their longest wait was 50 minutes at Cherthala.
 
 ## Simulation cost
 
@@ -104,8 +104,19 @@ One 1/60 s step, serial, machine otherwise quiet (i9-13980HX):
 | With Kozhikode | 1,465 | 2.3 ms, 16 trains | 4.7 ms, 50 | 4.8 ms, 46 |
 
 The 99th percentile is 8–23 ms on the Kozhikode map (5–21 ms on two lines). Building the
-railway takes 2.3–2.9 s. `reservation_index` costs 0.9–1.0 ms a step whatever the traffic
-(0.6–0.7 ms on two lines): it re-indexes every signalled route each step.
+railway takes 2.3–2.9 s. These figures are from before R73's route index change:
+`reservation_index` cost 0.9–1.0 ms a step whatever the traffic (0.6–0.7 ms on two lines)
+because it re-indexed every signalled route each step. R73 keeps the index until a route
+changes (`sim/rail_world.gd`, `tests/test_route_index.gd`): 0.01–0.03 ms on two lines.
+
+## Saved states of a prepared day
+
+A day has 544 saved states (a state every five minutes and one at each departure). On this
+map each costs about 2 s to capture and 7 s to prove (restore into a fresh railway, capture
+again, compare). `prepare_timetable_variant.gd --snapshots --defer-verify` writes them
+without the proof and marks the folder `verify-pending.json`;
+`node tools/verify-checkpoints.mjs <folder>` proves them afterwards in twelve processes and
+removes the mark. `install_overtake_day.mjs` refuses a marked folder.
 
 ## Pipeline
 

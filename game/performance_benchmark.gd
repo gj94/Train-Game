@@ -11,6 +11,40 @@ var _pipeline_monitors:=[]
 var _render_timing:=preload("res://game/render_telemetry.gd").new()
 const HEADER:="ticks_us,unix_time,phase,frame_ms,gpu_ms,render_cpu_ms,engine_process_ms,engine_physics_ms,game_main_ms,simulation_ms,train_ms,crowd_ms,world_ms,hud_ms,audio_control_ms,draw_calls,primitives,gpu_bytes,texture_bytes,buffer_bytes,static_memory_bytes,nodes,resources,active_workers,queued_jobs,activating_chunks,resident_chunks,warm_chunks,cache_hits,completed_jobs,loading,presented_trains,simulated_trains,simulation_time,train_speed_mps,camera_x,camera_y,camera_z,pipeline_compilations"
 
+## The benchmark runs inside the shipped operating day, from its prepared
+## five-minute state at 08:00 (`--benchmark-day=HH:MM` picks another): real
+## traffic, real dispatcher load, the whole map. Until R73 it measured a
+## separate 32-service scenario at two stations.
+static func day_clock() -> String:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--benchmark-day="):return arg.trim_prefix("--benchmark-day=")
+	return "08:00"
+
+## The prepared start for that run, or {} (also when the state cannot be loaded).
+static func prepared_day_start() -> Dictionary:
+	var text:=day_clock()
+	const Times:=preload("res://persistence/railway_times.gd")
+	var catalogue:=Times.catalogue()
+	if not catalogue.ok:
+		push_error("Benchmark day: "+str(catalogue.reason));return {}
+	var clock:=preload("res://sim/world_clock.gd").parse_time(text)
+	for row: Dictionary in catalogue.data.states:
+		if absf(row.clock-clock)>.5:continue
+		var restored:=Times.load_state(row)
+		if not restored.ok:
+			push_error("Benchmark day: "+str(restored.reason));return {}
+		var w: RailWorld=restored.world
+		# The observer rides the fastest running service: the same one every run.
+		var chosen:="";var fastest:=-1.0
+		for t: Train in Times.available(w):
+			if t.speed>fastest or (t.speed==fastest and t.id<chosen):
+				fastest=t.speed;chosen=t.id
+		if chosen.is_empty():
+			push_error("Benchmark day: no running service at "+text);return {}
+		return {world=w,service=chosen,mode="ride",timetable_id="overtakes_v2",passenger_start=false}
+	push_error("Benchmark day: no prepared state at "+text)
+	return {}
+
 func run(owner) -> void:
 	game=owner
 	for arg in OS.get_cmdline_user_args():
@@ -50,118 +84,56 @@ func run(owner) -> void:
 	game._set_paused(true);game.hud.show_modal("")
 	if not await _settle("startup"):return
 	report.ready_ms=Time.get_ticks_msec()
-	if OS.get_cmdline_user_args().has("--benchmark-traffic-only"):
-		await _crowded_traffic()
-		report.complete=not report.has("error");report.finished_ms=Time.get_ticks_msec()
-		_write();_csv.close();print("BENCHMARK_COMPLETE ",ProjectSettings.globalize_path(output))
-		get_tree().quit(0 if report.complete else 1);return
-	await _capture("cab_static",8)
-	game._passenger_preset(0)
-	if not await _settle("passenger"):return
-	await _capture("passenger_static",8)
-	game._pilot_camera();game.train.automatic=true;game._set_paused(false)
-	await _capture("live_traffic_cab",75)
-	game._set_paused(true)
-	var station: Dictionary=game.world.stations.filter(func(s):return s.code=="KUMM")[0]
-	game._visit_station(game.world.stations.find(station))
-	if not await _settle("kumbalam"):return
-	var placement:=preload("res://game/coastal_station_placement.gd")
-	var site:=placement.site(game.world,station,game.wv.coordinate_origin)
-	game.cam.pivot=site.position-site.right*18
-	game.cam.yaw=atan2(-site.right.x,-site.right.z)
-	game.cam.distance=75;game.cam.pitch=-.36;game.cam._blend=1
-	await _capture("station_wide",8)
-	site=placement.site(game.world,station,game.wv.coordinate_origin)
-	game.cam.pivot=site.position-site.right*18+Vector3.UP*3
-	game.cam.distance=42;game.cam.pitch=-.14;game.cam._blend=1
-	await _capture("station_close",8)
-	var start: Vector3=game.cam.pivot+game.wv.coordinate_origin
-	var direction: Vector3=site.forward.normalized()
-	game.cam.distance=100;game.cam.pitch=-.35;game.cam.follow=false
-	game._set_paused(false)
-	await _capture("stream_outbound",25,start,direction)
-	var end: Vector3=game.cam.pivot+game.wv.coordinate_origin
-	await _capture("stream_return",25,end,-direction)
-	game._set_paused(true)
-	if not await _settle("revisit"):return
-	await _capture("station_revisit",8)
-	station=game.world.stations.filter(func(s):return s.code=="NCJ")[0]
-	game._visit_station(game.world.stations.find(station))
-	if not await _settle("nagercoil"):return
-	game.cam.distance=180;game.cam.pitch=-.35;game.cam._blend=1
-	await _capture("nagercoil_landscape",8)
-	game._pilot_camera()
-	if not await _settle("cab_return"):return
-	await _capture("cab_return",8)
-	await _crowded_traffic()
+	await _operating_day()
 	report.complete=not report.has("error");report.finished_ms=Time.get_ticks_msec()
 	_write();_csv.close()
 	print("BENCHMARK_COMPLETE ",ProjectSettings.globalize_path(output))
 	# This runner belongs to game, so queue shutdown after all results are saved.
-	get_tree().quit()
+	get_tree().quit(0 if report.complete else 1)
 
-func _crowded_traffic() -> void:
-	var fixture:=preload("res://game/traffic_benchmark.gd").new()
-	report.traffic_fixture=fixture.setup(game)
-	if not await _settle("five_trains"):return
-	for mode in ["pilot","passenger","platform","overview"]:
-		fixture.set_view(mode)
-		if not await _settle("five_"+mode):return
-		for full in [true,false]:
-			preload("res://game/train_visibility.gd").benchmark_full_interiors=full
-			preload("res://game/track_detail.gd").set_reference(game.wv.root,full)
-			preload("res://game/building_impostors.gd").set_reference(game.wv.root,full)
-			preload("res://game/coastal_groundcover.gd").set_reference(game.wv.root,full)
-			if not full:game.graphics_options.apply_tree(game.wv.root)
-			for i in 45:await get_tree().process_frame
-			await _capture("five_trains_"+mode+("_full" if full else "_culled"),12)
-			var counts: Dictionary=fixture.counters()
-			report.cases[-1].traffic=counts
-			if counts.resident_trains!=5 or counts.simulated_passengers!=report.traffic_fixture.passengers:
-				report.error="Crowded fixture lost a train or passenger"
-			if mode=="pilot" and not full and counts.rendered_seated!=0:
-				report.error="Pilot view still renders seated passengers"
-			if mode=="passenger" and not full and counts.rendered_seated==0:
-				report.error="Passenger view lost its visible passengers"
-	preload("res://game/train_visibility.gd").benchmark_full_interiors=false
-	if "--benchmark-diagnose" in OS.get_cmdline_user_args():
-		await _diagnose_traffic(fixture)
-	if "--benchmark-render-costs" in OS.get_cmdline_user_args():
-		fixture.set_view("overview")
-		if not await _settle("render_costs"):return
-		await preload("res://game/render_cost_benchmark.gd").run(self)
-	await _live_crowded(fixture)
-
-func _live_crowded(fixture) -> void:
-	fixture.set_view("overview")
-	if not await _settle("five_live"):return
-	var before: Dictionary=fixture.begin_coasting()
-	await _capture("five_trains_live",12)
+## The shipped day: a cab stretch with every service running, the busiest
+## stations of the three lines, then fast-forward at x8 and x16 with the rate
+## actually achieved.
+func _operating_day() -> void:
+	if not get_tree().get_meta("benchmark_day",false):
+		report.error="The prepared operating day could not be loaded";return
+	report.operating_day={clock=day_clock(),services=game.world.trains.size(),active_trains=game.world.active_trains().size(),
+		observer=game.train.id,observer_service=game.train.service_name}
+	game._pilot_camera();game.train.automatic=true
+	await _capture("day_cab_static",8)
+	game._set_paused(false)
+	await _capture("day_live_cab",60)
 	game._set_paused(true)
-	var counts: Dictionary=fixture.counters()
-	counts["travelled_metres"]={}
-	for id in fixture.ids:
-		counts.travelled_metres[id]=game.world.trains[id].odometer-before[id]
-		if counts.travelled_metres[id]<=1.0:report.error="Crowded live train did not move: "+id
-	report.cases[-1].traffic=counts
-	report.formation_build_steps=game.traffic_presentation.builds.timings
-	if counts.resident_trains!=5:report.error="Crowded live fixture lost a train"
-
-func _diagnose_traffic(fixture) -> void:
-	fixture.set_view("overview")
-	report.source_geometry_inventory=preload("res://game/render_inventory.gd").collect(game.wv.root,game.cam)
-	var visibility:={}
-	for chunk in game.wv.loaded.values():
-		visibility[chunk.node]=chunk.node.visible
-		chunk.node.hide()
-	for i in 45:await get_tree().process_frame
-	await _capture("diagnostic_trains_only",8)
-	for node in visibility:
-		if is_instance_valid(node):node.visible=visibility[node]
-	for parent in game.traffic_presentation.roots.values():parent.hide()
-	for i in 45:await get_tree().process_frame
-	await _capture("diagnostic_world_only",8)
-	for parent in game.traffic_presentation.roots.values():parent.show()
+	var placement:=preload("res://game/coastal_station_placement.gd")
+	for code: String in ["ERS","SRR","CLT","KTYM"]:
+		var found: Array=game.world.stations.filter(func(s):return s.code==code)
+		if found.is_empty():continue
+		var station: Dictionary=found[0]
+		var label:="day_"+code.to_lower()
+		game._visit_station(game.world.stations.find(station))
+		if not await _settle(label):return
+		var site: Dictionary=placement.site(game.world,station,game.wv.coordinate_origin)
+		game.cam.pivot=site.position-site.right*18
+		game.cam.yaw=atan2(-site.right.x,-site.right.z)
+		game.cam.distance=75;game.cam.pitch=-.36;game.cam._blend=1
+		await _capture(label+"_wide",8)
+		report.cases[-1].presented_trains=game.train_views.size()
+		game._set_paused(false)
+		await _capture(label+"_live",20)
+		report.cases[-1].presented_trains=game.train_views.size()
+		game._set_paused(true)
+	game._pilot_camera()
+	if not await _settle("day_cab_return"):return
+	for rate: int in [8,16]:
+		game._set_time_scale(rate);game.hud.show_modal("");game._set_paused(false)
+		await _capture("day_fast_forward_x%d" % rate,20)
+		var case: Dictionary=report.cases[-1]
+		var wall: float=(case.last[0]-case.first[0])*.000001
+		var simulated: float=case.last[33]-case.first[33]
+		case.fast_forward={requested=rate,achieved=simulated/maxf(.001,wall),simulated_seconds=simulated,wall_seconds=wall,active_trains=game.world.active_trains().size()}
+		game._set_paused(true)
+	game._set_time_scale(1);game.hud.show_modal("")
+	_write()
 
 func _settle(label: String) -> bool:
 	var began:=Time.get_ticks_msec()
