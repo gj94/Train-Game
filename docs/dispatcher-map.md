@@ -1,4 +1,4 @@
-# The dispatcher's map in plan (R81)
+# The dispatcher's map in plan (R81, R82)
 
 The dispatcher desk and "Explore by time" open on a map: north up, the railway on its
 surveyed alignment. The straightened track diagram is still there, one button away
@@ -38,7 +38,10 @@ the centre line is being drawn: about 3 pixels a metre while a station fills the
 (16 px between neighbouring tracks), easing off as more of the line comes in so a yard
 is never blown up to the size of a town, and less again for anything more than 32 m out
 so a depot is not thrown a kilometre from its station. The line's own curves are
-untouched, and tracks still meet exactly at the nodes they share. Zoom in until a metre
+untouched, and tracks still meet exactly at the nodes they share. On the inside of a
+tight curve the spreading is held within the curve (free up to 0.45 of the radius, never
+past 0.8 of it), so Kollam's twelve roads sweep round their 350 m curve in order instead
+of crossing its centre (R82). Zoom in until a metre
 is more than 3 px and everything is at true scale; zoom out past 18 km across and the
 tracks merge into the single line a map of that scale would show. The legend at the foot
 of the map says which of the three you are looking at.
