@@ -70,12 +70,20 @@ static func update(w, t: Train) -> void:
 static func choose(w, t: Train) -> Dictionary:
 	var selected:={};var shortest:=INF
 	var occ: Dictionary=w.occupancy()
-	for road: String in w.depots:
-		if w.depot_reservations.has(road) or occ.has(road):continue
-		var entry: Dictionary=w.depots[road]
-		if Berth.capacity(w,road,false)<t.length:continue
-		var stop:={block=road,direction=entry.direction,s=Berth.marker(w,t,road,entry.direction,false)}
-		var distance: float=w._stop_distance(t.path[0].edge,t.path[0].dir,t.head_s,stop,[])
-		if distance<shortest:
-			shortest=distance;selected={road=road,name=entry.name,direction=entry.direction,s=stop.s,distance=distance}
+	# The nearest road is at the train's own station whenever one there can be
+	# reached, so those are measured first; the whole map only if none can.
+	# Measuring the way to every stabling road cost half a second a train on
+	# the map continued to Kozhikode.
+	var here: String=preload("res://sim/priority_dispatch.gd").station(w,t.path[0].edge).get("code","")
+	for local in [true,false]:
+		for road: String in w.depots:
+			if w.depot_reservations.has(road) or occ.has(road):continue
+			var entry: Dictionary=w.depots[road]
+			if (entry.get("station","")==here and not here.is_empty())!=local:continue
+			if Berth.capacity(w,road,false)<t.length:continue
+			var stop:={block=road,direction=entry.direction,s=Berth.marker(w,t,road,entry.direction,false)}
+			var distance: float=w._stop_distance(t.path[0].edge,t.path[0].dir,t.head_s,stop,[])
+			if distance<shortest:
+				shortest=distance;selected={road=road,name=entry.name,direction=entry.direction,s=stop.s,distance=distance}
+		if not selected.is_empty():break
 	return selected
