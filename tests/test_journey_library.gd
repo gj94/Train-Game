@@ -64,5 +64,5 @@ func test_full_route_includes_boundary_workings_covering_both_map_termini():
 	var original:=service.duplicate(true)
 	if not library.accepts(service,"network",""):return "Full-corridor through working was hidden"
 	if service!=original:return "Browsing mutated source metadata"
-	service.calls.remove_at(3);service.destination="Thiruvananthapuram Central"
+	service.calls.remove_at(4);service.destination="Thiruvananthapuram Central"
 	return not library.accepts(service,"network","")
