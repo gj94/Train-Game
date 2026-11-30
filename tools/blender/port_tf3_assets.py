@@ -304,11 +304,6 @@ def convert(entry, source=SOURCE, pin=PIN, detailed=False):
         output_sha256=hashlib.sha256((OUT / (key + '.glb')).read_bytes()).hexdigest())
     if key == 'wap7':
         result['eyes'] = [dict(position=[-.78, 3.05, -7.52]), dict(position=[.78, 3.05, 7.52])]
-    # The driver sits on the left in every cab (user, 30 Nov 2026), whichever side the
-    # source model's camera reference is on. Front cabs look towards -Z, rear cabs +Z.
-    for eye in result['eyes']:
-        if eye['position'][0] * eye['position'][2] < 0:
-            eye['position'][0] = -eye['position'][0]
     if detailed:
         result.update(detailed_materials=True, source_revision=pin['revision'], visible_source_objects=visible_objects,
                       dependencies=dependencies,

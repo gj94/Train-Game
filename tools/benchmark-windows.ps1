@@ -6,8 +6,6 @@ param(
     [string]$ProjectPath='',
     [switch]$Quick,
     [switch]$SavedGraphics,
-    [switch]$Fullscreen,
-    [string]$Only='',
     [ValidatePattern('^\d\d:\d\d$')][string]$DayClock='08:00',
     [switch]$SkipHardware,
     [ValidateSet('','inventory','counters')][string]$Collector='',
@@ -197,10 +195,7 @@ try {
             $label="$resolutionName-$RenderThread-pass$pass"
             $output=Join-Path $folder "$label.json"
             $log=Join-Path $folder "$label-engine.log"
-            # A window as large as the screen cannot keep its size once it has a title
-            # bar; -Fullscreen renders at the display's own resolution instead.
-            $windowMode=if ($Fullscreen) {'--fullscreen'} else {'--windowed'}
-            $arguments=@($windowMode,'--resolution',$sizes[$resolutionName],'--render-thread',$RenderThread,'--log-file',('"'+$log+'"'))
+            $arguments=@('--windowed','--resolution',$sizes[$resolutionName],'--render-thread',$RenderThread,'--log-file',('"'+$log+'"'))
             if ($ProjectPath) {
                 $resolvedProject=(Resolve-Path -LiteralPath $ProjectPath).Path
                 $arguments+=@('--path',('"'+$resolvedProject+'"'))
@@ -208,8 +203,6 @@ try {
             $arguments+=@('--','--benchmark',('"--benchmark-output='+$output.Replace('\','/')+'"'))
             # The benchmark runs inside the shipped operating day from this prepared time.
             $arguments+="--benchmark-day=$DayClock"
-            # -Only ERS,SRR measures just those stations (no cab stretch, no fast-forward).
-            if ($Only) { $arguments+="--benchmark-only=$Only" }
             if ($Quick) { $arguments+='--benchmark-quick' }
             if ($SavedGraphics) { $arguments+='--benchmark-saved-graphics' }
             Write-BenchmarkStatus "Running $label. Leave the game focused; it controls the cameras and exits automatically."
