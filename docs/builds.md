@@ -1,6 +1,6 @@
 ## R75 — Train sound takes less of the main thread (local, 30 November 2026)
 
-BUILDSUMMARY
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R75-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R75-Windows` (510 files, all 162 checksums verified; headless start clean, no errors). Built from be5045fc; parallel suite 1119 passed; `-SkipTests`.
 
 - **No replay needed:** only `game/platform_audio.gd`, `game/contact_sweep.gd`, a tool, tests
   and docs changed.
