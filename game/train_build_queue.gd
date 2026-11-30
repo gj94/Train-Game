@@ -8,6 +8,8 @@ var resources:={}
 var requested:={}
 var maximum_step_ms:=0.0
 var timings:=[]
+## Steps over 30 ms, kept for the benchmark report (capped).
+var slow:=[]
 
 func request(game,id: String,parent: Node3D,audio: bool=true) -> void:
 	if pending.has(id):return
@@ -66,6 +68,7 @@ func advance(game,id: String="",blocking: bool=false) -> bool:
 		maximum_step_ms=maxf(maximum_step_ms,elapsed)
 		timings.append({id=id,car=car,model=model,total_ms=elapsed,assembly_ms=(assembled-began)*.001,finish_ms=(finalized-assembled)*.001,audio_ms=(Time.get_ticks_usec()-finalized)*.001 if done else 0.0})
 		if timings.size()>128:timings.pop_front()
+		if elapsed>30.0 and slow.size()<600:slow.append(timings[-1])
 	return done
 
 func cancel(id: String) -> void:

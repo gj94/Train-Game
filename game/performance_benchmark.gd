@@ -65,7 +65,7 @@ func run(owner) -> void:
 	var settings:={}
 	for property in ProjectSettings.get_property_list():
 		if str(property.name).begins_with("rendering/"):settings[property.name]=ProjectSettings.get_setting(property.name)
-	report={schema=2,complete=false,quick_validation=_quick,utc_start=Time.get_datetime_string_from_system(true),unix_start=Time.get_unix_time_from_system(),
+	report={schema=2,complete=false,startup=preload("res://game/startup_trace.gd").rows,quick_validation=_quick,utc_start=Time.get_datetime_string_from_system(true),unix_start=Time.get_unix_time_from_system(),
 		adapter=RenderingServer.get_video_adapter_name(),vendor=RenderingServer.get_video_adapter_vendor(),
 		api=RenderingServer.get_video_adapter_api_version(),method=RenderingServer.get_current_rendering_method(),
 		logical_cpus=OS.get_processor_count(),engine=Engine.get_version_info(),os=OS.get_name(),debug_build=OS.is_debug_build(),
@@ -86,6 +86,7 @@ func run(owner) -> void:
 	if not await _settle("startup"):return
 	report.ready_ms=Time.get_ticks_msec()
 	await _operating_day()
+	report.train_builds=game.traffic_presentation.builds.slow
 	report.complete=not report.has("error");report.finished_ms=Time.get_ticks_msec()
 	_write();_csv.close()
 	print("BENCHMARK_COMPLETE ",ProjectSettings.globalize_path(output))
