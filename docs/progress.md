@@ -1,3 +1,31 @@
+## 1 December 2026 - R83: Phase 4's own fix, an hour after R82. R83 is the build to play
+Built on this PC overnight from `route/lines-and-kottayam` (5a33b605). **Not pushed.**
+Notes: `docs/r83-release-notes.md`; build record: `docs/builds.md`.
+- **What happened.** The 04:50 look at the backup found `native/phase4` moved on from the
+  commit merged for R82 (0df56402) to af757c5c: clean measurements of the step, and a fix
+  to one of the shortcuts already merged. The arrival-estimate shortcut keeps a train's
+  table of coming calls for one instant; the dispatcher can move the next call to another
+  platform inside that instant. The author found it reading the code; no check had
+  failed, here or there. R82 has the shortcut without the fix, so R83 was built.
+- **Proved here again** with the fix: off equals on at 08:00, 13:00 and 18:00 at both step
+  sizes, off hashes the R75 references; fingerprints re-recorded for the two files; the
+  day verifies; 1146 tests with each core.
+- **Measured from the package:** as R82 (slot 5 ride p99 27.0 ms, 12 frames over 30 ms a
+  minute; R81 29.5 ms and 24). Table of all three in `docs/r83-release-notes.md`.
+- **Three builds from one night, and which is which:** **R83** is the one to play (new UI,
+  map, Home benchmark, Phase 4 with its fix). **R81** is the same without Phase 4, the
+  fallback if dispatching looks wrong. **R82** is superseded and can be deleted; nothing
+  was deleted overnight, as promised, so its two folders (about 7 GB each) are still
+  there. E: has 90 GB free, D: 88 GB.
+- **Other agent, as last seen (04:50):** `job-a/candidate-day` 6b01b56e reports the
+  hold-policy rule `overtake_road`: normal day 256 of 256 with a longest wait of 30.8 min,
+  K1 +10 min 256 of 256 with 51.8 min, so the 40-minute target is not met and it stopped
+  for a decision. It changes results, so it is not merged. `job-b/sim-thread` unchanged.
+- **Lesson kept for next time:** a branch its author calls unfinished can be right in
+  every check and still have a fix an hour behind it. The proofs here are fifteen-minute
+  windows; they did not, and could not be expected to, catch a case that needs a platform
+  change inside one instant. Building R82 on them was a fair call, but it cost a build.
+
 ## 1 December 2026 - R82: native Phase 4 merged after proofs here, and two map fixes
 Built on this PC overnight from `route/lines-and-kottayam` (7ef81d25), after R81 the same
 night. **Not pushed.** Notes: `docs/r82-release-notes.md`; build record: `docs/builds.md`.
