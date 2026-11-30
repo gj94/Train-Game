@@ -156,9 +156,10 @@ try {
     $nativeNames = @()
     $nativeLibrary = Join-Path $projectRoot '.local/native_bin/railcore.dll'
     if (Test-Path -LiteralPath $nativeLibrary) {
-        $built = (Get-Item -LiteralPath $nativeLibrary).LastWriteTimeUtc
-        $newer = @(Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'native/railcore/src') -File | Where-Object { $_.LastWriteTimeUtc -gt $built })
-        if ($newer.Count) { throw "The native library is older than its source ($($newer[0].Name)): run tools/native/railcore/build.bat first." }
+        # Brought up to date with its source first: an incremental build, seconds when nothing changed.
+        $nativeBuild = Start-Process -FilePath cmd.exe -ArgumentList '/c', ('"' + [IO.Path]::Combine($PSScriptRoot, 'native', 'railcore', 'build.bat') + '"') -Wait -PassThru -NoNewWindow `
+            -RedirectStandardOutput (Join-Path $projectRoot '.local/railcore-build.log') -RedirectStandardError (Join-Path $projectRoot '.local/railcore-build.err')
+        if ($nativeBuild.ExitCode -ne 0) { throw "The native library did not build: see .local/railcore-build.log." }
         Copy-Item -LiteralPath $nativeLibrary -Destination (Join-Path $buildRoot 'railcore.dll')
         @('[configuration]', 'entry_symbol = "railcore_library_init"', 'compatibility_minimum = "4.7"', '', '[libraries]', 'windows.x86_64 = "railcore.dll"') |
             Set-Content -LiteralPath (Join-Path $buildRoot 'railcore.gdextension') -Encoding ascii
