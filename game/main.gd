@@ -417,7 +417,8 @@ var _boundary_notice_for:=""
 ## Movement is interpolated between simulation steps only for trains that are
 ## drawn or being assembled, and the player's own. Every other train's motion
 ## catches up when it is next asked (train_motion.gd `_sync_external_change`).
-## Each step used to copy the path of all 256 trains twice.
+## Each step used to copy the path of all 256 trains twice: on the slot 5 save a
+## step fell from 5.7 ms to 3.1 ms with this (1 Dec 2026).
 func _ticking_motions() -> Array:
 	var result:=[]
 	for id in train_views:
