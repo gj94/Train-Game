@@ -293,7 +293,11 @@ def features():
     pts = np.asarray(line_data['alignment'], dtype=float)[:, [0, 2]]
     route, cpts, cchain = kl.coast()
     line = LineString(pts)
-    shared = LineString(cpts[:, [0, 2]]).buffer(1800, quad_segs=4).intersection(line.buffer(4500, quad_segs=4))
+    # A tile here replaces the coast's and the Kottayam line's tile of the same
+    # key, so near Ernakulam it must hold all three corridors' features.
+    kottayam = np.asarray(json.loads((COAST/'lines/kottayam.json').read_text(encoding='utf-8'))['alignment'], dtype=float)[:, [0, 2]]
+    others = LineString(cpts[:, [0, 2]]).buffer(1800, quad_segs=4).union(LineString(kottayam).simplify(2).buffer(1800, quad_segs=4))
+    shared = others.intersection(line.buffer(4500, quad_segs=4))
     corridor = line.simplify(2).buffer(1800, quad_segs=4).union(shared)
     original = kr.LineString
     class Corridor:

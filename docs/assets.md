@@ -460,3 +460,15 @@ generated detail textures. Rights holder: user (gj94); permission is the explici
 request to include them in the game. The repo has no licence file, so no open
 redistribution licence is inferred; nothing photographic is bundled. See
 `passenger-stock.md`.
+
+2026-11-30 Line north of Ernakulam (R73): `data/routes/kerala_coast/lines/kozhikode.json`
+and the scenery database `data/routes/kerala_north` are OSM-derived, **ODbL 1.0**, from
+the same Geofabrik Southern Zone 2026-10-06 extract as the coast (MD5
+`3abbf0e71cd2e79efbc8ed58d85c4468`). Terrain in `data/routes/kerala_north/elevation` is
+NASA/USGS SRTM GL1 (public domain), tiles N10E075, N10E076, N11E075 and N11E076,
+downloaded on 2026-11-30 with the user's approval from
+[OpenTopography's public SRTM archive](https://opentopography.s3.sdsc.edu/raster?prefix=SRTM_GL1/).
+Station names, platform counts and distances are facts from the user's
+[gj94/route-research-](https://github.com/gj94/route-research-) notes; station roads,
+stabling and the link curve north of Ernakulam are reconstructed. No imagery, map tiles or
+third-party artwork were added. See `docs/kozhikode-line.md` and the data folder's README.

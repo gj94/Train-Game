@@ -3,10 +3,20 @@
 The coast line continued 192 km north of Ernakulam Junction, from the same 6 October 2026
 OpenStreetMap extract. Kozhikode becomes the north end of the map.
 
-**Status (30 November 2026):** track, stations, signals and the timetable build and are
-tested headless. **Not shippable yet:** terrain and scenery tiles need four SRTM tiles
-(N10E075, N10E076, N11E075, N11E076) that are not downloaded. Until then the rail profile
-is flat at 4.5 m.
+**Status (30 November 2026):** track, stations, signals, terrain, scenery and the
+timetable are built and tested headless. Still to do before it ships: full-day runs on the
+final track heights, road surfaces for the new tiles, and a look at every station.
+
+## Terrain and scenery
+
+- **Rail profile** from SRTM GL1 (tiles N10E075, N10E076, N11E075, N11E076, downloaded
+  30 November with the user's approval): 4.5 m at Ernakulam to 61 m near Mullurkara, ruling
+  grade 1.25%. Station heights agree with the published ones within 3 m (Mullurkara 47 m
+  against 49, Wadakkanchery 39 against 41, Shoranur 26 against 29, Aluva 15 against 14).
+- **302 terrain tiles and 3,081 scenery tiles** in `data/routes/kerala_north`: about 97,000
+  buildings, 42,000 road pieces, 2,600 water bodies. 80 MB.
+- Near Ernakulam a northern tile replaces the coast's and the Kottayam line's tile of the
+  same key and holds all three corridors' features.
 
 ## How it joins
 
@@ -77,7 +87,25 @@ Ernakulam north of it ("73.3 km north of Ernakulam").
 - **38 new trains** of the line itself: MEMUs and DEMUs Kozhikode–Shoranur,
   Shoranur–Ernakulam and Thrissur–Ernakulam, and three intercity pairs
   Kozhikode–Ernakulam (Double Decker, LHB, Tejas). At Ernakulam they use roads 5 and 6.
-- 256 services, none unresolved by the planner. Not yet proven by a full-day run.
+- **Trains named for Kozhikode, Shoranur and Thrissur start and end there**
+  (`NORTH_TERMINALS`); 30 trains run through the Kozhikode portal.
+- 256 services, none unresolved by the planner.
+- **Trial runs on flat track** (before the SRTM heights): normal and delayed both
+  completed 256 of 256 with zero safety events. The longest wait, 50 minutes, was on the
+  coast single line at Cherthala. Runs on the final heights are in progress.
+
+## Simulation cost
+
+One 1/60 s step, serial, machine otherwise quiet (i9-13980HX):
+
+| Map | Signals | 03:00 | 08:00 | midday |
+|---|---:|---:|---:|---:|
+| Two lines (R72) | 1,004 | 1.7 ms, 13 trains | 3.4 ms, 39 | 3.4 ms, 38 |
+| With Kozhikode | 1,465 | 2.3 ms, 16 trains | 4.7 ms, 50 | 4.8 ms, 46 |
+
+The 99th percentile is 8–23 ms on the Kozhikode map (5–21 ms on two lines). Building the
+railway takes 2.3–2.9 s. `reservation_index` costs 0.9–1.0 ms a step whatever the traffic
+(0.6–0.7 ms on two lines): it re-indexes every signalled route each step.
 
 ## Pipeline
 
