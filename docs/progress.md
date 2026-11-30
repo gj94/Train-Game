@@ -18,13 +18,20 @@ Both found while the user played R78 (Madurai–Pune Vande Bharat V008 from Nage
   (`.local/freeze/play-freeze-002732.txt`, `-002828.txt`): the main thread is in the same
   place both times, waiting inside the NVIDIA Vulkan driver (`nvoglv64.dll`, reached through
   `vulkan-1.dll`), with other driver threads parked in presentation waits. Not in game code.
-  The same signature would explain the two benchmark exit freezes of 30 November. Lead, not
-  yet confirmed: the Sunshine streaming host is running with its virtual display active at
-  3024×1890 and the desktop scale Windows reports differs from earlier in the evening; a
-  display mode change under a fullscreen game is a known way to hang a driver. Asked the
-  user whether the stream reconnected or changed around the hang. No driver event in the
-  System log. Options once confirmed: borderless window in place of exclusive fullscreen,
-  or handling the display change in the game.
+  The same signature would explain the two benchmark exit freezes of 30 November (not
+  captured, so an inference). **The streaming lead is wrong:** the user was playing directly
+  on a 4K TV, with no stream and no resolution change. The game's own watchdog agrees with
+  the capture: `user://logs/hang.jsonl` has the stall in stage `draw` at frame 88,319, from
+  about 00:27:03. Win+Ctrl+Shift+B (driver restart) went through and did not release it;
+  the main thread stayed in the same wait. The game uses borderless fullscreen
+  (`WINDOW_MODE_FULLSCREEN`) on Vulkan, and NVIDIA's D3D user-mode driver is loaded in the
+  process, so the Vulkan swap chain is being presented through DXGI. No driver event in the
+  System log. Trigger unknown. To be honest about one coincidence: I had headless engine
+  runs going almost continuously from 00:22 to 00:27 (a replay started about five seconds
+  before the stall). They use no GPU and I know of no mechanism, but it is not excluded; the
+  two benchmark freezes had no such run alongside. Things to try, none tested yet: the
+  Direct3D 12 renderer (`--rendering-driver d3d12`), NVIDIA's "Vulkan/OpenGL present
+  method: prefer native", and an autosave so a hang costs little.
 - **Frame rate while riding** (entry below) is still to do, from save slot 5.
 
 ## 30 November 2026 - R78: loading time
