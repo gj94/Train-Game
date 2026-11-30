@@ -40,7 +40,8 @@ func _init(world: RailWorld, geo=null, exclusion=null) -> void:
 		var forward: Vector3=world.graph.tangent(pick.edge,pick.s,1)
 		var spot:=_clear_spot(clearance,exclusion,point,forward,3.4)
 		if spot.is_empty():continue
-		jobs.append({id="km-post:%d" % km,kind="lineside",item="km_post",km=pick.number,point=spot.point,forward=forward,rail_y=point.y})
+		# North of Ernakulam the axis runs below zero; the posts count outwards.
+		jobs.append({id="km-post:%d" % km,kind="lineside",item="km_post",km=absi(pick.number),point=spot.point,forward=forward,rail_y=point.y})
 	for sid in world.signals:
 		var sig: Dictionary=world.signals[sid]
 		if "_DEPOT_" in str(sig.edge):continue
