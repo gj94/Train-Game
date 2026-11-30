@@ -51,7 +51,8 @@ var _route_topology_size := ""
 var profile_enabled := false
 ## AI driver decisions (look-ahead and controller) run every this many 0.05 s
 ## slices for a moving train well clear of its nearest stop point; movement and
-## protection still run every slice. 1 = every slice.
+## protection still run every slice. 1 = every slice. The window is 0.2 s of
+## simulated time: at the game's 1/60 s slices that is twelve slices, not four.
 var lookahead_reuse_slices := 4
 ## Within this many metres of a stop point, or below 2 m/s, decide every slice.
 const DECIDE_EVERY_SLICE_WITHIN := 400.0
@@ -109,10 +110,6 @@ var _native_topology := -1
 var _native_resync := true
 var _native_signal_ids := PackedStringArray()
 var _native_geographic := false
-## While true the route index lives only in the mirror: the script's five claim
-## dictionaries are not rebuilt, and `_script_index_stale` says they are behind.
-var _native_index := false
-var _script_index_stale := false
 
 static func requested_simulation_workers() -> int:
 	for arg in OS.get_cmdline_user_args():
@@ -187,14 +184,7 @@ func set_timetable(train_id: String, definition: Dictionary) -> Dictionary:
 
 ## edge id -> train id, for every occupied edge.
 func _index_route_claims() -> void:
-	if _native_live and _native_index:
-		if _claims_dirty:
-			route_index_rebuilds += 1
-			_claims_stamp=_core.rebuild_index(false)
-			_claims_dirty=false
-			_script_index_stale=true
-		return
-	if _cache_occupancy and not _claims_dirty and not _script_index_stale:
+	if _cache_occupancy and not _claims_dirty:
 		if verify_route_index:_verify_route_index()
 		return
 	_edge_claims.clear();_point_claims.clear();_direction_claims.clear();_section_claims.clear();_section_directions.clear()
@@ -215,8 +205,7 @@ func _index_route_claims() -> void:
 				_section_claims[key][sig.id]=true
 	_claims_dirty=false
 	_claims_stamp=stamp
-	_script_index_stale=false
-	if _core!=null:_core.rebuild_index(not _cache_occupancy)
+	if _core!=null:_core.rebuild_claims()
 
 
 ## One locked route's share of the fingerprint: which signal, how many
@@ -248,14 +237,6 @@ func _verify_route_index() -> void:
 
 func conflicting_signals(entry: Dictionary, excluded: String) -> Array:
 	_index_route_claims()
-	if _native_live:
-		var held: Array=[]
-		for index in _core.conflicting(entry.edge,entry.switch,entry.dir,excluded):held.append(signals[_native_signal_ids[index]])
-		if verify_native:
-			_native_live=false
-			if conflicting_signals(entry,excluded)!=held:_native_mismatch("conflicting_signals "+str(entry.edge))
-			_native_live=true
-		return held
 	var ids := {}
 	for sid in [_edge_claims.get(entry.edge,""),_point_claims.get(entry.switch,"")]:
 		if not sid.is_empty() and sid!=excluded: ids[sid]=true
@@ -424,10 +405,6 @@ func switch_lock_reason(node_id: String) -> String:
 		for r in sig.route:
 			if r.switch == node_id:
 				return "locked by route from signal " + sig.id
-	if _native_live:
-		var near: PackedInt32Array=_core.trains_near_point(node_id)
-		if verify_native:_native_verify_near(node_id,near)
-		return "" if near.is_empty() else "train %s occupies the point clearance zone" % _active_trains[near[0]].id
 	for t in active_trains():
 		if _train_near_switch(t, node_id):
 			return "train %s occupies the point clearance zone" % t.id
@@ -437,14 +414,6 @@ func switch_lock_reason(node_id: String) -> String:
 ## A berth may be occupied while the throat behind its tail is free.
 ## Station turnouts have long clearance zones; small test points use 12 m.
 func _train_near_switch(t: Train, node_id: String) -> bool:
-	if _native_live:
-		var native: int=_core.train_near_point(t.id,node_id)
-		if native>=0:
-			if verify_native:
-				_native_live=false
-				if _train_near_switch(t,node_id)!=(native==1):_native_mismatch("train_near_switch %s %s" % [t.id,node_id])
-				_native_live=true
-			return native==1
 	var remaining := t.length
 	for i in t.path.size():
 		var seg: Dictionary = t.path[i]
@@ -608,21 +577,9 @@ func route_reason(sig_id: String, destination: String) -> String:
 	for e in candidate.edges:
 		if occ.has(e.edge):
 			return "Block %s occupied by %s" % [e.edge, occ[e.edge]]
-		var conflict: String
-		if _native_live:
-			var holder: int=_core.claim_conflict(e.edge,e.switch)
-			conflict="" if holder<0 else _native_signal_ids[holder]
-			if verify_native and conflict!=_edge_claims.get(e.edge,_point_claims.get(e.switch,"")):_native_mismatch("route claim "+str(e.edge))
-		else:conflict=_edge_claims.get(e.edge,_point_claims.get(e.switch,""))
+		var conflict: String=_edge_claims.get(e.edge,_point_claims.get(e.switch,""))
 		if not conflict.is_empty(): return "Conflicts with route from " + conflict
-		if e.switch != "" and _native_live:
-			var near: PackedInt32Array=_core.trains_near_point(e.switch)
-			if verify_native:_native_verify_near(e.switch,near)
-			for index in near:
-				var t: Train=_active_trains[index]
-				if not _train_waiting_before_point(t,e.switch,sig_id):
-					return "Point clearance zone occupied by " + t.id
-		elif e.switch != "":
+		if e.switch != "":
 			for t in active_trains():
 				if not _train_near_switch(t, e.switch):
 					continue
@@ -651,7 +608,6 @@ func set_route(sig_id: String, destination: String) -> Dictionary:
 		# A newly locked route joins the end of the list for the rest of this step.
 		if not _route_signals.has(sig_id):_route_order_plain=false
 		_route_signals[sig_id] = sig
-		if _core!=null:_core.list_route(sig_id)
 	_claims_dirty=true
 	_native_signal(sig)
 	return {ok = true, reason = ""}
@@ -713,9 +669,7 @@ func step(dt: float) -> void:
 		routed += 1
 		route_stamp += _route_stamp(sig)
 		if native_core:native_stamp += (5308455 if sig.cleared else 0) + (39083849 if sig.owner != "" else 0)
-	var relisted:=false
 	if _claims_dirty or not _route_order_plain or route_stamp != _claims_stamp or routed != _route_signals.size():
-		relisted=true
 		_route_signals.clear()
 		_claims_dirty=true
 		for sig in signals.values():
@@ -724,7 +678,7 @@ func step(dt: float) -> void:
 	else:
 		route_index_kept += 1
 	_cache_occupancy = true
-	if native_core:_native_begin(route_stamp+native_stamp,relisted)
+	if native_core:_native_begin(route_stamp+native_stamp)
 	var remaining := maxf(dt, 0.0)
 	while remaining > 0.000001:
 		var slice := minf(remaining, 0.05)
@@ -776,7 +730,7 @@ func step(dt: float) -> void:
 				for seg in previous_path:
 					if _cached_occupancy.get(seg.edge, "") == t.id: _cached_occupancy.erase(seg.edge)
 				for seg in t.path: _cached_occupancy[seg.edge] = t.id
-				if _native_live:_core.move_train(train_index,t.path,t.head_s)
+				if _native_live:_core.move_train(train_index,t.path)
 			if profile_enabled: stamp = _profile_phase("movement", stamp)
 			if t.timetable != null:
 				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, _arrival_tolerance(t))
@@ -794,10 +748,6 @@ func step(dt: float) -> void:
 		_step_route_directions={}
 		if verify_native and _native_live:_native_verify_state("slice end")
 		remaining -= slice
-	# Outside a step the script's own claim dictionaries are complete again.
-	if _script_index_stale:
-		_core.export_index(_edge_claims,_point_claims,_direction_claims,_section_claims,_section_directions)
-		_script_index_stale=false
 	_native_live=false
 	_cache_occupancy = false
 	_cached_occupancy.clear()
@@ -851,14 +801,6 @@ func _update_automatic_blocks() -> void:
 func single_line_directions() -> Dictionary:
 	if single_line_sections.is_empty():return {}
 	_index_route_claims()
-	if _native_live:
-		var native: Dictionary=_core.single_line_directions()
-		if verify_native:
-			_native_live=false
-			var scripted:=single_line_directions()
-			if scripted!=native or scripted.keys()!=native.keys():_native_mismatch("single_line_directions")
-			_native_live=true
-		return native
 	var result: Dictionary=_section_directions.duplicate()
 	for t in active_trains():
 		for seg in t.path:
@@ -929,7 +871,8 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 	if lookahead_reuse_slices>1:
 		var c: Dictionary=t.lookahead_cache
 		var call_index: int=t.timetable.index if t.timetable!=null else -1
-		if not c.is_empty() and c.slices<lookahead_reuse_slices and c.call==call_index and c.edge==t.path[0].edge and t.speed>2.0:
+		var reuse_limit: int=lookahead_reuse_slices*maxi(1,roundi(.05/maxf(dt,.001)))
+		if not c.is_empty() and c.slices<reuse_limit and c.call==call_index and c.edge==t.path[0].edge and t.speed>2.0:
 			var moved: float=t.odometer-c.odometer
 			var reused_stop: float=c.stop_at-moved
 			var reused_station: float=c.station_distance-moved
@@ -1175,7 +1118,6 @@ func _release_routes() -> void:
 	for sig in routed_signals():
 		if sig.route.is_empty():
 			_route_signals.erase(sig.id)
-			if _core!=null:_core.unlist_route(sig.id)
 			continue
 		if sig.owner == "" and not sig.cancel_pending: continue
 		if sig.cancel_pending and sig.owner == "" and not _approach_locked(sig.id):
@@ -1235,7 +1177,7 @@ func _native_signal(sig: Dictionary) -> void:
 
 ## Start of step(): build the mirror if the track changed, copy the signals if
 ## their fingerprint differs from the mirror's, and copy the occupancy.
-func _native_begin(stamp: int, relisted: bool) -> void:
+func _native_begin(stamp: int) -> void:
 	_native_live=false
 	if not NativeCore.available():
 		native_core=false
@@ -1246,20 +1188,9 @@ func _native_begin(stamp: int, relisted: bool) -> void:
 		_native_topology=topology
 		_native_signal_ids=PackedStringArray(signals.keys())
 		_native_resync=true
-	var copied:=false
 	if _native_resync or _core.signal_stamp()!=stamp:
-		# The mirror numbers signals in the order it was built with.
-		if PackedStringArray(signals.keys())!=_native_signal_ids:
-			_core=NativeCore.build(self)
-			_native_signal_ids=PackedStringArray(signals.keys())
 		_core.sync_signals(signals)
 		_native_resync=false
-		copied=true
-	# The order routes are indexed in is the order of _route_signals.
-	if relisted or copied:_core.list_routes(PackedStringArray(_route_signals.keys()))
-	# A kept script index equals one built now from the same routes.
-	if copied and not _claims_dirty:_core.rebuild_index(false)
-	_native_index=simulation_workers==0 and not verify_route_index and not verify_native
 	_core.sync_trains(_active_trains)
 	_native_geographic=scenery.get("geographic",false)
 	_native_live=true
@@ -1274,18 +1205,7 @@ func _native_mismatch(what: String) -> void:
 func _native_verify_state(where: String) -> void:
 	if not _core.occupancy_matches(_cached_occupancy,_active_trains):_native_mismatch("occupancy at "+where)
 	if not _core.signals_match(signals):_native_mismatch("signals at "+where)
-	if not _claims_dirty and not _script_index_stale:
-		if not _core.claims_match(_direction_claims):_native_mismatch("route claims at "+where)
-		if not _core.index_matches(_edge_claims,_point_claims,_section_claims,_section_directions,_route_signals.keys()):_native_mismatch("route index at "+where)
-
-
-func _native_verify_near(node_id: String, near: PackedInt32Array) -> void:
-	_native_live=false
-	var expected:=PackedInt32Array()
-	for index in _active_trains.size():
-		if _train_near_switch(_active_trains[index],node_id):expected.append(index)
-	_native_live=true
-	if expected!=near:_native_mismatch("trains near point "+node_id)
+	if not _claims_dirty and not _core.claims_match(_direction_claims):_native_mismatch("route claims at "+where)
 
 
 func _native_verify_scan(t: Train, scan: PackedFloat64Array) -> void:

@@ -39,8 +39,6 @@ class RailTrack : public RefCounted {
 	};
 	struct Point {
 		int32_t trunk, normal, reverse;
-		int32_t node;
-		double clearance;
 		Dictionary state; // the script's own switch Dictionary
 	};
 	struct Step {
@@ -62,7 +60,6 @@ class RailTrack : public RefCounted {
 	std::vector<int64_t> signal_hash;
 	std::vector<int32_t> on_offsets, on_signals; // signals on (edge, dir), in script order
 	HashMap<String, int32_t> edge_index, signal_index, point_index;
-	PackedStringArray edge_ids, signal_ids, point_ids;
 
 	// --- dynamic ---
 	std::vector<uint8_t> signal_cleared, signal_owned;
@@ -70,24 +67,9 @@ class RailTrack : public RefCounted {
 	std::vector<int32_t> routed, routed_slot;
 	std::vector<int32_t> occupant; // edge -> train index, -1 when free
 	std::vector<std::vector<int32_t>> train_path;
-	std::vector<std::vector<int8_t>> train_dirs; // travel direction on each path edge
-	std::vector<double> train_head, train_length;
 	HashMap<String, int32_t> train_index;
 	std::vector<uint8_t> claims; // edge -> 1 (dir +1 locked) | 2 (dir -1 locked)
 	std::vector<int32_t> claimed;
-	// The rest of RailWorld's route index (_edge_claims, _point_claims,
-	// _section_claims, _section_directions), built in the script's own order.
-	std::vector<int32_t> edge_section; // single-line section of an edge, -1 none
-	PackedStringArray section_names;
-	std::vector<uint8_t> signal_automatic;
-	std::vector<int32_t> listed; // RailWorld._route_signals, in its order
-	std::vector<uint8_t> is_listed;
-	std::vector<int32_t> edge_claim, point_claim; // -> signal index, -1 none
-	std::vector<int32_t> point_claimed;
-	std::vector<int8_t> section_dir; // 0 = no entry
-	std::vector<int32_t> section_order;
-	std::vector<std::vector<int32_t>> section_claims; // [section * 2 + (dir > 0)]
-	inline int64_t route_stamp(int32_t p_signal) const;
 
 	int32_t edge_of(const String &p_edge) const;
 	inline bool point_reversed(int32_t p_point) const;
@@ -101,8 +83,7 @@ class RailTrack : public RefCounted {
 	int32_t walk_signal(int32_t p_edge, int32_t p_dir, double p_head_s, double p_max, double &r_distance) const;
 	double walk_red(int32_t p_edge, int32_t p_dir, double p_head_s, double p_horizon) const;
 	double walk_obstruction(int32_t p_edge, int32_t p_dir, double p_head_s, double p_horizon, int32_t p_train) const;
-	void convert_path(const Array &p_path, std::vector<int32_t> &r_edges, std::vector<int8_t> &r_dirs) const;
-	bool near_point(int32_t p_train, int32_t p_point) const;
+	void convert_path(const Array &p_path, std::vector<int32_t> &r_edges) const;
 
 protected:
 	static void _bind_methods();
@@ -111,7 +92,7 @@ public:
 	// Static hand-over, in this order.
 	void set_edges(const PackedStringArray &p_ids, const PackedInt32Array &p_a, const PackedInt32Array &p_b, const PackedFloat64Array &p_lengths, const PackedFloat64Array &p_speeds, const PackedInt32Array &p_allowed, const PackedInt64Array &p_hashes);
 	void set_nodes(const PackedInt32Array &p_offsets, const PackedInt32Array &p_edges);
-	void set_points(const PackedStringArray &p_ids, const PackedInt32Array &p_nodes, const PackedInt32Array &p_trunk, const PackedInt32Array &p_normal, const PackedInt32Array &p_reverse, const PackedFloat64Array &p_clearances, const Array &p_states);
+	void set_points(const PackedStringArray &p_ids, const PackedInt32Array &p_nodes, const PackedInt32Array &p_trunk, const PackedInt32Array &p_normal, const PackedInt32Array &p_reverse, const Array &p_states);
 	void set_signals(const PackedStringArray &p_ids, const PackedInt32Array &p_edges, const PackedInt32Array &p_dirs, const PackedFloat64Array &p_s, const PackedInt64Array &p_hashes, const PackedInt32Array &p_order);
 
 	// Dynamic state.
@@ -120,23 +101,8 @@ public:
 	void set_signal_flags(const String &p_id, bool p_cleared, bool p_owned);
 	int64_t signal_stamp() const;
 	void rebuild_claims();
-	void set_sections(const PackedStringArray &p_names, const PackedInt32Array &p_edge_sections, const PackedInt32Array &p_automatic);
-	void list_routes(const PackedStringArray &p_signals);
-	void list_route(const String &p_signal);
-	void unlist_route(const String &p_signal);
-	// RailWorld._index_route_claims. `p_plain`: every signal in signal order (the
-	// script outside a step); otherwise the listed signals in listed order.
-	// Returns the sum of the script's route stamps.
-	int64_t rebuild_index(bool p_plain);
-	int claim_conflict(const String &p_edge, const String &p_point) const;
-	PackedInt32Array conflicting(const String &p_edge, const String &p_point, int p_dir, const String &p_excluded) const;
-	Dictionary single_line_directions() const;
-	// Writes the index into RailWorld's own claim dictionaries, as the script
-	// would have left them at its last rebuild.
-	void export_index(Dictionary p_edges, Dictionary p_points, Dictionary p_directions, Dictionary p_sections, Dictionary p_section_directions) const;
-	bool index_matches(const Dictionary &p_edges, const Dictionary &p_points, const Dictionary &p_sections, const Dictionary &p_section_directions, const Array &p_listed) const;
 	void sync_trains(const Array &p_trains);
-	void move_train(int p_train, const Array &p_path, double p_head_s);
+	void move_train(int p_train, const Array &p_path);
 
 	// Queries.
 	bool is_red(const String &p_signal) const;
@@ -147,10 +113,6 @@ public:
 	double distance_to_red(const String &p_edge, int p_dir, double p_head_s, double p_horizon) const;
 	double distance_to_obstruction(const String &p_edge, int p_dir, double p_head_s, double p_horizon, const String &p_train) const;
 	PackedFloat64Array drive_scan(const String &p_edge, int p_dir, double p_head_s, const String &p_train, double p_speed, double p_max_speed, double p_service_decel, double p_signal_range) const;
-	// RailWorld._train_near_switch: 1 near, 0 clear, -1 train or point unknown.
-	int train_near_point(const String &p_train, const String &p_point) const;
-	// Active trains (indices, in order) inside the clearance zone of a point.
-	PackedInt32Array trains_near_point(const String &p_point) const;
 	double step_probe(const String &p_edge, int p_dir, double p_head_s, double p_distance, const String &p_train, bool p_geographic) const;
 
 	// Checks against the script state (test aid).
