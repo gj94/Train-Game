@@ -3,13 +3,21 @@ extends RefCounted
 ## a seat or changing the simulated passenger manifest.
 const CLASSES:={"1a":"AC first class","2a":"AC two tier","3a":"AC three tier","2s":"Second seating","cc":"AC chair car","sl":"Sleeper","gs":"General seating","slrd":"Divyang, luggage and guard"}
 
+const LOCOS:={"ir_wap4":"WAP-4","ir_wap5":"WAP-5","ir_wdm3a":"WDM-3A","ir_wdm3d":"WDM-3D","ir_wdp4":"WDP-4","ir_wdp4b":"WDP-4B","ir_wdp4d":"WDP-4D"}
+const IR:={"ir_tejas_cc":"Tejas · AC chair car","ir_humsafar_3a":"Humsafar · AC three tier","ir_garibrath_3a":"Garib Rath · AC three tier",
+	"ir_antyodaya_gs":"Antyodaya · General seating","ir_vistadome":"Vistadome · Observation car","ir_pantry":"Pantry car","ir_eog":"Power car",
+	"ir_ddeck":"Double decker · AC chair car","ir_emu_dmc":"Suburban EMU · Motor coach","ir_memu_dmc":"MEMU · Motor coach","ir_demu_dpc":"DEMU · Power car"}
+
 static func name(model: String,index: int) -> String:
 	if model=="wap7":return "WAP-7 locomotive"
 	if model=="ab2_wap5":return "WAP-5 locomotive"
-	return ("Coach %d" % index) if model.begins_with("icf_") or model.begins_with("lhb_") or model.begins_with("ab2_") else "Car %d" % (index+1)
+	if model in LOCOS:return LOCOS[model]+" locomotive"
+	if model in ["ir_emu_dmc","ir_memu_dmc","ir_demu_dpc"]:return "Car %d" % (index+1)
+	return ("Coach %d" % index) if model.begins_with("icf_") or model.begins_with("lhb_") or model.begins_with("ab2_") or model.begins_with("ir_") else "Car %d" % (index+1)
 
 static func description(model: String) -> String:
 	if model.begins_with("vb_"):return "Vande Bharat · "+("Executive chair" if "_ec" in model else "Chair car")
+	if IR.has(model):return IR[model]
 	var family:="Amrit Bharat" if model.begins_with("ab2_") else model.get_slice("_",0).to_upper()
 	return family+" · "+str(CLASSES.get(model.get_slice("_",1),model.to_upper()))
 

@@ -1,13 +1,3 @@
-## R71 — The Kottayam line, day on both lines (local, 30 November 2026)
-
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R71-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R71-Windows` (503 files, 4.5 GB, all 162 checksums verified; headless start clean). Built from 4443a4d9; parallel suite passed 1088; `-SkipTests`.
-
-- **Day replayed in full**, not fingerprint-refreshed: normal and K1+10 runs, 218/218 each, zero events (about 3 h and 1.7 h of compute).
-- **New in the package:** `data/routes/kerala_coast/lines/*.json`, the `kerala_inland` scenery index, tiles and elevation; the map-data licence note covers them; `guides/kottayam-line.md`.
-- Export run with `GODOT_MCP_PORT=6599`, as for R70.
-
-Notes: `docs/r71-release-notes.md`.
-
 ## R70 — Amrit Bharat 2.0, distant AI train detail (local, 30 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R70-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R70-Windows` (502 files, 4.24 GB, verified). Parallel suite passed 1079; `-SkipTests`, 77 s.

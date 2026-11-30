@@ -14,7 +14,7 @@ func check(ok: bool, message: String) -> void:
 
 func _check() -> void:
 	var catalog: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/ported/manifest.json"))
-	check(catalog.size() == 29, "29 source masters (25 archived/current + 4 Amrit Bharat)")
+	check(catalog.size() == 47, "47 source masters (25 archived/current, 4 Amrit Bharat, 18 passenger stock)")
 	for id in catalog:
 		var spec: Dictionary = catalog[id]
 		var scene := load("res://assets/models/ported/%s.glb" % id) as PackedScene

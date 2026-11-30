@@ -5,7 +5,7 @@ func _init() -> void:
 	var catalog: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/ported/manifest.json"))
 	var result:={}
 	for model in preload("res://sim/passenger_service.gd").CAPACITY:
-		var baked: Dictionary=preload("res://game/passenger_paths.gd").bake(profiles[model],catalog[model].passengers,doors[model].doors)
+		var baked: Dictionary=preload("res://game/passenger_paths.gd").bake(profiles[model],catalog[model].passengers,doors[model].doors,model=="ir_ddeck")
 		baked.source_sha256=profiles[model].source_sha256
 		result[model]=baked
 		print("PAX_PATH ",model," unreachable=",baked.unreachable," / ",catalog[model].passengers.size()*doors[model].doors.size())

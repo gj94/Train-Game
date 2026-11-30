@@ -95,7 +95,7 @@ func build_next_car() -> bool:
 	if entry.model != "wap7" and spec.get("detailed_materials",false):
 		preload("res://game/authored_vehicle_materials.gd").apply(model,entry.model)
 	else:
-		preload("res://game/fleet_surface.gd").apply(model, entry.model.begins_with("vb_") or entry.model.begins_with("ab2_"))
+		preload("res://game/fleet_surface.gd").apply(model, entry.model.begins_with("vb_") or Stock.gj94(entry.model))
 	models.append(model)
 	passenger_portals.append(preload("res://game/passenger_portals.gd").new(model,entry.model,spec,preload("res://game/gangway_connection.gd").connected_ends(formation,cars.size()-1)))
 	var car_bogies := []
@@ -122,7 +122,7 @@ func build_next_car() -> bool:
 		# the inner lining; LHB/VB body batches also hold the floor. Keep lamps
 		# off bogies and exterior locomotive paint.
 		var part_name:=str(mesh.name)
-		var shared_lining: bool=(entry.model.begins_with("icf_") and ("SHELL_SIDE" in part_name or "ROOF_ASSEMBLY" in part_name or "END_" in part_name)) or ((entry.model.begins_with("lhb_") or entry.model.begins_with("vb_") or entry.model.begins_with("ab2_")) and "BODY" in part_name)
+		var shared_lining: bool=(entry.model.begins_with("icf_") and ("SHELL_SIDE" in part_name or "ROOF_ASSEMBLY" in part_name or "END_" in part_name)) or ((entry.model.begins_with("lhb_") or entry.model.begins_with("vb_") or Stock.gj94(entry.model)) and "BODY" in part_name)
 		if "INTERIOR" in part_name or "door" in part_name.to_lower() or shared_lining:
 			mesh.layers |= 2
 		if entry.model=="wap7" and part_name.begins_with("Visual_CAB_") and "INTERIOR" in part_name:
@@ -173,8 +173,12 @@ func finish_build() -> void:
 	ride=preload("res://game/vehicle_ride.gd").new(self)
 	_interior_setup(_build_parent)
 	gangways=preload("res://game/gangway_view.gd").new(self,_build_parent)
+	# The first vehicle with seats: behind the locomotive (and its power car).
+	passenger_coach=0
+	for i in formation.size():
+		if not _build_catalog.get(formation[i].model,{}).get("passengers",[]).is_empty():
+			passenger_coach=i;break
 	_build_parent=null;_build_catalog={}
-	passenger_coach = 1 if choice in ["icf", "lhb", "ab2"] else 0
 	update()
 
 
