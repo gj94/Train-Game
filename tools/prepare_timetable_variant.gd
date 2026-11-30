@@ -207,8 +207,6 @@ func run() -> void:
 		json_file(output+"/times/catalogue.json",timeline)
 	if not audit.ok:
 		FileAccess.open(output+"/failure.bin",FileAccess.WRITE).store_var(Snapshot.capture(w))
-	# Which simulation path ran (docs/native-core-brief.md): --native-core after `--`.
-	print("NATIVE flag=%s mirror=%s verify=%s mismatches=%d" % [RailWorld.native_core,w._core!=null,RailWorld.verify_native,RailWorld.native_mismatches])
 	print("AUDIT "+JSON.stringify(audit));quit(0 if audit.ok else 1)
 
 func write_state(path: String, state: Dictionary) -> String:
