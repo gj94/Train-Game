@@ -5,10 +5,10 @@ const MUTED := SkinTheme.MUTED
 const MINT := SkinTheme.ACCENT
 const AMBER := SkinTheme.GOLD
 
-static func panel(color: String="#121a22",padding: int=14) -> StyleBoxFlat:
+static func panel(color: String="#141e2a",padding: int=14) -> StyleBoxFlat:
 	var s:=StyleBoxFlat.new()
 	s.bg_color=Color(color);s.border_color=SkinTheme.LINE
-	s.set_border_width_all(1);s.set_corner_radius_all(8);s.set_content_margin_all(padding)
+	s.set_border_width_all(1);s.set_corner_radius_all(5);s.set_content_margin_all(padding)
 	return s
 
 static func label(parent: Node,text: String,font_size: int=14,color: Color=TEXT) -> Label:
@@ -27,11 +27,11 @@ static func style_button(b: Button) -> void:
 	b.custom_minimum_size.y=40
 	b.add_theme_font_size_override("font_size",14)
 	b.add_theme_color_override("font_color",TEXT)
-	b.add_theme_color_override("font_disabled_color",SkinTheme.FAINT)
+	b.add_theme_color_override("font_disabled_color",Color("#667c8c"))
 	for state in ["normal","hover","pressed","focus","disabled"]:
-		var s:=panel("#26343f" if state in ["hover","pressed"] else "#1b2732",9);s.set_corner_radius_all(7)
-		if state=="focus":s.border_color=MINT;s.set_border_width_all(2);s.bg_color=Color(MINT.r,MINT.g,MINT.b,.08)
-		if state=="disabled":s.bg_color=Color("#141c24");s.border_color=Color("#1e2a34")
+		var s:=panel("#253b48" if state in ["hover","pressed"] else "#141e2a",9)
+		if state=="focus":s.border_color=MINT;s.set_border_width_all(2);s.bg_color=Color(0,0,0,0)
+		if state=="disabled":s.bg_color=Color("#12202c")
 		b.add_theme_stylebox_override(state,s)
 	b.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 
