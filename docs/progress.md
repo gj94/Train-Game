@@ -1,3 +1,52 @@
+## 30 November 2026 - Native Phases 1 and 2 integrated and measured on screen (branch `integrate/phase2`)
+On this PC, on top of R76. Not merged into the release line and not pushed. Native is still
+off unless asked for (`TRAIN_GAME_NATIVE_CORE=1` or `--native-core` after `--`).
+- **Merged** `backup/native/phase2` (to a826c7c5, its report included). Library built here
+  with Visual Studio 2026 in 128 s (`tools/native/railcore/build.bat`).
+- **Identical here too** (`.local/prove-native.sh`, 15 simulated minutes, `--sync`): off equals
+  on at 08:00, 13:00 and 18:00 at both step sizes, zero events. At audit step the hashes are
+  R75's (`60d26068…`, `ddba0519…`, `5f172350…`). At 1/60 s they are `d9c5548e…`, `457dbf77…`,
+  `6018e03e…`, which differ from the other agent's table because this line also has the
+  driver decision window (proven identical at audit step only).
+- **Tests:** 1120 passed with native off, 1120 with it on. Day's fingerprints re-recorded for
+  `sim/rail_world.gd` and `sim/native_core.gd` with the hash reason; the day verifies.
+- **Packaging:** `tools/build-windows.ps1` copies `railcore.dll` and a `railcore.gdextension`
+  beside `TrainGame.exe` when the library exists (both in `SHA256SUMS.txt`);
+  `sim/native_core.gd` loads from there in a packaged game. Loading on request with the
+  ignored folder works (the note in the R76 entry below is now verified). The benchmark
+  report records `operating_day.simulation_core`.
+- **On-screen benchmark, 4K fullscreen, same package, script then native**
+  (`.local/bench-native.sh`; reports `TrainGame-Benchmark-20261130-204228` and `-210031`;
+  no unfocused frames in either):
+
+  | | Script | Native |
+  |---|---:|---:|
+  | Simulation per frame, live views (median) | 5.7 to 6.2 ms | 5.1 to 5.3 ms |
+  | Ernakulam live, frame median / p99 | 16.1 / 29.5 ms | 16.0 / 29.2 ms |
+  | Shoranur live | 18.7 / 33.8 ms | 18.8 / 33.0 ms |
+  | Kozhikode live | 20.4 / 38.9 ms | 20.4 / 33.7 ms |
+  | Kottayam live | 22.0 / 41.2 ms | 22.0 / 39.2 ms |
+  | Fast-forward asked x8, achieved | x7.05 | x7.79 |
+  | Fast-forward asked x16, achieved | x7.32 | x8.78 |
+
+  At normal speed every view is limited by the graphics card (GPU 15 to 23 ms), so the
+  median frame does not move; native takes about 12% off the simulation's share and a
+  little off the worst frames. Fast-forward is where it shows: 20% more at x16. The
+  headless hash runs agree: 2 s calls 240 to 169 ms, 1/60 s steps 4.7 to 3.9 ms (six runs
+  in parallel, so ratios only).
+- **Ernakulam in a full run (16.1 ms) is not comparable with the `-Only ERS` figure for R76
+  (20.6 ms):** the full run reaches the station after the cab stretch. Why the two differ
+  that much is not established.
+- **Bug found: the game freezes on exit after a full benchmark run** (both cores; report
+  already written, window left showing the last frame, 0% CPU, not responding). The R76
+  `-Only ERS` run exited normally. No stall in the game's watchdog log, so it is after
+  `main._exit_tree`, in engine teardown. Not yet diagnosed; whether an ordinary quit after
+  fast-forward can do the same is unknown. `.local/bench-native.sh` ends the game 45 s
+  after its report as a workaround.
+- **Benchmark must be in front:** started from a background shell while someone types
+  elsewhere, the game can open behind another window. `.local/keep-game-front.ps1` raises
+  it and counts; the report's `unfocused_frames` is the check (the R76 run had none).
+
 ## 30 November 2026 - R76: faster busy station, native code merged (off)
 Built on this PC from `route/lines-and-kottayam`. Notes: `docs/r76-release-notes.md`; build
 record: `docs/builds.md`. **Pushed to the private backup** the same evening (R75 and R76, at
