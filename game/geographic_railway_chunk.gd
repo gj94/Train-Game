@@ -190,6 +190,8 @@ func _mast_numbers(plan: Dictionary,ohe_layout) -> void:
 	# 400 km chainage offset.
 	for line: Dictionary in world.scenery.get("lines",[]):
 		if chain>=float(line.base)-20000.0:chain=chain-float(line.base)+float(line.get("km_offset",0.0))
+	# North of Ernakulam the coast axis runs below zero: count outwards.
+	chain=absf(chain)
 	var km:=floori(chain/1000.0)
 	var row:=roundi(chain/ohe_layout.SPACING)-ceili(km*1000.0/ohe_layout.SPACING)+1
 	var text:="%d/%d" % [km,maxi(1,row)]

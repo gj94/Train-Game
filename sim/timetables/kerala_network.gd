@@ -101,7 +101,7 @@ static func service(w, row: Dictionary) -> Dictionary:
 	for i in calls.size():
 		var code: String=calls[i];var road:="";var chainage:=0.0;var boundary:=""
 		if code in ["NORTH","SOUTH"]:
-			road=("ERS" if code=="NORTH" else "NCJ")+"_PORTAL_"+("D" if row.direction>0 else "U")
+			road=(str(w.stations[0].code) if code=="NORTH" else "NCJ")+"_PORTAL_"+("D" if row.direction>0 else "U")
 			boundary="entry" if i==0 else "exit"
 		else:
 			var st: Dictionary=w.stations[codes.find(code)]

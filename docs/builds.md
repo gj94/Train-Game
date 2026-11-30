@@ -1,23 +1,3 @@
-## R72 — New passenger stock, dispatcher standstill fix (local, 30 November 2026)
-
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R72-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R72-Windows` (504 files, 4.4 GB, all 162 checksums verified; headless start clean). Built from f12929a0; parallel suite passed 1098; `-SkipTests`.
-
-- **Day replayed in full** with the dispatcher fix: normal and K1+10 runs, 218/218 each, zero events. Three earlier candidate days failed their runs (see `docs/r72-release-notes.md`).
-- **New in the package:** 18 `ir_*` vehicle models and textures; `guides/passenger-stock.md`.
-- The R72 audits ran in a git worktree (`.local/wt-r72c`) and were installed into the main checkout after the merge; fingerprints matched without a refresh.
-
-Notes: `docs/r72-release-notes.md`.
-
-## R71 — The Kottayam line, day on both lines (local, 30 November 2026)
-
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R71-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R71-Windows` (503 files, 4.5 GB, all 162 checksums verified; headless start clean). Built from 4443a4d9; parallel suite passed 1088; `-SkipTests`.
-
-- **Day replayed in full**, not fingerprint-refreshed: normal and K1+10 runs, 218/218 each, zero events (about 3 h and 1.7 h of compute).
-- **New in the package:** `data/routes/kerala_coast/lines/*.json`, the `kerala_inland` scenery index, tiles and elevation; the map-data licence note covers them; `guides/kottayam-line.md`.
-- Export run with `GODOT_MCP_PORT=6599`, as for R70.
-
-Notes: `docs/r71-release-notes.md`.
-
 ## R70 — Amrit Bharat 2.0, distant AI train detail (local, 30 November 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R70-Windows/TrainGame.exe`, copied to `D:\Games\TrainGame-Kerala-Coast-R70-Windows` (502 files, 4.24 GB, verified). Parallel suite passed 1079; `-SkipTests`, 77 s.
