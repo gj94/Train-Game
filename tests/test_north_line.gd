@@ -159,3 +159,20 @@ func test_northern_legs_run_in_order_to_real_ends():
 				if str(ends[0]).begins_with(name) and str(ends[1]).begins_with("CLT_PORTAL"): return s.id + " is named for " + name + " but runs to the portal"
 	if through < 20: return "Only %d trains run through the Kozhikode portal" % through
 	return true
+
+func test_curves_north_of_ernakulam_carry_restrictions_and_the_coasts_are_unchanged():
+	var w := world()
+	var north: Array = w.scenery.curve_zones.filter(func(z): return z.to <= 0.0)
+	if north.size() < 60: return "Only %d curve restrictions north of Ernakulam" % north.size()
+	for z in north:
+		if z.limit < 60.0 or z.limit >= 130.0: return "Restriction of %d km/h at %.1f km" % [z.limit, -z.from / 1000.0]
+	# The 80 km/h curves between Thrissur and Shoranur.
+	if not north.any(func(z): return z.limit <= 80.0 and z.from < -94000.0 and z.to > -98000.0): return "No restriction on the climb past Mullurkara"
+	# Nothing on the old straight beside Ernakulam's stabling lines.
+	if north.any(func(z): return z.to > -2100.0): return "A restriction on the straight north of Ernakulam"
+	Kerala.north_line = false
+	var before: Array = Kerala.build(true).scenery.curve_zones
+	Kerala.north_line = true
+	var after: Array = w.scenery.curve_zones.filter(func(z): return z.to > 0.0)
+	if JSON.stringify(before) != JSON.stringify(after): return "Coast or Kottayam line restrictions changed"
+	return true

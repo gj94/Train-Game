@@ -66,6 +66,11 @@ func run() -> void:
 			["north_shoranur",-106033.0,"",-380.0,-90.0,80.0,100.0,0.0],
 			["north_kozhikode",-192005.0,"",-320.0,-70.0,60.0,80.0,0.0],
 			["north_kozhikode_cab",-191200.0,"D",0.0,0.0,3.0,150.0,2.5]]
+	if "--north" in OS.get_cmdline_user_args() and "sweep" in only:
+		# A driver's-eye frame every eight kilometres from Ernakulam to Kozhikode.
+		views.clear();only.clear()
+		for metres in range(3000,190000,8000):
+			views.append(["north_sweep_%03d" % int(metres/1000),-float(metres),"D",0.0,0.0,3.2,160.0,2.4])
 	if "sweep" in only:
 		# A driver's-eye frame every few kilometres, to spot gaps and glitches.
 		views.clear();only.clear()
