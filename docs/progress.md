@@ -19,6 +19,12 @@
 - **User preference (30 Nov):** trial runs skip save checkpoints (`--snapshots`); only the run
   that ships writes them.
 - Parallel suite 1098 pass. R72 built and copied to D:\Games.
+- **CPU re-measured with the machine quieter** (R71's two-line figures were taken beside
+  five running audits and were about 40% too high). Mean step, 99th percentile:
+  two lines 1.7 / 3.4 / 3.5 / 3.3 ms and 5–21 ms at 03:00 / 08:00 / 13:00 / 18:00 (13–41
+  trains); the map continued to Kozhikode 2.3 / 4.7 / 4.8 ms and 8–23 ms at 03:00 / 08:00 /
+  12:00 (16–50 trains). `reservation_index` is 0.6–0.7 ms on two lines and 0.9–1.0 ms on
+  the Kozhikode map whatever the traffic: still the first thing to make incremental.
 - **Not done:** diesel engine sound (diesels hum like electrics); the wide suburban EMU is
   not timetabled; walking between two-car units.
 - **Playtest R72:** `docs/r72-release-notes.md` → What to test.
