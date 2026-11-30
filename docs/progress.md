@@ -41,10 +41,42 @@ On the 7840HS PC, CPU simulation only (headless), from R77 (`route/lines-and-kot
   18:00 `6018e03e8d9ebf0c`.
 - **Tests:** 1120 passed, 0 failed with the flag off, on, and on in verify mode (no native
   answer differing from the script).
-- **Speed so far** (other runs sharing the CPU, so indicative): mean 2 s call, off → on,
-  274 → 144 ms (08:00), 258 → 125 ms (13:00), 217 → 111 ms (18:00), about 1.9 to 2.1 times;
-  Phase 2 alone was about 1.5. The worst 2 s call in a short 13:00 run fell from about
-  446 ms to 232 ms. Clean benchmarks follow when the full-day runs are off the machine.
+- **Speed** (7840HS, one process at a time, flag off → on):
+
+  | Benchmark | 08:00 | 13:00 | 18:00 |
+  |---|---|---|---|
+  | `benchmark_fast_forward.gd`, 30 simulated minutes, rate | x11.4 → x20.0 (1.75) | x12.6 → x22.2 (1.76) | x14.0 → x25.3 (1.81) |
+  | `benchmark_map_growth.gd`, mean 1/60 s step | 3.01 → 2.22 ms (1.35) | 2.74 → 2.21 ms (1.24) | 2.85 → 2.14 ms (1.33) |
+
+  Same stops and events in each pair. R77 as shipped (Phases 1 and 2) measured about 1.5
+  on fast-forward here.
+- **Worst steps** (six simulated minutes of 1/60 s steps, native on, `--sync`, so the
+  forecasts run inside the step; the game computes them on worker threads):
+
+  | Build | 99th percentile | 99.9th | Worst | Steps over 20 ms | Steps over 50 ms |
+  |---|---|---|---|---|---|
+  | R77 | 18.5 / 20.4 / 18.2 ms | 60 / 54 / 62 ms | 219 / 202 / 189 ms | 172 / 221 / 151 | 73 / 49 / 49 |
+  | Phase 3 (identical results) | 17.7 / 20.2 / 18.2 | 31 / 32 / 29 | 82 / 88 / 88 | 152 / 218 / 145 | 1 / 1 / 1 |
+  | R77 + spread cycle (results change) | 10.4 / 12.4 / 10.3 | 47 / 37 / 47 | 95 / 82 / 85 | 85 / 93 / 84 | 7 / 3 / 7 |
+
+  (08:00 / 13:00 / 18:00.) Phase 3 removes the steps over 50 ms, which were forecasts and
+  stop-distance solves; the once-a-second cycle (the 99th percentile) is unchanged by it.
+- **Decision pending 1: spreading the dispatcher cycle** (`job3/dispatch-spread`, prototype
+  937c7671 cherry-picked onto R77, clean; its 4 tests pass; native off and on still hash the
+  same as each other). Full days, native on: normal 256 of 256, zero events, longest wait
+  30.8 min (shipped 39.1); K1 +10 min 256 of 256, zero events, longest wait 63.0 min
+  (shipped 24.5). Different days from the shipped ones (about 7,600 of 8,238 call times
+  differ). Gain: steps over 20 ms roughly halved and the 99th percentile down from about
+  19 to about 11 ms. Cost: a re-recorded day, a `_cycle` field added to the saved
+  dispatcher state (older saves load), and the delayed day exposes the weakness below.
+- **Decision pending 2: the Cherthala-Vayalar wait.** Reproduced in the delayed spread day:
+  M064 stands 63 min at Cherthala (mostly "no free platform suitable at Vayalar", held by
+  L057), L057 stands 34.5 min at Vayalar for a Cherthala platform, L078 leaves Cherthala
+  first and its road goes to M009. Proposed rule, not yet written: when a road frees at a
+  station across a single line, the train whose departure releases the only suitable road
+  for a long-standing train there gets it ahead of a higher-category train with another
+  option (the single-line counterpart of R72's `_frees_a_standing_train`). It needs a
+  fixture test and its own normal and delayed days.
 - **Left, with the flag on** (13:00, per simulated second, about 70 ms): dispatcher 29.5
   (hold policy 8.1, predictive 5.8, per-train evaluation 4.3, approach preparation 3.4),
   AI driving 11.6, train movement 8.3, passengers 7.0, route release 2.3, timetable 2.2.
