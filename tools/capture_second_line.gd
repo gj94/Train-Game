@@ -65,7 +65,11 @@ func run() -> void:
 			["north_plain_cab",-90000.0,"D",0.0,0.0,3.0,150.0,2.5],
 			["north_shoranur",-106033.0,"",-380.0,-90.0,80.0,100.0,0.0],
 			["north_kozhikode",-192005.0,"",-320.0,-70.0,60.0,80.0,0.0],
-			["north_kozhikode_cab",-191200.0,"D",0.0,0.0,3.0,150.0,2.5]]
+			["north_kozhikode_cab",-191200.0,"D",0.0,0.0,3.0,150.0,2.5],
+			["north_thrissur_platform",-73309.0,"",-60.0,-6.5,2.6,40.0,2.2],
+			["north_shoranur_platform",-106033.0,"",-60.0,-6.5,2.6,40.0,2.2],
+			["north_ernakulam_town_platform",-1811.0,"",-50.0,-5.0,2.6,40.0,2.2],
+			["north_bharathapuzha",-104800.0,"D",-260.0,-90.0,30.0,60.0,0.0]]
 	if "--north" in OS.get_cmdline_user_args() and "sweep" in only:
 		# A driver's-eye frame every eight kilometres from Ernakulam to Kozhikode.
 		views.clear();only.clear()
