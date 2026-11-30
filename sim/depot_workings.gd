@@ -3,8 +3,6 @@ extends RefCounted
 const Berth := preload("res://sim/berth_clearance.gd")
 const Timetable := preload("res://sim/timetable.gd")
 const UNLOAD_SECONDS := 90.0
-## Pause between searches for a stabling road when none can be reached.
-const RETRY_SECONDS := 30.0
 
 static func terminal_road_compatible(w, station: Dictionary, road: String, direction: int) -> bool:
 	if w.depots.is_empty() or not w.scenery.get("geographic",false):return true
@@ -41,15 +39,11 @@ static func update(w, t: Train) -> void:
 		t.depot={phase="unloading",release=w.clock_seconds()+UNLOAD_SECONDS}
 		t.controller=-1.0
 	if w.clock_seconds()<t.depot.release:
-		t.status="Service complete · waiting for a reachable depot berth" if t.depot.get("waiting",false) else "Service complete · unloading before depot"
+		t.status="Service complete · unloading before depot"
 		return
 	if preload("res://sim/passenger_service.gd").departure_blocked(t):return
 	var choice:=choose(w,t)
 	if choice.is_empty():
-		# Look again in half a minute, not on every step: the search measures
-		# the way to every stabling road on the map (the 30 Nov 2026 Shoranur
-		# slowdown, where no depot could be reached at all).
-		t.depot.waiting=true;t.depot.release=w.clock_seconds()+RETRY_SECONDS
 		t.status="Service complete · waiting for a reachable depot berth"
 		return
 	# Reserve the final berth before departure. Other empty-stock workings may
@@ -70,20 +64,12 @@ static func update(w, t: Train) -> void:
 static func choose(w, t: Train) -> Dictionary:
 	var selected:={};var shortest:=INF
 	var occ: Dictionary=w.occupancy()
-	# The nearest road is at the train's own station whenever one there can be
-	# reached, so those are measured first; the whole map only if none can.
-	# Measuring the way to every stabling road cost half a second a train on
-	# the map continued to Kozhikode.
-	var here: String=preload("res://sim/priority_dispatch.gd").station(w,t.path[0].edge).get("code","")
-	for local in [true,false]:
-		for road: String in w.depots:
-			if w.depot_reservations.has(road) or occ.has(road):continue
-			var entry: Dictionary=w.depots[road]
-			if (entry.get("station","")==here and not here.is_empty())!=local:continue
-			if Berth.capacity(w,road,false)<t.length:continue
-			var stop:={block=road,direction=entry.direction,s=Berth.marker(w,t,road,entry.direction,false)}
-			var distance: float=w._stop_distance(t.path[0].edge,t.path[0].dir,t.head_s,stop,[])
-			if distance<shortest:
-				shortest=distance;selected={road=road,name=entry.name,direction=entry.direction,s=stop.s,distance=distance}
-		if not selected.is_empty():break
+	for road: String in w.depots:
+		if w.depot_reservations.has(road) or occ.has(road):continue
+		var entry: Dictionary=w.depots[road]
+		if Berth.capacity(w,road,false)<t.length:continue
+		var stop:={block=road,direction=entry.direction,s=Berth.marker(w,t,road,entry.direction,false)}
+		var distance: float=w._stop_distance(t.path[0].edge,t.path[0].dir,t.head_s,stop,[])
+		if distance<shortest:
+			shortest=distance;selected={road=road,name=entry.name,direction=entry.direction,s=stop.s,distance=distance}
 	return selected
