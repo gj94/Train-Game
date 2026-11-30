@@ -27,7 +27,7 @@ package, the change off and on:
 | Frames over 30 ms in a minute | 76 | 22 |
 | Main thread time per step | 3.8 ms | 0.3 ms of waiting |
 
-PACKAGE_LINE
+The shipped package measures the same: with the change off, slowest 1% of frames 38.8 ms and 74 frames over 30 ms in a minute; on, 30.6 ms and 33 (median 20.9 ms, 48 fps; slowest 5% 26.0 ms).
 
 **Movement on screen.** A step's movement is now shown from the following step on, so
 trains are drawn a further thirtieth of a second behind the simulation. Measured frame by
@@ -35,8 +35,8 @@ frame, movement is slightly more even than before (the spread of distance covere
 fell from 0.22 to 0.19 of the mean).
 
 **What it does not do.** The dispatcher's step still costs 17 ms; it is hidden when the
-graphics card is the limit and only partly hidden when it is not. Fast-forward is not
-helped: there the simulation is the whole frame. FASTFORWARD_LINE
+graphics card is the limit and only partly hidden when it is not. Fast-forward was
+not the aim: there the simulation is most of the frame. It did gain something all the same, because several steps now share one draw: asked for x16 the package reaches x12.4 (R79 x10.2), and x8 is met exactly.
 
 `TrainGame.exe -- --step-on-main` runs the old way, for comparison or if anything looks
 wrong.
