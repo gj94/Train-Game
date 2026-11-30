@@ -75,9 +75,22 @@ static func claims(w: RailWorld) -> Dictionary:
 		if t.timetable==null or t.service_complete:continue
 		for ahead: Dictionary in engine._planner.approach_signals(w,t):
 			if not approaching.has(ahead.id) or ahead.distance<approaching[ahead.id].distance:approaching[ahead.id]={id=t.id,distance=ahead.distance}
-	for sig: Dictionary in w.routed_signals():
-		for part: Dictionary in sig.route:
-			if part.edge.get_slice("_P",1).is_valid_int():result[part.edge]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
+	if w.native_live():
+		# Fast path: the mirror walks the routes and names the platform roads.
+		var held: Dictionary=w._core.platform_claims()
+		for road: String in held:
+			var sig: Dictionary=w.signals[w._native_signal_ids[held[road]]]
+			result[road]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
+		if RailWorld.verify_native:
+			var scripted:={}
+			for sig: Dictionary in w.routed_signals():
+				for part: Dictionary in sig.route:
+					if part.edge.get_slice("_P",1).is_valid_int():scripted[part.edge]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
+			if scripted!=result or scripted.keys()!=result.keys():w._native_mismatch("platform claims")
+	else:
+		for sig: Dictionary in w.routed_signals():
+			for part: Dictionary in sig.route:
+				if part.edge.get_slice("_P",1).is_valid_int():result[part.edge]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
 	for st: Dictionary in w.stations:
 		for road: String in st.platform_tracks:
 			var owner: String=engine.future_clearances.owner(road)

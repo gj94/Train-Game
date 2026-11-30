@@ -192,8 +192,13 @@ public:
 	// For each train its estimate to `p_target`, then for each train its
 	// chainage as seen from `p_from` (LineFrames.seen).
 	PackedFloat64Array arrivals(double p_target, double p_from) const;
+	// DispatchForecastInput.claims: the platform roads on the listed routes, in
+	// the order the script first meets them, each with the last listed signal
+	// (index) whose route holds it.
+	Dictionary platform_claims() const;
 
 private:
+	mutable std::vector<uint8_t> edge_platform; // 0 unknown, 1 no, 2 a platform road
 	PackedFloat64Array arrival_rows, arrival_places, arrival_adds, arrival_frame;
 	PackedInt32Array arrival_offsets;
 	double frame_seen(double p_x, double p_from) const;

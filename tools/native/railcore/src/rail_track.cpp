@@ -89,6 +89,7 @@ void RailTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("trains_near_point", "point"), &RailTrack::trains_near_point);
 	ClassDB::bind_method(D_METHOD("set_arrivals", "rows", "offsets", "places", "adds", "frame"), &RailTrack::set_arrivals);
 	ClassDB::bind_method(D_METHOD("arrivals", "target", "from"), &RailTrack::arrivals);
+	ClassDB::bind_method(D_METHOD("platform_claims"), &RailTrack::platform_claims);
 	ClassDB::bind_method(D_METHOD("is_red", "signal"), &RailTrack::is_red);
 	ClassDB::bind_method(D_METHOD("distance_to_buffer", "edge", "dir", "head_s", "max"), &RailTrack::distance_to_buffer);
 	ClassDB::bind_method(D_METHOD("next_signal", "edge", "dir", "head_s", "max"), &RailTrack::next_signal);
@@ -108,6 +109,7 @@ void RailTrack::_bind_methods() {
 // --- static hand-over --------------------------------------------------------
 
 void RailTrack::set_edges(const PackedStringArray &p_ids, const PackedInt32Array &p_a, const PackedInt32Array &p_b, const PackedFloat64Array &p_lengths, const PackedFloat64Array &p_speeds, const PackedInt32Array &p_allowed, const PackedInt64Array &p_hashes) {
+	edge_platform.clear();
 	const int count = p_ids.size();
 	edge_ids = p_ids;
 	edge_index.clear();
@@ -856,6 +858,25 @@ PackedInt32Array RailTrack::trains_near_point(const String &p_point) const {
 	for (size_t train = 0; train < train_path.size(); train++) {
 		if (near_point((int32_t)train, *point)) {
 			result.push_back((int32_t)train);
+		}
+	}
+	return result;
+}
+
+Dictionary RailTrack::platform_claims() const {
+	Dictionary result;
+	if ((int64_t)edge_platform.size() != edge_ids.size()) {
+		edge_platform.assign((size_t)edge_ids.size(), 0);
+	}
+	for (int32_t sig : listed) {
+		for (const RouteEntry &part : signal_route[sig]) {
+			uint8_t &kind = edge_platform[part.edge];
+			if (kind == 0) {
+				kind = edge_ids[part.edge].get_slice("_P", 1).is_valid_int() ? 2 : 1;
+			}
+			if (kind == 2) {
+				result[edge_ids[part.edge]] = sig;
+			}
 		}
 	}
 	return result;
