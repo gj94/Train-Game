@@ -31,6 +31,10 @@ var stall_floor:=2700.0
 var disabled_rules:=[]
 var dispatch_interval:=-1.0
 var driver_slices:=-1
+## --save-at=08:00,13:00,18:00: the world's state at those clocks only, in
+## <output>/at/T<seconds>.bin, for timing the step from (tools/compare_state_hash.gd
+## --dir). Not a prepared day: no catalogue, no restore check.
+var save_at:=[]
 var call_waits:={}
 var signal_waits:={}
 ## Resume (24 Nov 2026): continue from an earlier run's saved state instead of
@@ -68,6 +72,8 @@ func run() -> void:
 		elif arg.begins_with("--delay="):delay=float(arg.trim_prefix("--delay="))
 		elif arg.begins_with("--delay-at="):delay_at=float(arg.trim_prefix("--delay-at="))
 		elif arg.begins_with("--delay-service="):delay_service=arg.trim_prefix("--delay-service=")
+		elif arg.begins_with("--save-at="):
+			for clock in arg.trim_prefix("--save-at=").split(","):save_at.append(parse_clock(clock))
 	var decoded: Dictionary={ok=true,world=preload("res://sim/layouts/kerala_coast.gd").build_traffic(true)} if standard else Pack.decode(FileAccess.get_file_as_string(pack_path))
 	if not decoded.ok:printerr(decoded.reason);quit(1);return
 	var w: RailWorld=decoded.world
@@ -154,6 +160,9 @@ func run() -> void:
 		trial.step()
 		observe_station_waits(w,delay_service if held else "")
 		observe_starts_and_shunts(w)
+		while not save_at.is_empty() and w.clock_seconds()>=float(save_at[0])-.001:
+			DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(output.path_join("at")))
+			write_state(output+"/at/T%06d.bin" % roundi(float(save_at[0])),Snapshot.capture(w));save_at.pop_front()
 		peak=maxi(peak,w.active_trains().size())
 		for t: Train in w.active_trains():
 			var m: Dictionary=metrics[t.id]
