@@ -8,7 +8,7 @@ const Traffic := preload("res://sim/layouts/traffic_service.gd")
 const Visibility := preload("res://game/train_visibility.gd")
 const GeographicWorld := preload("res://game/geographic_world.gd")
 const LEGACY_HIGH := {
-	scale=1.0,msaa=1,fxaa=true,vsync=true,fps=0,shadows=8192, # 2× MSAA from R90 (was 8×)
+	scale=1.0,msaa=3,fxaa=true,vsync=true,fps=0,shadows=8192,
 	shadow_distance=300.0,shadow_filter=3,ssao=true,ssil=true,glow=true,
 	view_distance=2200.0,vegetation_density=1.0,vegetation_distance=1.0,
 	building_distance=1.0,mesh_detail=1.0,train_detail=1.0,passengers=1.0,
@@ -16,12 +16,11 @@ const LEGACY_HIGH := {
 	distant_hills=true, # added 26 Nov 2026; old preference files lack it
 	gi=true,volumetric_fog=true, # added 28 Nov 2026 (lighting rework)
 	taa=true, # added 29 Nov 2026 (fidelity pass); old preference files lack it
-	weather="clear", # added 29 Nov 2026 (weather presets); presentation only
-	upscaler="standard" # added 2 Dec 2026 (R90); old preference files lack it
+	weather="clear" # added 29 Nov 2026 (weather presets); presentation only
 }
 const LEGACY_OVERRIDES := {
 	High={},
-	Balanced={shadows=4096,shadow_filter=1,mesh_detail=2.0}, # 2× MSAA from R90 (was 4×)
+	Balanced={msaa=2,shadows=4096,shadow_filter=1,mesh_detail=2.0},
 	Performance={scale=0.85,msaa=1,shadows=2048,shadow_distance=100.0,
 		shadow_filter=1,ssil=false,view_distance=1800.0,vegetation_density=0.75,
 		vegetation_distance=0.5,building_distance=0.5,mesh_detail=4.0,
@@ -139,7 +138,7 @@ func test_extreme_changes_only_the_explicit_render_quality_options():
 	var settings := Options.new()
 	settings.preset("Epic")
 	var expected := LEGACY_HIGH.duplicate(true)
-	expected.merge({msaa=3,surface_detail=true,sky_detail=true,reflections=false,station_shadows=true,
+	expected.merge({surface_detail=true,sky_detail=true,reflections=false,station_shadows=true,
 		vegetation_distance=1.5,building_distance=1.5,train_detail=1.5,mesh_detail=0.5},true)
 	if settings.values!=expected or settings.preset_name()!="Epic":
 		return "Epic changed an unapproved setting or omitted a quality improvement"
@@ -158,7 +157,7 @@ func test_old_preferences_migrate_without_enabling_extreme():
 		var expected := legacy_values(label)
 		var config := ConfigFile.new()
 		for key in expected:
-			if key not in ["surface_detail","sky_detail","reflections","station_shadows","distant_hills","gi","volumetric_fog","taa","weather","upscaler"]:config.set_value("graphics",key,expected[key])
+			if key not in ["surface_detail","sky_detail","reflections","station_shadows","distant_hills","gi","volumetric_fog","taa","weather"]:config.set_value("graphics",key,expected[key])
 		if config.save(settings.settings_path)!=OK:
 			failure="Could not write isolated old-format preference fixture"
 			break
@@ -469,8 +468,8 @@ func test_sky_and_advanced_ssr_preferences_round_trip_independently_without_chan
 		ok=ok and settings.set_option("reflections",flags[0])
 		ok=ok and settings.set_option("sky_detail",flags[1])
 		settings.apply()
-		ok=ok and s.viewport.msaa_3d==1 and s.viewport.screen_space_aa==Viewport.SCREEN_SPACE_AA_FXAA
-		ok=ok and settings.values.msaa==1 and settings.values.fxaa
+		ok=ok and s.viewport.msaa_3d==3 and s.viewport.screen_space_aa==Viewport.SCREEN_SPACE_AA_FXAA
+		ok=ok and settings.values.msaa==3 and settings.values.fxaa
 		ok=ok and settings.save()==OK
 		restored.restore()
 		ok=ok and restored.values==settings.values
@@ -480,7 +479,7 @@ func test_sky_and_advanced_ssr_preferences_round_trip_independently_without_chan
 	ok=ok and config.save(settings.settings_path)==OK
 	restored.restore()
 	ok=ok and restored.values.reflections and not restored.values.sky_detail
-	ok=ok and restored.values.msaa==1 and restored.values.fxaa
+	ok=ok and restored.values.msaa==3 and restored.values.fxaa
 	var help: String=Options.OPTIONS.reflections.help
 	ok=ok and help.contains("Godot 4.7.2") and help.contains("MSAA") and help.contains("may prevent a visible response")
 	Engine.max_fps=fps

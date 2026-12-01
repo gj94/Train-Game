@@ -343,7 +343,7 @@ def bank_interpolation(group, edges, banks, base):
     return {n: (total[n]/weight[n] if weight[n] else top) for n in vertices}
 
 
-DEAD_END_GRADE = .10   # a raised side road may ramp this steeply to reach the ground (was .15 until 2 Dec 2026: 1 in 7 read as roads climbing for no reason)
+DEAD_END_GRADE = .15   # a raised side road may ramp this steeply to reach the ground
 DEAD_END_LIFT = .3     # metres above ground that count as left hanging
 
 

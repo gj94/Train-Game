@@ -1,7 +1,7 @@
 extends SceneTree
 ## Native stop/start sound check: rides K1 from a recorded state through a
-## station stop and logs the brake-release events with speed, plus the TrainBrakeAir
-## bus peak. (Clanks, brake-apply air and grind were removed on 2 December 2026.)
+## station stop and logs slack run-in, settle, brake release, run-out and brake
+## application events with speed, plus per-bus peaks (CoachRattles, TrainBrakeAir).
 ## Usage (windowed): <godot> --path . --script res://tools/check_stopping_audio.gd -- [--seconds=420] [--view=cab] [--scale=8 fast-forward]
 ##   [--snapshot=res://data/timetables/overtakes_v2/times/T041400.bin]
 const Snapshot:=preload("res://sim/world_snapshot.gd")
@@ -36,14 +36,14 @@ func run() -> void:
 	for n in game.find_children("StoppingAudio","Node3D",true,false):
 		if n.view.train.id=="K1":node=n
 	if node==null:printerr("No StoppingAudio on K1");quit(1);return
-	print("STOP_CHECK couplings=",node.couplings.size(),"")
+	print("STOP_CHECK couplings=",node.couplings.size()," slack=",node.couplings.map(func(c):return snappedf(c.slack,.01)))
 	var last: Dictionary=node.events.duplicate()
 	var start_clock:=w.clock_seconds();began=Time.get_ticks_msec()
 	var peaks:={}
 	var report:=[]
 	while w.clock_seconds()-start_clock<duration and Time.get_ticks_msec()-began<900000:
 		await process_frame
-		for bus in ["TrainBrakeAir"]:
+		for bus in ["CoachRattles","TrainBrakeAir"]:
 			var index:=AudioServer.get_bus_index(bus)
 			if index>=0:peaks[bus]=maxf(peaks.get(bus,-200.0),maxf(AudioServer.get_bus_peak_volume_left_db(index,0),AudioServer.get_bus_peak_volume_right_db(index,0)))
 		for key in node.events:
@@ -52,6 +52,6 @@ func run() -> void:
 				report.append(row);print("STOP_EVENT ",JSON.stringify(row))
 		last=node.events.duplicate()
 		if int(w.clock_seconds())%30==0 and Engine.get_process_frames()%60==0:
-			print("STOP_PEAKS ",w.clock_text()," ",JSON.stringify(peaks));peaks.clear()
+			print("STOP_PEAKS ",w.clock_text()," ",JSON.stringify(peaks)," grind=",snappedf(node.grind_level,.01));peaks.clear()
 	print("STOP_END events=",JSON.stringify(node.events))
 	quit(0)

@@ -1,56 +1,5 @@
 # Performance and target-PC benchmark
 
-## 2 December 2026 overnight: GPU time, frame spikes and shimmer (R90)
-
-The user asked for better GPU performance "without sacrificing visual fidelity too much",
-less shimmering and steadier frame times. Measured on this PC (i9-13980HX, RTX 4090
-Laptop) at 4K fullscreen with the user's own graphics preferences (8× MSAA, TAA, FXAA,
-8192 shadows, SDFGI, volumetric haze), from source, on the benchmark's open-line cab run
-at 109 km/h and the user's slot-5 save at Nagercoil.
-
-**How it was measured.** `--benchmark-passes` adds the renderer's own per-pass GPU
-timings (run with Godot's `--gpu-profile`, which also prints once a second and stalls
-the frame then, so frame times from such runs are not representative) and lists the
-slowest frames by pass; `--benchmark-frames=40` with `--fixed-fps 60` saves 40
-consecutive lock-step frames for a flicker measure (mean |I(t) - (I(t-1)+I(t+1))/2|,
-which smooth motion keeps small and shimmer raises; `.local/gpu/flicker2.py`), on two
-crops: distant scenery and wires (a) and the track bed beside the cab (b).
-`--graphics-override=`, `--env-override=` and `--viewport-override=` change one run's
-settings without saving them. A benchmark no longer rewrites the player's preferences.
-
-**What the GPU time was.** At the station (22.4 ms): opaque pass 6.5, transparent 6.0,
-depth pre-pass and GI 3.9, sun shadows 1.8, MSAA resolves and TAA 1.7. 8× MSAA multiplies
-the first three. In the cab, single frames of 26-36 ms against a 22 ms median were
-SDFGI re-voxelising after a cascade scrolled behind the moving cab ("Render SDFGI", 8-13
-ms on those frames).
-
-**Findings.**
-- FSR 2 (at 100, 85 and 75%) was 6-11 ms cheaper but shimmered 2-3 times more on
-  foliage and wires. It is offered as an option, not used by default.
-- Under TAA, 8× MSAA bought nothing measurable over 2× (distant flicker 0.94 against
-  0.92 with FXAA kept) and cost 5 ms. FXAA is kept: without it the image is 5% sharper
-  but flickers 8% more.
-- SDFGI was fed every tree and palm at full detail and every LOD level of each at once
-  (it ignores visibility ranges): about 1.5 billion triangles of foliage within the
-  cascades. Leaving vegetation, small things, track parts and wires out of SDFGI
-  (`game/gi_participation.gd`; trees' cheap shadow proxies, buildings, terrain,
-  platforms and trains stay in) removed the spikes: "Render SDFGI" at most 0.3 ms.
-- A 0.5 m SDFGI cell was a little steadier, but let light through the thin cab walls
-  (a cab interior 40% brighter, as with GI off). Kept at 0.25 m. Trains likewise stay in
-  SDFGI: left out, their interiors lit up.
-- A mip-map bias of +0.5 and switching SSIL off made no measurable difference to flicker.
-
-**Result, open-line cab, 4K, the user's settings** (paused frame identical to before
-within 0.55 of 255 on average):
-
-| | GPU median | GPU p95 | GPU p99 | flicker a | flicker b |
-|---|---|---|---|---|---|
-| before (8× MSAA, all geometry in SDFGI) | 22.6 ms | 28.5 | 33.0 | 0.94 | 3.77 |
-| after (2× MSAA, vegetation out of SDFGI) | 17.0 ms | 19.4 | 20.3 | 0.94 | 3.59 |
-
-Saved preferences with 4× or 8× MSAA move to 2× once (`graphics_options.gd` REVISION 2);
-choosing them again is kept. Epic keeps 8×.
-
 ## 14 October overnight scenery pass
 
 Shared scenery bounds keep every detail level and shadow caster at the same

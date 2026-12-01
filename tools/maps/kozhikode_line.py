@@ -82,7 +82,9 @@ def roads(platforms, through):
     left of a southbound train): left-hand running, as on the Kottayam line."""
     out = kl.roads(min(platforms, 6), through)
     if platforms >= 7 and not through:
-        out.append(dict(offset=12.5+2*SPACING, road=7, lane='U', service='loop', platform_side=-1, platform_width=3.43,
+        # 30.3 m, not 12.5+2*SPACING (23.1): road 5's platform faces road 7, and at
+        # 23.1 m the two faces met in a 5.3 m gap (docs/station-fixes-2026-12-01.md).
+        out.append(dict(offset=30.3, road=7, lane='U', service='loop', platform_side=-1, platform_width=3.43,
             evidence=out[-1]['evidence']))
     return out
 
@@ -209,7 +211,7 @@ def plan():
         stations.append(dict(code=code, name=name, local_name=local, osm_id=s['id'], lon=s['lon'], lat=s['lat'], s=round(-at, 3),
             distance=round(d, 2), point=s['point'], height=round(float(np.interp(at, chain, rail)), 2),
             km_from_ers=round((at+ers)/1000, 3), halt=through, major=code in ('TCR', 'SRR', 'CLT'), north=True))
-        operations.append(dict(code=code, through=through, roads=roads(platforms, through), passenger_open=True,
+        operations.append(dict(code=code, through=through, roads=kl.building_face(code, roads(platforms, through), ('CLT', 'VTK', 'TCR')), passenger_open=True,
             register_platforms=platforms, register_code=code, register_name=name, register_km=km,
             source='Route research (India Rail Info platform counts and km); OSM 2026-10-06 station position',
             geometry_scope='Reconstructed roads and throats; road numbers are game IDs, not official platform numbers.'))

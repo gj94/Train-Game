@@ -34,7 +34,7 @@ func test_local_preferences_round_trip_and_reject_corrupt_values():
 	config.set_value("graphics","ssil",1)
 	config.set_value("graphics","msaa","3")
 	config.save(settings.settings_path);other.restore()
-	ok=ok and other.values.view_distance==2200.0 and other.values.vegetation_density==1.0 and other.values.ssil==true and other.values.msaa==1
+	ok=ok and other.values.view_distance==2200.0 and other.values.vegetation_density==1.0 and other.values.ssil==true and other.values.msaa==3
 	DirAccess.remove_absolute(settings.settings_path)
 	return ok
 
@@ -45,21 +45,6 @@ func vegetation(name: String,begin: float,finish: float):
 	node.visibility_range_begin=begin;node.visibility_range_end=finish
 	node.visibility_range_begin_margin=8;node.visibility_range_end_margin=8
 	return node
-
-func test_old_saved_8x_msaa_moves_to_2x_once_and_a_later_choice_is_kept():
-	var path:="user://graphics-migration-test.cfg"
-	var config:=ConfigFile.new()
-	config.set_value("graphics","msaa",3);config.set_value("graphics","fxaa",true);config.set_value("graphics","ssil",false)
-	config.save(path)
-	var settings:=Options.new();settings.settings_path=path;settings.restore()
-	var ok: bool=settings.values.msaa==1 and settings.values.fxaa and not settings.values.ssil and not settings.notice.is_empty()
-	config=ConfigFile.new();config.load(path)
-	ok=ok and int(config.get_value("graphics","revision",0))==Options.REVISION and config.get_value("graphics","msaa")==1
-	settings.set_option("msaa",3);settings.save()
-	var again:=Options.new();again.settings_path=path;again.restore()
-	ok=ok and again.values.msaa==3 and again.notice.is_empty()
-	DirAccess.remove_absolute(path)
-	return ok
 
 func test_vegetation_lods_keep_matching_instances_and_restore_exactly():
 	var settings:=Options.new();settings.preset("Performance")
@@ -110,7 +95,7 @@ func test_live_environment_viewport_and_crowd_mapping():
 	ok=ok and sun.directional_shadow_max_distance==100 and host.passenger_crowd.render_budget==.5
 	settings.set_option("shadows",0);settings.apply();ok=ok and not sun.shadow_enabled
 	settings.preset("High");settings.apply()
-	ok=ok and sun.shadow_enabled and vp.msaa_3d==1 and vp.scaling_3d_scale==1 and host.cam.far==2200 and host.passenger_crowd.render_budget==1
+	ok=ok and sun.shadow_enabled and vp.msaa_3d==3 and vp.scaling_3d_scale==1 and host.cam.far==2200 and host.passenger_crowd.render_budget==1
 	host.free();return ok
 
 func test_every_option_is_reachable_and_nested_back_preserves_context():

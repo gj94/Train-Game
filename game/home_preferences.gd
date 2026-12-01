@@ -25,11 +25,11 @@ func build(home,page: String) -> void:
 	var key:=page.trim_prefix("sound:")
 	if page=="sound":
 		home.settings_title.text="Sound mixer"
-		_note(home,"The game has seven sounds; adjust each independently. 0 dB is the standard level. Your mix follows you into every journey.")
+		_note(home,"Adjust each layer independently. 0 dB is the standard level. Your mix follows you into every journey.")
 		_warning(home)
 		home._setting(Audio.NAMES.master+" · "+Audio.level_text(sound,"master"),func():home.show_settings("sound:master"))
-		for layer in Audio.ORDER:
-			home._setting(Audio.NAMES[layer]+" · "+Audio.level_text(sound,layer),func():home.show_settings("sound:"+layer))
+		for group in Audio.GROUPS:
+			home._setting(Audio.GROUPS[group].title.capitalize(),func():home.show_settings("sound:"+group))
 		home._setting("Listening preset · "+_preset_name(),func():home.show_settings("sound:presets"))
 		home._setting("Headphone direction cues · "+("On" if sound.headphones else "Off"),func():_toggle(home,"headphones","Headphone"))
 		home._setting("Reduced dynamic range · "+("On" if sound.quiet else "Off"),func():_toggle(home,"quiet","Reduced"))
@@ -41,6 +41,10 @@ func build(home,page: String) -> void:
 			home._setting(entry[1]+(" · selected" if _preset_name()==entry[1] else ""),func():
 				var result: int=sound.preset(entry[0]);home.show_settings(page);home.focus_setting(entry[1]);home.preference_result(result))
 			_note(home,entry[2])
+	elif key in Audio.GROUPS:
+		home.settings_title.text=Audio.GROUPS[key].title.capitalize();_warning(home)
+		for layer in Audio.GROUPS[key].keys:
+			home._setting(Audio.NAMES[layer]+" · "+Audio.level_text(sound,layer),func():home.show_settings("sound:"+layer))
 	elif key in Audio.NAMES:
 		home.settings_title.text=Audio.NAMES[key]
 		_note(home,Audio.DETAILS[key]);_warning(home)
@@ -82,5 +86,6 @@ static func parent(page: String) -> Dictionary:
 	if page=="sound":return {page="",focus="Sound mixer"}
 	var key:=page.trim_prefix("sound:")
 	if key in Audio.NAMES:
-		return {page="sound",focus=Audio.NAMES[key]}
-	return {page="sound",focus="Listening preset"}
+		var group:=Audio.parent(key)
+		return {page="sound" if group=="open" else "sound:"+group,focus=Audio.NAMES[key]}
+	return {page="sound",focus="Listening preset" if key=="presets" else Audio.GROUPS.get(key,{}).get("title","").capitalize()}

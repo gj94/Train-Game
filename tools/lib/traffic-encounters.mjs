@@ -64,3 +64,15 @@ export function locationAt(chainage, stations) {
   if (before && after && Math.abs(after.s - before.s) < 100000) return {station: '', location: `Between ${before.name} and ${after.name}`};
   return {station: '', location: `Near ${nearest?.name ?? 'route boundary'}`};
 }
+
+// Encounters between trains in service: both must have left their origin. A rake
+// standing at its first platform, or coming out of its depot to it (Job C Stage
+// 2), is not being overtaken or crossed. `services` is an audit's services table
+// (actual_departures[0] in world seconds; a train that never left counts as not yet).
+export function inService(events, services) {
+  const left = id => {
+    const d = services?.[id]?.actual_departures?.[0];
+    return d != null && d >= 0 ? d : Infinity;
+  };
+  return events.filter(e => e.time >= left(e.a) && e.time >= left(e.b));
+}

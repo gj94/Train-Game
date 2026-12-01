@@ -20,7 +20,7 @@ func test_without_the_continuation_the_railway_is_the_two_line_map():
 	var w := Kerala.build(true)
 	Kerala.north_line = true
 	if w.stations[0].code != "ERS": return "Ernakulam should be the north end"
-	if Snapshot.signature(w) != "cf1272d898c07892cdb26b57f3553265bef2783ce2324a8202104ed5c848417d": return "Two-line railway differs from R71/R72"
+	if Snapshot.signature(w) != "cbf0aad14d7bbf41119e45bcf1539e946e59ff54dc12fae6aead7313c5a392a4": return "Two-line railway differs from R71/R72 as changed in R89 (depot exit signals, Dhanuvachapuram's loop an island, Tiruvalla's building face)"
 	return true
 
 func test_stations_run_from_kozhikode_to_ernakulam_on_the_coast_axis():
@@ -42,7 +42,9 @@ func test_stations_run_from_kozhikode_to_ernakulam_on_the_coast_axis():
 
 func test_register_platform_counts_are_built():
 	var w := world()
-	var expected := {ERN=2, AWY=3, AFK=3, CKI=3, TCR=4, MGK=3, VTK=4, SRR=7, TIR=3, TA=3, KUL=2, CLT=4}
+	# Thrissur, Vallathol Nagar and Kozhikode: the register's four platforms plus a second face
+	# on road 4 towards the station building (Job C Stage 2, docs/station-fixes-2026-12-01.md).
+	var expected := {ERN=2, AWY=3, AFK=3, CKI=3, TCR=5, MGK=3, VTK=5, SRR=7, TIR=3, TA=3, KUL=2, CLT=5}
 	for code: String in expected:
 		var st := _station(w, code)
 		var faces: int = preload("res://sim/platform_faces.gd").entries(st).size()
@@ -113,6 +115,9 @@ func _clock(service: Dictionary, stop: Dictionary) -> float:
 
 func test_every_r72_train_keeps_its_times_from_ernakulam_southwards():
 	var base: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://art/timetables/kerala-coast-overtakes-r72.json"))
+	# R89 cut long calls at two-road stations (tools/timetables/cap_two_road_calls.py):
+	# compare against R72 with the same change made.
+	for s: Dictionary in base.services:_cap_two_road_calls(s.stops)
 	var day := _day()
 	var now := {}
 	for s: Dictionary in day.services: now[s.id] = s
@@ -138,6 +143,15 @@ func test_every_r72_train_keeps_its_times_from_ernakulam_southwards():
 			if not (outbound and i == kept.size() - 1) and absf(float(mine[i].dwell_minutes) - float(kept[i].dwell_minutes)) > .11: return old.id + " stands differently at " + str(kept[i].block)
 	if legs != 52: return "%d trains used the old portal, expected 52" % legs
 	return true
+
+## The R89 timetable change, as tools/timetables/cap_two_road_calls.py makes it.
+func _cap_two_road_calls(stops: Array) -> void:
+	for i in range(1, stops.size() - 1):
+		var code: String = str(stops[i].block).get_slice("_P", 0)
+		var dwell: float = float(stops[i].get("dwell_minutes", 0.0))
+		if code not in ["VAY", "AROR", "EZP", "TRVZ", "KAVR", "TMPY"] or dwell <= 5.0: continue
+		stops[i].dwell_minutes = 5.0
+		for later in stops.slice(i + 1): later.minutes_from_origin = snappedf(float(later.minutes_from_origin) - (dwell - 5.0), 0.000001)
 
 func test_northern_legs_run_in_order_to_real_ends():
 	var w := world()
