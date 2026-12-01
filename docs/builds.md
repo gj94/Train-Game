@@ -15,8 +15,11 @@ Local play folder only (not published, not pushed): `export/TrainGame-Kerala-Coa
   (46 fps, p99 32.2); Ernakulam, Shoranur, Kozhikode, Kottayam live 16.3, 18.7, 20.2,
   21.9 ms (p99 18.7, 19.4, 20.8, 22.7); fast-forward asked x8 achieved x8.00 (p99 72.1 ms),
   asked x16 achieved x12.69. Exited by itself.
-- **R82 is superseded** (same game without the fix; its folders are still in `export/`
-  and `D:/Games`, to delete when the user says). **R81 is the fallback** without Phase 4.
+- **R82 is superseded** (same game without the fix; its folders in `export/` and
+  `D:/Games` were deleted on 1 December at the user's word). **R81 is the fallback**
+  without Phase 4.
+- **Source pushed on 1 December** to the private backup (962eeed2) and, code only, to
+  the public repo (2e2d9271). The build itself is not published.
 
 Notes: `docs/r83-release-notes.md`.
 

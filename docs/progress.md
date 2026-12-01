@@ -1,6 +1,12 @@
 ## 1 December 2026 - R83: Phase 4's own fix, an hour after R82. R83 is the build to play
-Built on this PC overnight from `route/lines-and-kottayam` (5a33b605). **Not pushed.**
-Notes: `docs/r83-release-notes.md`; build record: `docs/builds.md`.
+Built on this PC overnight from `route/lines-and-kottayam` (5a33b605). Notes:
+`docs/r83-release-notes.md`; build record: `docs/builds.md`.
+- **Pushed and tidied in the morning, at the user's word** (1 December, about 08:10): R80
+  to R83 to the private backup (`route/lines-and-kottayam`, ac36c049 -> 962eeed2) and to
+  the public repo as the code-only copy (f1f94dc6 -> 2e2d9271, 29 commits; checked first:
+  no clank clips, nothing outside the allowlist, allowlisted paths equal to the local
+  commit, no email address or home path added). Both R82 folders deleted (`export/` and
+  `D:/Games`, 4.9 GB each); R80, R81 and R83 remain. E: 97 GB free, D: 95 GB.
 - **What happened.** The 04:50 look at the backup found `native/phase4` moved on from the
   commit merged for R82 (0df56402) to af757c5c: clean measurements of the step, and a fix
   to one of the shortcuts already merged. The arrival-estimate shortcut keeps a train's
@@ -14,9 +20,8 @@ Notes: `docs/r83-release-notes.md`; build record: `docs/builds.md`.
   minute; R81 29.5 ms and 24). Table of all three in `docs/r83-release-notes.md`.
 - **Three builds from one night, and which is which:** **R83** is the one to play (new UI,
   map, Home benchmark, Phase 4 with its fix). **R81** is the same without Phase 4, the
-  fallback if dispatching looks wrong. **R82** is superseded and can be deleted; nothing
-  was deleted overnight, as promised, so its two folders (about 7 GB each) are still
-  there. E: has 92 GB free, D: 90 GB.
+  fallback if dispatching looks wrong. **R82** was superseded; nothing was deleted
+  overnight, as promised, and its two folders went in the morning (above).
 - **07:17 check: R83's Phase 4 has its full days too; three newer shortcuts are not in.**
   `native/phase4` 80d1272a (notes, merged here): on af757c5c, the commit R83 carries, the
   proof set is repeated and both full days finish 256 of 256 with zero events, all 8,238
