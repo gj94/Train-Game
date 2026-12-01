@@ -38,3 +38,21 @@ func test_outside_a_clack_carries_along_the_rail():
 	var far := Acoustics.outside_carry(400.0) / Acoustics.outside_carry(100.0)
 	if far > 1.15:return "Distant trains keep gaining (%.2f)" % far
 	return Acoustics.outside_carry(20.0) > 1.5
+
+func test_outside_voice_is_on_only_while_the_listener_is_outside():
+	var Voice := preload("res://game/outside_track_voice.gd")
+	var Prefs := preload("res://game/audio_preferences.gd")
+	Prefs.bus("RailImpacts", "Master");Prefs.bus("RailRolling", "Master")
+	var states := []
+	for outside in [true, false, true]:
+		Voice.apply(outside)
+		for name in ["RailImpacts", "RailRolling"]:
+			var index := AudioServer.get_bus_index(name)
+			var found := 0
+			for i in AudioServer.get_bus_effect_count(index):
+				if str(AudioServer.get_bus_effect(index, i).resource_name).begins_with(Voice.TAG):
+					found += 1
+					if AudioServer.is_bus_effect_enabled(index, i) != outside:return "%s effect %d not %s" % [name, i, outside]
+			states.append(found)
+	# Clacks: EQ, softening and ring; rolling: EQ. Made once, not again on each switch.
+	return states == [3, 1, 3, 1, 3, 1]

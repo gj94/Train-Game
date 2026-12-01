@@ -1,5 +1,37 @@
 # Enhanced platform acoustics and passenger views
 
+## Heard from outside: matched to a recorded pass-by — 1 December 2026
+
+The user supplied a phone recording of a WAP-4 and ICF coaches passing a rail joint at
+90 km/h, about 2 m away (`Sounds/`, with a measured spec; kept local, not shipped), and
+asked for the same sound profile and loudness from a platform. The game's track sound
+was captured natively for the same situation (an ICF express at 90 km/h, listener 1.9 m
+from the near rail's joint) and measured the same way:
+`tools/audio-comparison/pass-by/` (`capture_game.gd` records the master, impacts-only
+and rolling-only buses through the game's own bus setup; `analyse.py` and
+`compare2.py` measure clacks against rolling by third-octave band). Python with
+numpy: the Codex runtime's (`.cache/codex-runtimes/.../python.exe`); the clip was
+decoded with Blender's bundled ffmpeg (`aud` module).
+
+| | Recording | Before | Now |
+|---|---|---|---|
+| Clack spectrum 125 Hz-8 kHz (vs 1 kHz) | | 2-11 dB off | within 1.5 dB (250 Hz +5) |
+| Clack 10-12.5 kHz | -7 dB | -22 to -25 dB | -11 to -14 dB |
+| Rolling 125 Hz-10 kHz | | to 9 dB off | within 3.5 dB |
+| Clack peak over rolling | 12.8 dB | 14.1 dB | about 14 dB |
+| Clack's 10 dB fall | 34 ms | 5 ms | about 18 ms |
+
+`game/outside_track_voice.gd`: while the listener is outside (and `revised`), an EQ21 on
+the shared RailImpacts and RailRolling buses, a mild compressor that takes the spike off
+each clack, and a short bright reverb that lets it ring; `OUTSIDE_IMPACT_DB` is now +5.
+The approved impact bank, rolling loops, kernels and timing are unchanged, and every
+onboard perspective is as before. Still short of the recording: the clack's ring (18 ms
+against 34) and its energy against the rolling (2-8 dB less over a clack's first 60 ms,
+while its peak already matches); a stronger compressor closed that only by lowering
+the clacks. The phone's own limiter probably flattens the recording's peaks, so energy
+is the better guide there. Side-by-side for listening: `.local/clack/ab-recording-old-new.wav`
+(recording, old, new; same average loudness).
+
 ## Non-AC coaches and clacks heard outside — 1 December 2026
 
 The user: non-AC coaches were as quiet as AC ones, and from a platform a passing

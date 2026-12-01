@@ -8,6 +8,7 @@ const Sweep := preload("res://game/contact_sweep.gd")
 const History := preload("res://game/acoustic_history.gd")
 const Timing := preload("res://game/audio_output_timing.gd")
 const Space := preload("res://game/listening_space.gd")
+const OutsideVoice := preload("res://game/outside_track_voice.gd")
 var game
 var listening := {}
 var _transmission: AudioEffectLowPassFilter
@@ -49,7 +50,7 @@ const REMOTE_OPEN_IMPACT_DB := 5.0
 # Standing outside (a platform, the free camera) every train is heard in the open:
 # the same masking of clacks by the roar, so the same kind of balance, milder.
 const OUTSIDE_ROLLING_DB := -3.0
-const OUTSIDE_IMPACT_DB := 3.0
+const OUTSIDE_IMPACT_DB := 5.0
 # Riding in a non-AC coach, its windows open: the wheels' clank comes in plainly.
 const OPEN_COACH_IMPACT_DB := 4.0
 var culled_impacts := 0
@@ -334,6 +335,8 @@ func signature_now() -> String:
 func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if layout==null or _paused: return
 	if game!=null:listening=game.audio_space
+	# Heard from outside, the track takes the voice matched to a recorded pass-by.
+	if enhanced():OutsideVoice.apply(Space.revised and not _onboard())
 	var context:="%s:%d" % [train.id,int(listening.get("car",-1))] if enhanced() and game.train==train and listening.get("inside",false) else ""
 	if context!=_body_context:
 		_body_context=context;_body_ids.clear()
