@@ -60,6 +60,12 @@ const LOCO_OUTSIDE_CUTOFF := 14000.0
 const LOCO_OUTSIDE_DB := -3.5
 const LOCO_OUTSIDE_LOW_DB := 4.0
 const LOCO_OUTSIDE_LOW_HZ := 350.0
+# ...and a heavy body: in the recording the loco's clacks keep their low end (under
+# 800 Hz) within about 3 dB of the hit for 100 ms, so a triplet is one heavy thud; the
+# bank's falls 7 dB at once. Each loco clack is also played on a body bus that keeps
+# only that low end and lets it hang (low-pass, all-wet dark reverb, low-pass), so the
+# attack and the treble stay the dry clack's.
+const LOCO_BODY := {cutoff = 650.0, room = .35, damping = .6, spread = .4, gain_db = 14.0, delay_ms = 8.0}
 # Riding in a non-AC coach, its windows open: the wheels' clank comes in plainly.
 const OPEN_COACH_IMPACT_DB := 4.0
 var culled_impacts := 0
@@ -421,6 +427,7 @@ func _cancel_events(all: bool) -> void:
 		var event: Dictionary=_events[i]
 		if not all and event.contact_time<=_time: continue
 		for id in event.ids: event.playback.stop_stream(id)
+		_stop_body(event)
 		_recent.erase(event.key)
 		_events.remove_at(i)
 
@@ -500,12 +507,38 @@ func _start_event(event: Dictionary) -> void:
 		event.output_delay=buffered; event.offset=offset; event.scheduled_at=_time
 		for side in 2:
 			event.ids.append(event.playback.play_stream(_routed[event.variant][side],offset,linear_to_db(maxf(.000001,gains[side])),Space.doppler(source,_ear.position,Vector3.ZERO,_receiver_velocity) if enhanced() else 1.0))
+		if event.get("heavy",false) and _outside_voice():
+			var body:=_loco_body()
+			event.body_ids=[]
+			for side in 2:event.body_ids.append(body.play_stream(_routed[event.variant][side],offset,linear_to_db(maxf(.000001,gains[side]))+LOCO_BODY.gain_db,1.0))
 
 		route.until=maxf(route.until,event.end); route.priority=event.priority
 		if -1 in event.ids:
 			for id in event.ids:
 				if id>=0: event.playback.stop_stream(id)
 			event.ids=[]; event.virtual=true
+
+var _body_bus_player: AudioStreamPlayer
+var _body_bus_pb: AudioStreamPlaybackPolyphonic
+
+## The playback of the locomotive clack body bus (LOCO_BODY), made on first use.
+func _loco_body() -> AudioStreamPlaybackPolyphonic:
+	if _body_bus_pb==null:
+		var low:=AudioEffectLowPassFilter.new();low.cutoff_hz=LOCO_BODY.cutoff;low.db=AudioEffectFilter.FILTER_12DB
+		var bus:=_make_filter_bus("locobody",low)
+		var index:=AudioServer.get_bus_index(bus)
+		var verb:=AudioEffectReverb.new();verb.room_size=LOCO_BODY.room;verb.damping=LOCO_BODY.damping;verb.spread=LOCO_BODY.spread
+		verb.hipass=0.0;verb.dry=0.0;verb.wet=1.0;verb.predelay_msec=LOCO_BODY.delay_ms;verb.predelay_feedback=0.0
+		AudioServer.add_bus_effect(index,verb)
+		var after:=AudioEffectLowPassFilter.new();after.cutoff_hz=LOCO_BODY.cutoff;after.db=AudioEffectFilter.FILTER_12DB
+		AudioServer.add_bus_effect(index,after)
+		_body_bus_player=_poly_player(48);_body_bus_player.bus=bus
+		_body_bus_pb=_body_bus_player.get_stream_playback()
+	return _body_bus_pb
+
+func _stop_body(event: Dictionary) -> void:
+	if _body_bus_pb==null:return
+	for id in event.get("body_ids",[]):_body_bus_pb.stop_stream(id)
 
 ## Outside, with the voicing matched to the recorded pass-by (outside_track_voice.gd).
 func _outside_voice() -> bool:
@@ -550,8 +583,8 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	AudioServer.add_bus_effect(index,slot.filter,0)
 	slot.filter.cutoff_hz=_route_cutoff(contact.source,heavy)
 	AudioServer.set_bus_effect_enabled(index,0,not bypass)
-	# The low shelf (the bus's last effect) only for a locomotive's clacks heard outside.
-	AudioServer.set_bus_effect_enabled(index,AudioServer.get_bus_effect_count(index)-1,heavy and _outside_voice())
+	# The low shelf (effect 1) only for a locomotive's clacks heard outside.
+	AudioServer.set_bus_effect_enabled(index,1,heavy and _outside_voice())
 	slot.key=key; slot.heavy=heavy; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
 	return slot
 
@@ -588,6 +621,7 @@ func _update_events(delta: float) -> void:
 			if debug_events.size()>2048: debug_events.pop_front()
 		if event.end<=_time:
 			for id in event.ids: event.playback.stop_stream(id)
+			_stop_body(event)
 			_events.remove_at(i); continue
 		if not event.ids.is_empty():
 			var gains: Vector2 = Acoustics.stereo(event.source,_ear.position,_ear.forward,_ear.up)*event.gain*received().x

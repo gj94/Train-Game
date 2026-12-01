@@ -42,6 +42,18 @@ low-pass and a +4 dB low shelf below 350 Hz (`LOCO_OUTSIDE_*` in `platform_audio
 loco minus coach is within about 1 dB of the recording from 1 to 8 kHz, within 4 dB
 elsewhere, energy -1.2 dB (`tools/audio-comparison/pass-by/loco.py`).
 
+**The locomotive's body** (the user: better, "but it does not capture the ambience").
+In the recording a loco clack's low end (under 800 Hz) peaks 10 ms after the hit and
+stays within about 3 dB for 100 ms, so each triplet is one heavy rolling thud, and the
+gaps inside it stay within 3-8 dB of the clack peaks; the game's fell 7 dB at once and
+its gaps 8-15 dB. Each loco clack heard outside is now also played on a body bus
+(`LOCO_BODY`: 650 Hz low-pass, all-wet dark reverb 8 ms late, low-pass, +14 dB) that
+keeps only that low end and lets it hang: the low envelope now tracks the recording
+within about 1 dB from 20 to 115 ms, the triplet gaps sit 4-10 dB under the peaks.
+The capture now includes the game's traction layer (`engine_audio.gd` on a stand-in
+view): it adds 1.3 dB during the loco's passage, so motor noise was not what was missing.
+`envelopes.py`, `ambience.py`.
+
 Side-by-side: `.local/clack/ab-recording-old-new.wav`
 (recording, before, now; same average loudness; lockstep).
 

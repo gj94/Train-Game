@@ -15,6 +15,9 @@ joint at 90 km/h, 2 m away, and asked for that sound from a platform. Account in
   in the recording): outside, its own joint routes with -3.5 dB, a 14 kHz low-pass and a
   +4 dB low shelf; loco against coach now within about 1 dB of the recording from 1 to
   8 kHz. Rhythm unchanged.
+- **Then the loco's body** (the user: "does not capture the ambience"): each loco clack
+  heard outside also feeds a dark low-only body bus, so a triplet is one heavy thud as
+  in the recording (its low end within about 1 dB of the recording from 20 to 115 ms).
 - **To playtest:** `ab-recording-old-new.wav` (sent); then a platform in the game.
 
 ## 1 December 2026, night - louder wheels in non-AC coaches and from the platform

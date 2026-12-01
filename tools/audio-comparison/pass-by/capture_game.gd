@@ -16,14 +16,26 @@ var taps := {}      # bus -> AudioEffectCapture
 var pcm := {}       # bus -> PackedVector2Array
 var elapsed := 0.0
 var started := false
+var no_engine := false
+var view
+var engine
+var power := 0.35
 static var OLD_VOICE := false
 
 class Options:
 	var reference := false
 	var headphones := false
 
+class StubView extends RefCounted:
+	var train: Train
+	var cars: Array = []
+	var formation: Array = []
+	var motion
+
 class StubGame extends Node:
 	var train: Train
+	var cam
+	var world: RailWorld
 	# The game's own bus setup (TrainOutput, layer buses, limiter) at default levels.
 	var audio_options = preload("res://game/audio_preferences.gd").new("res://.local/clack/default-audio.cfg")
 	var audio_space := {inside = false, exposure = 1.0, room = 0.0}
@@ -35,6 +47,8 @@ func _initialize() -> void:
 		if a.begins_with("--lateral="):lateral = a.trim_prefix("--lateral=").to_float()
 		if a.begins_with("--height="):height = a.trim_prefix("--height=").to_float()
 		if a == "--before":Space.revised = false
+		if a == "--no-engine":no_engine = true
+		if a.begins_with("--power="):power = a.trim_prefix("--power=").to_float()
 		if a == "--old-voice":OLD_VOICE = true
 	call_deferred("_run")
 
@@ -51,8 +65,18 @@ func _run() -> void:
 	stub.train = Train.new("player", 20)   # the listener's own train is another one
 	var ear = preload("res://game/camera_rig.gd").new();root.add_child(ear);ear.set_process(false);ear.make_current()
 	ear.mode = 0;ear.follow = false;ear.set_meta("on_platform", true)
+	stub.cam = ear;stub.world = world
 	sound = Sound.new();sound.game = stub;root.add_child(sound)
 	sound.setup(train, world, ear, Stock.sound_axles(choice, false, "express"))
+	# The traction layer (motors, fans, compressor) on the locomotive, as in the game:
+	# a node per vehicle moved along the track each frame.
+	if not no_engine:
+		view = StubView.new();view.train = train;view.formation = Stock.formation(choice, "express")
+		view.motion = preload("res://game/train_motion.gd").new(train, world.graph)
+		for i in view.formation.size():
+			var car := Node3D.new();root.add_child(car);view.cars.append(car)
+		engine = preload("res://game/engine_audio.gd").new();root.add_child(engine)
+		engine.setup(stub, view, sound)
 	sound.listener_owner = stub   # not this train: it is a passing train
 	# The listener beside the joint nearest 700 m along, facing the track.
 	var joint: Dictionary = {}
@@ -64,6 +88,7 @@ func _run() -> void:
 	# The train's nose 25 m before the joint, at 90 km/h.
 	train.head_s = joint.s - 25.0
 	train.speed = speed
+	train.controller = power   # cruising at 90 km/h: some power on
 	print("CAPTURE joint at %.1f m, ear %.2f m from it, %s, revised=%s" % [joint.s, ear.position.distance_to(joint.source), choice, Space.revised])
 	# When each axle reaches the joint, from the start of the recording (sound arrives 2.66/343 s later).
 	var times := []
@@ -89,6 +114,10 @@ func _process(delta: float) -> bool:
 	if not started:return false
 	for bus in taps:pcm[bus].append_array(taps[bus].get_buffer(taps[bus].get_frames_available()))
 	train.head_s += speed * delta
+	if view != null:
+		for i in view.cars.size():
+			var back: float = train.head_s - float(view.formation[i].center)
+			view.cars[i].position = Vector3(back, 1.8, 0)
 	sound._track_sound(speed, speed * 3.6, delta)
 	elapsed += delta
 	if elapsed >= seconds:

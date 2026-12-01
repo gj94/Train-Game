@@ -9,7 +9,7 @@ def to48(x, r):
     t = np.arange(int(len(x) * 48000 / r)) * r / 48000
     return np.stack([np.interp(t, np.arange(len(x)), x[:, k]) for k in range(x.shape[1])], 1)
 parts = []
-for f, start, end in [('clip.wav', .8, 3.9), ('lock-before.wav', .9, 4.0), ('lock-loco2.wav', .9, 4.0)]:
+for f, start, end in [('clip.wav', .8, 3.9), ('lock-before-eng.wav', .9, 4.0), ('lock-body3.wav', .9, 4.0)]:
     x, r = load(f); x = to48(x, r)[int(start * 48000):int(end * 48000)]
     x = x * (10 ** (-20 / 20) / np.sqrt(np.mean(x ** 2)))      # same average loudness, -20 dBFS
     x = x * min(1, .98 / np.abs(x).max())
