@@ -19,7 +19,7 @@ func test_coast_alone_is_the_r70_railway():
 	var w := Kerala.build(true)
 	Kerala.branch_lines = true
 	if w.stations.size() != 56: return "Coast station count changed: %d" % w.stations.size()
-	if Snapshot.signature(w) != "3cb7f3fca876f754e0428e71d6c0cf269e8188ad92392a69494b7a7323f31d98": return "Coast-only railway differs from R70"
+	if Snapshot.signature(w) != "07bfb7a5c513f4158495901608f10fa59c1f82a719a5d5655df83f1c2432cb93": return "Coast-only railway differs from R70 as changed in R89 (depot exit signals, Dhanuvachapuram's loop an island, depot accesses outside single-line groups)"
 	return true
 
 func test_line_has_its_stations_in_order_on_its_own_axis():
@@ -37,7 +37,7 @@ func test_line_has_its_stations_in_order_on_its_own_axis():
 
 func test_register_platform_counts_are_built():
 	var w := world()
-	var expected := {TRTR=2, KFE=2, MNTT=2, KPTM=2, PVRD=3, VARD=3, KDTY=2, KRPP=2, ETM=3, KFQ=2, KTYM=6, CGV=3, CGY=3, TRVL=4, CNGR=3, CYN=2, MVLK=3}
+	var expected := {TRTR=2, KFE=2, MNTT=2, KPTM=2, PVRD=3, VARD=3, KDTY=2, KRPP=2, ETM=3, KFQ=2, KTYM=6, CGV=3, CGY=3, TRVL=5, CNGR=3, CYN=2, MVLK=3}
 	for st in w.stations:
 		if not expected.has(st.code): continue
 		var faces: int = preload("res://sim/platform_faces.gd").entries(st).size()

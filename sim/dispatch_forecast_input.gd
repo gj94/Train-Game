@@ -80,7 +80,8 @@ static func train(w: RailWorld,t: Train) -> Dictionary:
 static func frame(w: RailWorld,known_claims=null) -> Dictionary:
 	var engine=w.dispatcher();var trains:=[];var occupied:=w.occupancy().duplicate()
 	for t: Train in w.active_trains():
-		if t.timetable==null or t.service_complete:continue
+		# An empty rake coming out of a depot (depot_starts) is not forecast: its depot road is off the forecast's map.
+		if t.timetable==null or t.service_complete or t.depot.get("phase","")=="positioning" or preload("res://sim/depot_starts.gd").standing_start(w,t):continue
 		var item:=train(w,t)
 		item.operator_hold=engine.operator_holds.has(t.id)
 		item.platform_override=engine.platform_preferences.has(t.id)
@@ -102,7 +103,8 @@ static func claims(w: RailWorld) -> Dictionary:
 	var engine=w.dispatcher();var result:={}
 	var approaching:={}
 	for t: Train in w.active_trains():
-		if t.timetable==null or t.service_complete:continue
+		# An empty rake coming out of a depot (depot_starts) is not forecast: its depot road is off the forecast's map.
+		if t.timetable==null or t.service_complete or t.depot.get("phase","")=="positioning" or preload("res://sim/depot_starts.gd").standing_start(w,t):continue
 		for ahead: Dictionary in engine._planner.approach_signals(w,t):
 			if not approaching.has(ahead.id) or ahead.distance<approaching[ahead.id].distance:approaching[ahead.id]={id=t.id,distance=ahead.distance}
 	if w.native_live():
