@@ -1,3 +1,29 @@
+## 2 December 2026, morning - the other PC's round 2 merged and its day installed (for R91)
+On `route/lines-and-kottayam`. **Not built: R91 waits for the user's word, because saves
+from R73 to R90 stop loading with it** (the layout changes; the user asked to be told again
+before that build).
+- **06:18, hourly check:** `job-c/r89-candidate` 65b2e002, round 2, meets every target by
+  its own figures (entry below): longest wait 23.0 / 25.3 min against 30.8 / 27.3,
+  dispatcher step 6.5-8.0 ms at the 99th percentile, expresses better, 256/256 with no
+  events. With a timetable change it says the user allowed: calls at six two-road
+  stations south of Ernakulam capped at 5 min (42 calls, 212 min).
+- **Merged** (7a015e3a): conflicts only in this file (both kept) and three test `.uid`
+  files (ours).
+- **The day re-made here** on the native core (`.local/remake-r91.sh`): normal run with
+  saved states 64 min, delayed run 58 min beside it. Both equal the candidate: 8,238 call
+  times each, largest difference 0 s. Restore check of 351 time states and 256 departure
+  states passed (385 s, 12 processes). Installed as `data/timetables/overtakes_v2`: 256
+  services, 255 overtakes at 49 places, longest wait 23 / 25 min; verified.
+- **Road heights regenerated** for the moved tracks and platforms (6421f5ef); the build's
+  road gate passes.
+- **The 56 depot exit signals** show in the 3D world with heads (pictures of Ernakulam,
+  Shoranur and Thiruvananthapuram Central's south depot); the world and the dispatcher's
+  map draw every signal, so no code was needed.
+- **Tests:** 1247 passed, 0 failed, native core.
+- **Not done:** the line-ahead card still predicts a station road by distance, while routes
+  are now chosen by running time; it is right once the route is set.
+- **07:17, hourly check:** no new commits.
+
 ## 2 December 2026, overnight - R90: GPU time, frame spikes, shimmer; roads near the line
 On `route/lines-and-kottayam`. The user, going to bed: improve GPU performance without
 sacrificing visual fidelity too much, reduce shimmering, steadier frame times; then the
