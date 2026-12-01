@@ -81,18 +81,8 @@ Same flag, same rule (script path untouched, identical results). Two kinds of ch
   `dispatch_resources.blockers` asking the mirror which trains stand in a point's
   clearance zone.
 
-- **Second round, in the mirror:** `set_arrivals` / `arrivals`, every active train's
-  arrival estimate to one station in one call for `priority_dispatch.conflict` (the table
-  is built by `priority_dispatch.update` for its own pass, during which no train moves,
-  and used nowhere else); and `platform_claims`, the platform roads on the listed routes
-  for `DispatchForecastInput.claims`.
-- **Second round, in script:** the forecast capture keeps each train's list of remaining
-  calls (`Train.forecast_calls`, transient, same clearing rule as `eta_calls`) and is
-  given the claims table the plans were just checked against.
-
 These are flag-gated only to keep the script path as the untouched reference; none needs
-the library except `approach_signals`, the blockers list, `arrivals` and
-`platform_claims`.
+the library except `approach_signals` and the blockers list.
 
 ## Switching it on
 

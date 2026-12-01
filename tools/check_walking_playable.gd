@@ -75,7 +75,7 @@ func run() -> void:
 	check(game.audio._cab,"standing keeps onboard acoustics")
 	game._process(.016)
 	check(not game.audio._passenger() and game.audio._enclosed_cab(),"standing in the driver's compartment keeps cab acoustics")
-	check(game.hud._toolbar.get_child(1).text=="DISPATCH  9","HUD shows the on-foot dispatch binding")
+	check(game.hud._dispatch_key.text=="9","HUD shows the on-foot dispatch binding")
 	await shot("cab")
 	check(walk.sit() and game.cam.mode==1,"driver can immediately sit back at the controls")
 	check(walk.stand(),"driver can stand again")

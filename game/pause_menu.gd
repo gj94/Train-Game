@@ -109,13 +109,18 @@ func _draw() -> void:
 		draw_line(Vector2(x,0),Vector2(x-size.y*.25,size.y),Color(.15,.27,.35,.13),1,true)
 
 func open(labels_on: bool, state: Dictionary) -> void:
-	_labels_on=labels_on;context=state
+	_labels_on=labels_on
+	show_context(state)
+	update_input_hint()
+	set_page(page,false)
+
+## The facts in the heading and the card: which train, the clock, the next call, who is driving.
+func show_context(state: Dictionary) -> void:
+	context=state
 	_service.text=str(state.get("train_id",""))+"  ·  "+str(state.get("service_name","Your railway journey"))
 	_clock.text="DAY %d   %s" % [state.get("world_day",1),state.get("world_clock","—")]
 	_next.text=preload("res://game/journey_hud.gd").text(state.get("journey",{}))
 	_driver.text=("AI is driving" if state.get("automatic",false) else "You are driving")+"  ·  Clock paused"
-	update_input_hint()
-	set_page(page,false)
 
 func update_input_hint() -> void:
 	_hint.text="LB / RB sections    D-pad / LS navigate    A select    B resume" if hud.controller_active else "Q / E sections    ↑ / ↓ navigate    Enter select    Esc resume"
