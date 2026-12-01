@@ -28,6 +28,11 @@ reason); a build by 10:00.
   over a cutting's bank (Wadakkanchery) or down a face are no longer drawn; raised side
   roads ramp at 1 in 10 at most (road pieces steeper than that 531 -> 97).
 - **To playtest:** `docs/r90-release-notes.md`.
+- **After the build (not in R90):** curve squeal's sound-travel-time loop starts from last
+  frame's answer and keeps its bogie copy: 1.42 -> 0.82 ms a frame on the slot-5 save
+  (track sound 4.88 -> 4.43 ms, from source). A further 12 southern stations swept
+  (Nagercoil Town to Veli): nothing standing in the air. R89 and R90 paused station
+  pictures differ by 0.5-1.4 in 255 on average.
 
 ## 2 December 2026, morning - seven sounds only; R89 built from this
 On `route/lines-and-kottayam`. The user stopped the R89 build after hearing ringing slack

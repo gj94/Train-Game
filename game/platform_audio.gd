@@ -721,9 +721,16 @@ func _record_history(positions: Array,v: float) -> void:
 				break
 
 func _heard_state(bogie: Dictionary) -> Dictionary:
-	var local_bogie := bogie.duplicate()
-	local_bogie.indices=range(bogie.indices.size())
-	var emission := _time
+	# The bogie's own record with history indices, made once (squeal_state reads only
+	# its fixed fields), instead of a copy every frame.
+	if not bogie.has("_local"):
+		var copy := bogie.duplicate()
+		copy.indices=range(bogie.indices.size())
+		bogie["_local"]=copy
+	var local_bogie: Dictionary=bogie._local
+	# Start from last frame's sound travel time: the same fixed point, reached in one or
+	# two rounds instead of about five (2 December 2026, main-thread time).
+	var emission: float=_time-float(bogie.get("_delay",0.0))
 	var state := {}
 	for i in 8:
 		var sample := _history.sample(emission,bogie.indices)
@@ -735,6 +742,7 @@ func _heard_state(bogie: Dictionary) -> Dictionary:
 			emission=next_emission
 			break
 		emission=next_emission
+	bogie["_delay"]=_time-emission
 	var sample := _history.sample(emission,bogie.indices)
 	if sample.is_empty(): return {}
 	state=Acoustics.squeal_state(emission,sample.speed,local_bogie,sample.positions,sample.tangents,sample.curvatures)
