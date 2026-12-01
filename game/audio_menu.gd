@@ -1,7 +1,7 @@
 extends RefCounted
 const NAMES:={"master":"Master volume","traction":"Traction motors","fans":"Engine cooling fans","horn":"Train horns","compressor":"Air compressor",
 	"rolling":"Rolling rumble & hiss","impacts":"Rail-joint clacks","squeal":"Wheel / flange squeal","wind":"Own-train wind / head-out",
-	"passing_air":"Passing-train air & wake","body":"Joint thumps through the floor","rattles":"Coach metallic rattles",
+	"passing_air":"Passing-train air & wake","body":"Joint thumps through the floor","rattles":"Coupler slack clank",
 	"ambience":"Interior ventilation","footsteps":"Walking footsteps","doors":"Doors & latches","brake_air":"Brake-release air"}
 const GROUPS := {
 	"rail":{title="RAIL & WHEELS",keys=["rolling","impacts","squeal","body","rattles"]},
@@ -14,7 +14,7 @@ const DETAILS := {
 	"impacts":"Airborne cling-clang when each axle crosses a real joint or point contact. Volume only; timing and pitch remain physical.",
 	"squeal":"Tonal wheel / flange sound on curves. Does not affect rolling hiss or joint clacks.",
 	"body":"Low-frequency joint thumps transmitted through your occupied carriage. Separate from airborne clacks and metallic rattles.",
-	"rattles":"Intermittent coach-body metallic noises, particularly in ICF stock.",
+	"rattles":"The couplings taking up slack as a train brakes or starts.",
 	"wind":"Air around your assigned train, strongest in head-out and exposed views. Speed and your position still affect it.",
 	"passing_air":"Nose, body and wake air from other trains. Their wheels, horns and motors use their own controls.",
 	"traction":"Electric motor whine under power or braking. Cooling fans and the horn are separate.",

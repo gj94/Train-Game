@@ -1,3 +1,15 @@
+## 2 December 2026, small hours - coach rattles removed; the clack's voice aboard too
+On `route/lines-and-kottayam`. The user, after hearing the trackside scene ("sounds good
+in game"): onboard sound should also be updated for closure and wind, and the random
+sounds removed fully.
+- The coach-rattle layer and the gangway clatter are gone (the guitar-string sounds).
+  `sim/coach_rattle.gd` stays until the next day re-make (fingerprinted input).
+- Aboard, clacks now have the recording's short treble tail and the loco's heavier voice,
+  and the clack EQ without its treble lift; closure and wind on top as before. A sealed AC
+  coach is now 4.5 dB quieter in clacks than an open sleeper (it was equal).
+- Tests: sound, mixer, interior and rattle tests pass. Account in `docs/enhanced-audio.md`.
+- **To playtest:** the listening tour, scenes 1-3 (sleeper aisle, window, AC 3-tier).
+
 ## 1 December 2026, late - outside track sound matched to the user's recorded pass-by
 On `route/lines-and-kottayam`. The user supplied a recording of a WAP-4 + ICF passing a
 joint at 90 km/h, 2 m away, and asked for that sound from a platform. Account in

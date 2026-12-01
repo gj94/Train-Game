@@ -350,7 +350,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if layout==null or _paused: return
 	if game!=null:listening=game.audio_space
 	# Heard from outside, the track takes the voice matched to a recorded pass-by.
-	if enhanced():OutsideVoice.apply(Space.revised and not _onboard())
+	if enhanced():OutsideVoice.apply(Space.revised and not _onboard(),Space.revised)
 	var context:="%s:%d" % [train.id,int(listening.get("car",-1))] if enhanced() and game.train==train and listening.get("inside",false) else ""
 	if context!=_body_context:
 		_body_context=context;_body_ids.clear()
@@ -474,7 +474,7 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 			var front := Acoustics.body_level(other,jid,source,relative+(other.x-identity.x)/train.speed,_receiver_at)
 			gain*=Acoustics.passenger_gain(own,front) if balance else Acoustics.cab_gain(own,front)
 	var priority := gain*Model.falloff(source.distance_to(_ear.position),false)
-	if identity.locomotive and _outside_voice(): gain*=db_to_linear(LOCO_OUTSIDE_DB)
+	if identity.locomotive and _source_voice(): gain*=db_to_linear(LOCO_OUTSIDE_DB)
 	var event := {key=key,axle=axle,contact=contact,contact_time=time,arrival=arrival,source=source,variant=variant,gain=gain,heavy=identity.locomotive,
 		ids=[],end=arrival-Data.KERNEL_LEAD+Data.KERNEL_SECONDS,heard=false,virtual=false,route="",started=false,priority=priority,bypass=not _onboard() and jid==0}
 	# Retained contacts keep physical identity even when voice-budget virtualized.
@@ -510,7 +510,7 @@ func _start_event(event: Dictionary) -> void:
 		event.output_delay=buffered; event.offset=offset; event.scheduled_at=_time
 		for side in 2:
 			event.ids.append(event.playback.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side])),Space.doppler(source,_ear.position,Vector3.ZERO,_receiver_velocity) if enhanced() else 1.0))
-		if event.get("heavy",false) and _outside_voice():
+		if event.get("heavy",false) and _source_voice():
 			var body:=_loco_body()
 			event.body_ids=[]
 			for side in 2:event.body_ids.append(body.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side]))+LOCO_BODY.gain_db,1.0))
@@ -552,11 +552,17 @@ static func _loco_eq() -> AudioEffectEQ21:
 ## A clack's kernel: outside, the copy whose treble dies away as in the recording.
 func _kernel(variant: int,side: int) -> AudioStream:
 	var wav=_routed[variant][side]
-	return ClackTail.shortened(wav) if _outside_voice() and wav is AudioStreamWAV else wav
+	return ClackTail.shortened(wav) if _source_voice() and wav is AudioStreamWAV else wav
 
 ## Outside, with the voicing matched to the recorded pass-by (outside_track_voice.gd).
 func _outside_voice() -> bool:
-	return enhanced() and Space.revised and not _onboard()
+	return _source_voice() and not _onboard()
+
+## The clack's own character matched to the recorded pass-by (its EQ, its short treble
+## tail, the locomotive's heavier voice): wherever the listener is, since aboard the
+## coach's closure and the wind are applied on top of it as before.
+func _source_voice() -> bool:
+	return enhanced() and Space.revised
 
 ## Outside, a clack loses its treble faster with distance than the benchmark law
 ## gives: the outside EQ lifts 11-16 kHz, and with the benchmark law it brought the
@@ -605,7 +611,7 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	slot.filter.cutoff_hz=_route_cutoff(contact.source,heavy)
 	AudioServer.set_bus_effect_enabled(index,0,not bypass)
 	# The locomotive EQ (effect 1) only for a locomotive's clacks heard outside.
-	AudioServer.set_bus_effect_enabled(index,1,heavy and _outside_voice())
+	AudioServer.set_bus_effect_enabled(index,1,heavy and _source_voice())
 	slot.key=key; slot.heavy=heavy; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
 	return slot
 

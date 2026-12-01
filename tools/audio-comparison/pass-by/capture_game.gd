@@ -20,6 +20,9 @@ var no_engine := false
 var view
 var engine
 var power := 0.35
+var onboard := -1        # a car to ride in, instead of standing beside the joint
+var across := -.6        # where in it: the aisle of a sleeper or 3-tier, or a window seat
+var ear_node
 static var OLD_VOICE := false
 
 class Options:
@@ -48,6 +51,8 @@ func _initialize() -> void:
 		if a.begins_with("--height="):height = a.trim_prefix("--height=").to_float()
 		if a == "--before":Space.revised = false
 		if a == "--no-engine":no_engine = true
+		if a.begins_with("--onboard="):onboard = a.trim_prefix("--onboard=").to_int()
+		if a == "--window":across = 1.2
 		if a.begins_with("--power="):power = a.trim_prefix("--power=").to_float()
 		if a == "--old-voice":OLD_VOICE = true
 	call_deferred("_run")
@@ -78,7 +83,13 @@ func _run() -> void:
 		engine = preload("res://game/engine_audio.gd").new();root.add_child(engine)
 		engine.setup(stub, view, sound)
 	sound.listener_owner = stub   # not this train: it is a passing train
-	# The listener beside the joint nearest 700 m along, facing the track.
+	ear_node = ear
+	if onboard >= 0:
+		# Riding in the train: it is the listener's own, the camera a passenger's.
+		stub.train = train;sound.listener_owner = sound
+		ear.mode = 2;ear.set_meta("on_platform", false)
+		print("CAPTURE onboard car %d %s at x %.1f" % [onboard, Stock.formation(choice, "express")[onboard].model, across])
+	# The listener beside the joint nearest 700 m along, facing the track (or aboard).
 	var joint: Dictionary = {}
 	for c in sound.layout.contacts.line:
 		if c.kind == "joint" and (joint.is_empty() or absf(c.s - 700) < absf(joint.s - 700)):joint = c
@@ -118,6 +129,7 @@ func _process(delta: float) -> bool:
 		for i in view.cars.size():
 			var back: float = train.head_s - float(view.formation[i].center)
 			view.cars[i].position = Vector3(back, 1.8, 0)
+	if onboard >= 0:_ride()
 	sound._track_sound(speed, speed * 3.6, delta)
 	elapsed += delta
 	if elapsed >= seconds:
@@ -139,3 +151,18 @@ func _write(path: String, frames: PackedVector2Array, rate: int) -> void:
 	f.store_buffer("RIFF".to_ascii_buffer());f.store_32(36 + data.size());f.store_buffer("WAVEfmt ".to_ascii_buffer())
 	f.store_32(16);f.store_16(1);f.store_16(2);f.store_32(rate);f.store_32(rate * 4);f.store_16(4);f.store_16(16)
 	f.store_buffer("data".to_ascii_buffer());f.store_32(data.size());f.store_buffer(data);f.close()
+
+## The passenger's ear in the middle of the chosen coach, and the coach's acoustics
+## (closure, open windows) worked out as the game does each frame.
+func _ride() -> void:
+	var same: Array = sound._bogies.filter(func(b): return b.car == onboard)
+	var front: Vector3 = sound._point_at(same[0].x)
+	var rear: Vector3 = sound._point_at(same[-1].x)
+	var tangent := (front - rear).normalized()
+	var right := tangent.cross(Vector3.UP).normalized()
+	ear_node.position = (front + rear) * .5 + right * across + Vector3.UP * 2.65
+	ear_node.look_at(ear_node.position + tangent)
+	var model: String = Stock.formation("icf", "express")[onboard].model
+	var space := Space.compartment(model, Vector3(across, 2.65, 0), Stock.geometry(model).pitch, 0)
+	space.car = onboard;space.service = train.id
+	sound.game.audio_space = space

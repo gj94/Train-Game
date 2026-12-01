@@ -1,5 +1,27 @@
 # Enhanced platform acoustics and passenger views
 
+## Aboard: the clack's own voice; coach rattles removed — 2 December 2026
+
+The user: onboard sound should also be updated, "accounting for closure, wind etc.",
+and the random sounds removed fully.
+- **Coach rattles removed:** the synthesized latch/panel resonances (`coach_rattle_audio.gd`,
+  eight WAVs under `assets/sounds/coach_rattle/`, the check tool) rang like a plucked string
+  (one dominant low partial; one-note score 0.69-0.88 against a pure tone's 1). The gangway's
+  footplate clatter, which played the same sounds, is gone too; its draught stays.
+  `sim/coach_rattle.gd` (and its test) stays until the day is next re-made: every `sim/`
+  file is a fingerprinted input of the shipped day and removing one needs a replay. The
+  mixer's "rattles" channel now carries only the coupler slack clank when braking.
+- **The clack's own voice aboard:** the short treble tail (`clack_tail.gd`) and the
+  locomotive's heavier voice now apply wherever the listener is (`_source_voice`); the
+  coach's closure, open windows and wind are applied on top as before. The clack EQ
+  applies aboard without its treble lift above 3 kHz (`IMPACT_EQ_ABOARD`): that lift is the
+  crack heard 2 m from the rail, and the closure filter is too gentle to take it out (with
+  it a sealed AC coach's clacks rose 6 dB). The rolling EQ stays outside only.
+- Measured aboard an ICF express at 90 km/h (`capture_game.gd --onboard=<car> [--window]`):
+  sleeper aisle clacks 12.2 -> 15.6 dB over the rolling, AC 3-tier 11.1 -> 13.0; the AC coach
+  now 4.5 dB quieter in clacks than the sleeper (before: equal) and 13 dB darker at 8 kHz;
+  treble 45 ms after a clack -12 dB (was -7) in both.
+
 ## Heard from outside: matched to a recorded pass-by — 1 December 2026
 
 The user supplied a phone recording of a WAP-4 and ICF coaches passing a rail joint at

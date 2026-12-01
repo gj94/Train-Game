@@ -29,20 +29,25 @@ func test_another_train_is_heard_better_from_a_non_ac_coach():
 	return open.x > shut.x * 1.5 and open.y > shut.y * 2.0
 
 
-func test_outside_voice_is_on_only_while_the_listener_is_outside():
+func test_clack_voice_outside_and_aboard_and_rolling_voice_only_outside():
 	var Voice := preload("res://game/outside_track_voice.gd")
 	var Prefs := preload("res://game/audio_preferences.gd")
 	Prefs.bus("RailImpacts", "Master");Prefs.bus("RailRolling", "Master")
-	var states := []
-	for outside in [true, false, true]:
-		Voice.apply(outside)
+	var counts := []
+	# [outside, revised]: the clack EQ outside, its treble-flat twin aboard, the rolling EQ
+	# outside only; with the changes switched off (Alt+B) none of them.
+	for case in [[true, true], [false, true], [true, true], [false, false], [true, false]]:
+		Voice.apply(case[0], case[1])
+		var want := {"RailImpacts:eq": case[0] and case[1], "RailImpacts:eq_aboard": not case[0] and case[1], "RailRolling:eq": case[0]}
+		var found := 0
 		for name in ["RailImpacts", "RailRolling"]:
 			var index := AudioServer.get_bus_index(name)
-			var found := 0
 			for i in AudioServer.get_bus_effect_count(index):
-				if str(AudioServer.get_bus_effect(index, i).resource_name).begins_with(Voice.TAG):
-					found += 1
-					if AudioServer.is_bus_effect_enabled(index, i) != outside:return "%s effect %d not %s" % [name, i, outside]
-			states.append(found)
-	# One EQ on each bus, made once and not again on each switch.
-	return states == [1, 1, 1, 1, 1, 1]
+				var tag := str(AudioServer.get_bus_effect(index, i).resource_name)
+				if not tag.begins_with(Voice.TAG):continue
+				found += 1
+				var key: String = str(name) + ":" + tag.get_slice(":", 1)
+				if AudioServer.is_bus_effect_enabled(index, i) != want[key]:return "%s on %s for %s" % [key, not want[key], case]
+		counts.append(found)
+	# Three EQs in all, made once and not again on each switch.
+	return counts == [3, 3, 3, 3, 3]

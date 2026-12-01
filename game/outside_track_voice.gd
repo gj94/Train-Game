@@ -16,15 +16,23 @@ extends RefCounted
 ## EQ21 bands (Hz): 22 32 44 63 90 125 175 250 350 500 700 1k 1.4k 2k 2.8k 4k 5.6k 8k 11k 16k 22k
 const IMPACT_EQ := [-6.0, -6.0, -6.0, -6.0, -6.0, -7.0, -12.0, -15.0, -9.0, -3.0, -1.5, 0.0, 0.5, 2.0, 4.5, 7.5, 9.5, 12.0, 19.0, 21.0, 0.0]
 const ROLLING_EQ := [-10.0, -10.0, -10.0, -10.0, -10.0, -10.0, -10.0, -10.0, -7.0, -4.0, -1.5, 0.0, -1.0, -2.0, -4.0, -7.0, -7.0, -6.0, -1.0, 11.0, 0.0]
+## Aboard, the clack keeps that EQ's shaping up to 3 kHz but not its treble lift: the lift
+## is the crack heard 2 m from the rail, and the coach's closure filter is too gentle to
+## take it out again (with it, a sealed AC coach's clacks rose 6 dB, a sleeper's 11).
+const IMPACT_EQ_ABOARD := [-6.0, -6.0, -6.0, -6.0, -6.0, -7.0, -12.0, -15.0, -9.0, -3.0, -1.5, 0.0, 0.5, 2.0, 4.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
 const TAG := "outside_track_voice"
 static var _outside := -1
 
-## Switches the outside voicing on or off; cheap when nothing changes.
-static func apply(outside: bool) -> void:
-	var want := 1 if outside else 0
+## Switches the voicing; cheap when nothing changes. The clack EQ is the clack's own
+## character, so it applies wherever the listener is (`source`; aboard, the coach's
+## closure filters it further as before). The rolling EQ only outside: aboard, the
+## rolling sound is mostly what comes up through the floor.
+static func apply(outside: bool, source: bool = true) -> void:
+	var want := (1 if outside else 0) + (2 if source else 0)
 	if want == _outside and _ready():return
 	_outside = want
-	_bus("RailImpacts", IMPACT_EQ, outside)
+	_bus("RailImpacts", IMPACT_EQ, source and outside)
+	_bus("RailImpacts", IMPACT_EQ_ABOARD, source and not outside, "eq_aboard")
 	_bus("RailRolling", ROLLING_EQ, outside)
 
 static func _ready() -> bool:
@@ -39,12 +47,12 @@ static func _find(index: int, kind: String) -> int:
 		if effect.resource_name == TAG + ":" + kind:return i
 	return -1
 
-static func _bus(name: String, gains: Array, on: bool) -> void:
+static func _bus(name: String, gains: Array, on: bool, kind: String = "eq") -> void:
 	var index := AudioServer.get_bus_index(name)
 	if index < 0:return
-	var eq := _find(index, "eq")
+	var eq := _find(index, kind)
 	if eq < 0:
-		var effect := AudioEffectEQ21.new();effect.resource_name = TAG + ":eq"
+		var effect := AudioEffectEQ21.new();effect.resource_name = TAG + ":" + kind
 		for band in gains.size():effect.set_band_gain_db(band, gains[band])
 		AudioServer.add_bus_effect(index, effect);eq = AudioServer.get_bus_effect_count(index) - 1
 	AudioServer.set_bus_effect_enabled(index, eq, on)
