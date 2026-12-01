@@ -1,82 +1,163 @@
-## 1 December 2026 - Job C Stage 1: the dispatcher, candidate day proven (branch `job-c/dispatch-and-depots`)
-On the 7840HS PC, from R85 (`route/lines-and-kottayam` b4cc890a). **Proven and ready to
-merge, except the dispatcher-step timing (below).** Results change against the shipped
-day, as the brief expects; the shipped day (`overtakes_v2`) is not replaced. Timetable
-unchanged: no timetable edits were needed in Stage 1.
-- **What is in it:** the spread dispatcher cycle and Job A's `overtake_road` rule (both
-  from `job-a/candidate-plus-phase4`), and three new dispatcher rules, each a switch in
-  `DispatchEngine.rules` with a fixture test:
-  - `mutual_lock` (`dispatch_planner._fills_both_ends`): a train is not let onto a single
-    line when it would take the last road of the station it is going to while the
-    station beyond, across the next single line, is full and holds a train waiting to
-    come the other way, every train at the near station heading on towards it. Trains
-    already in that line count as taking a road; a train at the far station leaving the
-    other way within 3 minutes ends the lock. From the Cherthala and Vayalar standstill
-    (K1 +10 min day, 15:36 to 15:58: both full of trains waiting for each other until
-    L071's 14-minute call ended). `tests/test_single_line_mutual_lock.gd`, 6 pass.
-  - `overtake_departs` (`priority_dispatch.conflict` and `update`): an overtake hold is
-    judged by when the overtaker leaves, not when it arrives; a hold whose overtaker
-    stands here on a long booked call is dropped unless it would leave in time to catch
-    the held train before the next loop. From Thiruvananthapuram North (shipped day,
-    17:37): L042 was held 13 minutes on the up main for M062, parked on road 3 for a
-    13-minute call; V008 then found the main blocked and ran round the 35 km/h loop.
-    From the shipped 17:30 state L042 now leaves at 17:37 as booked.
-    `tests/test_overtake_departs.gd`, 4 pass.
-  - `stopper_loop` (`priority_dispatch.choose_platform`, `through_due`): a stopping
-    train's call goes on a platform loop when a higher-category train that does not
-    call there is due through before it would leave, so the main stays free.
-- **Full days** (native on, no snapshots; starting point = R85 + spread cycle +
-  `overtake_road`, the same as `job-a/candidate-plus-phase4`):
+## 1 December 2026 - R87: station fixes by five agents, and dark tunnels
+On `route/lines-and-kottayam`. **Built as R87**
+(`D:/Games/TrainGame-Kerala-Coast-R87-Windows`, source 59fd6e48, 1203 tests with the
+native core; record in `docs/builds.md`). Measured once from the package: the slot 5
+ride 47 fps as R86; Kozhikode and Kottayam 1 to 3 ms a frame quicker than R85; x16
+fast-forward x12.7. **Pushed at 17:05** (1390efa3): private backup 8aafe320 -> 1390efa3;
+public repo, code only, 03fd8da2 -> 2384f16d (5 commits; checked first: no clank clips,
+nothing outside the allowlist, allowlisted paths equal to the local commit, no email
+address or home path added). The user said "spin up multiple Opus agents and fix
+everything", then "ship a new build when done with all the graphics fixes" and "push it
+as well". Full account: `docs/station-fixes-2026-12-01.md`; notes for the build:
+`docs/r87-release-notes.md`.
+- **Five agents, one group each, one working tree:** roads across track at rail level;
+  raised roads, decks and steps; platforms and the station footbridge; station sites,
+  stray sidings and buildings; ground, water and track ends. Shared rules in
+  `.local/station-fix/README.txt`: nothing the simulation reads, no commits, one game
+  window at a time, before and after pictures, a test for each rule. 22 files changed,
+  10 added (four game scripts, six test files), 47 new tests. Nothing under `sim/`, the
+  native library, the route data or the terrain data.
+- **Checked every ten minutes** while they ran (`.local/station-fix/check.sh`), at the
+  user's word. One picture run had loaded the world while another agent's scripts were
+  half edited (7,687 script errors, no stations): from then on every agent kept its
+  scripts compiling at each step, ran `tree-ok.sh` before a picture run and discarded any
+  run with a script error in its log.
+- **One regression the agents missed,** found by the full test run (1,200 passed, 1
+  failed) and then a whole-map check: the new road cutting under rail bridges took the
+  ground from under tracks with no bridge (Kollam's two loops, up to 5.8 m, and the bed
+  beyond both ends of about ten short spans). Fixed in `Earthworks.underpass` by the main
+  session; mirrored in the road-height generator by its agent; data regenerated;
+  `tests/test_station_fix_underpass.gd`.
+- **Final pictures** of every group retaken from the combined state, zero script errors;
+  twelve looked at (`art/ui/station-fixes`).
+- **Waiting for the user's decision** (track data, so signals, run times and saves):
+  Shoranur platforms 5 and 7, Thrissur's building, Vaikom Road, Mulanthuruthi, Divine
+  Nagar, Nagercoil's depot over a tank. Listed in the fixes document with what each
+  needs.
+- **Checks of the backup at 15:18 and 16:18:** `job-c/dispatch-and-depots` moved once, to
+  5985e22f (14:30, a refinement of its mutual_lock rule); `fix/route-running-time`
+  unchanged at 3ba34755. Neither has proofs or full-day figures; nothing merged.
+- **To playtest:** the list in `docs/r87-release-notes.md`.
 
-  | | Normal: start -> candidate | K1 +10 min: start -> candidate | Target |
-  |---|---|---|---|
-  | Finished, events | 256/256, 0 -> 256/256, 0 | 256/256, 0 -> 256/256, 0 | all, none |
-  | Longest wait | 30.8 -> **23.5** min | 51.8 -> **33.0** min | <= 30.8 / < 40: met |
-  | Waits of 15 min or more | 8 -> 4 | 16 -> 6 | |
-  | Arrival delay at destination, mean / 90th pct / worst | 10.0 / 23.9 / 66.8 -> 8.6 / 22.3 / 52.3 min | 10.4 / 25.1 / 95.5 -> 8.9 / 22.3 / 52.3 min | |
-  | Real overtakes (places) | 250 (47) -> 247 (49) | 257 (45) -> 253 (47) | >= 80 at 12 |
-  | Departures before booked time | 0 -> 0 | 0 -> 0 | none |
+## 1 December 2026 - Station audit (four agents), and the tunnel floor that glowed
+After R86, on `route/lines-and-kottayam`. **Not built, not pushed.**
+- **Station audit.** The user asked for the principal stations to be inspected for
+  clipping, misplaced assets, roads over stations and bridges that end abruptly, with a
+  few Opus subagents in parallel. Four agents, twelve stations, inspection only:
+  `docs/station-audit-2026-12-01.md` has the six causes behind most of the faults, what
+  is clean, what nobody looked at, and the four reports in full. Ten pictures in
+  `art/ui/station-audit`; everything else in `.local/station-audit` (622 MB). Nothing
+  was fixed; which of the six causes to tackle first is the user's call.
+- **Tunnel floors glowed in the evening** (reported by the user: roof dark, floor lit as
+  if by the sun). Proved in Thannivila tunnel with one light source removed at a time:
+  it was direct sunlight, not sky light or bounce light, and only with a low sun (dark
+  at noon, lit at 17:45 exactly as with sun shadows switched off). Cause: the sun's
+  shadow "pancake" (engine default 20), which flattens casters lying between the light
+  and each shadow split and so let a low sun through the hill and the lining. Fixed in
+  `game/world_view.gd` (`directional_shadow_pancake_size = 0`). Before and after in
+  `art/ui/tunnel-light`. Outdoors at two stations (Kayamkulam, Thiruvananthapuram
+  Central; 07:12, 12:00, 17:45; three views each) the change is within noise at noon and
+  from above, and 1 to 3% of pixels at eye level with a low sun, where track beds lose
+  or gain a shadow; no acne or detached shadows seen. **Still there:** a faint blue
+  moonlit floor after sunset, because the moon casts no shadows by design; giving it
+  shadows costs shadow resolution at dusk and is not done.
+- **The quit freeze is real.** Two more picture runs from source stopped responding
+  when their script called quit, as one did in the morning (three in about forty runs
+  today, three different scripts). Cause unknown; never seen in a packaged build. My own
+  diagnostic scripts now end the process directly.
+- **14:23 check of the backup:** nothing ready to merge. `fix/route-running-time` is at
+  3ba34755 (its counting tool now puts each loop pass down to a cause); still no proofs,
+  no figures and no progress entry. `job-c/dispatch-and-depots` is at dd24b839 with two
+  new rules (overtake_departs, stopper_loop) and a fixture from the Thiruvananthapuram
+  North case, "not yet measured on full days". **A correction it brings:** on the slot 5
+  ride the up main at Thiruvananthapuram North was not free. L042 was held on it for an
+  overtake by M062, so V008 was sent round by road 5. The length rule is still wrong (the
+  loop is cheaper than the main by distance), but what the user saw was mainly a hold
+  parked on the main line. I had told the user the main was free without checking.
+- **To playtest after the next build:** ride through any tunnel south of
+  Thiruvananthapuram between 17:00 and 18:15 (the floor should be dark, with daylight
+  only near the mouths), and look at shadows in the open at sunrise and sunset for
+  anything that looks detached or striped.
 
-- **Every wait of 15 minutes or more**, before -> after (minutes; train, station, call):
-  - Normal: L076 SRTL 5: 30.7 -> 15.3; L078 SRTL 5: 26.3 -> under 15; L072 SRTL 11: 24.9 ->
-    under; L076 AROR 9: under -> 23.5; L021 PVU 9: under -> 23.0; L085 ERS 0: 21.5 -> under;
-    M050 SRTL 14: 21.3 -> 19.3; L057 TUVR 4: 20.6 -> under; L057 ERS 0: 19.3 -> under; L034
-    KZK 3: 18.4 -> under.
-  - K1 +10 min: L078 SRTL 5: 51.8 -> under; M064 SRTL 11: 35.0 -> under; L057 SRTL 6: under
-    -> 32.9; L057 VAY 5: 30.3 -> under; L072 MAKM 9: 23.5 -> under; L076 AROR 9: 15.2 ->
-    23.5; L017 KVU 14: 22.1 -> under; L076 EZP 8: 21.9 -> under; L006 ALLP 6: 21.5 ->
-    under; L028 QLN 0: 19.6 -> under; M050 SRTL 14: under -> 19.3; L006 SRTL 11: 19.0 ->
-    under; L034 KZK 3: 18.4 -> under; M021 NEM 1: under -> 17.9; L039 KVU 8: 17.7 -> under;
-    L005 TMPY 10: 17.1 -> under; L072 AROR 15: under -> 17.0; L020 QLN 16: 16.1 -> under;
-    K1 KYJ 18: 15.5 -> under; L076 SRTL 5: under -> 15.3; L057 ERS 0: 15.1 -> under.
-  - `python tools/compare_day_waits.py <before run> <after run>` prints these tables.
-- **Category precedence** (longest wait per category, normal / K1 +10 min, start ->
-  candidate): Vande Bharat 6.7 / 15.0 -> 11.9 / 17.5; superfast 10.4 / 25.0 -> 16.2 /
-  16.2; mail 21.4 / 35.0 -> 19.3 / 19.3; passenger 30.8 / 51.8 -> 23.5 / 33.0. No
-  express or VB wait is over 15 minutes for a hold the brief would call without cause,
-  but three are long for their category and are single-line crossings with passenger
-  trains: V004 11.9 min at Ezhupunna and S012 16.2 min there ("preserve the onward
-  crossing route" for L076 and L006 at Aroor), and V006 17.5 min short of Cherthala
-  (planned crossing, waiting for L072 to clear road 3). The Ezhupunna-Aroor single line
-  shows up in the route-running-time branch too; it is the next place to look.
-- **Proof** (head 5985e22f, the code of the candidate days; later commits add tests,
-  tools and these files only): tests 1168 passed, 0 failed with the flag off, on and in
-  verify mode, no differing answer. Six hash pairs, off = on: 08:00 93e14db8194a67fc /
-  fine 77bc2e8f15e3f247; 13:00 2705cc6781905128 / e264ee6c32365e36; 18:00
-  ce30ceb1c6ba20eb / 2eae8a2fbf74a242 (15 min, `--sync`, fine step 1/30 s).
-- **The day's verification:** not run here. At the user's word the snapshot run and the
-  install are left to the main PC; `data/timetables/candidates/job_c_stage1/README.md`
-  has the four commands, and `verify-timetable-variants.mjs --day=job_c_stage1` now
-  checks a candidate folder when named. On this branch the shipped day reports itself
-  stale (`sim/` changed), as it would on any dispatcher change; a merge needs the
-  re-install.
-- **Not done yet:** the dispatcher step at 1/30 s (target about 8 ms at the 99th
-  percentile; the combined branch measured 6.5 / 7.2 / 7.4 ms before these rules) will
-  be measured once the CPU is quiet and added below. Which of the two newer rules
-  removes the K1 +10 min Cherthala wait is not separated: `mutual_lock` alone in its
-  final form leaves it at 51.8 min (its first form gave 27.9 but lengthened V006's wait
-  on the normal day), all three together give 33.0.
-- **Next:** Stage 2, the depot audit page, for a yes before any track change.
+## 1 December 2026 - R86: the line ahead, the driver's card redrawn
+On `route/lines-and-kottayam`, after R85. **Built as R86** at the user's word ("build it,
+then push as well"): `D:/Games/TrainGame-Kerala-Coast-R86-Windows`, source 01bec589;
+record in `docs/builds.md`, notes in `docs/r86-release-notes.md`. **Pushed at 13:25**
+(8aafe320): private backup b4cc890a -> 8aafe320; public repo, code only, d206b6c0 ->
+03fd8da2 (5 commits; checked first: no clank clips, nothing outside the allowlist,
+allowlisted paths equal to the local commit, no email address or home path added).
+The user asked for
+the HUD to show the upcoming stations, the platform taken through each and how many
+platforms each has, "visually creatively", combined with Next stop; then, seeing the
+first prototype, "too much text... a HUD should be minimal"; then to show the ETA to the
+next stop visually, in colours for delay. Described in `docs/line-ahead-card.md`.
+- **What it is:** the journey card under the toolbar is now a drawing of the line ahead
+  (`game/line_ahead_card.gd`, fed by `game/line_ahead.gd`). A numbered badge on the line
+  is the road the train takes at each station, the strokes beside it are the station's
+  other platform roads as seen from the cab. Yellow badge = stop, mint = run through,
+  broken outline = route not set that far. The next stop keeps the yellow nameboard with
+  distance and minutes; the minutes and the line down to that stop are green, amber or
+  red by lateness against the booked arrival, with "+4" beside them. At a platform: the
+  nameboard, one word and a countdown. Clock, day and the rate chip at the foot.
+- **Nothing in `sim/` changed** (so no fingerprints to refresh). The reader lives in
+  `game/` beside `route_ahead.gd`; it follows the points while signals are off for the
+  train, then the shortest way to the next booked stop.
+- **What the first build showed, and the fix:** the first R86 measured 46 fps on the
+  slot 5 ride against R85's 48. The card rebuilt a long string every frame and followed
+  the track four times a second. Now nothing is worked out on a frame with nothing new,
+  and the track is followed once a second (30315798); R86 was built again from that.
+  The rebuilt package measured 47 fps on the ride with the same 10 slow frames a minute
+  as R85. Its benchmark, run once straight after ten minutes of tests, was slower than
+  R85's in every view including the paused ones and reached only x9.9 at x16; the user
+  said to ship without a repeat, so that is recorded as unexplained, probably heat.
+- **How much to test** was agreed and written into `CLAUDE.md`: feature tests while
+  working, one full run before a build for UI-only changes, a full run is the native
+  core only.
+- **Seen in the game's own pictures** from source (`art/ui/line-ahead`): standing at
+  Thiruvananthapuram Central and running towards Kollam, slot 5 journey. Not seen on the
+  real screen and not seen at 4K by me.
+- **One freeze, not reproduced:** the first picture run stopped responding when the tour
+  told the game to quit (after two minutes at x8, a loading screen up; main thread idle,
+  no CPU). Three repeats with the same code, one of them the identical tour and one
+  quitting during loading, all left cleanly in 4 to 8 s. Cause unknown; no evidence
+  either way that the card is involved. If the game ever freezes on quitting to the
+  desktop while fast-forwarding, that is this.
+- **Tests:** 1159 pass with the script core and 1159 with the native core (ten new in `tests/test_line_ahead.gd`).
+- **Found on the way, not fixed (the dispatcher's, so the other PC's):** the Vande
+  Bharat of the slot 5 journey ran non-stop through Thiruvananthapuram North on road 5,
+  a 35 km/h loop behind 25 km/h ladders, with the 100 km/h up main beside it. Route
+  choice scores by length (`sim/rail_world.gd` option.cost, `sim/dispatch_planner.gd`
+  cost), never by speed, and that loop is modelled 4 m shorter than the main. By
+  shortest path alone the same trap exists at Shoranur Jn, Vallathol Nagar, Thrissur,
+  Aluva, Sasthankotta, Kollam Jn, Varkala, Kadakavur, Changanassery and Chengannur;
+  only Thiruvananthapuram North is confirmed in a run. The user was given a text for
+  the other agent. Probes: `.local/ui/probe_through.gd`, `.local/ui/probe_veli.gd`
+  (scratch, not committed).
+- **12:31 check of the backup:** one new branch, `job-c/dispatch-and-depots` at
+  4afe2bf2 (11:36): the other PC has started Job C from R85 with the spread dispatcher
+  cycle and the overtake_road hold rule. It is a starting point only, with no figures
+  and no progress entry of its own, so nothing was merged.
+- **13:18 check of the backup:** the other PC has answered the slow-loop finding with
+  `fix/route-running-time` (938b2520, 12:56): route options cost length scaled by how
+  far the limit is below 100 km/h, with `RailWorld.route_cost_by_time = false` for
+  before/after counts and `tools/count_loop_passes.gd`. Its commit says the proofs and
+  the day's refresh "follow", so it has no figures yet and was not merged. Job C moved
+  to 2cc6f8e8 (work in progress: rule mutual_lock for the Cherthala and Vayalar
+  standstill, 5 tests). **When the route fix is merged, the card's expected road must
+  follow it:** before a route is set the card predicts by shortest distance, which is
+  what today's dispatcher does; with the fix it should prefer the normal leg of facing
+  points unless the other is clearly shorter (`game/line_ahead.gd`, `_step`).
+- **To playtest (R86):**
+  1. Board any journey. Is the card readable at a glance at your 4K size: the badge
+     numbers, the strokes, the minutes?
+  2. Approach a station you stop at: does the yellow badge sit on the side the platform
+     really is, and does the number match the platform you arrive at?
+  3. Watch a broken badge become solid when the dispatcher sets your route; if the
+     dispatcher changes your platform, the number should change.
+  4. Run late (hold the train with the brake): the minutes and the line should go amber,
+     then red, with "+N" beside them.
+  5. At a platform: Boarding / Departs with a countdown, then Ready or Held.
+  6. Is two stations plus "N more" the right amount, or do you want fewer rows?
 
 ## 1 December 2026 - R85: sea and hills; a clean-up; the next job for the other PC
 Built on this PC from `route/lines-and-kottayam` (9bd61485). **Pushed at 11:30 at the

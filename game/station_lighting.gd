@@ -38,15 +38,29 @@ func _init(w: RailWorld,parent: Node3D) -> void:
 		var sites:=[]
 		if w.scenery.get("geographic",false):
 			var Civil:=preload("res://game/station_platform_civil.gd")
-			for face: Dictionary in preload("res://sim/platform_faces.gd").entries(station):
+			# Drawn faces: island halves reach the midline; strips cut short by a
+			# neighbouring track get no lamps.
+			for face: Dictionary in preload("res://game/station_platform_bands.gd").faces(station):
+				if not preload("res://game/station_platform_bands.gd").usable(face):continue
 				var mid: float=w.graph.edges[face.edge].length*.5
 				var half:=48.0 if station.get("through_halt",false) else 180.0
 				if station.code=="VRLR":half=0.0 # Its authored shelters have other datums.
 				var span:=preload("res://sim/berth_clearance.gd").platform_span(w,face.edge)
-				var bridge:=func(s: float)->bool:return Civil.has_bridge(station) and s-mid>44 and s-mid<88
+				var bridge:=func(s: float)->bool:return Civil.near_bridge(w.graph,station,face.edge,s,-16,28)
 				if half>0:
-					for s in range(ceili(mid-half),floori(mid+half),24):
-						if s<span.x or s>span.y or bridge.call(s):continue
+					# The second half of an island hangs its lamps under its partner's
+					# canopy (station_platform_civil.shelters), wherever that runs.
+					var roof_s:=[]
+					if face.island and not face.primary:
+						var pm: float=w.graph.edges[face.partner].length*.5
+						for ps in range(ceili(pm-half),floori(pm+half),24):
+							if Civil.near_bridge(w.graph,station,face.partner,ps,-16,28):continue
+							roof_s.append(preload("res://game/station_platform_bands.gd").closest_s(w.graph,face.edge,w.graph.position(face.partner,ps)))
+					else:
+						for s in range(ceili(mid-half),floori(mid+half),24):
+							if not bridge.call(s):roof_s.append(float(s))
+					for s: float in roof_s:
+						if s<span.x or s>span.y:continue
 						var forward:=w.graph.tangent(face.edge,s,1)
 						var right:=forward.cross(Vector3.UP)
 						var at: Vector3=w.graph.position(face.edge,s)+right*face.platform_side*(2.02+face.platform_width*.5)

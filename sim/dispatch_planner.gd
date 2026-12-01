@@ -3,15 +3,9 @@ extends RefCounted
 const Policy := preload("res://sim/priority_dispatch.gd")
 const Resources := preload("res://sim/dispatch_resources.gd")
 const Precedence := preload("res://sim/precedence.gd")
-const Frames := preload("res://sim/line_frames.gd")
 const MAX_EXIT_LOOKAHEAD := 8
 ## How far ahead (s) a higher-category opposing train is protected on a single line.
 const HIGHER_HORIZON := 900.0
-## A train standing this long for a road across a single line is "blocked" for
-## the unblocker rule below (seconds).
-const UNBLOCK_AFTER := 300.0
-## mutual_lock: a far-station train leaving within this many seconds ends the lock.
-const LOCK_CLEARS_WITHIN := 180.0
 var _section_ends := {}
 var _outbound_sections := {}
 var _evaluating := false
@@ -155,9 +149,6 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 		# full. It would otherwise prevent an opposing occupant from departing.
 		if available.is_empty():
 			return {reason="Receiving roads at %s are occupied or committed; wait before entering %s" % [destination.code, section], blockers=blocked}
-		if w.dispatcher().rules.get("unblocker",true):
-			var unblocker:=_yield_to_unblocker(w,t,section,entry,destination,available,own_roads)
-			if not unblocker.is_empty():return unblocker
 		# Following trains already inside the single section need a berth first.
 		var claims: Array=[{id=t.id,roads=own_roads}]
 		for other: Train in w.active_trains():
@@ -180,78 +171,7 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 				break
 		if not _can_berth(claims):
 			return {reason="Expect a wait before %s: the remaining platforms are reserved for approaching services" % destination.name, blockers=blocked}
-		if w.dispatcher().rules.get("mutual_lock",false):
-			var lock:=_fills_both_ends(w,t,destination,entry.edge,entry.dir,available.size()-claims.size())
-			if not lock.is_empty():return lock
 	return {}
-
-## Job C (1 Dec 2026): two stations joined by a single line are not both filled
-## with trains waiting for each other. Entering a single line is refused when the
-## train would take the receiving station's last road while the next station on,
-## across the following single line, has no road free and holds a train waiting
-## to come the other way, and every train at the receiving station is heading on
-## towards it. Neither station could then move until a train leaves one of them
-## in the other direction (Cherthala and Vayalar, 15:36 to 15:58 on the K1 +10 min
-## day: 22 minutes for four trains). The train waits where it is instead.
-## Trains other than t inside a single line whose far end, in the sense along, is st.
-func _heading_into(w,t: Train,st: Dictionary,along: int) -> int:
-	var count:=0
-	for o: Train in w.active_trains():
-		if o==t or o.path.is_empty() or o.path[0].edge in st.platform_tracks:continue
-		for seg in o.path:
-			var section: String=w.single_line_sections.get(seg.edge,"")
-			if section.is_empty():continue
-			var sense:=_chainage_sense(w,seg.edge,seg.dir)
-			if sense==along and _exit_station(w,section,sense).get("code","")==st.code:count+=1
-			break
-	return count
-
-## +1 or -1: the way along the station order a movement on this road runs; 0 when
-## the road has no chainage extent to tell.
-static func _chainage_sense(w,edge: String,dir: int) -> int:
-	var e: Dictionary=w.graph.edges[edge]
-	var d: float=float(e.get("chainage_end",0.0))-float(e.get("chainage_start",0.0))
-	if absf(d)<1.0:return 0
-	return dir if d>0 else -dir
-
-func _fills_both_ends(w,t: Train,destination: Dictionary,edge: String,dir: int,free_after: int) -> Dictionary:
-	if free_after>0 or t.timetable==null:return {}
-	if str(t.timetable.stops[-1].block).get_slice("_P",0)==destination.code:return {}
-	# Station order runs with chainage; a road's own direction need not.
-	var along:=_chainage_sense(w,edge,dir)
-	if along==0:return {}
-	if Frames.tracks_beyond(w,destination,along)!=1:return {}
-	var beyond: Dictionary=Frames.neighbour(w,destination,along)
-	while not beyond.is_empty() and beyond.get("through_halt",false):beyond=Frames.neighbour(w,beyond,along)
-	if beyond.is_empty():return {}
-	var occ: Dictionary=w.occupancy()
-	for road: String in destination.platform_tracks:
-		var id: String=occ.get(road,"")
-		if id.is_empty() or id==t.id:continue
-		var o: Train=w.trains[id]
-		if _chainage_sense(w,o.path[0].edge,o.path[0].dir)!=along or o.service_complete or o.timetable==null:return {}
-		if str(o.timetable.stops[-1].block).get_slice("_P",0)==destination.code:return {}
-	var future=w.dispatcher().future_clearances
-	var routed:={}
-	for sig in w.routed_signals():
-		for r in sig.route:
-			if r.edge in beyond.platform_tracks:routed[r.edge]=true
-	# Trains already in the single line towards beyond will take a road there.
-	var free:=-_heading_into(w,t,beyond,along)
-	var waiting:=[]
-	for road: String in beyond.platform_tracks:
-		var id: String=occ.get(road,"")
-		if id.is_empty():
-			if not routed.has(road) and future.owner(road).is_empty():free+=1
-			continue
-		var o: Train=w.trains[id]
-		# A train at beyond heading on, away from destination, that leaves within
-		# a few minutes frees a road there: no standstill, only a short wait.
-		if _chainage_sense(w,o.path[0].edge,o.path[0].dir)==along and (o.timetable==null or not o.timetable.at_stop or Policy.dwell_left(w,o,beyond)<=LOCK_CLEARS_WITHIN):return {}
-		if _chainage_sense(w,o.path[0].edge,o.path[0].dir)==-along and not o.service_complete and o.timetable!=null and str(o.timetable.stops[-1].block).get_slice("_P",0)!=beyond.code:waiting.append(o)
-	if waiting.is_empty() or free>0:return {}
-	return {reason="Expect a wait before %s: %s and %s would both be full with trains waiting for each other" % [destination.name,destination.name,beyond.name],
-		blockers=waiting.map(func(o):return {train=o.id,kind="receiving_capacity",resource=destination.code})}
 
 ## Vande Bharat precedence on a single line: keep a lower-category train in its
 ## loop when a VB approaching from the other end would
@@ -303,43 +223,6 @@ func _yield_single_line(w,t: Train,section: String,entry: Dictionary,destination
 		if _traps_follower(w,t,origin,dir,free,for_o,o_eta):continue
 		return {reason="Wait at %s: %s (%s) has precedence through %s" % [origin.name,o.service_name,o.id,section],
 			blockers=[{train=o.id,kind="precedence",resource=section}]}
-	return {}
-
-## The Cherthala-Vayalar wait (delayed day, 1 Dec 2026). A train s stands at the
-## far station waiting for a road at this one; every road it could use here is
-## occupied, one of them by u, which itself waits to cross to the far station.
-## A road frees there and both t and u could take it, but not both. If t takes
-## it (it usually outranks u), u stays, s stays, and the far station fills
-## again: s waited 63 minutes. So t waits here and u goes first: u's leaving
-## frees s, t's does not. Bounded by t's own category hold budget.
-func _yield_to_unblocker(w,t: Train,section: String,entry: Dictionary,destination: Dictionary,available: Array,own_roads: Array) -> Dictionary:
-	if t.timetable==null or not t.automatic:return {}
-	var dir: int=entry.dir
-	var origin:=_exit_station(w,section,-dir)
-	if origin.is_empty():return {}
-	if w.dispatcher().waited_seconds(w,t)>=Precedence.hold_budget(t.dispatch_priority):return {}
-	var occ: Dictionary=w.occupancy()
-	for s: Train in w.active_trains():
-		if s==t or s.timetable==null or s.service_complete or absf(s.speed)>.1:continue
-		if s.path[0].edge not in destination.platform_tracks or s.path[0].dir!=-dir:continue
-		if _outbound_single(w,destination,-dir)!=section:continue
-		if w.dispatcher().waited_seconds(w,s)<UNBLOCK_AFTER:continue
-		# Its journey goes on through this section.
-		if str(s.timetable.stops[-1].block).get_slice("_P",0)==destination.code:continue
-		var suitable:=_receiving_roads(w,s,origin,s.path[0].edge,-dir,origin.platform_tracks)
-		if suitable.is_empty() or suitable.any(func(r):return not occ.has(r)):continue
-		# This train's own departure frees one of them: nothing to yield for.
-		if suitable.any(func(r):return occ[r]==t.id):continue
-		for road: String in suitable:
-			var u: Train=w.trains.get(occ[road])
-			if u==null or u==t or u.timetable==null or u.service_complete or absf(u.speed)>.1 or u.path[0].dir!=dir:continue
-			if str(u.timetable.stops[-1].block).get_slice("_P",0)==origin.code:continue
-			var for_u:=_receiving_roads(w,u,destination,entry.edge,dir,available)
-			if for_u.is_empty():continue
-			# Room for both: no choice to make.
-			if _can_berth([{id=t.id,roads=own_roads},{id=u.id,roads=for_u}]):continue
-			return {reason="Wait at %s: %s (%s) goes first, to free %s (%s) at %s" % [origin.name,u.service_name,u.id,s.service_name,s.id,destination.name],
-				blockers=[{train=u.id,kind="unblocker",resource=section},{train=s.id,kind="standing",resource=destination.code}]}
 	return {}
 
 func _traps_follower(w,t: Train,origin: Dictionary,dir: int,free: Array,for_o: Array,o_eta: float) -> bool:

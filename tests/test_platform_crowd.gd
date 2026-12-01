@@ -15,7 +15,8 @@ func test_waiting_crowd_stands_on_the_platform_clear_of_the_column_line():
 	for st in w.stations:
 		var plan: Dictionary=Plan.plan(w.graph,st)
 		for road in plan:
-			var width: float=st.platform_details[road].platform_width
+			# The drawn width (station_platform_bands): island halves reach their midline.
+			var width: float=preload("res://game/station_platform_bands.gd").face(st,road).platform_width
 			var mid: float=w.graph.edges[road].length*.5
 			var span_half:=maxf(0,minf(320,mid-200))
 			for item in plan[road]:

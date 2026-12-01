@@ -139,19 +139,13 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 			# one station: passengers are sidelined far longer than a superfast.
 			# Physical authority and an overtake already alongside stay protected.
 			var budget:=Precedence.hold_budget(t.dispatch_priority)
-			# Rule overtake_departs (Job C, 1 Dec 2026): a held train waits until the
-			# overtaker LEAVES, so an overtaker with a booked stop here is judged by
-			# its departure, not its arrival (Thiruvananthapuram North: L042 held 13
-			# minutes on the main for M062, parked beside it for a 13-minute call).
-			var other_leaves: float=other_eta
-			if w.dispatcher().rules.get("overtake_departs",false):other_leaves+=dwell_left(w,other,st)
 			if waited>=budget:continue
-			if waited+maxf(0,other_leaves-own_eta)>budget:continue
+			if waited+maxf(0,other_eta-own_eta)>budget:continue
 			if other.dispatch_priority<=t.dispatch_priority or (at-other_at)*direction<0:continue
 			# Sideline here when the faster train would otherwise catch this one
 			# before it can reach the next passing loop, not only when it is close.
 			if forecast<0 and _catches_before_next_loop(w,t,other,st):window=budget
-			if forecast<0 and other_leaves>own_eta+window:continue
+			if forecast<0 and other_eta>own_eta+window:continue
 			if forecast<0 and other.max_speed<=t.max_speed and not (t.timetable!=null and t.timetable.at_stop):continue
 		best={other=other.id,station=st.code,chainage=st.s,kind="crossing" if opposing else "overtake",direction=direction,created=w.time,window=window}
 		best_eta=other_eta
@@ -163,35 +157,6 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 			RailWorld.native_mismatches+=1
 			push_error("Fast path differs from the script: conflict for %s at %s" % [t.id,st.code])
 	return best
-
-## Seconds a train will still stand at st for a booked call there: what is left
-## of the call it is making now, or the booked dwell of a call still ahead.
-static func dwell_left(w: RailWorld,t: Train,st: Dictionary) -> float:
-	var tt=t.timetable
-	if tt==null or t.service_complete:return 0.0
-	if tt.at_stop and station(w,t.path[0].edge).get("code","")==st.code:return maxf(0.0,tt.release_time()-w.clock_seconds())
-	for i in range(tt.index+(1 if tt.at_stop else 0),tt.stops.size()):
-		if str(tt.stops[i].block).get_slice("_P",0)==st.code:return float(tt.stops[i].dwell_minutes)*60.0
-	return 0.0
-
-## Rule stopper_loop (Job C, 1 Dec 2026): a higher-category train that does not
-## call at st is due through it before t, stopping there, would leave. Then t's
-## call goes on a platform loop and the main is kept for the through train.
-static func through_due(w: RailWorld,t: Train,st: Dictionary,stop: Dictionary) -> bool:
-	if not w.dispatcher().rules.get("stopper_loop",false):return false
-	var direction: int=t.path[0].dir
-	var at:=chainage(w,t)
-	var frames: Array=w.scenery.get("frames",[])
-	var leaves:=eta(w,t,st.s)+float(stop.get("dwell_minutes",0.0))*60.0+120.0
-	for other: Train in w.active_trains():
-		if other==t or other.service_complete or other.path[0].dir!=direction:continue
-		if not Precedence.outranks(other.dispatch_priority,t.dispatch_priority):continue
-		if (at-Frames.seen(frames,chainage(w,other),at))*direction<=0:continue # not behind
-		if dwell_left(w,other,st)>0.0:continue # it calls here too
-		var tt=other.timetable
-		if tt!=null and range(tt.index,tt.stops.size()).any(func(i):return str(tt.stops[i].block).get_slice("_P",0)==st.code):continue
-		if eta(w,other,st.s)<leaves:return true
-	return false
 
 static func next_loop(w: RailWorld,st: Dictionary,direction: int) -> Dictionary:
 	# The next station beyond st where a same-direction train can be sidelined.
@@ -245,19 +210,6 @@ static func update(w: RailWorld) -> void:
 		var passed: bool=(chainage(w,other)-Frames.seen(w.scenery.get("frames",[]),hold.chainage,chainage(w,other)))*other.path[0].dir>other.length+500
 		var withdrawn: bool=eta(w,other,hold.chainage)>maxf(MAX_HOLD_ETA,hold.get("window",0.0)+60.0)
 		if hold.kind=="overtake" and w.dispatcher().predictive.enabled and w.dispatcher().predictive.maintains(w,t,hold):withdrawn=false
-		# Rule overtake_departs: an overtaker standing here on a long booked call
-		# does not keep the held train waiting, unless it would leave in time to
-		# catch it before the next loop.
-		if hold.kind=="overtake" and w.dispatcher().rules.get("overtake_departs",false) and t.timetable!=null and t.timetable.at_stop:
-			var hold_st: Dictionary=station(w,t.path[0].edge)
-			if hold_st.get("code","")==hold.station and dwell_left(w,other,hold_st)>LOOKAHEAD_SECONDS and not _catches_before_next_loop(w,t,other,hold_st):withdrawn=true
-		# No hold for an overtake the overtaker cannot arrive for (Cherthala, 1 Dec
-		# 2026): while it is still on its way, it must have a road to be received on
-		# at this station. Holds were already refused on this ground when made; one
-		# made while a road was free was kept after the station filled.
-		if hold.kind=="overtake" and not hold.get("arrived",false) and w.dispatcher().rules.get("overtake_road",true):
-			var held_at: Dictionary=station(w,t.path[0].edge)
-			if held_at.get("code","")==hold.station and not overtaker_has_road(w,other,held_at,t.path[0].edge):withdrawn=true
 		if withdrawn and hold.kind=="crossing":
 			var st: Dictionary=w.stations.filter(func(s):return s.code==hold.station)[0]
 			withdrawn=conflict(w,t,st).get("other","")!=other.id
@@ -282,25 +234,6 @@ static func update(w: RailWorld) -> void:
 		# A free opposite-line road is not necessarily reachable from this approach.
 		if _passing_road_available(w,w.trains[decision.other],st,t.path[0].edge):
 			w.dispatch_holds[t.id]=decision
-
-## A road at `st` the overtaking train `other` could be received on while the
-## held train stands on `held_edge`: not occupied, not promised to another
-## train, and not locked in a route that is for another train.
-static func overtaker_has_road(w: RailWorld,other: Train,st: Dictionary,held_edge: String) -> bool:
-	var occ:=w.occupancy()
-	var direction: int=other.path[0].dir
-	var future=w.dispatcher().future_clearances
-	var own_lane: String="D" if direction==1 else "U"
-	var both: bool=_single_both(w,st)
-	var locked:={}
-	var approached:={}
-	for ahead: Dictionary in w.dispatcher()._planner.approach_signals(w,other):approached[ahead.id]=true
-	for sig: Dictionary in w.routed_signals():
-		if sig.owner==other.id or (sig.owner.is_empty() and approached.has(sig.id)):continue
-		for part: Dictionary in sig.route:
-			if part.edge in st.platform_tracks:locked[part.edge]=true
-	var free: Array=st.platform_tracks.filter(func(r):return r!=held_edge and not locked.has(r) and occ.get(r,other.id)==other.id and future.owner(r) in ["",other.id] and (both or str(st.platform_details[r].get("lane",own_lane))==own_lane))
-	return not preload("res://sim/receiving_berths.gd").roads(w,other,st,other.path[0].edge,direction,free).is_empty()
 
 static func _passing_road_available(w: RailWorld,other: Train,st: Dictionary,held_edge: String) -> bool:
 	var occ:=w.occupancy()
@@ -384,7 +317,6 @@ static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionar
 	# Finished services keep their allocated terminal road clear of the main.
 	if stopping and t.timetable.index>=t.timetable.stops.size()-1:return {}
 	var decision:=conflict(w,t,st)
-	var keep_main: bool=stopping and decision.is_empty() and through_due(w,t,st,stop)
 	var forecast_road: String=w.dispatcher().predictive.road(w,t,st.code) if w.dispatcher().predictive.enabled else ""
 	var primary:=1 if _single_both(w,st) or t.path[0].dir==1 else 2
 	var best:={}
@@ -409,7 +341,6 @@ static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionar
 		if is_inf(onward):continue
 		var score: float=option.cost*.001+(0 if road==primary else 20)+(OTHER_SIDE_COST if other_side else 0.0)
 		if not decision.is_empty():score+=-100 if is_loop else 100
-		elif keep_main:score+=-60 if is_loop else 60
 		if last.edge==forecast_road:score-=400
 		if score<cost:
 			cost=score

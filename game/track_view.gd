@@ -81,6 +81,8 @@ func _materials() -> void:
 	shoulder.set_shader_parameter("gravel_albedo", wv.ph_tex("gravel_floor_02","diff"))
 	shoulder.set_shader_parameter("noise_tex", wv._noise_tex)
 	materials.shoulder = shoulder
+	# Shared mesh (with its own surface materials) for every dead end.
+	materials.buffer_stop = preload("res://game/buffer_stop.gd").build_mesh()
 
 func _find_junctions() -> void:
 	contact_layout = preload("res://game/track_contacts.gd").new(graph)
@@ -230,6 +232,11 @@ func _build_chunk(eid: String, start: float, end: float) -> void:
 		stones.append(Transform3D(basis,p.pos+p.right*offset+Vector3.UP*(y+.009)-node.position))
 	_instances(stone,stones,node,materials.stone,"LooseGranite",75)
 	stats.stones += stones.size()
+	if materials.has("buffer_stop"):
+		var BufferStop := preload("res://game/buffer_stop.gd")
+		var stops: Array = BufferStop.transforms(graph,eid,start,end,node.position)
+		BufferStop.place(node,materials.buffer_stop,stops)
+		stats["buffer_stops"] = stats.get("buffer_stops",0)+stops.size()
 	stats.chunks += 1
 
 func _bed_segment(st: SurfaceTool, a: Dictionary, b: Dictionary, origin: Vector3, soil: bool) -> void:

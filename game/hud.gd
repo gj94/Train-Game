@@ -69,13 +69,7 @@ func set_desk_open(value: bool) -> void:
 	_refresh_visibility()
 var _info: RichTextLabel
 var _strip
-var _journey: PanelContainer
-var _journey_label: Label
-var _journey_board: Label
-var _journey_detail: Label
-var _clock: Label
-var _day: Label
-var _rate: Label
+var _journey: Control      # the line ahead: game/line_ahead_card.gd
 var _dispatch_key: Label
 var _notice_panel: PanelContainer
 var _toast_panel: PanelContainer
@@ -186,41 +180,15 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_resize_modal)
 	_resize_modal()
 
-## The card under the toolbar: where the train is going next, and the railway's clock.
+## The card under the toolbar: the line ahead (the stations coming, the road taken
+## through each, the next stop and how late the train is running) and the clock.
 func _build_journey_card() -> void:
-	_journey = PanelContainer.new()
+	_journey = preload("res://game/line_ahead_card.gd").new()
 	add_child(_journey)
-	_journey.theme = MenuSkin.theme()
 	_journey.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	_journey.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_journey.offset_right = -16
 	_journey.offset_top = 66
-	_journey.custom_minimum_size.x = 340
-	_journey.add_theme_stylebox_override("panel", MenuSkin.glass(14, .86))
-	_journey.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
-	_journey.add_child(column)
-	var heading := HBoxContainer.new()
-	heading.add_theme_constant_override("separation", 8)
-	column.add_child(heading)
-	_journey_label = MenuSkin.kicker(heading, "Next stop", MenuSkin.MUTED)
-	_journey_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_rate = MenuSkin.chip(heading, "×1", MenuSkin.GOLD)
-	var board_row := HBoxContainer.new()
-	column.add_child(board_row)
-	_journey_board = MenuSkin.nameboard(board_row, "", 16)
-	_journey_detail = MenuSkin.label(column, "", 15, MenuSkin.TEXT)
-	_journey_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_journey_detail.custom_minimum_size.x = 310
-	MenuSkin.divider(column)
-	var clock_row := HBoxContainer.new()
-	clock_row.add_theme_constant_override("separation", 10)
-	column.add_child(clock_row)
-	_clock = MenuSkin.label(clock_row, "", 22, MenuSkin.TEXT)
-	_clock.add_theme_font_override("font", MenuSkin.figures(600))
-	_day = MenuSkin.label(clock_row, "", 13, MenuSkin.MUTED)
-	_day.size_flags_vertical = Control.SIZE_SHRINK_END
 
 func _panel_style() -> StyleBoxFlat:
 	return MenuSkin.glass(14, .88)
@@ -572,17 +540,8 @@ func refresh(s: Dictionary) -> void:
 	_show_notice(not clean_view and not desk_open and modal.is_empty() and not _dispatch_notice.text.is_empty())
 	_info.text+="\n"+s.get("route_ahead","") if not s.get("route_ahead","").is_empty() else ""
 	_mode.text = preload("res://game/journey_hud.gd").text(s.get("journey",{}))+"\nD%d  %s  ·  ×%d" % [s.world_day, s.world_clock, s.time_scale]
-	var journey: Dictionary=preload("res://game/journey_hud.gd").parts(s.get("journey",{}))
-	_journey_label.text=str(journey.get("label","")).to_upper()
-	_journey_label.visible=not _journey_label.text.is_empty()
-	_journey_board.text=str(journey.station).to_upper()
-	_journey_board.get_parent().visible=not str(journey.station).is_empty()
-	_journey_detail.text=journey.detail
-	_journey_detail.add_theme_color_override("font_color",MenuSkin.GOLD if journey.get("warn",false) else MenuSkin.TEXT)
-	_clock.text=str(s.world_clock)
-	_day.text="Day %d" % int(s.world_day)
-	_rate.text="×%d" % int(s.time_scale)
-	_rate.visible=int(s.time_scale)!=1
+	var journey: Dictionary=s.get("journey",{})
+	_journey.show_state(journey,journey.get("line",{}),str(s.world_clock),int(s.world_day),int(s.time_scale))
 	# Emergency feedback survives clean view; other diagnostics stay optional.
 	if clean_view and s.emergency and modal == "":
 		_info.text = "[color=#ff7868][b]EMERGENCY BRAKE[/b][/color]  ·  %d km/h\nSpace to release once stopped" % kmh
