@@ -36,15 +36,18 @@ func run() -> void:
 	await process_frame;await process_frame
 	check(game.hud._heading.text=="SOUND MIXER","Main sound page")
 	await shot("overview")
-	for key in Menu.ORDER:
-		check(game.hud.save_menu.options.any(func(entry):return entry[1]=="audio:layer:"+key),"Reachable "+key)
-		Menu.show(game,key);await process_frame;await process_frame
-		check(game.hud.save_menu.back_action=="audio:open","Back to the mixer from "+key)
-		check(game.hud.save_menu.options.any(func(entry):return entry[1]=="audio:mute:"+key),"Independent mute "+key)
-		Menu.show(game);await process_frame
-	Menu.show(game,"impacts");await process_frame;await shot("clacks")
+	for group in Menu.GROUPS:
+		Menu.show(game,group);await process_frame;await process_frame
+		for key in Menu.GROUPS[group].keys:
+			check(game.hud.save_menu.options.any(func(entry):return entry[1]=="audio:layer:"+key),"Reachable "+key)
+			Menu.show(game,key);await process_frame;await process_frame
+			check(game.hud.save_menu.back_action=="audio:group:"+group,"Back to correct group for "+key)
+			check(game.hud.save_menu.options.any(func(entry):return entry[1]=="audio:mute:"+key),"Independent mute "+key)
+			Menu.show(game,group);await process_frame
+	Menu.show(game,"rail");await process_frame;await shot("rail")
+	Menu.show(game,"wind");await process_frame;await shot("wind")
 	# Real native focus navigation, including scrolling below the modal fold.
-	Menu.show(game);await process_frame;await process_frame
+	Menu.show(game,"levels");await process_frame;await process_frame
 	game.hud.focus_first()
 	for i in game.hud._buttons.get_child_count():
 		var focus:=root.gui_get_focus_owner()

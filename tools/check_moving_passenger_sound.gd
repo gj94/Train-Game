@@ -75,7 +75,7 @@ func run() -> void:
 		if i==0:sound.track_level=0 # Only the neighboring train contributes rail PCM.
 		var air:=preload("res://game/train_air_audio.gd").new();root.add_child(air);air.setup(context,{train=t,motion=motion,cars=rake,formation=Stock.formation(family)},sound);air.set_process(false);airs.append(air)
 	for sound in sounds:sound.listener_owner=sounds[0]
-	capture("rolling",sounds[1]._buses[0]);capture("impacts","RailImpacts");capture("air","TrainWind")
+	capture("rolling",sounds[1]._buses[0]);capture("impacts","RailImpacts");capture("air","PassingAir")
 	for opposite in [true,false]:
 		for rotating in [false,true]:
 			sounds[1].train.path[0].dir=-1 if opposite else 1

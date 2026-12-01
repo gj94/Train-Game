@@ -6,18 +6,11 @@ Keyboard arrows/Enter and mouse also work. Pick a group, then a setting and valu
 Changes apply immediately and save locally. Use **Resume and compare** and **F10**
 to compare the same camera position; opening the menu pauses the simulation.
 
-**High** uses 2× MSAA with temporal anti-aliasing and FXAA (since R90; it was 8×:
-under TAA 2× measured as steady and about 5 ms a frame cheaper at 4K, see
-`performance.md`). **Balanced** changes 8192-pixel shadows to 4096, soft shadow
-filtering to Low and automatic mesh detail to Balanced. **Performance** additionally
-uses 85% render scale, 2048-pixel/100 m shadows, disables SSIL, reduces view distance
-to 1.8 km and reduces vegetation, building, exterior train detail and rendered crowd
-budgets. **Epic** keeps 8× MSAA. A preference file saved before R90 with 4× or 8× MSAA
-moves to 2× once; choosing 4× or 8× again afterwards is kept.
-
-**Upscaler / temporal AA** offers FSR 2 instead of the standard TAA: it renders below
-native resolution with little blur (the fastest way to a sharp image at a lower render
-scale), but in our measurements it shimmers more on foliage and wires than TAA.
+The initial **High** preset preserves the R25 appearance. **Balanced** changes
+8× MSAA to 4×, 8192-pixel shadows to 4096, soft shadow filtering to Low and automatic
+mesh detail to Balanced. **Performance** additionally uses 85% render scale, 2×
+MSAA, 2048-pixel/100 m shadows, disables SSIL, reduces view distance to 1.8 km and
+reduces vegetation, building, exterior train detail and rendered crowd budgets.
 Changing any individual value makes the preset **Custom**. Applying a preset
 resets all 20 options, including the frame limit and V-sync.
 

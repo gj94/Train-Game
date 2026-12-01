@@ -8,8 +8,6 @@ const Sweep := preload("res://game/contact_sweep.gd")
 const History := preload("res://game/acoustic_history.gd")
 const Timing := preload("res://game/audio_output_timing.gd")
 const Space := preload("res://game/listening_space.gd")
-const OutsideVoice := preload("res://game/outside_track_voice.gd")
-const ClackTail := preload("res://game/clack_tail.gd")
 var game
 var listening := {}
 var _transmission: AudioEffectLowPassFilter
@@ -48,38 +46,8 @@ const REMOTE_SHELL_ROLLING_DB := -6.0
 const REMOTE_SHELL_IMPACT_DB := 4.0
 const REMOTE_OPEN_ROLLING_DB := -8.0   # head out of a window or door
 const REMOTE_OPEN_IMPACT_DB := 5.0
-# Standing outside (a platform, the free camera): the balance of the recorded pass-by
-# (docs/enhanced-audio.md) is the benchmark's own once outside_track_voice.gd shapes
-# the sound; kept as trims to adjust by ear.
-const OUTSIDE_ROLLING_DB := 0.0
-const OUTSIDE_IMPACT_DB := 0.0
-# Heard from outside, a locomotive's clack is heavier and darker than a coach's: in
-# the recorded pass-by, against the coaches' clacks, +4 dB at 125 Hz and 2-4 dB less
-# from 500 Hz up (bigger wheels, heavier axles). Its own routes take a trim, a gentler
-# top and a low shelf.
-const LOCO_OUTSIDE_CUTOFF := 20000.0
-const LOCO_OUTSIDE_DB := -3.5
-## EQ21 bands (Hz): 22 32 44 63 90 125 175 250 350 500 700 1k 1.4k 2k 2.8k 4k 5.6k 8k 11k 16k 22k.
-## Fitted so the six loco clacks of the recorded pass-by and the game's match in
-## 1/6-octave bands (tools/audio-comparison/pass-by/fit_loco_eq.py).
-# ...and a heavy body: in the recording the loco's clacks keep their low end (under
-# 800 Hz) within about 3 dB of the hit for 100 ms, so a triplet is one heavy thud; the
-# bank's falls 7 dB at once. Each loco clack is also played on a body bus that keeps
-# only that low end and lets it hang (low-pass, all-wet dark reverb, low-pass), so the
-# attack and the treble stay the dry clack's.
-const LOCO_BODY := {cutoff = 650.0, room = .35, damping = .6, spread = .4, gain_db = 14.0, delay_ms = 8.0}
-const LOCO_EQ := [-24.0, -24.0, -24.0, -24.0, -21.8, 5.0, -9.9, -6.9, -0.5, -5.0, -2.3, 4.2, 1.7, -1.1, -8.5, -1.3, -5.0, -7.1, -7.8, 16.1, 0.0]
-# Riding in a non-AC coach, its windows open: the wheels' clank comes in plainly.
-const OPEN_COACH_IMPACT_DB := 4.0
 var culled_impacts := 0
 var last_process_ms := 0.0
-## Where the track sound's time goes, by part (microseconds summed over all trains),
-## filled only while the benchmark is measuring (game.profiling).
-static var part_us := {}
-static func _part(name: String, since: int) -> int:
-	var now:=Time.get_ticks_usec()
-	part_us[name]=int(part_us.get(name,0))+now-since
-	return now
 const FADE_DISTANCE := 300.0
 const SILENT_DISTANCE := 400.0
 const WAKE_DISTANCE := 380.0
@@ -208,7 +176,7 @@ func _make_filter_bus(label: String,effect: AudioEffect) -> String:
 	AudioServer.set_bus_name(index,name)
 	AudioServer.set_bus_send(index,BUS)
 	if game!=null:
-		var destination: String="RailRolling" if label=="rolling" else ("RailSqueal" if label.begins_with("squeal") else "RailImpacts")
+		var destination: String="RailRolling" if label=="rolling" else ("RailSqueal" if label.begins_with("squeal") else ("CoachBody" if label=="structure" else "RailImpacts"))
 		preload("res://game/audio_preferences.gd").bus(destination,"TrainOutput")
 		AudioServer.set_bus_send(index,BUS if game.audio_options.reference else destination)
 	AudioServer.add_bus_effect(index,effect)
@@ -231,15 +199,9 @@ func _passenger() -> bool:
 
 ## Rolling and impact trims (dB) for this train as heard from aboard another one.
 func remote_balance() -> Vector2:
-	if game==null: return Vector2.ZERO
-	if not _onboard(): return Vector2(OUTSIDE_ROLLING_DB,OUTSIDE_IMPACT_DB) if enhanced() and Space.revised else Vector2.ZERO
-	if game.train==train: return Vector2.ZERO
+	if game==null or game.train==train or not _onboard(): return Vector2.ZERO
 	if bool(listening.get("inside",false)): return Vector2(REMOTE_SHELL_ROLLING_DB,REMOTE_SHELL_IMPACT_DB)
 	return Vector2(REMOTE_OPEN_ROLLING_DB,REMOTE_OPEN_IMPACT_DB)
-
-## Riding inside a non-AC coach of this train.
-func _open_coach() -> bool:
-	return enhanced() and Space.revised and game.train==train and bool(listening.get("inside",false)) and Space.open_coach(str(listening.get("model","")))
 
 func _enclosed_cab() -> bool:
 	return _onboard() and not _passenger() and not ("mode" in camera and camera.mode==3)
@@ -356,8 +318,6 @@ func signature_now() -> String:
 func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if layout==null or _paused: return
 	if game!=null:listening=game.audio_space
-	# Heard from outside, the track takes the voice matched to a recorded pass-by.
-	if enhanced():OutsideVoice.apply(Space.revised and not _onboard(),Space.revised)
 	var context:="%s:%d" % [train.id,int(listening.get("car",-1))] if enhanced() and game.train==train and listening.get("inside",false) else ""
 	if context!=_body_context:
 		_body_context=context;_body_ids.clear()
@@ -401,16 +361,12 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	_prepare_receiver()
 	# A train that has not moved since the last frame is where it was: its axles
 	# need no locating again (a standing 22-coach train has 94 of them).
-	var profiling: bool=game!=null and game.profiling
-	var mark:=Time.get_ticks_usec()
 	var positions: Array = _standing_positions
 	if v>.001 or positions.size()!=_sched.axles.size() or train.odometer!=_standing_odometer or signature_now()!=_standing_signature:
 		positions = []
 		for a in _sched.axles: positions.append(_locate_at(a.x))
 		_standing_positions=positions;_standing_odometer=train.odometer;_standing_signature=signature_now()
-	if profiling:mark=_part("locate",mark)
 	var hits := _sweep.advance(positions,layout,delta)
-	if profiling:mark=_part("sweep",mark)
 	if _sweep.discontinuity or train.cab_end!=_last_cab:
 		_cancel_events(true); _history.clear(); _recent.clear()
 		for voice in _squeals: _stop_squeal(voice)
@@ -424,7 +380,6 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 		_cancel_events(false)
 	_last_speed=v; _route_signature=signature
 	_update_events(delta)
-	if profiling:mark=_part("events",mark)
 	for h in hits: _schedule(h.axle,h.contact,h.relative)
 	if v>.001:
 		var lead := Timing.prediction_seconds(delta,simulation_rate)
@@ -432,21 +387,16 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 			var now: Dictionary=positions[i]
 			var ahead := _locate_at(_sched.axles[i].x,lead)
 			for h in Sweep.between(now,ahead,layout,lead,0): _schedule(i,h.contact,lead+h.relative)
-	if profiling:mark=_part("lookahead",mark)
 	if _time-_last_history>=.025 or _history.frames.is_empty():
 		_record_history(positions,v); _last_history=_time
-	if profiling:mark=_part("history",mark)
 	_update_rolling(v,delta)
-	if profiling:mark=_part("rolling",mark)
 	_update_squeal(v,delta)
-	if profiling:mark=_part("squeal",mark)
 
 func _cancel_events(all: bool) -> void:
 	for i in range(_events.size()-1,-1,-1):
 		var event: Dictionary=_events[i]
 		if not all and event.contact_time<=_time: continue
 		for id in event.ids: event.playback.stop_stream(id)
-		_stop_body(event)
 		_recent.erase(event.key)
 		_events.remove_at(i)
 
@@ -473,7 +423,6 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	var gain: float=identity.load*contact.strength*Data.MASTER*track_level*track_fade()
 	if identity.order==1: gain*=db_to_linear(clang_balance_db)
 	if _passenger(): gain*=sqrt(2)
-	if _open_coach(): gain*=db_to_linear(OPEN_COACH_IMPACT_DB)
 	gain*=db_to_linear(remote_balance().y)
 	if not _owner_context.is_empty() and _owner_context.owner==self and train.speed>.01:
 		var leading := -1
@@ -490,15 +439,14 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 			var front := Acoustics.body_level(other,jid,source,relative+(other.x-identity.x)/train.speed,_receiver_at)
 			gain*=Acoustics.passenger_gain(own,front) if balance else Acoustics.cab_gain(own,front)
 	var priority := gain*Model.falloff(source.distance_to(_ear.position),false)
-	if identity.locomotive and _source_voice(): gain*=db_to_linear(LOCO_OUTSIDE_DB)
-	var event := {key=key,axle=axle,contact=contact,contact_time=time,arrival=arrival,source=source,variant=variant,gain=gain,heavy=identity.locomotive,
+	var event := {key=key,axle=axle,contact=contact,contact_time=time,arrival=arrival,source=source,variant=variant,gain=gain,
 		ids=[],end=arrival-Data.KERNEL_LEAD+Data.KERNEL_SECONDS,heard=false,virtual=false,route="",started=false,priority=priority,bypass=not _onboard() and jid==0}
 	# Retained contacts keep physical identity even when voice-budget virtualized.
 	# Inaudible remote contacts never enter the costly retarded-arrival queue.
 	_events.append(event)
-	# The low joint thumps through the floor of the listener's coach were removed on
-	# 2 December 2026 at the user's word: the mix is traction, rolling, clacks, curve
-	# screech, wind, brake hiss and horn, nothing else.
+	if enhanced() and listening.get("inside",false) and game.train==train and identity.vehicle==int(listening.get("car",-1)):
+		var strength: float=.18 if str(listening.model).begins_with("icf_") else .10
+		_body_ids.append({at=time-Data.KERNEL_LEAD,car=identity.vehicle,variant=variant,gain=gain*strength})
 	if arrival-_time<=_start_window: _start_event(event)
 
 func _start_event(event: Dictionary) -> void:
@@ -515,7 +463,7 @@ func _start_event(event: Dictionary) -> void:
 	if source.distance_to(_ear.position)>1600 or offset>=Data.PAD+Data.KERNEL_SECONDS or channels+2>MAX_IMPACT_CHANNELS:
 		event.virtual=true
 		return
-	var route := _route_for(event.contact,event.priority,event.bypass,event.get("heavy",false))
+	var route := _route_for(event.contact,event.priority,event.bypass)
 	if route.is_empty():
 		event.virtual=true
 	else:
@@ -525,11 +473,7 @@ func _start_event(event: Dictionary) -> void:
 		output_delay_ms=Timing.delay_seconds()*1000
 		event.output_delay=buffered; event.offset=offset; event.scheduled_at=_time
 		for side in 2:
-			event.ids.append(event.playback.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side])),Space.doppler(source,_ear.position,Vector3.ZERO,_receiver_velocity) if enhanced() else 1.0))
-		if event.get("heavy",false) and _source_voice():
-			var body:=_loco_body()
-			event.body_ids=[]
-			for side in 2:event.body_ids.append(body.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side]))+LOCO_BODY.gain_db,1.0))
+			event.ids.append(event.playback.play_stream(_routed[event.variant][side],offset,linear_to_db(maxf(.000001,gains[side])),Space.doppler(source,_ear.position,Vector3.ZERO,_receiver_velocity) if enhanced() else 1.0))
 
 		route.until=maxf(route.until,event.end); route.priority=event.priority
 		if -1 in event.ids:
@@ -537,67 +481,9 @@ func _start_event(event: Dictionary) -> void:
 				if id>=0: event.playback.stop_stream(id)
 			event.ids=[]; event.virtual=true
 
-var _body_bus_player: AudioStreamPlayer
-var _body_bus_pb: AudioStreamPlaybackPolyphonic
-
-## The playback of the locomotive clack body bus (LOCO_BODY), made on first use.
-func _loco_body() -> AudioStreamPlaybackPolyphonic:
-	if _body_bus_pb==null:
-		var low:=AudioEffectLowPassFilter.new();low.cutoff_hz=LOCO_BODY.cutoff;low.db=AudioEffectFilter.FILTER_12DB
-		var bus:=_make_filter_bus("locobody",low)
-		var index:=AudioServer.get_bus_index(bus)
-		var verb:=AudioEffectReverb.new();verb.room_size=LOCO_BODY.room;verb.damping=LOCO_BODY.damping;verb.spread=LOCO_BODY.spread
-		verb.hipass=0.0;verb.dry=0.0;verb.wet=1.0;verb.predelay_msec=LOCO_BODY.delay_ms;verb.predelay_feedback=0.0
-		AudioServer.add_bus_effect(index,verb)
-		var after:=AudioEffectLowPassFilter.new();after.cutoff_hz=LOCO_BODY.cutoff;after.db=AudioEffectFilter.FILTER_12DB
-		AudioServer.add_bus_effect(index,after)
-		AudioServer.add_bus_effect(index,_loco_eq())
-		_body_bus_player=_poly_player(48);_body_bus_player.bus=bus
-		_body_bus_pb=_body_bus_player.get_stream_playback()
-	return _body_bus_pb
-
-func _stop_body(event: Dictionary) -> void:
-	if _body_bus_pb==null:return
-	for id in event.get("body_ids",[]):_body_bus_pb.stop_stream(id)
-
-static func _loco_eq() -> AudioEffectEQ21:
-	var eq:=AudioEffectEQ21.new()
-	for band in LOCO_EQ.size():eq.set_band_gain_db(band,LOCO_EQ[band])
-	return eq
-
-## A clack's kernel: outside, the copy whose treble dies away as in the recording.
-func _kernel(variant: int,side: int) -> AudioStream:
-	var wav=_routed[variant][side]
-	return ClackTail.shortened(wav) if _source_voice() and wav is AudioStreamWAV else wav
-
-## Outside, with the voicing matched to the recorded pass-by (outside_track_voice.gd).
-func _outside_voice() -> bool:
-	return _source_voice() and not _onboard()
-
-## The clack's own character matched to the recorded pass-by (its EQ, its short treble
-## tail, the locomotive's heavier voice): wherever the listener is, since aboard the
-## coach's closure and the wind are applied on top of it as before.
-func _source_voice() -> bool:
-	return enhanced() and Space.revised
-
-## Outside, a clack loses its treble faster with distance than the benchmark law
-## gives: the outside EQ lifts 11-16 kHz, and with the benchmark law it brought the
-## treble of every joint further along back as a steady hiss between the near clacks.
-const OUTSIDE_TREBLE_FALL_M := 4.0
-
-## The low-pass of a joint's route; a locomotive's clack is darker outside.
-func _route_cutoff(source: Vector3,heavy: bool) -> float:
-	var cutoff:=minf(received().y,Acoustics.impact_cutoff(source,_ear.position,_onboard(),_enclosed_cab(),_owner_context.get("side",.4)))
-	if not _outside_voice():return cutoff
-	var far:=maxf(0,Vector2(source.x-_ear.position.x,source.z-_ear.position.z).length()-Vector2(3.8,5.8).length())
-	cutoff=minf(cutoff,18000.0/(1+far/OUTSIDE_TREBLE_FALL_M))
-	return minf(cutoff,LOCO_OUTSIDE_CUTOFF) if heavy else cutoff
-
-func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=false) -> Dictionary:
-	# A locomotive's clacks at a joint take routes of their own (another cut-off).
-	var key: String=contact.key+("/heavy" if heavy else "")
+func _route_for(contact: Dictionary,priority: float,bypass: bool) -> Dictionary:
 	for route in _routes:
-		if route.key==key: return route
+		if route.key==contact.key: return route
 	var slot: Dictionary={}
 	for route in _routes:
 		if route.until<_time: slot=route; break
@@ -606,7 +492,6 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 		# Web Audio low-pass Q is decibels: Q=.5 -> linear 10^(.5/20).
 		filter.resonance=pow(10,.5/20); filter.db=AudioEffectFilter.FILTER_6DB
 		var bus := _make_filter_bus("joint%d"%_routes.size(),filter)
-		AudioServer.add_bus_effect(AudioServer.get_bus_index(bus),_loco_eq())
 		var player := _poly_player(32)
 		player.bus=bus
 		slot={bus=bus,filter=filter,player=player,playback=player.get_stream_playback(),until=0.0,priority=0.0}
@@ -623,12 +508,10 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	# Recreate the filter instance to prevent a previous joint's IIR tail leaking.
 	AudioServer.remove_bus_effect(index,0)
 	slot.filter=slot.filter.duplicate()
-	AudioServer.add_bus_effect(index,slot.filter,0)
-	slot.filter.cutoff_hz=_route_cutoff(contact.source,heavy)
+	AudioServer.add_bus_effect(index,slot.filter)
+	slot.filter.cutoff_hz=minf(received().y,Acoustics.impact_cutoff(contact.source,_ear.position,_onboard(),_enclosed_cab(),_owner_context.get("side",.4)))
 	AudioServer.set_bus_effect_enabled(index,0,not bypass)
-	# The locomotive EQ (effect 1) only for a locomotive's clacks heard outside.
-	AudioServer.set_bus_effect_enabled(index,1,heavy and _source_voice())
-	slot.key=key; slot.heavy=heavy; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
+	slot.key=contact.key; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
 	return slot
 
 func _update_events(delta: float) -> void:
@@ -664,14 +547,14 @@ func _update_events(delta: float) -> void:
 			if debug_events.size()>2048: debug_events.pop_front()
 		if event.end<=_time:
 			for id in event.ids: event.playback.stop_stream(id)
-			_stop_body(event)
 			_events.remove_at(i); continue
 		if not event.ids.is_empty():
 			var gains: Vector2 = Acoustics.stereo(event.source,_ear.position,_ear.forward,_ear.up)*event.gain*received().x
 			for side in event.ids.size(): event.playback.set_stream_volume(event.ids[side],linear_to_db(maxf(.000001,gains[side])))
 	for route in _routes:
 		if route.until<_time: continue
-		var cutoff := _route_cutoff(route.source,route.get("heavy",false))
+		var cutoff := Acoustics.impact_cutoff(route.source,_ear.position,_onboard(),_enclosed_cab(),_owner_context.get("side",.4))
+		cutoff=minf(cutoff,received().y)
 		if enhanced() and game.audio_options.headphones:cutoff=minf(cutoff,Space.directional_cutoff(route.source,_ear.position,_ear.forward))
 		route.filter.cutoff_hz=lerpf(route.filter.cutoff_hz,cutoff,1-exp(-delta/.05))
 
@@ -849,6 +732,7 @@ func refresh_mix() -> void:
 	for name in _buses:
 		var destination:="RailImpacts"
 		if name.ends_with("-rolling"):destination="RailRolling"
+		elif name.ends_with("-structure"):destination="CoachBody"
 		elif "-squeal" in name:destination="RailSqueal"
 		var index:=AudioServer.get_bus_index(name)
 		if index>=0:AudioServer.set_bus_send(index,BUS if not enhanced() else destination)

@@ -73,7 +73,7 @@ func run() -> void:
 		var sound=sound_script.new();sound.game=game;root.add_child(sound);sound.motion=motion;sound.setup(train,world,camera,Stock.sound_axles("icf"));sound.set_process(false);sounds.append(sound)
 		var air:=preload("res://game/train_air_audio.gd").new();root.add_child(air);air.setup(game,view,sound);air.set_process(false);airs.append(air)
 	for sound in sounds:sound.listener_owner=sounds[0]
-	for name in ["RailRolling","RailImpacts","TrainWind","TrainOutput"]:
+	for name in ["RailRolling","RailImpacts","PassingAir","TrainOutput"]:
 		var capture:=AudioEffectCapture.new();capture.buffer_length=.5;AudioServer.add_bus_effect(AudioServer.get_bus_index(name),capture);captures[name]=capture
 	for yaw in ([] if late_only else [0,45,90,135,180,225,270,315,360]):
 		camera.rotation=Vector3(0,deg_to_rad(yaw),0)

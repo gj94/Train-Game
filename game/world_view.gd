@@ -185,9 +185,6 @@ func _build_environment() -> void:
 	env.sdfgi_use_occlusion = true
 	env.sdfgi_read_sky_light = true
 	env.sdfgi_cascades = 4
-	# 0.25 m: 0.5 m was tried (2 December 2026) and was a little steadier, but at that
-	# size the thin cab and coach walls no longer hold light out: a cab interior came out
-	# 40% brighter, as with GI switched off.
 	env.sdfgi_min_cell_size = 0.25
 	env.sdfgi_y_scale = Environment.SDFGI_Y_SCALE_75_PERCENT
 	env.sdfgi_bounce_feedback = 0.45

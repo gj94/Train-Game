@@ -10,12 +10,6 @@ var _parts:={}
 var _last:=0
 var _pipeline_monitors:=[]
 var _render_timing:=preload("res://game/render_telemetry.gd").new()
-## `--benchmark-passes`: the GPU time of each render pass (the renderer's own timestamps),
-## summed per pass name each frame, kept per case as medians and 95th percentiles.
-var _passes:=false
-var _pass_frames:={}
-var _pass_frame_seen:=-1
-var _pass_list:=[]
 ## Asked for from the Home screen: the player's own graphics, results kept in the
 ## user folder, a line on screen saying where it has got to, Esc to stop, and Home
 ## again at the end with the results.
@@ -74,7 +68,6 @@ func run(owner) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--benchmark-output="):output=arg.trim_prefix("--benchmark-output=")
 		if arg=="--benchmark-quick":_quick=true
-		if arg=="--benchmark-passes":_passes=true
 	var asked: Dictionary=get_tree().get_meta("benchmark_request",{})
 	if not asked.is_empty():
 		_home=true;_quick=asked.get("quick",false)==true
@@ -230,11 +223,9 @@ func _saved_journey() -> void:
 	report.saved_journey={simulation_hz=Engine.physics_ticks_per_second,slot=str(get_tree().get_meta("benchmark_save")),clock=game.world.clock_seconds(),service=game.train.id,
 		service_name=game.train.service_name,active_trains=game.world.active_trains().size(),camera_mode=game.cam.mode,
 		simulation_core="native" if RailWorld.native_core and preload("res://sim/native_core.gd").available() else "script"}
-	if _passes:report.transparent=transparent_census(game,game.cam)
 	await _capture("save_paused",8)
 	game._set_paused(false)
-	await _capture_frames()
-	await _capture("save_live",20 if "--benchmark-short" in OS.get_cmdline_user_args() else 60)
+	await _capture("save_live",60)
 	report.cases[-1].presented_trains=game.train_views.size()
 	report.saved_journey.events=game.world.events.size()
 	report.saved_journey.step_in_draw=game.step_in_draw
@@ -261,13 +252,10 @@ func _operating_day() -> void:
 		if arg.begins_with("--benchmark-only="):only=Array(arg.trim_prefix("--benchmark-only=").to_upper().split(",",false))
 	report.operating_day.only=only
 	game._pilot_camera();game.train.automatic=true
-	# "CAB" in `--benchmark-only` measures the cab cases (with the others named).
-	if only.is_empty() or "CAB" in only:
-		if _passes:report.transparent=transparent_census(game,game.cam);report.gi_census=gi_census(game,game.cam)
+	if only.is_empty():
 		await _capture("day_cab_static",8)
 		game._set_paused(false)
-		await _capture_frames()
-		await _capture("day_live_cab",20 if "--benchmark-short" in OS.get_cmdline_user_args() else 60)
+		await _capture("day_live_cab",60)
 		game._set_paused(true)
 	var placement:=preload("res://game/coastal_station_placement.gd")
 	for code: String in ["ERS","SRR","CLT","KTYM"]:
@@ -369,7 +357,6 @@ func _sample(phase: String) -> Array:
 		if key.begins_with("train_"):_parts[key]=float(_parts.get(key,0.0))+float(costs[key])
 	_parts.frames=int(_parts.get("frames",0))+1
 	var render_times:=_render_timing.sample(get_viewport().get_viewport_rid())
-	if _passes:_sample_passes()
 	var row: Array=[now,Time.get_unix_time_from_system(),phase,delta,
 		render_times.x,render_times.y,
 		Performance.get_monitor(Performance.TIME_PROCESS)*1000,Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000,
@@ -383,126 +370,9 @@ func _sample(phase: String) -> Array:
 	row.append_array(compilation_counts)
 	return row
 
-## What is drawn alpha-blended (the transparent pass), by material, within 400 m of the
-## camera: instance count and triangles. For finding what makes that pass expensive.
-static func transparent_census(root: Node,camera: Camera3D) -> Array:
-	var by:={}
-	var stack:=[root]
-	while not stack.is_empty():
-		var node: Node=stack.pop_back()
-		for child in node.get_children():stack.append(child)
-		if not node is GeometryInstance3D or not node.is_visible_in_tree():continue
-		var g: GeometryInstance3D=node
-		if g.global_position.distance_to(camera.global_position)>400.0:continue
-		var mesh: Mesh=null
-		var copies:=1
-		if g is MeshInstance3D:mesh=g.mesh
-		elif g is MultiMeshInstance3D and g.multimesh!=null:
-			mesh=g.multimesh.mesh;copies=g.multimesh.visible_instance_count if g.multimesh.visible_instance_count>=0 else g.multimesh.instance_count
-		if mesh==null:continue
-		for s in mesh.get_surface_count():
-			var material: Material=g.material_override
-			if material==null and g is MeshInstance3D:material=g.get_surface_override_material(s)
-			if material==null:material=mesh.surface_get_material(s)
-			if not _blended(material):continue
-			var key:="%s|%s" % [material.resource_name if not material.resource_name.is_empty() else material.get_class(),(material.shader.resource_path.get_file() if material is ShaderMaterial and material.shader!=null else "")]
-			var entry: Dictionary=by.get(key,{key=key,instances=0,triangles=0,example=str(g.get_path()).right(90)})
-			entry.instances+=copies
-			var arrays:=mesh.surface_get_arrays(s) if mesh is ArrayMesh else []
-			var tris:=0
-			if not arrays.is_empty():
-				tris=(arrays[Mesh.ARRAY_INDEX].size() if arrays[Mesh.ARRAY_INDEX]!=null else arrays[Mesh.ARRAY_VERTEX].size())/3
-			entry.triangles+=tris*copies
-			by[key]=entry
-	var rows:=by.values();rows.sort_custom(func(a,b):return a.instances>b.instances)
-	return rows
-
-## What feeds SDFGI within 300 m of the camera: triangles by node stem, static (in GI)
-## against left out, so the cost of cascade scrolling can be traced.
-static func gi_census(root: Node,camera: Camera3D) -> Dictionary:
-	var by:={}
-	var stack:=[root]
-	while not stack.is_empty():
-		var node: Node=stack.pop_back()
-		for child in node.get_children():stack.append(child)
-		if not node is GeometryInstance3D or not node.is_visible_in_tree():continue
-		var g: GeometryInstance3D=node
-		var mesh: Mesh=null;var copies:=1
-		if g is MeshInstance3D:mesh=g.mesh
-		elif g is MultiMeshInstance3D and g.multimesh!=null:mesh=g.multimesh.mesh;copies=g.multimesh.instance_count
-		if mesh==null or not mesh is ArrayMesh:continue
-		if (g.global_transform*mesh.get_aabb()).get_center().distance_to(camera.global_position)>300.0 and copies==1:continue
-		var tris:=0
-		for s in mesh.get_surface_count():
-			var n: int=mesh.surface_get_array_index_len(s)
-			tris+=(n if n>0 else mesh.surface_get_array_len(s))/3
-		var stem:=str(g.name).get_slice("@",0)
-		if stem.is_empty() and g.has_meta("scenery_kind"):stem="kind:"+str(g.get_meta("scenery_kind"))
-		if stem.is_empty():stem=str(g.get_parent().name).get_slice("@",0).get_slice("_",0)+"/"+g.get_class()+"/"+mesh.resource_name.left(30)
-		var key:=("in " if g.gi_mode!=GeometryInstance3D.GI_MODE_DISABLED else "out ")+stem
-		var e: Dictionary=by.get(key,{key=key,nodes=0,triangles=0})
-		e.nodes+=1;e.triangles+=tris*copies
-		by[key]=e
-	var rows:=by.values();rows.sort_custom(func(a,b):return a.triangles>b.triangles)
-	return {left_out=preload("res://game/gi_participation.gd").left_out,rows=rows.slice(0,40)}
-
-static func _blended(material: Material) -> bool:
-	if material is BaseMaterial3D:
-		return material.transparency in [BaseMaterial3D.TRANSPARENCY_ALPHA,BaseMaterial3D.TRANSPARENCY_ALPHA_DEPTH_PRE_PASS] or material.blend_mode!=BaseMaterial3D.BLEND_MODE_MIX
-	if material is ShaderMaterial and material.shader!=null:
-		var code: String=material.shader.code
-		var writes:=code.contains("ALPHA=") or code.contains("ALPHA =")
-		var scissor:=code.contains("ALPHA_SCISSOR_THRESHOLD") or code.contains("ALPHA_HASH_SCALE")
-		return (writes and not scissor) or code.contains("blend_add") or code.contains("depth_prepass_alpha")
-	return false
-
-## `--benchmark-frames=N` (run with --fixed-fps 60): after 3 s running, N consecutive
-## frames are saved as two crops (centre and lower right) for the flicker measure.
-func _capture_frames() -> void:
-	for argument in OS.get_cmdline_user_args():
-		if argument.begins_with("--benchmark-frames="):
-			for i in 180:await get_tree().process_frame
-			var n:=int(argument.trim_prefix("--benchmark-frames="))
-			for i in n:
-				await RenderingServer.frame_post_draw
-				var image:=get_viewport().get_texture().get_image()
-				var w:=image.get_width();var h:=image.get_height()
-				image.get_region(Rect2i(w*3/8,h*2/9,w/4,h/4)).save_png(output.get_basename()+"-f%03d-a.png" % i)
-				image.get_region(Rect2i(w*5/9,h*4/9,w/4,h/4)).save_png(output.get_basename()+"-f%03d-b.png" % i)
-
-func _sample_passes() -> void:
-	var rd:=RenderingServer.get_rendering_device()
-	if rd==null:return
-	var count:=rd.get_captured_timestamps_count()
-	if count<2 or rd.get_captured_timestamps_frame()==_pass_frame_seen:return
-	_pass_frame_seen=rd.get_captured_timestamps_frame()
-	var frame:={}
-	for i in count-1:
-		var name:=rd.get_captured_timestamp_name(i)
-		frame[name]=float(frame.get(name,0.0))+(rd.get_captured_timestamp_gpu_time(i+1)-rd.get_captured_timestamp_gpu_time(i))*.000001
-	for name in frame:
-		if not _pass_frames.has(name):_pass_frames[name]=[]
-		_pass_frames[name].append(frame[name])
-	_pass_list.append(frame)
-
 func _save_case(label: String,samples: Array,began: int) -> void:
 	var headers:=HEADER.split(",")
 	var result:={view=label,frames=samples.size(),duration_ms=Time.get_ticks_msec()-began,metrics={},first=samples[0],last=samples[-1]}
-	if _passes:
-		result.gpu_passes={}
-		for name in _pass_frames:result.gpu_passes[name]=stats(_pass_frames[name])
-		_pass_frames.clear()
-		# The slowest frames and, for each, the passes that took longer than their median.
-		var totals:=_pass_list.map(func(f):return f.values().reduce(func(a,b):return a+b,0.0))
-		var order:=range(_pass_list.size());order.sort_custom(func(a,b):return totals[a]>totals[b])
-		result.gpu_spikes=[]
-		for i in order.slice(0,12):
-			var over:={}
-			for name in _pass_list[i]:
-				var excess: float=_pass_list[i][name]-float(result.gpu_passes[name].median)
-				if excess>.3:over[name]=snappedf(excess,.01)
-			result.gpu_spikes.append({frame=i,total=snappedf(totals[i],.01),over_median=over})
-		_pass_list.clear()
 	for column in range(3,23):
 		var values:=[]
 		for sample in samples:values.append(sample[column])
@@ -520,11 +390,6 @@ func _save_case(label: String,samples: Array,began: int) -> void:
 		result.presentation.streamed_kinds[job.kind]=result.presentation.streamed_kinds.get(job.kind,0)+1
 	# Mean milliseconds a frame inside train presentation, by part.
 	result.train_parts={}
-	# Track sound by part, milliseconds a frame over all trains.
-	var Sound:=preload("res://game/platform_audio.gd")
-	result.track_sound_parts={}
-	for key: String in Sound.part_us:result.track_sound_parts[key]=Sound.part_us[key]*.001/maxi(1,samples.size())
-	Sound.part_us.clear()
 	for key: String in _parts:
 		if key!="frames":result.train_parts[key]=_parts[key]/maxi(1,int(_parts.get("frames",1)))
 	_parts.clear()

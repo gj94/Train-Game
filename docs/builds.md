@@ -1,23 +1,3 @@
-## R89 — Coach doors, the recorded track sound, seven sounds only (local, 2 December 2026)
-
-Local play folder only (not published): `export/TrainGame-Kerala-Coast-R89-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R89-Windows` (533 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `064e30c8`, no uncommitted changes. Tests 1231 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 2 distinct K1 overtakers). The day, dispatcher and layout are R88's: R73-R88 saves load.
-
-- **Over R88:** coach side doors that move and closed, marked rear ends
-  (`docs/coach-doors.md`); the outside track sound matched to the user's recorded pass-by,
-  and the clack's voice aboard; the coach rattles removed; and the mix cut to seven
-  sounds (traction, rolling, clacks, curve screech, wind, brake hiss, horn), the mixer one
-  page of them (`docs/enhanced-audio.md`, `docs/r89-release-notes.md`). The first R89
-  build attempt stopped at the pack split on SetConsoleWindowTitle; node now starts with
-  Start-Process.
-- **Measured from the package, slot 5 save**, once: median frame 21.9 ms (46 fps), p95
-  26.4, p99 28.8, max 69.9, 17 frames over 30 ms a minute (R88: 22.0, 27.0, 29.2, 54.1,
-  12). Step mean 3.69 ms, main-thread wait 0.06 ms mean, 42.4 ms at most. No events, no
-  log errors.
-- **Full benchmark from the package**, once: cab live 23.1 ms (43 fps, p99 33.9);
-  Ernakulam, Shoranur, Kozhikode, Kottayam live 16.2, 18.8, 20.6, 20.4 ms (p99 17.1,
-  19.7, 21.9, 21.7); fast-forward asked x8 achieved x8.01 (p99 70.2 ms), asked x16
-  achieved x12.62.
-
 ## R88 — Job C Stage 1 dispatcher, a new day, lighter saves (local, 1 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R88-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R88-Windows` (531 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `23bd9496`, no uncommitted changes. Tests 1225 passed with the native core (the only core tested from here on); `overtakes_v2` verified (256 services, 351 time states, 2 distinct K1 overtakers).

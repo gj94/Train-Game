@@ -5,6 +5,8 @@ const Planner := preload("res://sim/dispatch_planner.gd")
 const Berths := preload("res://sim/receiving_berths.gd")
 const Prediction := preload("res://sim/dispatch_prediction.gd")
 const HORIZON := 1200.0
+## The longest a planned crossing may hold its opponent for the incoming train.
+const MAX_OPPONENT_WAIT := 600.0
 var enabled := true
 var plans: Array = []
 var _next_search := 0.0
@@ -121,11 +123,27 @@ func propose(w, engine, t: Train) -> Dictionary:
 			var tail_clearance:=Prediction.travel_seconds(exit_signal.distance+v.length,0,minf(v.max_speed,40.0/3.6),v.max_accel)
 			var ready:=maxf(release,opposing_eta)+tail_clearance
 			if opposing_eta>HORIZON or incoming_eta>HORIZON or incoming_eta>ready+300:continue
+			# Rule crossing_wait_cap (2 Dec 2026): the opponent is held here until the
+			# incoming train arrives. Not when that is a long wait: Cherthala, M064 held
+			# 25 min for L057, still on a 23-minute booked call at Vayalar.
+			if engine.rules.get("crossing_wait_cap",false):
+				var opponent_ready: float=opposing_eta+preload("res://sim/priority_dispatch.gd").dwell_left(w,o,st)
+				if incoming_eta+_call_being_made(w,t)>opponent_ready+MAX_OPPONENT_WAIT:continue
 			return {station=st.code,escape_station=escape.station.code,incoming=t.id,opponent=o.id,vacater=v.id,
 				future_road=road,opponent_road=other_roads[0],escape_road=available_escape[0],
 				approach_section=approach.section,escape_section=escape.section,direction=t.path[0].dir,
 				received=false,opponent_received=false,escaped=false,created=w.time}
 	return {}
+
+## The rest of the call 	 is drawing in to make, in seconds: the arrival estimate
+## leaves out a call less than 100 m ahead (L057 drawing into Vayalar for 23 minutes
+## counted as 4.6 min from Cherthala, 1 Dec 2026).
+func _call_being_made(w,t: Train) -> float:
+	var tt=t.timetable
+	if tt==null or tt.at_stop or tt.index>=tt.stops.size():return 0.0
+	var call: Dictionary=tt.stops[tt.index]
+	if t.path[0].edge!=call.block or absf(float(call.s)-t.head_s)>100.0:return 0.0
+	return maxf(float(call.dwell_minutes)*60.0,tt.planned_departure(tt.index)-w.clock_seconds())
 
 func _waiting_departure(w,st: Dictionary,actors: Array,direction: int) -> bool:
 	for other: Train in w.active_trains():

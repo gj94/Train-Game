@@ -1,22 +1,34 @@
 extends RefCounted
-## The sound mixer: master volume and the seven sounds of the game (the user's mix,
-## 2 December 2026), each with its own page to set its level or mute it.
-const NAMES:={"master":"Master volume","traction":"Traction (motors & cooling fans)","rolling":"Rolling roar",
-	"impacts":"Clacks (rail joints)","squeal":"Curve screech","wind":"Wind","brake_air":"Brake hiss","horn":"Horn"}
-## The order on the mixer page.
-const ORDER := ["traction","rolling","impacts","squeal","wind","brake_air","horn"]
-const RAIL := ["rolling","impacts","squeal"]
+const NAMES:={"master":"Master volume","traction":"Traction motors","fans":"Engine cooling fans","horn":"Train horns","compressor":"Air compressor",
+	"rolling":"Rolling rumble & hiss","impacts":"Rail-joint clacks","squeal":"Wheel / flange squeal","wind":"Own-train wind / head-out",
+	"passing_air":"Passing-train air & wake","body":"Joint thumps through the floor","rattles":"Coach metallic rattles",
+	"ambience":"Interior ventilation","footsteps":"Walking footsteps","doors":"Doors & latches","brake_air":"Brake-release air"}
+const GROUPS := {
+	"rail":{title="RAIL & WHEELS",keys=["rolling","impacts","squeal","body","rattles"]},
+	"air":{title="WIND & PASSING TRAINS",keys=["wind","passing_air"]},
+	"machinery":{title="MOTORS & EQUIPMENT",keys=["traction","fans","horn","compressor"]},
+	"inside":{title="INTERIOR & MOVEMENT",keys=["ambience","footsteps","doors","brake_air"]}}
 const DETAILS := {
-	"master":"Overall output. The other controls adjust the seven sounds of the game independently.",
-	"traction":"The locomotive's or motor coach's electric motors under power or braking, with their cooling fans.",
-	"rolling":"The continuous roar and hiss of the wheels on the rails. Does not change the clacks or the curve screech.",
-	"impacts":"The clack of each axle over a rail joint or through points. Volume only; timing and pitch stay physical.",
-	"squeal":"Wheel and flange screech on curves. Does not change the rolling roar or the clacks.",
-	"wind":"The air around your own train: strongest in head-out and exposed views and in an open gangway.",
-	"brake_air":"The hiss of the brakes being released, coach by coach, before a train moves off.",
-	"horn":"Your horn and the horns of other trains nearby."}
+	"master":"Overall output. The other controls adjust independent sound layers.",
+	"rolling":"Continuous wheel-on-rail rumble and hiss. Does not raise the wind, joint clacks or curve squeal.",
+	"impacts":"Airborne cling-clang when each axle crosses a real joint or point contact. Volume only; timing and pitch remain physical.",
+	"squeal":"Tonal wheel / flange sound on curves. Does not affect rolling hiss or joint clacks.",
+	"body":"Low-frequency joint thumps transmitted through your occupied carriage. Separate from airborne clacks and metallic rattles.",
+	"rattles":"Intermittent coach-body metallic noises, particularly in ICF stock.",
+	"wind":"Air around your assigned train, strongest in head-out and exposed views. Speed and your position still affect it.",
+	"passing_air":"Nose, body and wake air from other trains. Their wheels, horns and motors use their own controls.",
+	"traction":"Electric motor whine under power or braking. Cooling fans and the horn are separate.",
+	"fans":"WAP / Vande Bharat cooling fans and auxiliary hum.",
+	"horn":"Both your horn and nearby AI horns. Does not change when departure horns are triggered.",
+	"compressor":"Periodic compressor operation aboard and beside locomotives.",
+	"ambience":"Ventilation inside air-conditioned coaches.",
+	"footsteps":"Your footsteps on carriage floors and platforms.",
+	"doors":"Door movement, latches and carriage transitions.",
+	"brake_air":"The local air-release cue when releasing the brakes."}
 
 static func parent(key: String) -> String:
+	for group in GROUPS:
+		if key in GROUPS[group].keys:return group
 	return "open"
 
 static func level_text(prefs,key: String) -> String:
@@ -29,25 +41,32 @@ static func show(game,page: String="open",focus: int=0) -> void:
 	var title:="SOUND MIXER"
 	var body:="Adjust each sound independently. Saved for this PC; resume to hear the mix.\n0 dB is the approved standard level. Mute keeps your chosen level for later."
 	if prefs.reference:body+="\nAPPROVED REFERENCE is active: gameplay layer controls are bypassed. Select Speakers or Headphones to tune the full mix."
-	if page in NAMES:
+	if page in GROUPS or page=="levels":
+		title=GROUPS[page].title if page in GROUPS else "ALL SOUND LAYERS"
+		options=[["Back to sound mixer","audio:open"]]
+		var keys: Array=GROUPS[page].keys if page in GROUPS else prefs.LAYERS.keys()
+		for key in keys:options.append([NAMES[key]+" · "+level_text(prefs,key),"audio:layer:"+key])
+		if page=="rail":
+			body+="\nThe [ / ] track-group boost also affects rolling, clacks and squeal on your current train: %+.0f dB." % linear_to_db(game.audio.track_level)
+			options.append(["Reset current train's track-group boost","audio:track_reset"])
+			options.append(["Second axle / clang balance…","audio:balance"])
+	elif page in NAMES:
 		title=NAMES[page].to_upper()
 		body=DETAILS[page]+"\n\nCurrent level: "+level_text(prefs,page)+"\nAdjust in 2 dB steps; use Mute for complete silence. Resume to listen."
 		if prefs.reference:body+="\nReference mode bypasses gameplay layers. Return to the mixer and select a gameplay preset first."
-		if page in RAIL:body+="\nThe [ / ] track-group boost also affects rolling, clacks and screech on your current train: %+.0f dB." % linear_to_db(game.audio.track_level)
-		options=[["Back","audio:open"],
+		options=[["Back","audio:group:"+parent(page)],
 			["Quieter −2 dB","audio:level:"+page+":-2"],["Louder +2 dB","audio:level:"+page+":2"],
 			["Unmute" if prefs.muted.get(page,false) else "Mute this layer","audio:mute:"+page],
 			["Restore standard level","audio:reset:"+page]]
-		if page in RAIL:options.append(["Reset current train's track-group boost","audio:track_reset:"+page])
-		if page=="impacts":options.append(["Second axle / clang balance…","audio:balance"])
 	elif page=="balance":
 		title="SECOND AXLE / CLANG BALANCE"
 		body="Current train: %+.0f dB relative to the first axle.\nChanges the second strike's prominence without changing axle spacing or pitch." % game.audio.clang_balance_db
-		options=[["Back to clacks","audio:layer:impacts"],["Second axle quieter −1 dB","audio:balance_level:-1"],["Second axle louder +1 dB","audio:balance_level:1"],["Restore approved balance","audio:balance_reset"]]
+		options=[["Back to rail & wheels","audio:group:rail"],["Second axle quieter −1 dB","audio:balance_level:-1"],["Second axle louder +1 dB","audio:balance_level:1"],["Restore approved balance","audio:balance_reset"]]
 	else:
 		options.append(["Master volume · "+level_text(prefs,"master"),"audio:layer:master"])
-		for key in ORDER:options.append([NAMES[key]+" · "+level_text(prefs,key),"audio:layer:"+key])
-		options.append_array([["Preset · Speakers (reset mix)","audio:preset:speakers"],["Preset · Headphones (reset mix)","audio:preset:headphones"],
+		for group in GROUPS:options.append([GROUPS[group].title.capitalize()+"…","audio:group:"+group])
+		options.append_array([["All sound layers…","audio:levels"],
+			["Preset · Speakers (reset mix)","audio:preset:speakers"],["Preset · Headphones (reset mix)","audio:preset:headphones"],
 			["Preset · Quiet / night (reset mix)","audio:preset:quiet"],["Preset · Approved track reference","audio:preset:reference"],
 			["Headphone direction cues: "+("ON" if prefs.headphones else "OFF"),"audio:toggle:headphones"],
 			["Reduced dynamic range: "+("ON" if prefs.quiet else "OFF"),"audio:toggle:quiet"]])
@@ -60,16 +79,14 @@ static func action(game,command: String) -> void:
 	var control=game.get_viewport().gui_get_focus_owner()
 	if control!=null and control.get_parent()==game.hud._buttons:focus=control.get_index()
 	match parts[1]:
-		"open","levels":show(game,"open");return
-		"balance":show(game,"balance");return
-		"layer":show(game,parts[2]);return
-		"group":show(game,"open");return
+		"open","levels","balance":show(game,parts[1]);return
+		"group","layer":show(game,parts[2]);return
 		"preset":prefs.preset(parts[2])
 		"level":prefs.levels[parts[2]]=clampf(prefs.levels[parts[2]]+float(parts[3]),-60,6);page=parts[2]
 		"mute":prefs.muted[parts[2]]=not prefs.muted.get(parts[2],false);page=parts[2]
 		"reset":prefs.levels[parts[2]]=0.0;prefs.muted[parts[2]]=false;page=parts[2]
 		"toggle":prefs.set(parts[2],not prefs.get(parts[2]))
-		"track_reset":game.audio.track_level=1.0;page=parts[2] if parts.size()>2 else "open"
+		"track_reset":game.audio.track_level=1.0;page="rail"
 		"balance_level":game.audio.adjust_clang_balance(float(parts[2]));page="balance"
 		"balance_reset":game.audio.clang_balance_db=0.0;page="balance"
 	prefs.apply();prefs.save()
