@@ -38,6 +38,8 @@ dispatching, the day staying compliant.
   dispatcher cycle on top of Phase 4, with waits cut by better dispatching and, where
   needed, timetable changes, delivered as a candidate day that still passes every check.
   It needs R84 and R85 on the backup first.
+- **11:24 check of the backup:** nothing new from the other PC since 08:33; it is waiting
+  for its next job.
 - **To playtest:** the list in `docs/r85-release-notes.md`.
 
 ## 1 December 2026 - R84: the first look on the real screen, and Phase 4's second round
