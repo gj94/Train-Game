@@ -53,6 +53,22 @@ not yet in the game itself.
 A new journey started from the service browser still pays the 1.8 seconds once, at its
 first save. A journey loaded from a save does not.
 
+## Measured
+
+From the R88 package on this PC at 4K, once:
+- **The slot 5 ride,** one minute, loaded from the existing save (made on the old day; it
+  loaded and ran with no events): median frame 22.0 ms (45 fps), slowest 1% of frames
+  29.2 ms, 12 frames over 30 ms a minute, longest frame 54 ms (R87: 21.5 ms, 28.4 ms, 14,
+  74 ms). Half a millisecond slower in the middle, within what the same ride has varied
+  by today; the traffic round the train is also different now.
+- **Stations:** Ernakulam 16.7 ms, Shoranur 19.4, Kozhikode 19.9, Kottayam 19.8, each
+  equal to its paused view. The same as R87 to within 0.4 ms.
+- **Fast-forward** asked for x16 reached x11.5 (R87 x12.7), but the frames while doing so
+  are far steadier: a typical frame took 32 ms where R87's took 128. That is the
+  dispatcher's work being spread out.
+- One line in the ride's log is an error from the sound system (the output device went
+  away during loading; the PC is muted and was being streamed). Nothing from the game.
+
 ## What to test
 
 1. **Autosave and quick save.** Ride for ten minutes with autosave on, and press quick

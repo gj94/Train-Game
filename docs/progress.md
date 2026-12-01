@@ -1,3 +1,50 @@
+## 1 December 2026 - R88: Job C Stage 1 installed, saves 19 times lighter, native only
+On `route/lines-and-kottayam`. **Built as R88**
+(`D:/Games/TrainGame-Kerala-Coast-R88-Windows`, source 23bd9496, 1225 tests with the
+native core; record in `docs/builds.md`, notes in `docs/r88-release-notes.md`).
+- **Job C Stage 1 merged at the user's word** ("do what is available now first"), from
+  the other PC's `job-c/dispatch-and-depots` cc00f5ae: the spread dispatcher cycle and
+  four rules. Its own entry is below, kept whole. Merge 50dac99c; only this file
+  conflicted.
+- **"From here on only support native and no need script testing"** (the user). No
+  script-core test pass, no native-against-script proofs. A merge of the other PC's
+  simulation work is now: re-make the day here on the native core, compare call for call
+  with its candidate, restore check, install, verify, tests. Written into `CLAUDE.md`.
+  The script code path stays in the game.
+- **The day was re-made here** (`.local/overtakes/jobc_final`, `jobc_final_delayed`): the
+  normal run with saved states took 83.5 min, the delayed run about 60. Both equal the
+  candidate: 8,238 call times each, largest difference 0 s. Restore check of 351 time
+  states and 256 departure states: 352 s on 16 processes (`--defer-verify`, then
+  `tools/verify-checkpoints.mjs`). Installed as `data/timetables/overtakes_v2`
+  (4aaf6d77): 256 services, no events, longest wait 23.5 / 33.0 min, 247 overtakes at 49
+  places.
+- **Why the run with saved states was slow, measured at the user's word.** The normal run
+  was 46% behind the delayed run by 08:00. One saved state cost 1.8 s, of which 1,766 ms
+  was `Snapshot.signature`: a hash of the whole layout, recomputed for every capture.
+  Now kept on the railway (`kept_signature`, bab23ca0); a capture takes about 90 ms.
+  **This is also every save and autosave in the game,** taken on the main thread: very
+  likely the autosave stutter the user had complained of. Not yet measured in the game.
+- **The USB drive is not the cost** (the user asked): one saved state takes 203 ms to
+  write on E: (USB, exFAT) against 143 ms on an internal NVMe drive, about 36 s over a
+  day. **But E: refused freshly written files three times** during the install ("UNKNOWN"
+  on open, "permission denied" on copy, fine a second later), leaving the day's
+  catalogues half updated each time; `tools/refresh-prepared-fingerprints.mjs` now
+  retries its writes. What holds the file is not known.
+- **CPU:** the two day runs are single-threaded, 2 of 32 threads. The user raised the CPU
+  power limit to 75 W during them; no clear effect on the runs. The simulation itself is
+  now the whole cost of re-making a day.
+- **One slip:** the first commit of the speed-up carried a new test that failed (it
+  restored a fixture a save does not accept); fixed in the next commit.
+- **Not merged:** `fix/route-running-time` (4841236a, marked ready at 17:46). It was
+  proven on R85 alone, not on top of Stage 1, so there is no combined day to compare
+  with. Asked for as a combined candidate in the text given to the user for the other
+  agent, with the approach-preparation fault, the three long express waits, day-run
+  speed and the quit hang after it. Stage 2 stays on hold at the user's word; the station
+  track corrections from `docs/station-fixes-2026-12-01.md` are proposed to ride with it.
+- **Measured from the package:** in `docs/builds.md`. The slot 5 save, made on the old
+  day, loaded and ran with no events.
+- **To playtest:** the list in `docs/r88-release-notes.md`.
+
 ## 1 December 2026 - R87: station fixes by five agents, and dark tunnels
 On `route/lines-and-kottayam`. **Built as R87**
 (`D:/Games/TrainGame-Kerala-Coast-R87-Windows`, source 59fd6e48, 1203 tests with the

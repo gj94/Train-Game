@@ -1,3 +1,33 @@
+## R88 — Job C Stage 1 dispatcher, a new day, lighter saves (local, 1 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R88-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R88-Windows` (531 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `23bd9496`, no uncommitted changes. Tests 1225 passed with the native core (the only core tested from here on); `overtakes_v2` verified (256 services, 351 time states, 2 distinct K1 overtakers).
+
+- **Over R87:** the other PC's Job C Stage 1 (50dac99c: spread dispatcher cycle, rules
+  overtake_road, mutual_lock, overtake_departs, stopper_loop), the day re-made here and
+  installed (4aaf6d77), and the layout signature kept on the railway so a capture costs
+  about 90 ms instead of 1,847 (bab23ca0).
+- **The day:** normal run with saved states 83.5 min on one core, delayed run about
+  60 min beside it, both equal to the candidate call for call (8,238 call times each,
+  largest difference 0 s); restore check of 351 time states and 256 departure states in
+  352 s on 16 processes. 256/256, no events, longest wait 23.5 / 33.0 min, 247 overtakes
+  at 49 places.
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, Vulkan), once; the save is from the old day and loaded: median frame
+  22.0 ms (45 fps), p95 27.0, p99 29.2, max 54.1, 12 frames over 30 ms a minute (R87:
+  21.5, 26.4, 28.4, 74.2, 14). Step mean 3.68 ms, main-thread wait for the step 0.05 ms
+  mean and 29.8 ms at most (R87: 0.11 and 50.6). No events. One log error, from the
+  sound driver (`WASAPI: GetBufferSize error`, output device invalidated).
+- **Full benchmark from the package** (4K fullscreen, native core), once: cab live
+  22.2 ms (45 fps, p99 32.5); Ernakulam, Shoranur, Kozhikode, Kottayam live 16.7, 19.4,
+  19.9, 19.8 ms (p99 18.0, 20.4, 20.9, 20.7), each equal to its paused view;
+  fast-forward asked x8 achieved x8.01 (p99 68.0 ms), asked x16 achieved x11.46 with a
+  median frame of 32.4 ms (R87: x12.70, median frame 127.5 ms). Exited by itself.
+- **Not measured:** what a save costs inside the game now. The 90 ms is from a probe on
+  the day's own 08:00 state.
+- **Kept beside it:** R87, R86, R85, R84 and R81.
+
+Notes: `docs/r88-release-notes.md`.
+
 ## R87 — Station fixes and dark tunnels (local, 1 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R87-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R87-Windows` (530 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `59fd6e48`, no uncommitted changes. Tests 1203 passed with the native core (the script core is no longer run as a separate pass); `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). Nothing in `sim/` changed since R86.
