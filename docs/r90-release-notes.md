@@ -6,14 +6,16 @@ where they shouldn't. The operating day, the dispatcher and the track layout are
 
 ## Faster and steadier at the same look
 
-Measured at 4K fullscreen on this PC with your own graphics settings:
+Measured from the installed packages at 4K fullscreen on this PC:
 
 | | R89 | R90 |
 |---|---|---|
-| Cab view, running: typical frame | 23.3 ms (43 fps) | 17.5 ms (57 fps) |
-| Cab view, running: slowest 1% of frames | 35.2 ms | 22.7 ms |
-| Your save at Nagercoil, running: typical frame | 23.2 ms | 18.8 ms |
-| Your save at Nagercoil, running: slowest 1% of frames | 39.7 ms | 28.9 ms |
+| Your slot-5 save, your settings: typical frame | 21.9 ms (46 fps) | 17.4 ms (58 fps) |
+| the same: slowest 1% of frames | 28.8 ms | 23.2 ms |
+| the same: frames over 27 ms a minute | 87 | 12 |
+| Benchmark, cab running: typical frame / slowest 1% | 23.1 / 33.9 ms | 17.4 / 21.5 ms |
+| Benchmark, Ernakulam, Shoranur, Kozhikode, Kottayam | 16.2, 18.8, 20.6, 20.4 ms | 13.5, 15.3, 15.6, 15.2 ms |
+| Benchmark, fast-forward ×8 / ×16 achieved | ×8.01 / ×12.6 | ×8.00 / ×13.4 |
 
 - **The regular stutter from a moving cab is gone.** The real-time bounced light (SDFGI)
   rebuilt itself from every tree and palm, at full detail and at every distance level at

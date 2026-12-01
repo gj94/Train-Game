@@ -1,3 +1,22 @@
+## R90 — Faster and steadier picture; roads off the cutting banks (local, 2 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R90-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R90-Windows` (534 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `aced8531`, no uncommitted changes. Tests 1236 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 2 distinct K1 overtakers). The day, dispatcher and layout are R89's: R73-R89 saves load.
+
+- **Over R89:** vegetation, small things, track parts and wires out of SDFGI (the cab
+  view's 8-13 ms frame spikes); 2× MSAA instead of 8× under TAA (saved 4×/8× move to 2×
+  once; Epic keeps 8×); FSR 2 as an option; draped roads not drawn across a cutting's
+  bank or down a face; raised side roads ramp at 1 in 10 at most (`docs/performance.md`,
+  `docs/station-surroundings.md`, `docs/r90-release-notes.md`).
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, which the package moves from 8× to 2× MSAA in memory), once: median
+  frame 17.4 ms (58 fps), p95 19.8, p99 23.2, max 78.7, 9 frames over 30 ms a minute and
+  12 over 27 (R89: 21.9, 26.4, 28.8, 69.9, 17 and 87). Step mean 3.69 ms, main-thread
+  wait 0.07 ms mean, 33.3 ms at most. No events, no log errors.
+- **Full benchmark from the package** (4K fullscreen, High preset, now 2× MSAA), once:
+  cab live 17.4 ms (57 fps, p99 21.5; R89 23.1, p99 33.9); Ernakulam, Shoranur, Kozhikode,
+  Kottayam live 13.5, 15.3, 15.6, 15.2 ms (R89 16.2, 18.8, 20.6, 20.4); fast-forward asked
+  x8 achieved x8.00 (p99 44.0 ms), asked x16 achieved x13.35.
+
 ## R89 — Coach doors, the recorded track sound, seven sounds only (local, 2 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R89-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R89-Windows` (533 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `064e30c8`, no uncommitted changes. Tests 1231 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 2 distinct K1 overtakers). The day, dispatcher and layout are R88's: R73-R88 saves load.

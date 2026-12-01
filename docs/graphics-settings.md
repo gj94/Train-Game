@@ -19,7 +19,7 @@ moves to 2× once; choosing 4× or 8× again afterwards is kept.
 native resolution with little blur (the fastest way to a sharp image at a lower render
 scale), but in our measurements it shimmers more on foliage and wires than TAA.
 Changing any individual value makes the preset **Custom**. Applying a preset
-resets all 20 options, including the frame limit and V-sync.
+resets all 21 options, including the frame limit and V-sync.
 
 | Group | Individual controls |
 | --- | --- |
