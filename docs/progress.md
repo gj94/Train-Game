@@ -11,6 +11,10 @@ joint at 90 km/h, 2 m away, and asked for that sound from a platform. Account in
   back to neutral; the carry removed. Recorded in lockstep (movie writer, 120 fps): the
   rhythm is right to 5 ms and both spectra are within about 3.5 dB of the recording.
 - Tests: the sound tests (137) pass; `test_open_coach_sound` checks the voicing switches.
+- **Then the locomotive's clacks** (the user: they should differ from the coaches', as
+  in the recording): outside, its own joint routes with -3.5 dB, a 14 kHz low-pass and a
+  +4 dB low shelf; loco against coach now within about 1 dB of the recording from 1 to
+  8 kHz. Rhythm unchanged.
 - **To playtest:** `ab-recording-old-new.wav` (sent); then a platform in the game.
 
 ## 1 December 2026, night - louder wheels in non-AC coaches and from the platform

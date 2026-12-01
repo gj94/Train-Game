@@ -10,7 +10,7 @@ class Playback extends RefCounted:
 
 class Probe extends Sound:
 	var playback:=Playback.new()
-	func _route_for(_contact: Dictionary,_priority: float,_bypass: bool) -> Dictionary:
+	func _route_for(_contact: Dictionary,_priority: float,_bypass: bool,_heavy: bool=false) -> Dictionary:
 		return {bus="probe",playback=playback,player=_track,until=0.0,priority=0.0}
 
 func late_event(age: float) -> Dictionary:

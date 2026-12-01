@@ -30,7 +30,19 @@ bank, rolling loops, kernels, timing and every onboard perspective are unchanged
 Tried and dropped: letting clacks carry along the rail (4.5 dB a doubling), +3/+5 dB
 outside impacts with -3 dB rolling, a compressor and a reverb ring. In the recording
 only the nearest joint is clearly heard; together these turned a passing train's
-rhythm into constant chatter. Side-by-side: `.local/clack/ab-recording-old-new.wav`
+rhythm into constant chatter.
+
+**Locomotive clacks** (the user: "the loco clacks should be different from the coach
+clack, as the recording shows"). In the recording, against the coaches' clacks, the
+loco's are +4 dB at 125 Hz and 2-4 dB lower from 500 Hz up, 1.7 dB less energy: a
+heavier, darker thud. The game played the same bank louder for the heavier axles, so
+its loco clacks were about 2 dB brighter instead. Now, outside, a locomotive's clacks
+take joint routes of their own (`_route_for` keys them apart) with -3.5 dB, a 14 kHz
+low-pass and a +4 dB low shelf below 350 Hz (`LOCO_OUTSIDE_*` in `platform_audio.gd`):
+loco minus coach is within about 1 dB of the recording from 1 to 8 kHz, within 4 dB
+elsewhere, energy -1.2 dB (`tools/audio-comparison/pass-by/loco.py`).
+
+Side-by-side: `.local/clack/ab-recording-old-new.wav`
 (recording, before, now; same average loudness; lockstep).
 
 ## Non-AC coaches and clacks heard outside — 1 December 2026
