@@ -74,8 +74,7 @@ func test_csv_faces_and_full_rake_capacity_survive_smoothing():
 	var w:=world()
 	for st in w.stations:
 		var faces:=preload("res://sim/platform_faces.gd").entries(st)
-		# Four stations have a second face on road 4 towards the building (R89).
-		if faces.size()!=counts[st.code]+(1 if st.code in ["CLT","VTK","TCR","TRVL"] else 0):return "CSV platform count changed at "+st.code
+		if faces.size()!=counts[st.code]:return "CSV platform count changed at "+st.code
 		if not st.passenger_open:continue
 		for face in faces:
 			if preload("res://sim/berth_clearance.gd").capacity(w,face.edge)<550:return "Full rake no longer fits "+face.edge

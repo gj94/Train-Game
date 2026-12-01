@@ -44,6 +44,17 @@ static func stereo(source: Vector3, receiver: Vector3, forward: Vector3, up: Vec
 	var angle := (azimuth+90)/180*PI/2
 	return Vector2(cos(angle),sin(angle))*Base.falloff(minf(cap,d.length()),false)
 
+## Outside the train a joint's clack carries further than a point source would:
+## the struck rail rings and radiates along its length. Within 40 m the level
+## falls 4.5 dB per doubling of distance instead of 6; beyond, as a point source
+## again. Returned as a factor on the point-source law (Base.falloff), 1 within 4 m.
+const CARRY_REACH := 40.0
+static func outside_carry(distance: float) -> float:
+	var ref: float=Base.Data.REF_DISTANCE
+	var d:=maxf(ref,distance)
+	var line:=pow(ref/minf(d,CARRY_REACH),.75)*minf(1.0,CARRY_REACH/d)
+	return line/Base.falloff(d,false)
+
 static func impact_cutoff(source: Vector3, ear: Vector3, onboard: bool, cab: bool, local_side: float=.4) -> float:
 	var distance := source.distance_to(ear) if onboard else Vector2(source.x-ear.x,source.z-ear.z).length()
 	var near := Vector2(local_side,ear.y-source.y).length() if onboard else Vector2(3.8,5.8).length()

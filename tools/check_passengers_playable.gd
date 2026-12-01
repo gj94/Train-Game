@@ -43,7 +43,7 @@ func run() -> void:
 	for openings in game.tv.passenger_portals:
 		for direction in [-1,1]:
 			openings.update(direction,1)
-			for leaf in openings.leaves:assert(leaf.node.visible==(leaf.side==direction))
+			for leaf in openings.leaves:assert((leaf.amount>0.0)==(leaf.side==direction))
 		openings.update(0,0)
 	var before: int=DisplayServer.window_get_mode()
 	game.display_options.settings_path="res://.local/r12-display-check.cfg"

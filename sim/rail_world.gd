@@ -101,10 +101,6 @@ var _point_revision := 0
 ## `_native_live` is true only inside step(), while the mirror is known to match
 ## the script's signals, occupancy and route claims.
 static var native_core := NativeCore.requested()
-## Route options cost running time (true) or plain length (false, the rule before
-## 1 December 2026; kept for before/after counts with tools/count_loop_passes.gd).
-static var route_cost_by_time := true
-const ROUTE_REFERENCE_SPEED := 100.0 / 3.6
 ## Test aid: compute every native answer in script too and count differences.
 static var verify_native := NativeCore.verify_requested()
 static var native_mismatches := 0
@@ -539,20 +535,13 @@ func route_options(sig_id: String) -> Array:
 	var options: Array = []
 	_walk_routes(sig.edge, sig.dir, [], [sig.edge], options)
 	# A crossover ladder can reach the same berth by several paths. Present
-	# one stable, quickest route per exit instead of silently choosing the last
+	# one stable, shortest route per exit instead of silently choosing the last
 	# enumerated zigzag while the UI displays a different route.
-	# The cost is running time, in metres at 100 km/h: a road's length scaled by
-	# how far its limit is below that (1 December 2026). By length alone a 35 km/h
-	# loop entered over 25 km/h ladders could be a few metres shorter than the
-	# 100 km/h main beside it, and a passing train was sent round it
-	# (Thiruvananthapuram North, V008). 50 more for each reversed set of points.
 	var unique := {}
 	for option in options:
 		var cost := 0.0
 		for r in option.edges:
-			var e: Dictionary = graph.edges[r.edge]
-			var scale: float = ROUTE_REFERENCE_SPEED / clampf(float(e.speed_limit), 1.0, ROUTE_REFERENCE_SPEED) if route_cost_by_time else 1.0
-			cost += float(e.length) * scale + (50.0 if r.reversed else 0.0)
+			cost += graph.edges[r.edge].length + (50.0 if r.reversed else 0.0)
 		option.cost = cost
 		if not unique.has(option.destination) or cost < unique[option.destination].cost:
 			unique[option.destination] = option
@@ -841,18 +830,11 @@ func _update_automatic_blocks() -> void:
 	var directions:=single_line_directions()
 	_auto_direction_snapshot=directions
 	_updating_automatic=true
-	# Unoccupied automatic routes must not hold a single-line direction forever,
-	# nor stay set against the direction the line is now locked in. A train going
-	# into a depot off a single line's access locks it its way for a moment, and
-	# the automatic routes beyond the depot junction are set for it though it
-	# never uses them; when a train then takes the line the other way before
-	# that moment's routes are cleared, they used to stand for good and block it
-	# (Thiruvananthapuram Central, 1 Dec 2026: S028 against a depot move).
+	# Unoccupied automatic routes must not hold a single-line direction forever.
 	for sid in automatic_signals:
 		var sig: Dictionary=signals[sid]
 		var section: String=single_line_sections.get(sig.edge,"")
-		if section.is_empty() or not sig.owner.is_empty():continue
-		if not directions.has(section) or (int(directions[section])!=int(sig.dir) and not sig.route.is_empty()):
+		if not section.is_empty() and not directions.has(section) and sig.owner.is_empty():
 			sig.route=[];sig.cleared=false;_claims_dirty=true
 			_native_signal(sig)
 	for sid in automatic_signals:
