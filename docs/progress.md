@@ -169,6 +169,16 @@ the build that R73-R88 saves stop loading.
   **The user chose (b)** (2 December, after midnight): one more round on the other PC,
   then the combined day is re-made, compared and installed here, and R89 built (saves
   from R73-R88 stop loading: tell the user again before the build).
+- **2 December, hourly check (about 05:00 here):** round (b) is under way on
+  `job-c/r89-candidate`, now 5d75ce7f (8fa1ed65 + 5d75ce7f, both tests passed on its side,
+  1237 / 1236): rule `crossing_wait_cap` (a planned crossing holds its opponent at most
+  10 min beyond its own call; the Cherthala knot from 13:00: L078 50.3 -> 17.4 min);
+  a lighter dispatcher step (99th percentile 8.7 / 8.8 / 8.7 -> 7.2 / 6.7 / 6.2 ms from
+  the candidate's states); depot starts leave from their own side, longer leads past a
+  single line; TVC's south depot access back in the Nemom single line's group. **No new
+  candidate day or audits yet** (`job_c_r89/` is still 23:38's). Nothing merged. The
+  build number R90 has since gone to the GPU/roads build, so the layout build will be
+  R91.
 
 ## 1 December 2026 - R88: Job C Stage 1 installed, saves 19 times lighter, native only
 On `route/lines-and-kottayam`. **Built as R88**
