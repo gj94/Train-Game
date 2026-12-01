@@ -50,6 +50,7 @@ var train_audio := {}
 var passenger_crowd
 var traffic_presentation
 var _journey_snapshot := {}
+var _line_ahead := preload("res://game/line_ahead.gd").new()
 var _journey_refresh := 0.0
 var paused := false
 var time_scale := 1
@@ -708,6 +709,7 @@ func _process(delta: float) -> void:
 	if _journey_refresh<=0:
 		_journey_snapshot=preload("res://sim/service_progress.gd").snapshot(world,train)
 		_journey_snapshot["dispatch_expectation"]=preload("res://sim/priority_dispatch.gd").hold_reason(world,train,true)
+		_journey_snapshot["line"]=_line_ahead.ahead(world,train,_journey_snapshot)
 		_journey_refresh=.25
 	var ns := world.next_signal(train)
 	hud.refresh({

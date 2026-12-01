@@ -1,3 +1,57 @@
+## 1 December 2026 - The line ahead: the driver's card redrawn (source only, no build)
+On `route/lines-and-kottayam`, after R85. **Not built, not pushed.** The user asked for
+the HUD to show the upcoming stations, the platform taken through each and how many
+platforms each has, "visually creatively", combined with Next stop; then, seeing the
+first prototype, "too much text... a HUD should be minimal"; then to show the ETA to the
+next stop visually, in colours for delay. Described in `docs/line-ahead-card.md`.
+- **What it is:** the journey card under the toolbar is now a drawing of the line ahead
+  (`game/line_ahead_card.gd`, fed by `game/line_ahead.gd`). A numbered badge on the line
+  is the road the train takes at each station, the strokes beside it are the station's
+  other platform roads as seen from the cab. Yellow badge = stop, mint = run through,
+  broken outline = route not set that far. The next stop keeps the yellow nameboard with
+  distance and minutes; the minutes and the line down to that stop are green, amber or
+  red by lateness against the booked arrival, with "+4" beside them. At a platform: the
+  nameboard, one word and a countdown. Clock, day and the rate chip at the foot.
+- **Nothing in `sim/` changed** (so no fingerprints to refresh). The reader lives in
+  `game/` beside `route_ahead.gd`; it follows the points while signals are off for the
+  train, then the shortest way to the next booked stop. About 0.5 ms, four times a
+  second.
+- **Seen in the game's own pictures** from source (`art/ui/line-ahead`): standing at
+  Thiruvananthapuram Central and running towards Kollam, slot 5 journey. Not seen on the
+  real screen, not seen at 4K, not built.
+- **One freeze, not reproduced:** the first picture run stopped responding when the tour
+  told the game to quit (after two minutes at x8, a loading screen up; main thread idle,
+  no CPU). Three repeats with the same code, one of them the identical tour and one
+  quitting during loading, all left cleanly in 4 to 8 s. Cause unknown; no evidence
+  either way that the card is involved. If the game ever freezes on quitting to the
+  desktop while fast-forwarding, that is this.
+- **Tests:** 1159 pass with the script core and 1159 with the native core (ten new in `tests/test_line_ahead.gd`).
+- **Found on the way, not fixed (the dispatcher's, so the other PC's):** the Vande
+  Bharat of the slot 5 journey ran non-stop through Thiruvananthapuram North on road 5,
+  a 35 km/h loop behind 25 km/h ladders, with the 100 km/h up main beside it. Route
+  choice scores by length (`sim/rail_world.gd` option.cost, `sim/dispatch_planner.gd`
+  cost), never by speed, and that loop is modelled 4 m shorter than the main. By
+  shortest path alone the same trap exists at Shoranur Jn, Vallathol Nagar, Thrissur,
+  Aluva, Sasthankotta, Kollam Jn, Varkala, Kadakavur, Changanassery and Chengannur;
+  only Thiruvananthapuram North is confirmed in a run. The user was given a text for
+  the other agent. Probes: `.local/ui/probe_through.gd`, `.local/ui/probe_veli.gd`
+  (scratch, not committed).
+- **12:31 check of the backup:** one new branch, `job-c/dispatch-and-depots` at
+  4afe2bf2 (11:36): the other PC has started Job C from R85 with the spread dispatcher
+  cycle and the overtake_road hold rule. It is a starting point only, with no figures
+  and no progress entry of its own, so nothing was merged.
+- **To playtest (after the next build, or from the editor):**
+  1. Board any journey. Is the card readable at a glance at your 4K size: the badge
+     numbers, the strokes, the minutes?
+  2. Approach a station you stop at: does the yellow badge sit on the side the platform
+     really is, and does the number match the platform you arrive at?
+  3. Watch a broken badge become solid when the dispatcher sets your route; if the
+     dispatcher changes your platform, the number should change.
+  4. Run late (hold the train with the brake): the minutes and the line should go amber,
+     then red, with "+N" beside them.
+  5. At a platform: Boarding / Departs with a countdown, then Ready or Held.
+  6. Is two stations plus "N more" the right amount, or do you want fewer rows?
+
 ## 1 December 2026 - R85: sea and hills; a clean-up; the next job for the other PC
 Built on this PC from `route/lines-and-kottayam` (9bd61485). **Pushed at 11:30 at the
 user's word,** with R84: private backup e5f66088 -> ff63cd8c; public repo, code only,

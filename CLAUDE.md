@@ -40,6 +40,9 @@ there, never its own. The dispatcher desk and Explore by time open on a map in p
 surveyed alignment (`docs/dispatcher-map.md`, `game/dispatch_plan_map.gd`); the
 straightened diagram is one button away. Home has "Benchmark this PC" with a results page
 (`game/performance_benchmark.gd`, reports in `user://benchmarks`).
+The driver's card under the toolbar is a drawing of the line ahead: stations, the road
+taken through each among its platform roads, the next stop and lateness
+(`docs/line-ahead-card.md`).
 Auto dispatch includes the selected manual driver. F1 explains the current
 scenario; PROGRESS/F12 shows stop counts and next-stop estimates. F9 offers
 a new random assignment or a solo fleet drive.
