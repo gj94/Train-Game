@@ -11,6 +11,19 @@ import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 import {PACK} from './install_overtake_day.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
+// A file just written is sometimes refused for a moment on this workspace's drive
+// (open fails with UNKNOWN or EPERM, then succeeds a second later; seen 1 Dec 2026).
+// A refresh that stops half-way leaves the day's catalogues disagreeing, so every
+// write is retried.
+async function put(path,data){
+  for(let attempt=1;;attempt++){
+    try{await writeFile(path,data);return;}
+    catch(error){
+      if(attempt>=40||!['UNKNOWN','EPERM','EBUSY','EACCES'].includes(error.code))throw error;
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+  }
+}
 const folder='data/timetables/overtakes_v2';
 const arg=name=>process.argv.find(a=>a.startsWith(`--${name}=`))?.slice(name.length+3);
 const allow=(arg('allow')??'').split(',').filter(Boolean);
@@ -49,9 +62,9 @@ if(staleObservers.length)(traffic.observer_refreshes??=[]).push({date:new Date()
 for(const file of ['audit.json','disturbed-audit.json']){
   const audit=JSON.parse(await readFile(folder+'/'+file));
   audit.sources=sources;
-  await writeFile(folder+'/'+file,JSON.stringify(audit,null,2)+'\n');
+  await put(folder+'/'+file,JSON.stringify(audit,null,2)+'\n');
 }
-await writeFile(folder+'/starts/catalogue.json',startBytes);
-await writeFile(folder+'/times/catalogue.json',timeBytes);
-await writeFile(folder+'/starts/traffic.json',JSON.stringify(traffic,null,2)+'\n');
+await put(folder+'/starts/catalogue.json',startBytes);
+await put(folder+'/times/catalogue.json',timeBytes);
+await put(folder+'/starts/traffic.json',JSON.stringify(traffic,null,2)+'\n');
 console.log('Refreshed fingerprints for',[...changed,...extra,...staleObservers].join(', '));
