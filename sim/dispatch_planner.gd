@@ -10,6 +10,8 @@ const HIGHER_HORIZON := 900.0
 ## A train standing this long for a road across a single line is "blocked" for
 ## the unblocker rule below (seconds).
 const UNBLOCK_AFTER := 300.0
+## mutual_lock: a far-station train leaving within this many seconds ends the lock.
+const LOCK_CLEARS_WITHIN := 180.0
 var _section_ends := {}
 var _outbound_sections := {}
 var _evaluating := false
@@ -243,6 +245,9 @@ func _fills_both_ends(w,t: Train,destination: Dictionary,edge: String,dir: int,f
 			if not routed.has(road) and future.owner(road).is_empty():free+=1
 			continue
 		var o: Train=w.trains[id]
+		# A train at beyond heading on, away from destination, that leaves within
+		# a few minutes frees a road there: no standstill, only a short wait.
+		if _chainage_sense(w,o.path[0].edge,o.path[0].dir)==along and (o.timetable==null or not o.timetable.at_stop or Policy.dwell_left(w,o,beyond)<=LOCK_CLEARS_WITHIN):return {}
 		if _chainage_sense(w,o.path[0].edge,o.path[0].dir)==-along and not o.service_complete and o.timetable!=null and str(o.timetable.stops[-1].block).get_slice("_P",0)!=beyond.code:waiting.append(o)
 	if waiting.is_empty() or free>0:return {}
 	return {reason="Expect a wait before %s: %s and %s would both be full with trains waiting for each other" % [destination.name,destination.name,beyond.name],
