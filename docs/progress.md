@@ -1,3 +1,45 @@
+## 1 December 2026 - R85: sea and hills; a clean-up; the next job for the other PC
+Built on this PC from `route/lines-and-kottayam` (9bd61485). **Not pushed** (R84 is not
+either; R80 to R83 are). Notes: `docs/r85-release-notes.md`; build record:
+`docs/builds.md`. The user said: clean up sensibly, bring in sea and hill data, and asked
+whether the other agent should spread the dispatcher's cost and cut waits with smarter
+dispatching, the day staying compliant.
+- **Clean-up** (E: 90 -> 132 GB free, D: 90 -> 114 GB): play folders R76 to R80 removed
+  from `D:/Games` (R81, R83 and R84 kept at that point); export copies of R78 to R83
+  removed (only the latest export is kept; the play folders are the copies that matter);
+  `export/update-payloads` R56 and R57 removed (14.8 GB; the catalogue serves only the
+  latest published build, R60, which is kept); my scratch copy of the user folder and
+  230 benchmark screenshots under `.local`. Not touched: the user's saves, `.local/native`
+  (the library's build tree), `.local/ui/saves-kept` (the Recovery 1 files from the
+  morning), git branches.
+- **The data was mostly here already.** The SRTM tiles for 10 and 11 N were downloaded
+  for R73's terrain; what was missing was anyone rebuilding the horizon or drawing a map
+  from them. Two more were fetched for the eastern edge (N10E077, N11E077: the Palakkad
+  side), which will also be wanted if the route goes through the gap. N07E077 and
+  N09E075 do not exist in the archive: those squares are open sea, and "no tile" is now
+  treated as sea everywhere (it used to mean "2 m of land" east of 76.22 E, which is how
+  the sea south of the Cape became land).
+- **The map's ground** (`tools/maps/build_relief.py` -> `assets/ui/kerala_relief.png` and
+  the generated `game/relief_extent.gd`): sea, shore line, backwaters, hills shaded from
+  the north-west, 128 m to a pixel, dark and low in contrast. Drawn once a redraw with the
+  map's transform; edge pixels carry on beyond it; fades towards plain ground at station
+  scale. Kuttanad shows as wet ground because it is below sea level in the data, as it is.
+  A redraw still costs 5 to 7 ms.
+- **The 3D horizon** (`tools/maps/build_horizon.py`, 802 tiles): all three lines, real
+  ground north of 10 N. Looked at in two places from source (Shoranur: ranges where there
+  was one ridge; Kozhikode: sea to the west) and nowhere else yet.
+- **Measured from the package:** as R84 on the second run. The first run had one 368 ms
+  frame, a stall on the graphics side with 3 ms of game work in it, not repeated; cause
+  unknown (see `docs/builds.md`). Fast-forward x16 reached x13.1, so R84's x11.7 looks
+  like run-to-run variation (about one either way), not a regression.
+- **Not seen on the real screen:** the PC is locked, so the ground under the map has
+  only been seen in the game's own pictures (`art/ui/r85`).
+- **For the other PC, if the user agrees** (brief given in the conversation): the spread
+  dispatcher cycle on top of Phase 4, with waits cut by better dispatching and, where
+  needed, timetable changes, delivered as a candidate day that still passes every check.
+  It needs R84 and R85 on the backup first.
+- **To playtest:** the list in `docs/r85-release-notes.md`.
+
 ## 1 December 2026 - R84: the first look on the real screen, and Phase 4's second round
 Built on this PC in the morning from `route/lines-and-kottayam` (8653c547), after the user
 unlocked the PC and said to test and carry on. **Not pushed** (R80 to R83 are). Notes:

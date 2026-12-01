@@ -41,6 +41,20 @@ the rest of the game's terrain. Eight of the ten one-degree tiles were already h
 the Kozhikode work; two more (the Palakkad side) were downloaded for this. Details and
 checksums are in the asset register.
 
+## Measured
+
+From the R85 package on this PC, the slot 5 ride at 4K, one minute, measured twice:
+median frame 20.9 and 20.8 ms (48 fps), slowest 1% of frames 28.5 and 27.5 ms, 18 and 10
+frames over 30 ms a minute (R84: 20.9 ms, 27.3 ms, 10). The first run had one frame of
+368 ms that no earlier build has shown. In that frame the game itself did 3 ms of work
+and the simulation none; the time was spent on the graphics card's side. It did not
+happen in the second run, so it is recorded as a one-off, not explained. If you see a
+single long freeze on a ride, that is worth telling me.
+
+The four stations are as R84 (45 to 62 fps, each equal to its paused view), and
+fast-forward asked for x16 reached x13.1, the best yet (R84 x11.7, R83 x12.7): that
+figure moves by about one from run to run, so R84's dip was probably chance.
+
 ## What to test
 
 1. **Open the desk (D)** and zoom out with the wheel until the whole railway shows. Is the

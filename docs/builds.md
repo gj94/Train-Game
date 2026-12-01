@@ -1,3 +1,27 @@
+## R85 — Sea and hills: the dispatcher's map and the far terrain north of Ernakulam (local, 1 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R85-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R85-Windows` (525 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `9bd61485`, no uncommitted changes. Tests 1149 passed with the script core and 1149 with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). Nothing in `sim/` changed since R84.
+
+- **Over R84:** the ground picture under the dispatcher's map (`assets/ui/kerala_relief.png`,
+  `tools/maps/build_relief.py`) and the 3D horizon rebuilt for all three lines (802 tiles,
+  509 before), both from NASA/USGS SRTM GL1; two tiles downloaded for it
+  (`docs/assets.md`).
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, Vulkan), twice: median frame 20.9 and 20.8 ms (48 fps), p95 25.4 and
+  25.1, p99 28.5 and 27.5, 18 and 10 frames over 30 ms a minute (R84: 20.9, 25.3, 27.3,
+  10). The first run had one 368 ms frame (game main thread 3.2 ms, simulation 0, the
+  following frame's GPU time 367 ms): a stall on the graphics side, not repeated in the
+  second run, cause unknown. No events.
+- **Full benchmark from the package** (4K fullscreen, native core): cab live 22.0 ms
+  (45 fps, p99 32.7); Ernakulam, Shoranur, Kozhikode, Kottayam live 16.1, 19.0, 20.4,
+  22.1 ms (p99 17.2, 19.8, 21.1, 23.0), each equal to its paused view; fast-forward asked
+  x8 achieved x8.01 (p99 64.9 ms), asked x16 achieved x13.12 (R84 x11.68, R83 x12.69).
+  Exited by itself.
+- **Kept beside it:** R84 (without the ground and the new horizon) and R81 (without
+  Phase 4). R76 to R80 and R83 were removed in the morning's clean-up.
+
+Notes: `docs/r85-release-notes.md`.
+
 ## R84 — Fixes from the real screen, and Phase 4's second round: the build to play (local, 1 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R84-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R84-Windows` (524 files, all 164 checksums verified; headless start clean, no errors; native library included, rebuilt with the second round). Source `8653c547`, no uncommitted changes. Tests 1148 passed with the script core and 1148 with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers).
