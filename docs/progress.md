@@ -1,7 +1,11 @@
 ## 1 December 2026 - R86: the line ahead, the driver's card redrawn
 On `route/lines-and-kottayam`, after R85. **Built as R86** at the user's word ("build it,
 then push as well"): `D:/Games/TrainGame-Kerala-Coast-R86-Windows`, source 01bec589;
-record in `docs/builds.md`, notes in `docs/r86-release-notes.md`. The user asked for
+record in `docs/builds.md`, notes in `docs/r86-release-notes.md`. **Pushed at 13:25**
+(8aafe320): private backup b4cc890a -> 8aafe320; public repo, code only, d206b6c0 ->
+03fd8da2 (5 commits; checked first: no clank clips, nothing outside the allowlist,
+allowlisted paths equal to the local commit, no email address or home path added).
+The user asked for
 the HUD to show the upcoming stations, the platform taken through each and how many
 platforms each has, "visually creatively", combined with Next stop; then, seeing the
 first prototype, "too much text... a HUD should be minimal"; then to show the ETA to the
