@@ -1,103 +1,113 @@
-## 1 December 2026, late - outside track sound matched to the user's recorded pass-by
-On `route/lines-and-kottayam`. The user supplied a recording of a WAP-4 + ICF passing a
-joint at 90 km/h, 2 m away, and asked for that sound from a platform. Account in
-`docs/enhanced-audio.md` (top section).
-- **First round wrong.** EQ plus a compressor, a reverb ring, louder outside clacks and
-  the carry along the rail added earlier: measured close, but the side-by-side sent to
-  the user had no rhythm ("the counts don't match: it should be 3-3-2--2-2"). Two
-  causes: the capture ran free (clacks tens of ms off), and those additions made the
-  joints 39 m away nearly as loud as the near one and smeared every clack.
-- **Now:** only an EQ on the impact and rolling buses while outside; outside balance
-  back to neutral; the carry removed. Recorded in lockstep (movie writer, 120 fps): the
-  rhythm is right to 5 ms and both spectra are within about 3.5 dB of the recording.
-- Tests: the sound tests (137) pass; `test_open_coach_sound` checks the voicing switches.
-- **Then the locomotive's clacks** (the user: they should differ from the coaches', as
-  in the recording): outside, its own joint routes with -3.5 dB, a 14 kHz low-pass and a
-  +4 dB low shelf; loco against coach now within about 1 dB of the recording from 1 to
-  8 kHz. Rhythm unchanged.
-- **Then the loco's body** (the user: "does not capture the ambience"): each loco clack
-  heard outside also feeds a dark low-only body bus, so a triplet is one heavy thud as
-  in the recording (its low end within about 1 dB of the recording from 20 to 115 ms).
-- **To playtest:** `ab-recording-old-new.wav` (sent); then a platform in the game.
+## 1 December 2026 - Job C combined candidate for R89: Stage 1b + Stage 2 (branch `job-c/r89-candidate`)
+On the 7840HS PC, from R88 (62c634bd). **Complete and pushed, but two targets missed:
+the normal day's longest wait (50.3 min against 30.8) and, slightly, the dispatcher step
+(8.7-8.8 ms against about 8). The user decides whether it is installed as it is.**
+Candidate audits in `data/timetables/candidates/job_c_r89/` (README has the commands).
+Native core only throughout; tests 1236 passed, 0 failed (b84bf916).
 
-## 1 December 2026, night - louder wheels in non-AC coaches and from the platform
-On `route/lines-and-kottayam`. The user: non-AC coaches as silent as AC ones; on a
-platform the clacks of a passing train "too meek and die out in just a few metres";
-"check if it's all done correctly". Account in `docs/enhanced-audio.md` (top section).
-- **Two faults found.** Non-AC coaches were open only at a window seat (the aisle was
-  as closed as an AC coach) and LHB GS/SL/2S were not counted as non-AC. And the
-  R55 balance that keeps clacks above the roar of a passing train applied only aboard
-  another train, not to a listener on a platform, where the rolling layer stays level
-  (normalised to the nearest bogie) while clacks of joints further along fall away
-  (12 dB down halfway between 39 m joints).
-- **Changed:** non-AC saloons open throughout, +4 dB impacts and a stronger body thump
-  in them; outside the train rolling -3 dB, impacts +3 dB, and clacks carry along the
-  rail (4.5 dB a doubling within 40 m). Reference mode, banks and timing unchanged.
-- Tests: `tests/test_open_coach_sound.gd` (4); passenger, journey, gangway, platform,
-  engine, walk and audio tests pass (three changed to use an AC coach as the closed one).
-- **Not listened to** (the PC was muted). **To playtest:** ride in an ICF or LHB
-  sleeper/general coach in the aisle and at a window, then an AC 3-tier, at speed;
-  stand on a platform halfway along while an express passes, and walk along it.
+**What is on the branch, in order**
+- `job-c/stage1b` (a966f7d9): R88 + routes cost running time (938b2520, 3ba34755; the
+  approach deferral and its revert left out). Its own candidate, `job_c_stage1b`, met
+  Stage 1's targets (28.0 / 28.0 min) and stays a shippable fallback on the present layout.
+- **Layout R89** (85682400), one change, saves from R73-R88 stop loading (agreed):
+  - 56 depot exit signals: every road of the 14 groups that serve starts (TVC LU, RM;
+    ERS LD, RK; KYJ LU, RD; SRR LU, RD; QLN LU, RD; NCJ RD; CLT LU; TCR LU; ALLP RM),
+    `<road>-X`, facing the station, 205 m in from the fan points; each reaches every
+    platform road of its station. They need heads in the 3D world and on the desk map.
+  - Shoranur road 7 23.1 -> 30.3 m (data and `tools/maps/kozhikode_line.py`): P5 and P7
+    share an island.
+  - Dhanuvachapuram: P1's data keeps both faces (the register counts two platforms for
+    its one road, pinned by `test_station_register`); instead the game's capacity loop
+    now reads both faces and is laid 12.5 m out as an island, not on P1's +1 face.
+  - Road 4 at Kozhikode, Vallathol Nagar, Thrissur and Tiruvalla: second face on -1,
+    towards the building (data and both line generators).
+  - Both shipped service files re-signed (`tools/resign_service_file.gd`, signature only;
+    `ServicePack.build` passes; no stop needed re-placing). The 100-service file also has
+    B013 and B094-B099's Dhanuvachapuram call 8 cm on, to stay equal to its defaults.
+  - Pinned R70 and R71/R72 railway fingerprints refreshed; register counts include the
+    four building faces; the Shoranur strip test now expects a usable island.
+  - Left out: Thrissur road 4 (user), Varkala Sivagiri and Murukkampuzha (would change
+    which roads take calls), Nagercoil: its 10 starts all leave northbound, so their
+    rakes must come from the south groups; RD keeps its exit signals over the water.
+- **Stage 2 rules** (df53befd), rule `depot_starts`, `sim/depot_starts.gd`:
+  - A service starting at a station with signalled depot roads is put on a free road
+    behind its departure direction 20 min before departure when the station keeps two
+    other platforms free, else 12 min; it runs at priority 15 (the lowest, as empty
+    workings into a depot) to the highest-numbered passenger platform it can have when
+    its route is set (its own line's side first on a double line), then is the service
+    again. It is the service's own train: call 0 moves, nothing else.
+  - No depot road or platform 2 min before departure: it appears on its booked platform
+    as before. Kottayam (9), Aluva (1) and portal entries unchanged.
+  - A service ending at a depot station takes the highest-numbered free platform that
+    keeps its outgoing line free.
+  - The forecast leaves rakes in a depot out (off its map); an exported service file
+    writes a service already coming out of its depot as booked.
+- **Fix found by the candidate** (b84bf916): the K1 +10 min day stalled at 12:47. A train
+  going into Thiruvananthapuram Central's south depot (whose access is part of the Nemom
+  single line) had set the automatic routes southwards beyond the depot junction; a rake
+  then came north out of the same depot before they were cleared, the line turned
+  northbound and they stood for good against S028. Unowned automatic routes are now also
+  cleared when the line is locked the other way. Older fault; test fails without the fix.
 
-## 1 December 2026, night - coach doors that move, and the last vehicle closed and marked
-On `route/lines-and-kottayam`, on this PC while the other agent makes the combined
-Stage 1b + Stage 2 day. Drawing only: nothing the simulation reads changed. Full
-account: `docs/coach-doors.md`; pictures in `art/ui/coach-doors/`.
-- **Side doors** (the user: "properly model the pax coach doors so that they close and
-  open properly with animations"). Before, the body shader cut a hole that grew from the
-  middle of the door and a flat stand-in panel swung outwards; on the gj94 stock the cut
-  never worked. Now ICF and LHB move the model's own leaves, swinging in; Vande Bharat's
-  plug doors step out and slide to the middle; the gj94 coaches and unit cars have their
-  doorway cut out of the body and drawn on leaves of their own (one swinging in, or two
-  parting on MEMU/DEMU/EMU). gj94 standard materials are drawn with
-  `game/shaders/door_cut_body*.gdshader` so they can be cut; closed, they look as before.
-  First build of each gj94 coach type: 55 to 80 ms once a session (cutting the leaf
-  meshes). A worker-thread version of that deadlocked and was removed.
-- **The last vehicle** (the user: "the last coach of Indian trains tends to not have an
-  open gangway ... a closed coach with X written on it"). The first version (an X edged
-  in black on a door, a white LV board) was wrong; the user said to research it. From
-  photographs of running trains: a tall, narrow X in plain yellow paint on a closed end,
-  and a small red LV board with white letters low on the right by the buffer. Now the
-  rear of the last vehicle is closed flush with its gangway frame in the end's colour
-  with those marks; a free gangway elsewhere (behind the engine) is shut with an end
-  door. Vande Bharat and unit cars carry none.
-- Tests: `tests/test_coach_doors.gd` (9) and the neighbouring feature tests (loading,
-  gj94 stock, Amrit Bharat, passengers, gangways, platform navigation, materials,
-  passage doors). No full run (drawing only; one before the next build).
-- **To playtest:** stop at a platform on an ICF train, an LHB train, a Vande Bharat and
-  a MEMU, and watch the doors open and close from the platform and from inside; look at
-  the rear of a departing train (yellow X, LV board). Not yet looked at in the running
-  game or at night.
+**Candidate days** (native, no saved states; Stage 1b -> combined)
 
-## 1 December 2026, evening - waiting for one combined Stage 1b + Stage 2 candidate
-Two branches from the other PC on the backup, both on R88 and neither containing the
-other: `job-c/stage1b` a966f7d9 (candidate day: Stage 1 plus routes by running time;
-longest wait 28.0 / 28.0 min against R88's 23.5 / 33.0, mean delay 8.3 / 8.9 min, 1225
-tests) and `job-c/stage2-depots` 7ecbc549 (layout R89: 56 depot exit signals, Shoranur
-road 7, Dhanuvachapuram loop, second faces on road 4 at four stations; rule
-`depot_starts`; 1235 tests; no candidate day). **Not merged, at the user's word ("wait
-for combined"):** one candidate day with both, so the day is re-made, checked and built
-once and saves break once. When it comes: re-make here on the native core, compare,
-install, verify, tests; signal heads in the 3D world and the dispatcher's map; the line
-ahead card's road prediction (`game/line_ahead.gd` `_step`); tell the user again before
-the build that R73-R88 saves stop loading.
-- **21:04, hourly check:** `job-c/r89-candidate` 3c4e8695 is the combined branch (Stage 1b,
-  then Stage 2 85682400 + df53befd, then a day-tool change: `--save-at` writes states at
-  set clocks). No combined candidate day on it yet (only `job_c_stage1b`'s). Nothing merged.
-- **22:12, hourly check:** `job-c/r89-candidate` b84bf916 adds a fix found while making
-  the combined day: automatic routes set against a single line's locked direction are
-  now cleared (S028 held at TVC_NEM_M5; the K1 +10 min day stalled at 12:47 once
-  Stage 2 rakes came out of the Thiruvananthapuram depot). 1236 tests on its side. Still
-  no combined candidate day. Nothing merged.
+| | Normal | K1 +10 min | Target |
+|---|---|---|---|
+| Finished, events, early departures | 256/256, 0, 0 -> same | 256/256, 0, 0 -> same | all, none, none |
+| Longest wait | 28.0 -> **50.3** min | 28.0 -> 27.3 min | <= 30.8 / < 40: **normal missed by 19.5** |
+| Waits of 15 min or more | 4 -> 8 | 8 -> 6 | |
+| Arrival delay mean / 90th / worst | 8.3 / 21.5 / 56.1 -> 10.0 / 25.6 / 64.2 | 8.9 / 23.3 / 72.8 -> 9.2 / 24.2 / 52.2 | |
+| Longest wait VB / superfast / mail | 12.0 / 8.8 / 22.7 -> 12.8 / 30.3 / 30.0 | 12.0 / 9.3 / 22.3 -> 12.7 / 27.3 / 14.9 | |
+| Real overtakes | 246 -> about 248 | 244 -> about 252 | plenty |
+| Step, 99th pct at 1/30 s (08/13/18:00) | Stage 1 7.5 / 7.9 / 8.0 -> 8.7 / 8.8 / 8.7 ms | | about 8 ms |
+
+- **The normal day's long waits** (none is an empty move holding a passing train):
+  - L078 50.3 min at Cherthala: the Cherthala-Vayalar knot. 32.6 min held for M064 to
+    overtake while M064 itself waited for L057 to enter Cherthala after L071's long
+    booked call; then 8.1 min with Vayalar's single line locked for M009 and 6.4 min with
+    no free road at Vayalar. Stage 2 brings it back only by moving L057's and L071's start
+    times at Ernakulam (they now come out of the depot). Likely fix: drop an overtake
+    hold while the overtaker is itself waiting for a third train.
+  - M060 29.9 min at Mavelikara ("escape section protected for M055 at TRVZ"); S012
+    27.3 min short of Ezhupunna (the Aroor crossing: L006, L069, L076, already flagged).
+  - Also over 15: L138 ERS call 0 27.5, M064 SRTL 25.3, L007 TUVR 19.3, L055 KUMM 17.7,
+    L137 TCR call 0 16.8, L074 BRAM 15.1.
+- **Stage 1b's 28.0 min (23.5 in R88)** was L095 at Sasthamkotta: 5.5 min late from
+  Kottayam (1.8 of it crossing S018 at Chengannur), then overtaken in a row by S013,
+  M031 and M057, which now run nearer time (S013 14.5 -> 2.0 min late at its end). It is
+  gone on the combined days (L095 starts at Kottayam, unchanged by Stage 2, but traffic
+  around it moved).
+- **Where services first appear** (both days): 211 from a depot (TVC 64, ERS 57, KYJ 23,
+  SRR 19, QLN 18, NCJ 10, CLT 9, TCR 6, ALLP 5), 35 at portals, 10 on a platform
+  (Kottayam 9, Aluva 1). **No service at a depot station first appears on a platform.**
+- **Lead times** (normal): 150 rakes out of the depot 20 min before departure, 25 at
+  12 min, 36 in between; at their platform a median 12.5 min before departure; 14 with
+  under 2 min in hand and 11 after their departure time (worst 25.7 min).
+- **Late starts from the origin** (map starts, Stage 1b -> combined): normal 54 -> 77
+  over 30 s and 19 -> 27 over 5 min, mean 1.57 -> 1.90 min; K1 +10 min 53 -> 79 and
+  20 -> 26, mean 1.64 -> 1.72.
+- **Passenger waits behind empty moves** (normal): 109 waits, 254 min in all, the longest
+  6.9 min (L086 behind L094's rake). By category: VB 7 waits 19 min (V003 5.4 behind
+  L070), superfast 16 / 43 min, mail 42 / 108 min, passenger 44 / 84 min.
+- **Loop passes by non-calling trains** (Stage 1 -> Stage 1b, `count_loop_passes.gd`):
+  78 -> 57 (stopped on a loop 5 -> 0); put down to routing alone 33 -> 21.
+- **Timetable:** no change was needed to stay compliant.
+- **Overtake count:** `summarize_overtake_run.mjs` counts trains passing a rake that has
+  not yet left its origin (52 / 43 on these days); the figures above leave them out. The
+  summary needs that filter before `install_overtake_day.mjs` gates on it.
+- **Thiruvananthapuram Central's south group (RM):** all 50 northbound starts came out of
+  it on both days and none fell back to a platform; 1 (normal) and 3 (K1 +10 min) came
+  out later than 12 min before departure, so four roads were just enough. No fallback
+  group or longer lead time added.
+
+**Next, at the user's word:** (a) install as it is; (b) one round on the Cherthala knot
+and the depot-start search's cost, then both days again (about 80 min); or (c) ship
+`job-c/stage1b` now on the present layout and Stage 2 after (b).
 
 ## 1 December 2026 - R88: Job C Stage 1 installed, saves 19 times lighter, native only
 On `route/lines-and-kottayam`. **Built as R88**
 (`D:/Games/TrainGame-Kerala-Coast-R88-Windows`, source 23bd9496, 1225 tests with the
 native core; record in `docs/builds.md`, notes in `docs/r88-release-notes.md`).
-**Pushed at 19:10 at the user's word** (62c634bd): private backup 1390efa3 -> 62c634bd;
-public repo, code only, 2384f16d -> 83658c4d (30 commits, the other PC's among them;
-checked first: no clank clips, nothing outside the allowlist, allowlisted paths equal to
-the local commit, no email address or home path added).
 - **Job C Stage 1 merged at the user's word** ("do what is available now first"), from
   the other PC's `job-c/dispatch-and-depots` cc00f5ae: the spread dispatcher cycle and
   four rules. Its own entry is below, kept whole. Merge 50dac99c; only this file
@@ -174,8 +184,8 @@ as well". Full account: `docs/station-fixes-2026-12-01.md`; notes for the build:
 - **Final pictures** of every group retaken from the combined state, zero script errors;
   twelve looked at (`art/ui/station-fixes`).
 - **Waiting for the user's decision** (track data, so signals, run times and saves):
-  Shoranur platforms 5 and 7, Thrissur's building, Varkala Sivagiri, Murukkampuzha,
-  Dhanuvachapuram, Nagercoil's depot over a tank. Listed in the fixes document with what each
+  Shoranur platforms 5 and 7, Thrissur's building, Vaikom Road, Mulanthuruthi, Divine
+  Nagar, Nagercoil's depot over a tank. Listed in the fixes document with what each
   needs.
 - **Checks of the backup at 15:18 and 16:18:** `job-c/dispatch-and-depots` moved once, to
   5985e22f (14:30, a refinement of its mutual_lock rule); `fix/route-running-time`
