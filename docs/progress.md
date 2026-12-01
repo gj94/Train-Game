@@ -2,10 +2,6 @@
 On `route/lines-and-kottayam`. **Built as R88**
 (`D:/Games/TrainGame-Kerala-Coast-R88-Windows`, source 23bd9496, 1225 tests with the
 native core; record in `docs/builds.md`, notes in `docs/r88-release-notes.md`).
-**Pushed at 19:10 at the user's word** (62c634bd): private backup 1390efa3 -> 62c634bd;
-public repo, code only, 2384f16d -> 83658c4d (30 commits, the other PC's among them;
-checked first: no clank clips, nothing outside the allowlist, allowlisted paths equal to
-the local commit, no email address or home path added).
 - **Job C Stage 1 merged at the user's word** ("do what is available now first"), from
   the other PC's `job-c/dispatch-and-depots` cc00f5ae: the spread dispatcher cycle and
   four rules. Its own entry is below, kept whole. Merge 50dac99c; only this file
@@ -82,8 +78,8 @@ as well". Full account: `docs/station-fixes-2026-12-01.md`; notes for the build:
 - **Final pictures** of every group retaken from the combined state, zero script errors;
   twelve looked at (`art/ui/station-fixes`).
 - **Waiting for the user's decision** (track data, so signals, run times and saves):
-  Shoranur platforms 5 and 7, Thrissur's building, Varkala Sivagiri, Murukkampuzha,
-  Dhanuvachapuram, Nagercoil's depot over a tank. Listed in the fixes document with what each
+  Shoranur platforms 5 and 7, Thrissur's building, Vaikom Road, Mulanthuruthi, Divine
+  Nagar, Nagercoil's depot over a tank. Listed in the fixes document with what each
   needs.
 - **Checks of the backup at 15:18 and 16:18:** `job-c/dispatch-and-depots` moved once, to
   5985e22f (14:30, a refinement of its mutual_lock rule); `fix/route-running-time`
