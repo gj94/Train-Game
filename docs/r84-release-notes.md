@@ -1,13 +1,16 @@
 # R84 release notes (1 December 2026)
 
-R83 with what the first look on the real screen turned up. Until this morning the new UI
+**This is the build to play.** R83 with what the first look on the real screen turned up,
+and the second round of the other PC's native Phase 4. Until this morning the new UI
 had only been seen through pictures the game took of itself, because the PC was locked
 overnight. With it unlocked, the packaged R83 was clicked through with real key presses
 and the mouse: Home, the benchmark (a run to the end and a run stopped with Esc),
 Continue, the driving HUD, the pause menu, and the desk's map with the wheel, Turn, Fit
 and the diagram switch. Everything worked; these are the things that looked wrong.
 
-The simulation is R83's exactly: nothing in `sim/` changed, and R73 to R83 saves load.
+The timetable and the map of the railway are unchanged, the day runs to identical
+results, and R73 to R83 saves load. **R83 is this game without the second round of
+Phase 4, and R81 without any of Phase 4**; both are kept beside it.
 
 ## Fixed
 
@@ -37,8 +40,27 @@ The simulation is R83's exactly: nothing in `sim/` changed, and R73 to R83 saves
   - "since the run before" compares like with like: a full run with the last full run,
     a quick check with the last quick check.
 
+## Phase 4, second round: the dispatcher's step shorter again
+
+Three more shortcuts from the second PC, each behind the same switch as the rest of the
+native core: the arrival estimates the dispatcher's hold policy needs are worked out in
+one compiled call a station instead of one per pair of trains; the table of claimed
+platform roads comes from the native mirror instead of a walk through every route in
+script; and the forecast capture keeps each train's list of remaining calls.
+
+Its author proved it before writing it up (tests in three modes, six identical state
+pairs, and both full days matching the shipped day call for call), which is what was
+waited for this time. Proved again on this PC before merging: off equals on at 08:00,
+13:00 and 18:00 at both step sizes, off results still the R75 reference values, and
+TESTS_LINE
+
+MEASURED_BLOCK
+
 ## What to test
 
+0. **A long ride as you would normally play**, watching the railway itself: this build
+   changes the dispatcher's path again (results proved identical, but you are the test
+   that matters). Fall back to R83, then R81, if dispatching looks wrong.
 1. **Continue** from Home: one continuous loading screen, then a pause menu that already
    names your train.
 2. **The desk, turned:** press Turn, then find your train and follow it. The line should
