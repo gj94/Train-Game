@@ -1,38 +1,5 @@
 # Enhanced platform acoustics and passenger views
 
-## Non-AC coaches and clacks heard outside — 1 December 2026
-
-The user: non-AC coaches were as quiet as AC ones, and from a platform a passing
-train's clacks were "too meek and die out in just a few metres". What was found:
-
-- **Non-AC coaches were open only at a window seat.** `listening_space.gd` gave them
-  `.04 + .46*window`, so the aisle (`.04`) was as closed as an AC coach: own rail sound
-  at x0.73 and low-passed to 3.3 kHz. And LHB general, sleeper and second sitting
-  coaches were not counted as non-AC at all. Now `Space.open_coach()` covers ICF, LHB
-  and Amrit Bharat GS/2S/SL/SLRD, Antyodaya and the unit cars, and a non-AC saloon is
-  open throughout (`OPEN_SALOON` .30, plus .40 at a window): in the aisle x0.83 and
-  7.8 kHz; another train is heard about twice as loud and four times as bright as from
-  an AC coach. Joint impacts there get `OPEN_COACH_IMPACT_DB` +4 dB more, and the
-  coach-body thump is stronger in non-AC LHB/gj94 coaches (.14, ICF .18, AC .10).
-- **Outside, clacks were buried under the roar.** The R55 fix for passing trains
-  (rolling down, impacts up) applied only aboard another train. A platform listener
-  heard every train with the benchmark balance, where the rolling layer is normalised
-  to the nearest bogie and stays level while the clacks of joints further along fall
-  away. With 39 m joints, a listener 5.6 m from the rail and halfway between two joints
-  heard clacks 12 dB below standing at one. Now, outside (platform, free camera):
-  rolling `OUTSIDE_ROLLING_DB` -3 dB, impacts `OUTSIDE_IMPACT_DB` +3 dB, and a clack
-  carries along the rail (`Acoustics.outside_carry`): within 40 m it falls 4.5 dB a
-  doubling instead of 6 or more, then as a point source. Halfway between joints the
-  clacks now stand about 11 dB higher against the roar than before; at a joint, 7 dB.
-- Reference mode and the BODY V2 comparison are unchanged (all of it needs `enhanced()`).
-  The banks, kernels, timing and the onboard benchmark balance of your own train are
-  unchanged.
-- Tests: `tests/test_open_coach_sound.gd`; three older tests that used a non-AC
-  sleeper/general coach as their example of a *closed* saloon now use AC 3-tier.
-- **Not listened to:** this PC was muted throughout. The numbers are from the gain laws,
-  not from a recording. Constants to adjust after listening: `OPEN_SALOON`,
-  `OPEN_COACH_IMPACT_DB`, `OUTSIDE_ROLLING_DB`, `OUTSIDE_IMPACT_DB`, `CARRY_REACH`.
-
 Active player: `game/platform_audio.gd`. The reference is the user's newer
 `platform-squeal-benchmark-src-md-20261006-221237/platform-experience/Acoustics.md`,
 superseding the earlier curve-squeal snapshot from 21:56. The original nine BODY V2

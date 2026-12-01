@@ -34,7 +34,7 @@ func test_expired_impact_is_not_resurrected_after_a_long_stall():
 	return event.virtual and event.offsets.is_empty()
 
 func test_gangway_transmits_more_rail_sound_without_opening_to_wind():
-	for model in ["icf_3a","lhb_3a","vb_tc_cc"]:
+	for model in ["icf_sl","lhb_3a","vb_tc_cc"]:
 		var middle:=Space.compartment(model,Vector3(0,2,0),24,0)
 		var end:=Space.compartment(model,Vector3(0,2,11.5),24,0)
 		var a:=Space.response(middle,true,"track");var b:=Space.response(end,true,"track")
@@ -43,7 +43,7 @@ func test_gangway_transmits_more_rail_sound_without_opening_to_wind():
 	return true
 
 func test_closed_passenger_space_suppresses_air_more_than_clacks():
-	for model in ["icf_3a","lhb_3a","vb_tc_cc"]:
+	for model in ["icf_sl","lhb_3a","vb_tc_cc"]:
 		var space:=Space.compartment(model,Vector3(0,2,0),24,0)
 		if Space.response(space,false,"wind").x>Space.response(space,false,"track").x*.5:return "Passing air masks transmitted rail sound: "+model
 	return Space.response({inside=false},false,"wind")==Vector2(1,18000)

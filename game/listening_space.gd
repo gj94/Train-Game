@@ -17,16 +17,6 @@ static func gangway_weight(model: String, position: Vector3) -> float:
 	if absf(position.x)>.75:return 0.0
 	return smoothstep(join-.55,join+.15,absf(position.z))
 
-## Non-AC coaches: windows with bars, run open (ICF, LHB and Amrit Bharat general,
-## sleeper and second sitting; Antyodaya; the unit cars).
-static func open_coach(model: String) -> bool:
-	if model.get_slice("_",0) in ["icf","lhb","ab2"] and model.get_slice("_",1) in ["gs","2s","sl","slrd"]:return true
-	return model in ["ir_antyodaya_gs","ir_emu_dmc","ir_memu_dmc","ir_demu_dpc"]
-
-## How open a non-AC saloon is away from the windows: with every window down both
-## sides open, the aisle hears the wheels nearly as a window seat does.
-const OPEN_SALOON := .30
-
 static func gangway_family(model: String) -> String:
 	if model in preload("res://sim/stock/ported_stock.gd").LOCOMOTIVES:return ""
 	return model.get_slice("_",0) if model.get_slice("_",0) in GANGWAY else ""
@@ -39,10 +29,10 @@ static func compartment(model: String, position: Vector3, pitch: float, doors: f
 	var end := absf(position.z)
 	var vestibule := smoothstep(pitch*.5-3.0,pitch*.5-1.0,end)
 	var window := smoothstep(.35,1.35,absf(position.x))*smoothstep(1.2,1.8,position.y)*(1-smoothstep(3.1,3.5,position.y))
-	# Non-AC coaches run with their windows open: open everywhere, most at a window.
-	var open_stock := open_coach(model)
+	# Non-AC coaches run with their windows open (ICF and Amrit Bharat).
+	var open_stock := ((model.begins_with("icf_") or model.begins_with("ab2_")) and model.get_slice("_",1) in ["gs","2s","sl","slrd"]) or model in ["ir_antyodaya_gs","ir_emu_dmc","ir_memu_dmc","ir_demu_dpc"]
 	var loco: bool=model in preload("res://sim/stock/ported_stock.gd").LOCOMOTIVES
-	var exposure := .04 + (OPEN_SALOON+.40*window if open_stock else .03*window)
+	var exposure := .04 + (.46*window if open_stock else .03*window)
 	exposure=maxf(exposure,(0.0 if loco else doors)*vestibule*.92)
 	var machinery := (1-smoothstep(5,7,end)) if loco else 0.0
 	var gangway:=gangway_weight(model,position) if gangway_family(model)!="" else 0.0

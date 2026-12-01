@@ -60,9 +60,9 @@ func test_no_platform_slab_is_drawn_over_a_neighbouring_track_anywhere():
 				if o<minf(lo,hi):d=minf(lo,hi)-o
 				elif o>maxf(lo,hi):d=o-maxf(lo,hi)
 				if d<2.01:return "%s: %s slab %.2f m from road %d" % [st.code,f.edge,d,r.road]
-	# Shoranur P5/P7 face into a 5.3 m gap (data fault): a 1.26 m strip, nothing on it.
+	# Shoranur road 7 moved out to 30.3 m (R89): P5 and P7 now share a real island.
 	var srr:=_station("SRR")
-	if Bands.usable(_face(srr,"P5")) or Bands.usable(_face(srr,"P7")):return "Shoranur P5/P7 strip furnished"
+	if not Bands.usable(_face(srr,"P5")) or not Bands.usable(_face(srr,"P7")):return "Shoranur P5/P7 island not usable"
 	return true if checked>250 else "Too few faces: %d" % checked
 
 func test_station_footbridge_crosses_square_and_every_stair_meets_it():

@@ -60,7 +60,7 @@ Saves load and the operating day is the proved one. Twelve of the final pictures
   other stations).
 - A stand-in station building has a gate, steps and a path to its platform (49 stations).
 - No platform slab is drawn over a neighbouring track anywhere (271 faces checked). This
-  also caught Varkala Sivagiri, Murukkampuzha and Dhanuvachapuram, which the audit had not seen.
+  also caught Vaikom Road, Mulanthuruthi and Divine Nagar, which the audit had not seen.
 - Passengers stand and walk only on what is drawn.
 
 ### Station sites, stray sidings and buildings (agent "sites")
@@ -110,7 +110,7 @@ standing on the road concerned. **The user's decision:**
   end.
 - **Thrissur's station building** stands about 44 m from the real one, because the game's
   platform 4 lies on the real building. Road 4 would have to move to the far side.
-- **Varkala Sivagiri, Murukkampuzha (which lost its footbridge), Dhanuvachapuram:** a platform
+- **Vaikom Road, Mulanthuruthi (which lost its footbridge), Divine Nagar:** a platform
   face that would cover the next track is now drawn narrow; the data is still wrong.
 - **Nagercoil's depot sidings cross a real mapped tank.**
 
