@@ -122,3 +122,24 @@ func test_a_train_with_no_booked_stops_still_sees_the_stations_ahead():
 	var items: Array = Card.plan({scheduled = false}, {here = {}, rows = _rows(5, -1, false)})
 	if _kinds(items) != ["train", "run", "run", "run", "note"]: return str(_kinds(items))
 	return true if items[-1].text == "No scheduled stops" else str(items[-1])
+
+func test_a_far_stop_after_next_comes_from_the_timetable_on_its_booked_road():
+	var w := _traffic()
+	var t: Train = w.trains.K3
+	var stop: Dictionary = t.timetable.stops[2]      # Alappuzha, two calls on
+	var row: Dictionary = Line.new()._booked(w, t, stop)
+	if row.is_empty() or row.name != "Alappuzha" or not row.stop or row.route_set: return "booked row: " + str(row)
+	if "ALLP_P%d" % row.road != stop.block: return "booked %s, shown road %d" % [stop.block, row.road]
+	return true if row.distance_m > 40000.0 else "it is about 49 km away: %.0f" % row.distance_m
+
+func test_the_way_ahead_is_followed_once_a_second_but_the_countdown_is_always_fresh():
+	var w := _traffic()
+	var t: Train = w.trains.K3
+	var reader := Line.new()
+	var first: Dictionary = reader.ahead(w, t, {})
+	var held: float = w.time
+	w.time += 5.0
+	var second: Dictionary = reader.ahead(w, t, {})
+	w.time = held
+	if not is_same(first.rows, second.rows): return "within a second the last walk stands"
+	return true if is_equal_approx(first.dwell_seconds - second.dwell_seconds, 5.0) else "the wait must tick: %s then %s" % [first.dwell_seconds, second.dwell_seconds]

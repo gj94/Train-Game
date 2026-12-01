@@ -23,7 +23,7 @@ var _clock := ""
 var _day := 1
 var _rate := 1
 var _seen: Dictionary
-var _mark := ""
+var _shown := ""          # what the rows said when last drawn
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
@@ -112,13 +112,18 @@ static func plan(journey: Dictionary, line: Dictionary) -> Array:
 # --- Keeping it current ---------------------------------------------------------
 
 func show_state(journey: Dictionary, line: Dictionary, clock: String, day: int, rate: int) -> void:
-	# Handed the same facts every frame; they are replaced four times a second.
+	# Handed the same facts every frame; they are replaced four times a second, and
+	# only then is anything worked out. A frame with nothing new costs three comparisons.
+	var changed := clock != _clock or day != _day or rate != _rate
 	if not is_same(journey, _seen):
 		_seen = journey
-		_items = plan(journey, line)
-	var mark := "%s|%d|%d|%s" % [clock, day, rate, str(_items)]
-	if mark == _mark: return
-	_mark = mark
+		var items := plan(journey, line)
+		var said := str(items)
+		if said != _shown:
+			_shown = said
+			_items = items
+			changed = true
+	if not changed: return
 	_clock = clock; _day = day; _rate = rate
 	var tall := PAD - 2.0
 	for item: Dictionary in _items: tall += HEIGHTS[item.kind]

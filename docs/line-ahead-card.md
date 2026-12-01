@@ -48,7 +48,16 @@ when standing at a platform).
 - **Lateness** is the estimated arrival (the figure the card always showed) against the
   booked arrival at the next stop.
 
-It costs about half a millisecond, four times a second.
+What it costs: the track is followed once a second (about a millisecond for an express
+60 km from its next stop, less for a stopping train) and at once when the train arrives
+or leaves; the countdown and the lateness are refreshed four times a second; a frame with
+nothing new to show costs three comparisons. The first version re-read the line four
+times a second and rebuilt a long string every frame, and the packaged ride measured
+46 fps against R85's 48: that is what this arrangement removes.
+
+The stop after next is looked for along the track for a short way past the next stop
+(150 pieces of track); if it is further than that it is taken from the timetable, on its
+booked road.
 
 ## Known limits
 

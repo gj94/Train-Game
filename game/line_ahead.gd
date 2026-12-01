@@ -8,9 +8,12 @@ extends RefCounted
 ## yet, so the shortest way to the next booked stop is followed and the row is marked
 ## as not set: a booked road for a stop, an expected one for a station run through.
 const MAX_EDGES := 2400
+const BEYOND_THE_STOP := 150      # pieces of track followed past the next stop
+const WALK_EVERY_MS := 1000       # the way ahead is followed once a second
 const MAX_MARKS_A_SIDE := 6
 var _indexed_for: RailWorld
 var _roads := {}          # platform road -> its station
+var _walked := {}         # the last walk: {key, world, when, rows}
 
 func _index(world: RailWorld) -> void:
 	if _indexed_for == world and not _roads.is_empty(): return
@@ -52,12 +55,27 @@ func ahead(world: RailWorld, train: Train, progress: Dictionary = {}) -> Diction
 		var next: int = mini(tt.index + 1, tt.stops.size() - 1) if tt.at_stop else tt.index
 		var estimate: float = progress.get("estimated_seconds", INF)
 		if is_finite(estimate): result.late_seconds = clock + estimate - tt.planned_arrival(next)
+	# Following the track is the costly part (a millisecond or so for an express with
+	# 60 km to its next stop), so it is done once a second, or at once when the train
+	# arrives, leaves or is swapped; in between the last answer stands. What needs to
+	# tick (the countdown, the lateness) was worked out above.
+	var walk := "%s|%d|%s|%d" % [train.id, tt.index if tt != null else -1, tt != null and tt.at_stop, result.rows.size()]
+	var now := Time.get_ticks_msec()
+	if _walked.get("key", "") == walk and _walked.get("world") == world and now - int(_walked.when) < WALK_EVERY_MS:
+		result.rows = _walked.rows
+		return result
 	var laid := true
 	var travelled := 0.0
+	var beyond := BEYOND_THE_STOP
 	var visited := {}
 	for _i in MAX_EDGES:
 		if found >= 2 or (target < 0 and result.rows.size() >= 3): break
 		if target >= stops.size(): break
+		if found == 1:
+			# The stop after next is usually far off: look a little way for it, then
+			# take it from the timetable instead.
+			beyond -= 1
+			if beyond < 0: break
 		if laid:
 			for id: String in world._signals_on.get(world._key(cur.edge, cur.dir), []):
 				var sig: Dictionary = world.signals[id]
@@ -86,7 +104,21 @@ func ahead(world: RailWorld, train: Train, progress: Dictionary = {}) -> Diction
 			result.rows.append({code = "", name = str(stops[target].name), stop = true, route_set = laid, distance_m = far, road = 0, face = false, roads = []})
 		if stopping:
 			target += 1; found += 1
+	if found == 1 and target >= 0 and target < stops.size():
+		var later: Dictionary = _booked(world, train, stops[target])
+		if not later.is_empty(): result.rows.append(later)
+	_walked = {key = walk, world = world, when = now, rows = result.rows}
 	return result
+
+## The stop after next when it is too far to follow the track to: the booked road,
+## from the timetable.
+func _booked(world: RailWorld, train: Train, stop: Dictionary) -> Dictionary:
+	_index(world)
+	var head: Dictionary = train.path[0]
+	var distance: float = world._stop_distance(head.edge, head.dir, train.head_s, stop, [])
+	if not is_finite(distance): return {}
+	if _roads.has(stop.block): return _row(world, _roads[stop.block], stop.block, int(stop.direction), true, false, distance)
+	return {code = "", name = str(stop.name), stop = true, route_set = false, distance_m = distance, road = 0, face = false, roads = []}
 
 func _is_stop(segment: Dictionary, stop: Dictionary) -> bool:
 	return segment.edge == stop.block and int(segment.dir) == int(stop.direction)
