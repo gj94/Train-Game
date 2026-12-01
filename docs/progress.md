@@ -24,6 +24,15 @@ After R86, on `route/lines-and-kottayam`. **Not built, not pushed.**
   when their script called quit, as one did in the morning (three in about forty runs
   today, three different scripts). Cause unknown; never seen in a packaged build. My own
   diagnostic scripts now end the process directly.
+- **14:23 check of the backup:** nothing ready to merge. `fix/route-running-time` is at
+  3ba34755 (its counting tool now puts each loop pass down to a cause); still no proofs,
+  no figures and no progress entry. `job-c/dispatch-and-depots` is at dd24b839 with two
+  new rules (overtake_departs, stopper_loop) and a fixture from the Thiruvananthapuram
+  North case, "not yet measured on full days". **A correction it brings:** on the slot 5
+  ride the up main at Thiruvananthapuram North was not free. L042 was held on it for an
+  overtake by M062, so V008 was sent round by road 5. The length rule is still wrong (the
+  loop is cheaper than the main by distance), but what the user saw was mainly a hold
+  parked on the main line. I had told the user the main was free without checking.
 - **To playtest after the next build:** ride through any tunnel south of
   Thiruvananthapuram between 17:00 and 18:15 (the floor should be dark, with daylight
   only near the mouths), and look at shadows in the open at sunrise and sunset for
