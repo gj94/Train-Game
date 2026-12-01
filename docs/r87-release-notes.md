@@ -65,8 +65,8 @@ standing on the road concerned. They wait for your decision:
 - **Shoranur platforms 5 and 7** no longer bury each other's tracks, but are left as a
   bare strip 1.3 m wide between two tracks.
 - **Thrissur's station building** is about 44 m from where the real one stands.
-- **Vaikom Road, Mulanthuruthi, Divine Nagar:** one platform each drawn narrow so it does
-  not cover the next track; Mulanthuruthi has lost its footbridge.
+- **Varkala Sivagiri, Murukkampuzha, Dhanuvachapuram:** one platform each drawn narrow so it does
+  not cover the next track; Murukkampuzha has lost its footbridge.
 - **Nagercoil's depot sidings** cross a real tank.
 
 Smaller things left: a dead-end road in the gap between the two halves of Kollam's yard;

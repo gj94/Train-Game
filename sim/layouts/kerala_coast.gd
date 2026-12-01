@@ -33,14 +33,6 @@ var crossover_diagonals: Array = []
 ## Kozhikode, Shoranur and Thrissur are on the line continued north (R73):
 ## trains that start or end there need stabling of their own, 100 km from any other.
 const DEPOT_STATIONS := ["ERS","ALLP","KYJ","QLN","TVCN","TVC","NCJ","CLT","SRR","TCR"]
-## Depot groups whose roads have an exit signal reading towards the station, so
-## that a service can start from the depot (Job C Stage 2, docs/depot-audit.md):
-## the groups that serve starts, by the shortest move. Each road's signal stands
-## EXIT_SIGNAL_OFFSET metres in from its fan points, facing out; it is named
-## after its road with "-X" (TVC_DEPOT_RM_ROAD1-X).
-const DEPOT_EXITS := {TVC=["LU","RM"],ERS=["LD","RK"],KYJ=["LU","RD"],SRR=["LU","RD"],QLN=["LU","RD"],
-	NCJ=["RD"],CLT=["LU"],TCR=["LU"],ALLP=["RM"]}
-const EXIT_SIGNAL_OFFSET := 205.0
 
 static func source() -> Dictionary:
 	if _source.is_empty(): _source = JSON.parse_string(FileAccess.get_file_as_string(ROOT+"route.json"))
@@ -276,10 +268,6 @@ func _build(boundary_network: bool=false) -> RailWorld:
 	for id in crossover_switches:
 		var legs: Array=crossover_switches[id]
 		w.graph.add_switch(id,legs[0],legs[1],legs[2],195)
-	for road: String in w.depots:
-		var entry: Dictionary=w.depots[road]
-		var group: String=road.get_slice("_ROAD",0).trim_prefix(str(entry.station)+"_DEPOT_")
-		if group in DEPOT_EXITS.get(entry.station,[]):w.add_signal(road+"-X",road,-int(entry.direction),EXIT_SIGNAL_OFFSET)
 	data.depot_alignment=[]
 	for eid: String in w.graph.edges:
 		if "_DEPOT_" not in eid:continue
@@ -537,9 +525,7 @@ func _capacity_loop(st: Dictionary) -> void:
 		var outer: Dictionary=roads[0]
 		for r in roads:
 			if float(r.offset)*side>float(outer.offset)*side:outer=r
-		# A face on this side, its only one or one of two (Dhanuvachapuram's single
-		# road has one each side): the loop then stands clear of it, as an island.
-		var outward: bool=float(r_width(outer))>0 and int(side) in outer.get("platform_sides",[outer.platform_side]).map(func(v):return int(v))
+		var outward: bool=float(r_width(outer))>0 and int(outer.platform_side)==int(side)
 		var option:={side=side,outer=outer,island=outward}
 		if best.is_empty() or (best.island and not outward):best=option
 	var side: float=best.side
@@ -762,13 +748,8 @@ func _single_line_groups(w: RailWorld) -> void:
 		var prefix: String=st.code+"_"+following.code+"_M"
 		for eid in w.graph.edges:
 			if eid.begins_with(prefix):w.single_line_sections[eid]=group
-		# A depot access off a single line (TVC RM, the LM accesses) is not part of
-		# the single line's group (R89): every through train also runs onto the
-		# single line beyond the depot junction, which is in it, while a move into
-		# or out of the depot needs only its own route over the access. In the
-		# group, each such move locked the whole line its way, and a rake coming
-		# out of Thiruvananthapuram Central's south depot waited up to 30 minutes
-		# for traffic to Nemom (combined candidate, 1 Dec 2026).
+		for lead in [st.code+"_DEPOT_RM_ACCESS",following.code+"_DEPOT_LM_ACCESS"]:
+			if w.graph.edges.has(lead):w.single_line_sections[lead]=group
 		if st.through_halt:w.single_line_sections[st.platform_tracks[0]]=group
 
 func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: String, through_speed: float, lane_offset: float=INF) -> String:

@@ -14,7 +14,7 @@ const DEFAULT_SPREAD := 8
 var enabled := false
 ## Diagnostic switches for the 24 Nov 2026 rules (all on in the game). Not
 ## saved: trials set them from --disable-rule= to compare behaviour.
-var rules := {precedence=true,tier_aging=true,unblocker=false,overtake_road=true,mutual_lock=true,overtake_departs=true,stopper_loop=true,depot_starts=true,crossing_wait_cap=true}
+var rules := {precedence=true,tier_aging=true,unblocker=false,overtake_road=true,mutual_lock=true,overtake_departs=true,stopper_loop=true}
 var interval := INTERVAL
 var manual_service := ""
 var hold_maruthur := false
@@ -100,17 +100,8 @@ func _continue_cycle(w, whole: bool = false) -> void:
 			_running = false
 			return
 	if _cycle.stage == 1:
-		# The hold policy in two slices: existing holds first, then the scan for new
-		# overtakes with the order of service (the step at the 99th percentile, R89).
-		if route_trains: Policy.maintain(w)
+		if route_trains: Policy.update(w)
 		if w.profile_enabled:stamp=w._profile_phase("d.policy_update",stamp)
-		_cycle.stage = 1.5
-		if not whole:
-			_running = false
-			return
-	if _cycle.stage == 1.5:
-		if route_trains: Policy.scan(w)
-		if w.profile_enabled:stamp=w._profile_phase("d.policy_scan",stamp)
 		for id in w.dispatch_holds.keys():
 			var hold: Dictionary=w.dispatch_holds[id]
 			# A station's ready-to-depart wait is shared across successive expresses.

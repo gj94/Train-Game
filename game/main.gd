@@ -111,6 +111,9 @@ var hang_watch:=preload("res://game/hang_watchdog.gd").new()
 
 func _ready() -> void:
 	StartupTrace.mark("engine start and scene load")
+	# Small things, track parts and trains do not feed SDFGI (game/gi_participation.gd).
+	# `--gi-all` keeps the old behaviour for comparison.
+	if "--gi-all" not in OS.get_cmdline_user_args():preload("res://game/gi_participation.gd").install(get_tree())
 	# From the command line, or asked for on the Home screen.
 	var benchmark_asked: bool=get_tree().has_meta("benchmark_request")
 	var benchmark:="--benchmark" in OS.get_cmdline_user_args() or benchmark_asked
@@ -137,7 +140,19 @@ func _ready() -> void:
 		display_options.restore()
 		graphics_options.restore()
 	# Reproducible benchmarks default to High; opt in to saved preferences explicitly.
-	if benchmark and ("--benchmark-saved-graphics" in OS.get_cmdline_user_args() or benchmark_asked):graphics_options.restore()
+	# A benchmark reads the player's preferences but never rewrites them.
+	if benchmark and ("--benchmark-saved-graphics" in OS.get_cmdline_user_args() or benchmark_asked):graphics_options.restore(false)
+	# Development: `--graphics-override=msaa=1,taa=true,scale=0.75` changes this run's
+	# preferences on top of the saved or High ones, without saving them.
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--graphics-override="):
+			for pair in argument.trim_prefix("--graphics-override=").split(",",false):
+				var kv:=pair.split("=")
+				if kv.size()==2 and graphics_options.OPTIONS.has(kv[0]):
+					var value: Variant=str_to_var(kv[1])
+					if value==null:value=kv[1]
+					if typeof(graphics_options.OPTIONS[kv[0]].default)==TYPE_FLOAT and typeof(value)==TYPE_INT:value=float(value)
+					if not graphics_options.set_option(kv[0],value):push_warning("graphics override refused: "+pair)
 	graphics_options.game=self
 	# Custom railway interpolation needs a clock without physics-jitter correction.
 	Engine.physics_jitter_fix = 0.0

@@ -24,9 +24,6 @@ static func finished(w, t: Train) -> bool:
 	return t.service_complete and (w.depots.is_empty() or t.depot.get("phase", "") == "stabled")
 
 static func update(w, t: Train) -> void:
-	if t.depot.get("phase","")=="positioning":
-		preload("res://sim/depot_starts.gd").update(w,t)
-		return
 	if preload("res://sim/boundary_services.gd").has_exit(t):return
 	if w.depots.is_empty() or t.timetable == null: return
 	if active(t):

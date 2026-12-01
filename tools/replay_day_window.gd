@@ -62,9 +62,7 @@ func save() -> void:
 	print("REPLAY saved %s at %s events=%d native=%s wall=%.0fs" % [path, w.clock_text(), w.events.size(), RailWorld.native_core, (Time.get_ticks_msec() - began) * .001])
 
 func replay(path: String) -> void:
-	# Its own states are plain; the day tool's (--save-at) are compressed.
-	var file := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
-	if file == null:file = FileAccess.open(path, FileAccess.READ)
+	var file := FileAccess.open(path, FileAccess.READ)
 	if file == null:printerr("No saved state " + path); return
 	var restored: Dictionary = Snapshot.restore(file.get_var(false)); file.close()
 	if not restored.ok:printerr(restored.reason); return

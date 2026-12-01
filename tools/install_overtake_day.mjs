@@ -11,7 +11,7 @@ import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
-import {TrafficEncounters,locationAt,inService} from './lib/traffic-encounters.mjs';
+import {TrafficEncounters,locationAt} from './lib/traffic-encounters.mjs';
 export const PACK='art/timetables/kerala-coast-overtakes-v2.json';
 export const MIN_OVERTAKES=80, MIN_LOCATIONS=12;
 export const OBSERVERS=['tools/prepare_timetable_variant.gd','tools/wait_quality.gd','tools/lib/wait-quality.mjs','tools/record_service_traffic.gd','tools/lib/traffic-encounters.mjs','tools/install_overtake_day.mjs'];
@@ -53,12 +53,12 @@ export function assertCompleteDay(report,pack,packSha,delay){
   return {services:ids.length,maximum_wait:a.maximum_wait};
 }
 
-async function traffic(folder,stations,services){
+async function traffic(folder,stations){
   const detector=new TrafficEncounters();let samples=0,first;
   for await(const line of createInterface({input:createReadStream(folder+'/traffic.jsonl'),crlfDelay:Infinity})){
     if(!line)continue;const frame=JSON.parse(line);first??=frame[0];detector.sample(frame);samples++;
   }
-  const events=inService(detector.events,services).sort((a,b)=>a.time-b.time||a.a.localeCompare(b.a)||a.b.localeCompare(b.b))
+  const events=detector.events.sort((a,b)=>a.time-b.time||a.a.localeCompare(b.a)||a.b.localeCompare(b.b))
     .map(e=>({...e,...locationAt(e.chainage_m,stations)}));
   return {detector,samples,first,events};
 }
@@ -74,7 +74,7 @@ if(process.argv[1]?.endsWith('install_overtake_day.mjs')){
   const delayedBytes=await readFile(delayedFolder+'/audit.json'),delayed=JSON.parse(delayedBytes);
   const normal=assertCompleteDay(audit,pack,packSha,0),disturbed=assertCompleteDay(delayed,pack,packSha,600);
   assert.deepEqual(delayed.sources,audit.sources);
-  const {detector,samples,first,events}=await traffic(folder,audit.stations,audit.services);
+  const {detector,samples,first,events}=await traffic(folder,audit.stations);
   const passes=events.filter(e=>e.kind==='overtake');
   const places=new Set(passes.map(e=>e.station||e.location));
   assert.ok(passes.length>=MIN_OVERTAKES,`Only ${passes.length} overtakes`);

@@ -51,9 +51,6 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 		elif not platform.is_empty() and stopping and last.edge != platform:
 			reason = "Operator assigned " + platform
 		if stopping and reason.is_empty():reason=preload("res://sim/berth_clearance.gd").reason(w,t,last.edge,goal.s,last.dir)
-		# An empty rake out of a depot takes only the platform chosen for it.
-		if stopping and reason.is_empty() and t.depot.get("phase","")=="positioning" and (preferred.is_empty() or preferred.option.destination!=option.destination):
-			reason="Empty rake from the depot waits for a free platform"
 		var distance: float = w._stop_distance(last.edge, last.dir, w.graph.entry_s(last.edge, last.dir), goal, [])
 		if option.edges.any(func(r): return r.edge == goal.block and r.dir == goal.direction): distance = 0.0
 		if is_inf(distance): reason = "Cannot reach next call: " + stop.name
