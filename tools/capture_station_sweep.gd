@@ -19,7 +19,7 @@ func _initialize() -> void:
 		if arg.begins_with("--points="):
 			for item in arg.trim_prefix("--points=").split(";",false):
 				var bits:=item.split(":")
-				points.append({x=float(bits[0]),z=float(bits[1]),label=bits[2] if bits.size()>2 else "p%d" % points.size()})
+				points.append({x=float(bits[0]),z=float(bits[1]),label=bits[2] if bits.size()>2 else "p%d" % points.size(),distance=float(bits[3]) if bits.size()>3 else 45.0})
 	call_deferred("run")
 func settle(code: String) -> void:
 	var started:=Time.get_ticks_msec()
@@ -45,7 +45,7 @@ func run() -> void:
 		var local: Vector3=Vector3(point.x,0,point.z)-game.wv.coordinate_origin
 		local.y=game.wv.terrain_height(local.x,local.z)
 		for side in [Vector3(1,0,.3),Vector3(-1,0,-.3)]:
-			var eye: Vector3=local+side.normalized()*45+Vector3.UP*18
+			var eye: Vector3=local+side.normalized()*float(point.distance)+Vector3.UP*float(point.distance)*.4
 			game.cam.enter_free(eye,(local-eye).normalized());game._set_cab_visuals(false);game.hud.hide()
 			for i in 90:await process_frame
 			while game.wv.loading or game.wv.has_pending_work():await process_frame
