@@ -94,6 +94,17 @@ the build that R73-R88 saves stop loading.
   now cleared (S028 held at TVC_NEM_M5; the K1 +10 min day stalled at 12:47 once
   Stage 2 rakes came out of the Thiruvananthapuram depot). 1236 tests on its side. Still
   no combined candidate day. Nothing merged.
+- **23:38, the combined candidate** `job-c/r89-candidate` 21f9ce03 (Stage 1b + layout R89 +
+  Stage 2 + the single-line route fix; audits in `data/timetables/candidates/job_c_r89/`;
+  1236 tests on its side). **Not merged: its own entry says two targets are missed and
+  the user decides.** Normal day's longest wait 50.3 min against 30.8 (L078 at Cherthala:
+  held for an overtaker that was itself waiting for a third train); dispatcher step 8.7-8.8
+  ms at the 99th percentile against about 8. K1 +10 min day fine (27.3 min). 211 services
+  now start from a depot, none at a depot station appears on a platform; 109 passenger waits
+  behind empty moves (254 min, longest 6.9). Its options: (a) install as it is; (b) one
+  more round on the Cherthala knot and the depot-start cost, then both days again (about
+  80 min); (c) ship `job-c/stage1b` (present layout, met Stage 1's targets) now and Stage 2
+  after (b).
 
 ## 1 December 2026 - R88: Job C Stage 1 installed, saves 19 times lighter, native only
 On `route/lines-and-kottayam`. **Built as R88**
