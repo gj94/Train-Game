@@ -66,11 +66,16 @@ a new random assignment or a solo fleet drive.
 - **UI-only changes** (nothing under `sim/` or `tools/native/`): no full run for each commit.
   One full run before a build is enough.
 - **A full run is the native core** (`TRAIN_GAME_NATIVE_CORE=1`), the one the game ships
-  with. Do not also run the script core as a separate pass.
-- **Changes under `sim/` or to the native library:** a full run before the commit. Merging
-  the other PC's simulation work keeps its own procedure (the native-against-script
-  proofs, fingerprints, the day's verification); that is a proof of sameness, not this
-  test pass.
+  with. **Only the native core is supported** (the user, 1 December 2026): never run the
+  script core, as a test pass or as a proof.
+- **Changes under `sim/` or to the native library:** a full run before the commit, native
+  core.
+- **Merging the other PC's simulation work:** no native-against-script proofs. Re-make the
+  day here (`tools/prepare_timetable_variant.gd ... --native-core --snapshots
+  --defer-verify`, then `node tools/verify-checkpoints.mjs <folder>`; the delayed run
+  beside it), compare both with the author's candidate call for call
+  (`tools/native/railcore/compare-day.py`), install, `verify-timetable-variants`, tests.
+  The script code path stays in the game; removing it would be a refactor to ask about.
 
 ## Layout
 - `addons/godot_mcp/` — third-party MCP bridge addon (MIT). Don't edit; upgrade by re-running its installer.

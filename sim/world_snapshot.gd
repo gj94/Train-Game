@@ -10,6 +10,18 @@ const DISPATCH := ["enabled","manual_service","hold_maruthur","operator_holds","
 const FUTURE := ["enabled","plans","_next_search"]
 const ARRIVAL := ["station_approach","horn_sequence","horn_pending_at","horn_emitted_at","horn_ready_at"]
 
+## The signature a capture writes. A railway's layout does not change while it
+## runs, and hashing it costs 1.8 s on the Kerala map, so it is worked out once
+## for each railway (at its first capture, or when it is restored), not once for
+## each save. Until 1 December 2026 every save, autosave and saved state of a
+## prepared day paid it: 1,766 of the 1,847 ms a capture took at 08:00.
+## `signature()` itself stays a plain calculation.
+const KEPT_SIGNATURE := "layout_signature"
+
+static func kept_signature(w: RailWorld) -> String:
+	if not w.has_meta(KEPT_SIGNATURE):w.set_meta(KEPT_SIGNATURE,signature(w))
+	return w.get_meta(KEPT_SIGNATURE)
+
 static func signature(w: RailWorld, legacy_depot_limits: bool=false) -> String:
 	# Platform faces/clearance and depot inventory affect valid saved movements too.
 	var platforms:=[]
@@ -42,7 +54,7 @@ static func capture(w: RailWorld, session: Dictionary = {}) -> Dictionary:
 		data.shared_timetable=t.timetable!=null and t.timetable==t.completed_timetable
 		trains.append(data)
 	for id in w.graph.switches:switches[id]=w.graph.switches[id].reversed
-	var result:={format="train-game-save",version=VERSION,layout=Pack.layout_id(w),layout_signature=signature(w),
+	var result:={format="train-game-save",version=VERSION,layout=Pack.layout_id(w),layout_signature=kept_signature(w),
 		world=fields(w,WORLD),trains=trains,switches=switches,dispatcher=fields(w.dispatcher(),DISPATCH),
 		future=fields(w.dispatcher().future_clearances,FUTURE),session=session.duplicate(true)}
 	# Optional extension: original Classic checkpoints remain byte-identical.
@@ -61,7 +73,9 @@ static func restore(data) -> Dictionary:
 	var boundaries=data.get("boundary_network",false)
 	if not boundaries is bool or (boundaries and data.layout!="kerala_coast"):return error("Invalid saved boundary network")
 	var w:=Pack.blank(data.layout,boundaries)
-	if data.get("layout_signature")!=signature(w) and data.get("layout_signature")!=signature(w,true):return error("The track, platforms or signalling layout has changed; this save cannot be resumed in this build")
+	var current:=signature(w)
+	if data.get("layout_signature")!=current and data.get("layout_signature")!=signature(w,true):return error("The track, platforms or signalling layout has changed; this save cannot be resumed in this build")
+	w.set_meta(KEPT_SIGNATURE,current) # this railway's own, for its later saves
 	if not matches(w,data.world,WORLD) or not matches(w.dispatcher(),data.dispatcher,DISPATCH) or not matches(w.dispatcher().future_clearances,data.future,FUTURE):return error("Invalid railway state")
 	if not is_finite(data.world.time) or data.world.time<0 or not is_finite(data.world.clock_start):return error("Invalid saved clock")
 	if data.switches.size()!=w.graph.switches.size() or data.world.signals.size()!=w.signals.size():return error("Incomplete points or signals")
