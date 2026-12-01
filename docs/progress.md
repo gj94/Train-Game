@@ -62,9 +62,43 @@ is left between the player and a steady frame rate.
   longest wait 39.1 min; K1 +10 min 256 of 256, zero events, longest wait 24.5 min; all
   8,238 call times in each equal R79's `audit.json` and `disturbed-audit.json` (largest
   difference 0 s). Wall time 68 min each beside the test suite.
-- **Left in the cycle:** forecast bookkeeping (`InputData.claims` and `frame`), the
-  arithmetic of the arrival estimates, and route candidates for trains asking for a road.
-  Each is one or two milliseconds; none is repeated work of the kind removed here.
+- **Second round, same morning** (076b3014, 5f36ba57, 49b0e7fa; all flag-gated and
+  verified, results identical):
+  - *Arrival estimates for the hold-policy pass in one compiled call per station.*
+    `priority_dispatch.update` hands the mirror one table of every active train for its
+    pass (`RailTrack.set_arrivals`); `conflict` then reads every train's estimate to a
+    station, and its position seen from there, in one call (`RailTrack.arrivals`).
+    Verify mode checks each value and then answers the whole `conflict` again in script
+    and compares the two answers.
+  - *Claimed platform roads from the mirror.* The dispatcher rebuilt this table every
+    second by walking every routed signal's route in script and testing each edge name;
+    `RailTrack.platform_claims` does the walk and returns the roads in the same order.
+  - *The forecast capture* (every fifth dispatcher step, the longest ones) keeps each
+    train's list of remaining calls (`Train.forecast_calls`, transient, dropped where the
+    dispatcher gives the next call another road) and reuses the claims table the plans
+    were checked against in the same call. Workers only ever see a copy of the capture.
+- **The once-a-second step after the second round** (same measurement as the table
+  above, clean; 08:00 / 13:00 / 18:00):
+
+  | Build | 99th percentile | Steps over 20 ms | Mean step |
+  |---|---|---|---|
+  | R79 | 22.1 / 24.3 / 21.0 ms | 173 / 216 / 133 | 2.72 / 2.79 / 2.56 ms |
+  | `native/phase4` first round (af757c5c) | 14.3 / 15.4 / 14.2 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
+  | `native/phase4` second round (49b0e7fa) | 12.6 / 13.4 / 12.4 | 4 / 10 / 3 | 2.40 / 2.41 / 2.35 |
+
+  Dispatcher share of a simulated second 15.0 -> 13.4 ms (hold policy 3.5 -> 2.6,
+  forecast bookkeeping 3.3 -> 2.5); fast-forward x23.9 -> x24.8. Against R79 the 99th
+  percentile is now about 45% shorter with no change in results; scaled the same way the
+  main PC's 17 ms becomes about 9.5 ms.
+- **Proof for the second round** (49b0e7fa): tests 1127 passed, 0 failed with the flag
+  off, on, and in verify mode with no differing answer; all six hash pairs identical, the
+  same hashes as the first round. Full days, native on, no snapshots: normal 256 of 256,
+  zero events, longest wait 39.1 min; K1 +10 min 256 of 256, zero events, longest wait
+  24.5 min; all 8,238 call times in each equal R79's `audit.json` and
+  `disturbed-audit.json` (largest difference 0 s). Wall time 65 min each beside the tests.
+- **Left in the cycle:** the per-pair tests inside `conflict` (about 1.3 ms), validating
+  the standing plans, the approach chains for the claims table, and route candidates for
+  trains asking for a road. Each is about a millisecond.
 
 ## 1 December 2026 - R79: frame rate in play, false overtake, native Phase 3
 Built on this PC from `route/lines-and-kottayam` (d3c4db47), pushed to the private backup.
