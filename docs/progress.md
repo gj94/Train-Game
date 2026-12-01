@@ -1,7 +1,27 @@
+## 1 December 2026, evening - waiting for one combined Stage 1b + Stage 2 candidate
+Two branches from the other PC on the backup, both on R88 and neither containing the
+other: `job-c/stage1b` a966f7d9 (candidate day: Stage 1 plus routes by running time;
+longest wait 28.0 / 28.0 min against R88's 23.5 / 33.0, mean delay 8.3 / 8.9 min, 1225
+tests) and `job-c/stage2-depots` 7ecbc549 (layout R89: 56 depot exit signals, Shoranur
+road 7, Dhanuvachapuram loop, second faces on road 4 at four stations; rule
+`depot_starts`; 1235 tests; no candidate day). **Not merged, at the user's word ("wait
+for combined"):** one candidate day with both, so the day is re-made, checked and built
+once and saves break once. When it comes: re-make here on the native core, compare,
+install, verify, tests; signal heads in the 3D world and the dispatcher's map; the line
+ahead card's road prediction (`game/line_ahead.gd` `_step`); tell the user again before
+the build that R73-R88 saves stop loading.
+- **21:04, hourly check:** `job-c/r89-candidate` 3c4e8695 is the combined branch (Stage 1b,
+  then Stage 2 85682400 + df53befd, then a day-tool change: `--save-at` writes states at
+  set clocks). No combined candidate day on it yet (only `job_c_stage1b`'s). Nothing merged.
+
 ## 1 December 2026 - R88: Job C Stage 1 installed, saves 19 times lighter, native only
 On `route/lines-and-kottayam`. **Built as R88**
 (`D:/Games/TrainGame-Kerala-Coast-R88-Windows`, source 23bd9496, 1225 tests with the
 native core; record in `docs/builds.md`, notes in `docs/r88-release-notes.md`).
+**Pushed at 19:10 at the user's word** (62c634bd): private backup 1390efa3 -> 62c634bd;
+public repo, code only, 2384f16d -> 83658c4d (30 commits, the other PC's among them;
+checked first: no clank clips, nothing outside the allowlist, allowlisted paths equal to
+the local commit, no email address or home path added).
 - **Job C Stage 1 merged at the user's word** ("do what is available now first"), from
   the other PC's `job-c/dispatch-and-depots` cc00f5ae: the spread dispatcher cycle and
   four rules. Its own entry is below, kept whole. Merge 50dac99c; only this file
@@ -78,8 +98,8 @@ as well". Full account: `docs/station-fixes-2026-12-01.md`; notes for the build:
 - **Final pictures** of every group retaken from the combined state, zero script errors;
   twelve looked at (`art/ui/station-fixes`).
 - **Waiting for the user's decision** (track data, so signals, run times and saves):
-  Shoranur platforms 5 and 7, Thrissur's building, Vaikom Road, Mulanthuruthi, Divine
-  Nagar, Nagercoil's depot over a tank. Listed in the fixes document with what each
+  Shoranur platforms 5 and 7, Thrissur's building, Varkala Sivagiri, Murukkampuzha,
+  Dhanuvachapuram, Nagercoil's depot over a tank. Listed in the fixes document with what each
   needs.
 - **Checks of the backup at 15:18 and 16:18:** `job-c/dispatch-and-depots` moved once, to
   5985e22f (14:30, a refinement of its mutual_lock rule); `fix/route-running-time`

@@ -3,7 +3,7 @@ extends SceneTree
 ## world state with step-time statistics. Two code paths give the same hash only if
 ## they leave the railway bit-identical.
 ##   <godot> --headless --path . --script res://tools/compare_state_hash.gd --
-##     --clock=13:00 --minutes=15 --label=flag-off --sync [--fine | --hz=30] [--workers=N] [--dir=<states>]
+##     --clock=13:00 --minutes=15 --label=flag-off --sync [--fine | --hz=30] [--workers=N]
 ## --sync computes dispatcher forecasts in step (never by wall time): required for
 ## a meaningful comparison. --fine uses 1/60 s steps instead of 2 s calls;
 ## --hz=30 uses the game's own step (main.SIMULATION_HZ, 1/30 s since R78).
@@ -19,7 +19,6 @@ func run() -> void:
 		if arg.begins_with("--minutes="):minutes = int(arg.trim_prefix("--minutes="))
 		if arg == "--fine":fine = true
 		if arg.begins_with("--hz="):hz = int(arg.trim_prefix("--hz="))
-		if arg.begins_with("--dir="):directory = arg.trim_prefix("--dir=")
 	var clock := Clock.parse_time(text)
 	var id := "T%06d" % roundi(clock)
 	var restored: Dictionary = Times.load_state({id=id, file=id + ".bin", clock=clock, sha256=FileAccess.get_sha256(directory.path_join(id + ".bin"))}, directory)
