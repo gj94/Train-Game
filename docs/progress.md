@@ -62,6 +62,11 @@ the build that R73-R88 saves stop loading.
 - **21:04, hourly check:** `job-c/r89-candidate` 3c4e8695 is the combined branch (Stage 1b,
   then Stage 2 85682400 + df53befd, then a day-tool change: `--save-at` writes states at
   set clocks). No combined candidate day on it yet (only `job_c_stage1b`'s). Nothing merged.
+- **22:12, hourly check:** `job-c/r89-candidate` b84bf916 adds a fix found while making
+  the combined day: automatic routes set against a single line's locked direction are
+  now cleared (S028 held at TVC_NEM_M5; the K1 +10 min day stalled at 12:47 once
+  Stage 2 rakes came out of the Thiruvananthapuram depot). 1236 tests on its side. Still
+  no combined candidate day. Nothing merged.
 
 ## 1 December 2026 - R88: Job C Stage 1 installed, saves 19 times lighter, native only
 On `route/lines-and-kottayam`. **Built as R88**
