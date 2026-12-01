@@ -44,6 +44,7 @@ var lookahead_cache: Dictionary = {}
 ## present position, kept for one instant of the day; see
 ## dispatch_prediction.arrival_seconds (fast path).
 var eta_calls: Dictionary = {}
+var forecast_calls: Dictionary = {} # transient: DispatchForecastInput.train's list of remaining calls (fast path)
 ## Transient passenger-exchange index (not saved); see passenger_service.gd.
 ## Each door of each coach is a lane of events in time order, with one cursor
 ## for events begun and one for events finished.

@@ -42,7 +42,9 @@ func update(w: RailWorld,engine) -> void:
 		if not valid(w,engine,plans[id]):plans.erase(id)
 	if w.time+0.000001<_next_refresh or _worker.busy():return
 	_next_refresh=w.time+REFRESH_SECONDS
-	var began:=Time.get_ticks_usec();var frame:=InputData.frame(w)
+	# Fast path: the claims a plan was just checked against, in this same call,
+	# are the ones the forecast is given (the worker takes its own copy).
+	var began:=Time.get_ticks_usec();var frame:=InputData.frame(w,_road_owners if RailWorld.native_core and not _claims_dirty else null)
 	frame.generation=_generation
 	metrics.capture_usec=Time.get_ticks_usec()-began
 	if asynchronous:_worker.submit(frame,worker_count)
