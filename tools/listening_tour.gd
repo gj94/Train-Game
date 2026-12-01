@@ -12,6 +12,10 @@ extends Node
 ##   Alt+R  replay this scene from its start (a platform pass happens once)
 ##   Alt+N  next scene    Alt+P  previous scene    Alt+H  hide or show this panel
 ## What was heard and in which setting is written to user://listening_tour.log.
+## The same can be asked from outside by writing one word to .local/listening/command.txt
+## (next, previous, replay, before, after, hide; read and emptied twice a second), and
+## `--listening-tour-start=N` starts at scene N.
+const COMMANDS := "res://.local/listening/command.txt"
 const Times := preload("res://persistence/railway_times.gd")
 const Space := preload("res://game/listening_space.gd")
 const Stock := preload("res://sim/stock/ported_stock.gd")
@@ -23,6 +27,8 @@ var panel: Label
 var status := ""
 var _busy := false
 var _shown_at := 0
+var _poll := 0.0
+var _first := 0
 
 static func start(tree: SceneTree) -> void:
 	if tree.root.has_node("ListeningTour") or "--listening-tour" not in OS.get_cmdline_user_args():return
@@ -43,6 +49,8 @@ func _ready() -> void:
 	var back := StyleBoxFlat.new();back.bg_color = Color(0, 0, 0, .55);back.set_content_margin_all(14);back.set_corner_radius_all(6)
 	panel.add_theme_stylebox_override("normal", back)
 	layer.add_child(panel)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--listening-tour-start="):_first = maxi(0, arg.trim_prefix("--listening-tour-start=").to_int() - 1)
 	_say("Listening tour: finding scenes in the operating day…")
 	_find.call_deferred()
 
@@ -96,7 +104,7 @@ func _find() -> void:
 	if not passing.is_empty():
 		scenes.append(passing.merged({title = "Platform at %s · %s passes without stopping" % [passing.station, passing.service], listen = "Stand and listen as it passes (about %d s after the start, at about %d km/h). The clacks should stand out from the roar and carry along the platform. Alt+R replays it; press Alt+B first to replay with the old sound." % [passing.passes_in, passing.kmh]}))
 	_log("tour scenes: " + ", ".join(scenes.map(func(s): return s.title)))
-	_go(0)
+	_go(mini(_first, scenes.size() - 1))
 
 func _icf_express(w: RailWorld, row: Dictionary) -> Dictionary:
 	for t: Train in Times.available(w):
@@ -194,6 +202,25 @@ func _seat(game, s: Dictionary) -> void:
 	game.cam._look = Vector2.ZERO
 	game._enter_passenger()
 	game.audio.reset_positions()
+
+func _process(delta: float) -> void:
+	_poll += delta
+	if _poll < .5:return
+	_poll = 0.0
+	var path := ProjectSettings.globalize_path(COMMANDS)
+	if not FileAccess.file_exists(path):return
+	var word := FileAccess.get_file_as_string(path).strip_edges().to_lower()
+	if word.is_empty():return
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file != null:file.close()
+	_log("command " + word)
+	match word:
+		"next":_go(current + 1)
+		"previous":_go(current - 1)
+		"replay":_go(current)
+		"before":Space.revised = false;_draw_panel()
+		"after":Space.revised = true;_draw_panel()
+		"hide":panel.visible = not panel.visible
 
 func _input(event: InputEvent) -> void:
 	if not event is InputEventKey or not event.pressed or event.echo or not event.alt_pressed:return

@@ -19,4 +19,5 @@ $env:APPDATA = $appdata
 $env:GODOT_MCP_PORT = "6599"
 Write-Host "Listening tour: Alt+B before/after, Alt+R replay, Alt+N next, Alt+P previous, Alt+H hide."
 Write-Host "Notes of what you heard go to $folder\listening_tour.log"
-Start-Process -FilePath $godot -ArgumentList '--path', "`"$project`"", '--', '--listening-tour'
+$extra = @($args)
+Start-Process -FilePath $godot -ArgumentList (@('--path', "`"$project`"", '--', '--listening-tour') + $extra)
