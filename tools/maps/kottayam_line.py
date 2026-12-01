@@ -114,6 +114,16 @@ def unit(a, b):
     return [d[0]/n, d[1]/n]
 
 
+def building_face(code, out, codes):
+    """At these stations the stand-in building stands beyond road 4 (-17.8 m),
+    whose only face is towards road 1: give road 4 a second face on the
+    building side (docs/station-fixes-2026-12-01.md, 1 December 2026)."""
+    if code in codes:
+        for road in out:
+            if road['road'] == 4: road['platform_sides'] = [1, -1]
+    return out
+
+
 def roads(platforms, halt):
     """U main on the line's centre (lateral 0), D main 5.3 m to its left (east
     when heading south): left-hand running. Loops form islands with their main."""
@@ -267,7 +277,7 @@ def plan():
         stations.append(dict(code=code, name=name, local_name=local, osm_id=s['id'], lon=s['lon'], lat=s['lat'], s=round(at, 3),
             distance=round(d, 2), point=s['point'], height=round(float(np.interp(at, chain, rail)), 2),
             km_from_ers=round((at+ers_offset)/1000, 3), halt=halt, major=code == 'KTYM', line='kottayam'))
-        operations.append(dict(code=code, through=halt, roads=roads(platforms, halt), passenger_open=True,
+        operations.append(dict(code=code, through=halt, roads=building_face(code, roads(platforms, halt), ('TRVL',)), passenger_open=True,
             register_platforms=platforms, register_code=code, register_name=name, register_km=km,
             source='Route research (India Rail Info platform counts, official km); OSM 2026-10-06 station position',
             geometry_scope='Reconstructed roads and throats; road numbers are game IDs, not official platform numbers.'))
