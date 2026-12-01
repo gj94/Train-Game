@@ -11,10 +11,13 @@ const variants=[
   // Only the latest day ships (Nov 2026, station crossovers): lively overtake-led
   // day, complete and safe, waits recorded not gated. Older days are retired.
   {id:'overtakes_v2',folder:'data/timetables/overtakes_v2',count:256,mode:'predictive',pack:OVERTAKE_PACK,lively:true},
+  // Candidate days (Job C, 1 Dec 2026): installed locally for checking only, never
+  // listed in persistence/operating_days.gd. Checked when asked for by --day=.
+  {id:'job_c_stage1',folder:'data/timetables/candidates/job_c_stage1',count:256,mode:'predictive',pack:OVERTAKE_PACK,lively:true,candidate:true},
 ];
 const requested=process.argv.find(a=>a.startsWith('--day='))?.slice(6);
 if(requested)assert.ok(variants.some(v=>v.id===requested),'Unknown alternate operating day');
-for(const variant of variants.filter(v=>v.id!=='network'&&(!requested||v.id===requested))){
+for(const variant of variants.filter(v=>v.id!=='network'&&(requested?v.id===requested:!v.candidate))){
 const {folder,mode,pack}=variant;
 let count=variant.count;
 const network=variant.id==='network_v2',lively=!!variant.lively,boundary=network||lively;
