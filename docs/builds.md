@@ -1,3 +1,30 @@
+## R86 — The line ahead: the driver's card redrawn (local, 1 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R86-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R86-Windows` (527 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `01bec589`, no uncommitted changes. Tests 1161 passed with the script core and 1161 with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). Nothing in `sim/` changed since R85.
+
+- **Over R85:** `game/line_ahead.gd` and `game/line_ahead_card.gd` replace the journey
+  card in `game/hud.gd` (`docs/line-ahead-card.md`).
+- **Built twice.** The first R86 (source 28dd0cd0) measured 21.6 ms on the slot 5 ride
+  against R85's 20.9. The card rebuilt a 1.7 KB string every frame and followed the
+  track four times a second; both were removed (30315798) and the build made again.
+  The first folders were deleted before anyone played them.
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, Vulkan), once: median frame 21.4 ms (47 fps), p95 25.8, p99 27.9,
+  max 71.0, 10 frames over 30 ms a minute (R85: 20.9, 25.1 to 25.4, 27.5 to 28.5, 10 to
+  18). Step mean 3.62 ms. No events.
+- **Full benchmark from the package** (4K fullscreen, native core), once, straight after
+  ten minutes of tests on every core: cab live 22.4 ms (45 fps, p99 33.1); Ernakulam,
+  Shoranur, Kozhikode, Kottayam live 17.7, 19.9, 21.4, 23.0 ms (p99 20.3, 21.1, 23.0,
+  24.1), each equal to its paused view; fast-forward asked x8 achieved x8.00 (p99
+  70.3 ms), asked x16 achieved x9.93. All slower than R85 (16.1, 19.0, 20.4, 22.1;
+  x13.12) and slower than the first R86 an hour before (16.8, 19.5, 21.1, 22.3; x12.98),
+  the paused views included, where the card is idle: taken as the state of the PC, not
+  the build, and **not repeated**: the user said to ship without another run. Exited by
+  itself.
+- **Kept beside it:** R85 (the old journey card), R84 and R81.
+
+Notes: `docs/r86-release-notes.md`.
+
 ## R85 — Sea and hills: the dispatcher's map and the far terrain north of Ernakulam (local, 1 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R85-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R85-Windows` (525 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `9bd61485`, no uncommitted changes. Tests 1149 passed with the script core and 1149 with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). Nothing in `sim/` changed since R84.

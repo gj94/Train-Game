@@ -32,6 +32,21 @@ coming, top to bottom, with your train as the blue dot at the top.
 The clock, the day and the fast-forward chip are at the foot of the card as before.
 More in `guides/line-ahead-card.md`.
 
+## Measured
+
+From the R86 package on this PC, the slot 5 ride at 4K, one minute: median frame 21.4 ms
+(47 fps), slowest 1% of frames 27.9 ms, 10 frames over 30 ms a minute (R85: 20.9 ms,
+27.5 to 28.5 ms, 10 to 18). No long frame, no errors, clean exit.
+
+The benchmark that followed came out slower than R85's in every view, by 0.3 to 1.6 ms
+(Ernakulam 17.7 ms against 16.1), **including the paused views, where the new card does
+no work at all**, and fast-forward asked for x16 reached x9.9 (R85 x13.1). That run
+started straight after ten minutes of tests on every core, so the likeliest cause is a
+hot PC, not the build, but it was measured once only: you asked for the build to ship
+without a repeat. The first R86, built an hour earlier without the tests before it and
+with a costlier card, had measured x13.0 and 16.8 ms at Ernakulam. If R86 feels slower
+than R85 to you, say so and I will measure it cold.
+
 ## Known, not fixed in this build
 
 - **Non-stop trains can be sent through a slow loop.** On the slot 5 journey the Vande

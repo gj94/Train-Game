@@ -1,5 +1,7 @@
-## 1 December 2026 - The line ahead: the driver's card redrawn (source only, no build)
-On `route/lines-and-kottayam`, after R85. **Not built, not pushed.** The user asked for
+## 1 December 2026 - R86: the line ahead, the driver's card redrawn
+On `route/lines-and-kottayam`, after R85. **Built as R86** at the user's word ("build it,
+then push as well"): `D:/Games/TrainGame-Kerala-Coast-R86-Windows`, source 01bec589;
+record in `docs/builds.md`, notes in `docs/r86-release-notes.md`. The user asked for
 the HUD to show the upcoming stations, the platform taken through each and how many
 platforms each has, "visually creatively", combined with Next stop; then, seeing the
 first prototype, "too much text... a HUD should be minimal"; then to show the ETA to the
@@ -14,11 +16,21 @@ next stop visually, in colours for delay. Described in `docs/line-ahead-card.md`
   nameboard, one word and a countdown. Clock, day and the rate chip at the foot.
 - **Nothing in `sim/` changed** (so no fingerprints to refresh). The reader lives in
   `game/` beside `route_ahead.gd`; it follows the points while signals are off for the
-  train, then the shortest way to the next booked stop. About 0.5 ms, four times a
-  second.
+  train, then the shortest way to the next booked stop.
+- **What the first build showed, and the fix:** the first R86 measured 46 fps on the
+  slot 5 ride against R85's 48. The card rebuilt a long string every frame and followed
+  the track four times a second. Now nothing is worked out on a frame with nothing new,
+  and the track is followed once a second (30315798); R86 was built again from that.
+  The rebuilt package measured 47 fps on the ride with the same 10 slow frames a minute
+  as R85. Its benchmark, run once straight after ten minutes of tests, was slower than
+  R85's in every view including the paused ones and reached only x9.9 at x16; the user
+  said to ship without a repeat, so that is recorded as unexplained, probably heat.
+- **How much to test** was agreed and written into `CLAUDE.md`: feature tests while
+  working, one full run before a build for UI-only changes, a full run is the native
+  core only.
 - **Seen in the game's own pictures** from source (`art/ui/line-ahead`): standing at
   Thiruvananthapuram Central and running towards Kollam, slot 5 journey. Not seen on the
-  real screen, not seen at 4K, not built.
+  real screen and not seen at 4K by me.
 - **One freeze, not reproduced:** the first picture run stopped responding when the tour
   told the game to quit (after two minutes at x8, a loading screen up; main thread idle,
   no CPU). Three repeats with the same code, one of them the identical tour and one
@@ -40,7 +52,17 @@ next stop visually, in colours for delay. Described in `docs/line-ahead-card.md`
   4afe2bf2 (11:36): the other PC has started Job C from R85 with the spread dispatcher
   cycle and the overtake_road hold rule. It is a starting point only, with no figures
   and no progress entry of its own, so nothing was merged.
-- **To playtest (after the next build, or from the editor):**
+- **13:18 check of the backup:** the other PC has answered the slow-loop finding with
+  `fix/route-running-time` (938b2520, 12:56): route options cost length scaled by how
+  far the limit is below 100 km/h, with `RailWorld.route_cost_by_time = false` for
+  before/after counts and `tools/count_loop_passes.gd`. Its commit says the proofs and
+  the day's refresh "follow", so it has no figures yet and was not merged. Job C moved
+  to 2cc6f8e8 (work in progress: rule mutual_lock for the Cherthala and Vayalar
+  standstill, 5 tests). **When the route fix is merged, the card's expected road must
+  follow it:** before a route is set the card predicts by shortest distance, which is
+  what today's dispatcher does; with the fix it should prefer the normal leg of facing
+  points unless the other is clearly shorter (`game/line_ahead.gd`, `_step`).
+- **To playtest (R86):**
   1. Board any journey. Is the card readable at a glance at your 4K size: the badge
      numbers, the strokes, the minutes?
   2. Approach a station you stop at: does the yellow badge sit on the side the platform
