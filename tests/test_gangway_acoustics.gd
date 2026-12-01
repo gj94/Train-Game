@@ -23,8 +23,9 @@ func test_own_wheels_are_louder_and_brighter_in_the_gangway_than_the_vestibule()
 	return true
 
 func test_icf_gangway_lets_the_slipstream_in_but_not_a_vb_one():
-	var icf:=Space.response(Space.compartment("icf_gs",Vector3(0,2,11.5),23,0),true,"wind")
-	var saloon:=Space.response(Space.compartment("icf_gs",Vector3(0,2,0),23,0),true,"wind")
+	# An AC coach: a non-AC saloon is already open to the air through its windows.
+	var icf:=Space.response(Space.compartment("icf_3a",Vector3(0,2,11.5),23,0),true,"wind")
+	var saloon:=Space.response(Space.compartment("icf_3a",Vector3(0,2,0),23,0),true,"wind")
 	var vb:=Space.response(Space.compartment("vb_mc",Vector3(0,2,12.2),24,0),true,"wind")
 	if icf.x<saloon.x*1.5:return "ICF gangway wind %s saloon %s" % [icf,saloon]
 	if vb.x>icf.x*.5:return "VB gangway is sealed"

@@ -1,3 +1,22 @@
+## 1 December 2026, night - louder wheels in non-AC coaches and from the platform
+On `route/lines-and-kottayam`. The user: non-AC coaches as silent as AC ones; on a
+platform the clacks of a passing train "too meek and die out in just a few metres";
+"check if it's all done correctly". Account in `docs/enhanced-audio.md` (top section).
+- **Two faults found.** Non-AC coaches were open only at a window seat (the aisle was
+  as closed as an AC coach) and LHB GS/SL/2S were not counted as non-AC. And the
+  R55 balance that keeps clacks above the roar of a passing train applied only aboard
+  another train, not to a listener on a platform, where the rolling layer stays level
+  (normalised to the nearest bogie) while clacks of joints further along fall away
+  (12 dB down halfway between 39 m joints).
+- **Changed:** non-AC saloons open throughout, +4 dB impacts and a stronger body thump
+  in them; outside the train rolling -3 dB, impacts +3 dB, and clacks carry along the
+  rail (4.5 dB a doubling within 40 m). Reference mode, banks and timing unchanged.
+- Tests: `tests/test_open_coach_sound.gd` (4); passenger, journey, gangway, platform,
+  engine, walk and audio tests pass (three changed to use an AC coach as the closed one).
+- **Not listened to** (the PC was muted). **To playtest:** ride in an ICF or LHB
+  sleeper/general coach in the aisle and at a window, then an AC 3-tier, at speed;
+  stand on a platform halfway along while an express passes, and walk along it.
+
 ## 1 December 2026, night - coach doors that move, and the last vehicle closed and marked
 On `route/lines-and-kottayam`, on this PC while the other agent makes the combined
 Stage 1b + Stage 2 day. Drawing only: nothing the simulation reads changed. Full

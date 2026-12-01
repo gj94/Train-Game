@@ -1,0 +1,40 @@
+extends RefCounted
+## Non-AC coaches ride with their windows open, and outside the train a joint's clack
+## carries along the rail (game/listening_space.gd, game/platform_acoustics.gd).
+const Space := preload("res://game/listening_space.gd")
+const Acoustics := preload("res://game/platform_acoustics.gd")
+const Base := preload("res://game/body_v2_model.gd")
+
+func test_non_ac_coaches_are_known_by_class():
+	for model in ["icf_gs", "icf_sl", "icf_2s", "lhb_gs", "lhb_sl", "lhb_2s", "ab2_gs", "ab2_slrd", "ir_antyodaya_gs", "ir_memu_dmc"]:
+		if not Space.open_coach(model):return model + " is not treated as non-AC"
+	for model in ["icf_3a", "icf_1a", "lhb_3a", "lhb_cc", "vb_mc", "ir_tejas_cc", "ir_ddeck", "wap7"]:
+		if Space.open_coach(model):return model + " is treated as non-AC"
+	return true
+
+func test_the_aisle_of_a_non_ac_coach_hears_the_wheels_plainly():
+	var aisle := Vector3(0, 2, 0)
+	for pair in [["lhb_sl", "lhb_3a"], ["icf_gs", "icf_3a"]]:
+		var open := Space.response(Space.compartment(pair[0], aisle, 24, 0), true, "track")
+		var shut := Space.response(Space.compartment(pair[1], aisle, 24, 0), true, "track")
+		if open.x < shut.x * 1.08:return "%s aisle not louder than %s: %s vs %s" % [pair[0], pair[1], open, shut]
+		if open.y < shut.y * 2.0:return "%s aisle not brighter than %s: %s vs %s" % [pair[0], pair[1], open, shut]
+	var window := Space.compartment("lhb_sl", Vector3(1.3, 2, 0), 24, 0)
+	if window.exposure <= Space.compartment("lhb_sl", aisle, 24, 0).exposure:return "A window seat is not the most open place"
+	return true
+
+func test_another_train_is_heard_better_from_a_non_ac_coach():
+	var open := Space.response(Space.compartment("icf_sl", Vector3(0, 2, 0), 23, 0), false, "track")
+	var shut := Space.response(Space.compartment("icf_3a", Vector3(0, 2, 0), 23, 0), false, "track")
+	return open.x > shut.x * 1.5 and open.y > shut.y * 2.0
+
+func test_outside_a_clack_carries_along_the_rail():
+	if Acoustics.outside_carry(2.0) != 1.0 or not is_equal_approx(Acoustics.outside_carry(4.0), 1.0):return "Lifted at the reference distance"
+	var heard := func(d: float) -> float: return Base.falloff(d, false) * Acoustics.outside_carry(d)
+	# About 4.5 dB a doubling within 40 m, against 6 or more for the point source.
+	var drop := linear_to_db(heard.call(10.0) / heard.call(20.0))
+	if drop < 4.0 or drop > 5.0:return "Drop from 10 to 20 m is %.1f dB" % drop
+	# Beyond 40 m it falls as a point source again: the lift stops growing.
+	var far := Acoustics.outside_carry(400.0) / Acoustics.outside_carry(100.0)
+	if far > 1.15:return "Distant trains keep gaining (%.2f)" % far
+	return Acoustics.outside_carry(20.0) > 1.5

@@ -46,6 +46,12 @@ const REMOTE_SHELL_ROLLING_DB := -6.0
 const REMOTE_SHELL_IMPACT_DB := 4.0
 const REMOTE_OPEN_ROLLING_DB := -8.0   # head out of a window or door
 const REMOTE_OPEN_IMPACT_DB := 5.0
+# Standing outside (a platform, the free camera) every train is heard in the open:
+# the same masking of clacks by the roar, so the same kind of balance, milder.
+const OUTSIDE_ROLLING_DB := -3.0
+const OUTSIDE_IMPACT_DB := 3.0
+# Riding in a non-AC coach, its windows open: the wheels' clank comes in plainly.
+const OPEN_COACH_IMPACT_DB := 4.0
 var culled_impacts := 0
 var last_process_ms := 0.0
 const FADE_DISTANCE := 300.0
@@ -199,9 +205,19 @@ func _passenger() -> bool:
 
 ## Rolling and impact trims (dB) for this train as heard from aboard another one.
 func remote_balance() -> Vector2:
-	if game==null or game.train==train or not _onboard(): return Vector2.ZERO
+	if game==null: return Vector2.ZERO
+	if not _onboard(): return Vector2(OUTSIDE_ROLLING_DB,OUTSIDE_IMPACT_DB) if enhanced() else Vector2.ZERO
+	if game.train==train: return Vector2.ZERO
 	if bool(listening.get("inside",false)): return Vector2(REMOTE_SHELL_ROLLING_DB,REMOTE_SHELL_IMPACT_DB)
 	return Vector2(REMOTE_OPEN_ROLLING_DB,REMOTE_OPEN_IMPACT_DB)
+
+## Riding inside a non-AC coach of this train.
+func _open_coach() -> bool:
+	return enhanced() and game.train==train and bool(listening.get("inside",false)) and Space.open_coach(str(listening.get("model","")))
+
+## The point-source law lifted for a listener outside the train (Acoustics.outside_carry).
+func _carry(source: Vector3) -> float:
+	return Acoustics.outside_carry(source.distance_to(_ear.position)) if enhanced() and not _onboard() else 1.0
 
 func _enclosed_cab() -> bool:
 	return _onboard() and not _passenger() and not ("mode" in camera and camera.mode==3)
@@ -423,6 +439,7 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	var gain: float=identity.load*contact.strength*Data.MASTER*track_level*track_fade()
 	if identity.order==1: gain*=db_to_linear(clang_balance_db)
 	if _passenger(): gain*=sqrt(2)
+	if _open_coach(): gain*=db_to_linear(OPEN_COACH_IMPACT_DB)
 	gain*=db_to_linear(remote_balance().y)
 	if not _owner_context.is_empty() and _owner_context.owner==self and train.speed>.01:
 		var leading := -1
@@ -445,7 +462,7 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	# Inaudible remote contacts never enter the costly retarded-arrival queue.
 	_events.append(event)
 	if enhanced() and listening.get("inside",false) and game.train==train and identity.vehicle==int(listening.get("car",-1)):
-		var strength: float=.18 if str(listening.model).begins_with("icf_") else .10
+		var strength: float=.18 if str(listening.model).begins_with("icf_") else (.14 if Space.open_coach(str(listening.model)) else .10)
 		_body_ids.append({at=time-Data.KERNEL_LEAD,car=identity.vehicle,variant=variant,gain=gain*strength})
 	if arrival-_time<=_start_window: _start_event(event)
 
@@ -469,7 +486,7 @@ func _start_event(event: Dictionary) -> void:
 	else:
 		event.route=route.bus; event.playback=route.playback
 		route.player.volume_db=_track.volume_db
-		var gains: Vector2 = Acoustics.stereo(source,_ear.position,_ear.forward,_ear.up,600 if event.bypass else 1600)*event.gain*received().x
+		var gains: Vector2 = Acoustics.stereo(source,_ear.position,_ear.forward,_ear.up,600 if event.bypass else 1600)*event.gain*received().x*_carry(source)
 		output_delay_ms=Timing.delay_seconds()*1000
 		event.output_delay=buffered; event.offset=offset; event.scheduled_at=_time
 		for side in 2:
@@ -549,7 +566,7 @@ func _update_events(delta: float) -> void:
 			for id in event.ids: event.playback.stop_stream(id)
 			_events.remove_at(i); continue
 		if not event.ids.is_empty():
-			var gains: Vector2 = Acoustics.stereo(event.source,_ear.position,_ear.forward,_ear.up)*event.gain*received().x
+			var gains: Vector2 = Acoustics.stereo(event.source,_ear.position,_ear.forward,_ear.up)*event.gain*received().x*_carry(event.source)
 			for side in event.ids.size(): event.playback.set_stream_volume(event.ids[side],linear_to_db(maxf(.000001,gains[side])))
 	for route in _routes:
 		if route.until<_time: continue
