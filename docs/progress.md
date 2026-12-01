@@ -1,3 +1,16 @@
+## 2 December 2026, morning - seven sounds only; R89 built from this
+On `route/lines-and-kottayam`. The user stopped the R89 build after hearing ringing slack
+clanks at a stop: "Keep only the hiss on brake release. Nothing else", the mix to be
+traction, curve screech, wind, clacks and brake hiss, plus (asked) rolling roar and horn,
+with the mixer showing each.
+- Removed: slack clanks, brake-apply air, brake grind, floor thumps, coach ventilation,
+  footsteps/door/clearance cues, passing-train air and rail singing (`passing_audio.gd`),
+  the compressor. Fans follow the Traction slider.
+- The mixer (in a journey and on Home) is one page: master and the seven sounds.
+- `build-windows.ps1` starts node for the pack split with Start-Process: the failed R89
+  build had stopped there on SetConsoleWindowTitle in a run without a console.
+- **To playtest:** see `docs/r89-release-notes.md`.
+
 ## 2 December 2026, small hours - coach rattles removed; the clack's voice aboard too
 On `route/lines-and-kottayam`. The user, after hearing the trackside scene ("sounds good
 in game"): onboard sound should also be updated for closure and wind, and the random

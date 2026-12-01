@@ -1,7 +1,8 @@
 # R89 release notes (2 December 2026)
 
 **This is the build to play.** R88 with coach doors that open and close, closed and marked
-rear ends, and a new sound for the track, matched to a real recording. The operating day,
+rear ends, a new sound for the track matched to a real recording, and a pared-down mix of
+seven sounds, each with its own control. The operating day,
 the dispatcher and the track layout are R88's: **saves from R73 to R88 load and carry
 on.** R88 is kept beside it.
 
@@ -30,9 +31,28 @@ on.** R88 is kept beside it.
   trains) ride with their windows open, so the wheels come in plainly anywhere in the
   saloon, not only at a window seat; a sealed AC coach is now clearly quieter and duller
   than a sleeper (it was the same).
-- **The random metallic "rattles" are gone**: synthesized latch noises that rang like a
-  plucked string, in coaches and in gangways. The mixer's rattles slider now only sets the
-  coupler clank when braking.
+
+## Seven sounds, nothing else
+
+The game now makes only these, and the sound mixer (Esc → Sound, or Home → Settings →
+Sound mixer) lists them on one page, each with its own level and mute:
+
+| Sound | What it is |
+|---|---|
+| Traction | the locomotive's or motor coach's motors, with their cooling fans |
+| Rolling roar | wheels on the rails |
+| Clacks | each axle over a rail joint or through points |
+| Curve screech | wheels and flanges on curves |
+| Wind | the air around your own train, and the draught in an open gangway |
+| Brake hiss | the brakes released, coach by coach, before a train moves off |
+| Horn | yours and other trains' |
+
+**Removed:** the random metallic "rattles" that rang like a plucked string; the coupler
+slack clanks when braking and starting; the brake-application air and the brake-block
+grind at walking pace; the joint thumps through the floor; the coach ventilation hum;
+footsteps, door and "clearance" cues; the air blast and rail singing of passing trains;
+the locomotive's air compressor. Mixer levels you set before for these are ignored; your
+levels for the seven sounds are kept.
 
 ## Measured
 

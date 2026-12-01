@@ -111,7 +111,7 @@ func _run() -> void:
 		sound._track_sound(speed, speed * 3.6, 1.0 / 60)
 		await process_frame
 	# Every joint route sends to RailImpacts and the rolling bus to RailRolling (both made by now).
-	for bus in ["Master", "RailImpacts", "RailRolling", "Traction", "TrainFans", "TrainCompressor"]:
+	for bus in ["Master", "RailImpacts", "RailRolling", "Traction", "TrainHorn"]:
 		var index := AudioServer.get_bus_index(bus)
 		if index < 0:print("CAPTURE no bus ", bus);continue
 		var tap := AudioEffectCapture.new();tap.buffer_length = 2.0

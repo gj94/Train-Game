@@ -201,7 +201,7 @@ func _make_filter_bus(label: String,effect: AudioEffect) -> String:
 	AudioServer.set_bus_name(index,name)
 	AudioServer.set_bus_send(index,BUS)
 	if game!=null:
-		var destination: String="RailRolling" if label=="rolling" else ("RailSqueal" if label.begins_with("squeal") else ("CoachBody" if label=="structure" else "RailImpacts"))
+		var destination: String="RailRolling" if label=="rolling" else ("RailSqueal" if label.begins_with("squeal") else "RailImpacts")
 		preload("res://game/audio_preferences.gd").bus(destination,"TrainOutput")
 		AudioServer.set_bus_send(index,BUS if game.audio_options.reference else destination)
 	AudioServer.add_bus_effect(index,effect)
@@ -480,9 +480,9 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	# Retained contacts keep physical identity even when voice-budget virtualized.
 	# Inaudible remote contacts never enter the costly retarded-arrival queue.
 	_events.append(event)
-	if enhanced() and listening.get("inside",false) and game.train==train and identity.vehicle==int(listening.get("car",-1)):
-		var strength: float=.18 if str(listening.model).begins_with("icf_") else (.14 if Space.revised and Space.open_coach(str(listening.model)) else .10)
-		_body_ids.append({at=time-Data.KERNEL_LEAD,car=identity.vehicle,variant=variant,gain=gain*strength})
+	# The low joint thumps through the floor of the listener's coach were removed on
+	# 2 December 2026 at the user's word: the mix is traction, rolling, clacks, curve
+	# screech, wind, brake hiss and horn, nothing else.
 	if arrival-_time<=_start_window: _start_event(event)
 
 func _start_event(event: Dictionary) -> void:
@@ -833,7 +833,6 @@ func refresh_mix() -> void:
 	for name in _buses:
 		var destination:="RailImpacts"
 		if name.ends_with("-rolling"):destination="RailRolling"
-		elif name.ends_with("-structure"):destination="CoachBody"
 		elif "-squeal" in name:destination="RailSqueal"
 		var index:=AudioServer.get_bus_index(name)
 		if index>=0:AudioServer.set_bus_send(index,BUS if not enhanced() else destination)

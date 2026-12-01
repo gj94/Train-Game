@@ -49,9 +49,6 @@ func ensure_audio(id: String) -> void:
 	sound.engine=engine
 	var air:=preload("res://game/train_air_audio.gd").new()
 	roots[id].add_child(air);air.setup(game,game.train_views[id],sound)
-	var passing:=preload("res://game/passing_audio.gd").new()
-	passing.name="PassingAudio"
-	roots[id].add_child(passing);passing.setup(game,game.train_views[id],sound)
 	var stopping:=preload("res://game/stopping_audio.gd").new()
 	stopping.name="StoppingAudio"
 	roots[id].add_child(stopping);stopping.setup(game,game.train_views[id],sound)

@@ -83,8 +83,11 @@ try {
     # project drive needs room for only one copy of the build.
     $sourcePack = Join-Path ([IO.Path]::GetTempPath()) "split-source-$BuildName.pck"
     Move-Item -LiteralPath (Join-Path $buildRoot 'TrainGame.pck') -Destination $sourcePack -Force
-    & node.exe (Join-Path $PSScriptRoot 'updater/split-packs.mjs') $sourcePack $buildRoot
-    if ($LASTEXITCODE -ne 0) { throw "Stable pack partitioning failed. Original export remains at $sourcePack." }
+    # Started as its own process: in a run without a console window, `& node.exe` here
+    # failed once with SetConsoleWindowTitle before node even ran (R89, 2 December 2026).
+    $split = Start-Process -FilePath 'node.exe' -NoNewWindow -Wait -PassThru -ArgumentList @(
+        ('"{0}"' -f (Join-Path $PSScriptRoot 'updater/split-packs.mjs')), ('"{0}"' -f $sourcePack), ('"{0}"' -f $buildRoot))
+    if ($split.ExitCode -ne 0) { throw "Stable pack partitioning failed. Original export remains at $sourcePack." }
     Remove-Item -LiteralPath $sourcePack
     & $engine --headless --path $projectRoot --script res://tools/write_export_notices.gd -- "res://export/$BuildName/ENGINE-LICENSES.txt"
     if ($LASTEXITCODE -ne 0) { throw 'Writing engine notices failed.' }

@@ -1,5 +1,22 @@
 # Enhanced platform acoustics and passenger views
 
+## The seven-sound mix — 2 December 2026
+
+The user: "Keep only the hiss on brake release. Nothing else. So the sound mix is Traction,
+Screech due to curves, Wind noise, Clacks, Brake hiss", then kept Rolling roar and Horn too.
+The mixer (`audio_menu.gd`, Home's `home_preferences.gd`) is one page: master, then
+traction, rolling, clacks (`impacts`), curve screech (`squeal`), wind, brake hiss
+(`brake_air`), horn; `audio_preferences.LAYERS` holds exactly these, old saved levels for
+other layers are ignored. Clacks keep the second-axle balance and the [ / ] track boost.
+- **Gone:** `passing_audio.gd` (bow pulse, wake, rail singing; with its test and check),
+  other trains' air in `train_air_audio.gd` (own train only now), the coach floor thumps
+  (`platform_audio.gd`, the CoachBody bus), the compressor (`engine_audio.gd`), the
+  ventilation hum and footstep/door/clearance cues (`interior_audio.gd` keeps the
+  brake-release cue and the gangway draught; `play()` ignores other names), and in
+  `stopping_audio.gd` the slack clanks, brake-apply air and brake grind. The BBC clank and
+  grind WAVs under `assets/sounds/stopping/` stay on disk, unused.
+- The loco cooling fans now play on the Traction bus, so the Traction slider sets both.
+
 ## Aboard: the clack's own voice; coach rattles removed — 2 December 2026
 
 The user: onboard sound should also be updated, "accounting for closure, wind etc.",
