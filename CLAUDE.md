@@ -49,7 +49,7 @@ a new random assignment or a solo fleet drive.
 
 ## Commands (run from project root, `$g` = Godot console exe above)
 - Import / refresh: `& $g --headless --path . --import`
-- Tests (parallel, ~1 min): `powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-tests-parallel.ps1` (exit 0 = all pass; logs in `.local/test-shards/`)
+- Tests (parallel, ~5 min): set `TRAIN_GAME_NATIVE_CORE=1`, then `powershell -NoProfile -ExecutionPolicy Bypass -File tools/run-tests-parallel.ps1` (exit 0 = all pass; logs in `.local/test-shards/`). Without the variable the same tests run on the script core, which is no longer run as a pass of its own.
 - Tests (serial, ~8 min, or one file): `& $g --headless --path . --script res://tests/run_tests.gd [-- --filter=name]`
 - Open editor (user): `& "<...>_win64.exe" --path . -e`
 
@@ -58,7 +58,19 @@ a new random assignment or a solo fleet drive.
 - E: is **exFAT** (no file ownership), so the repo relies on a global `safe.directory` entry for `E:/ClaudeWS/train-game`.
   If git reports "dubious ownership" (e.g. repo moved), ask the user to re-add it — don't change global git config yourself.
 - Author identity is set in the repo's local config. `.godot/` (import cache) and `export/` are ignored; `.uid` files are committed.
-- Commit after each working step; run the tests first.
+- Commit after each working step; test first, as much as the change calls for (next section).
+
+## How much to test (agreed with the user, 1 December 2026)
+- **While working:** parse-check the changed scripts and run only the tests of the feature
+  (`--filter=name`, a few seconds).
+- **UI-only changes** (nothing under `sim/` or `tools/native/`): no full run for each commit.
+  One full run before a build is enough.
+- **A full run is the native core** (`TRAIN_GAME_NATIVE_CORE=1`), the one the game ships
+  with. Do not also run the script core as a separate pass.
+- **Changes under `sim/` or to the native library:** a full run before the commit. Merging
+  the other PC's simulation work keeps its own procedure (the native-against-script
+  proofs, fingerprints, the day's verification); that is a proof of sameness, not this
+  test pass.
 
 ## Layout
 - `addons/godot_mcp/` — third-party MCP bridge addon (MIT). Don't edit; upgrade by re-running its installer.
