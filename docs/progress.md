@@ -1,113 +1,370 @@
-## 1 December 2026 - Measurement only: the candidate day's dispatcher with Phase 4 underneath (branch `job-a/candidate-plus-phase4`)
+## 1 December 2026 - R85: sea and hills; a clean-up; the next job for the other PC
+Built on this PC from `route/lines-and-kottayam` (9bd61485). **Pushed at 11:30 at the
+user's word,** with R84: private backup e5f66088 -> ff63cd8c; public repo, code only,
+87371f3f -> bbdf9ce5 (14 commits; checked first: no clank clips, nothing outside the
+allowlist, allowlisted paths equal to the local commit, no email address or home path
+added). The other PC can start from the backup's `route/lines-and-kottayam`. Notes: `docs/r85-release-notes.md`; build record:
+`docs/builds.md`. The user said: clean up sensibly, bring in sea and hill data, and asked
+whether the other agent should spread the dispatcher's cost and cut waits with smarter
+dispatching, the day staying compliant.
+- **Clean-up** (E: 90 -> 132 GB free, D: 90 -> 114 GB): play folders R76 to R80 removed
+  from `D:/Games` (R81, R83 and R84 kept at that point); export copies of R78 to R83
+  removed (only the latest export is kept; the play folders are the copies that matter);
+  `export/update-payloads` R56 and R57 removed (14.8 GB; the catalogue serves only the
+  latest published build, R60, which is kept); my scratch copy of the user folder and
+  230 benchmark screenshots under `.local`. Not touched: the user's saves, `.local/native`
+  (the library's build tree), `.local/ui/saves-kept` (the Recovery 1 files from the
+  morning), git branches.
+- **The data was mostly here already.** The SRTM tiles for 10 and 11 N were downloaded
+  for R73's terrain; what was missing was anyone rebuilding the horizon or drawing a map
+  from them. Two more were fetched for the eastern edge (N10E077, N11E077: the Palakkad
+  side), which will also be wanted if the route goes through the gap. N07E077 and
+  N09E075 do not exist in the archive: those squares are open sea, and "no tile" is now
+  treated as sea everywhere (it used to mean "2 m of land" east of 76.22 E, which is how
+  the sea south of the Cape became land).
+- **The map's ground** (`tools/maps/build_relief.py` -> `assets/ui/kerala_relief.png` and
+  the generated `game/relief_extent.gd`): sea, shore line, backwaters, hills shaded from
+  the north-west, 128 m to a pixel, dark and low in contrast. Drawn once a redraw with the
+  map's transform; edge pixels carry on beyond it; fades towards plain ground at station
+  scale. Kuttanad shows as wet ground because it is below sea level in the data, as it is.
+  A redraw still costs 5 to 7 ms.
+- **The 3D horizon** (`tools/maps/build_horizon.py`, 802 tiles): all three lines, real
+  ground north of 10 N. Looked at in two places from source (Shoranur: ranges where there
+  was one ridge; Kozhikode: sea to the west) and nowhere else yet.
+- **Measured from the package:** as R84 on the second run. The first run had one 368 ms
+  frame, a stall on the graphics side with 3 ms of game work in it, not repeated; cause
+  unknown (see `docs/builds.md`). Fast-forward x16 reached x13.1, so R84's x11.7 looks
+  like run-to-run variation (about one either way), not a regression.
+- **Not seen on the real screen:** the PC is locked, so the ground under the map has
+  only been seen in the game's own pictures (`art/ui/r85`).
+- **For the other PC, if the user agrees** (brief given in the conversation): the spread
+  dispatcher cycle on top of Phase 4, with waits cut by better dispatching and, where
+  needed, timetable changes, delivered as a candidate day that still passes every check.
+  It needs R84 and R85 on the backup first.
+- **11:24 check of the backup:** nothing new from the other PC since 08:33; it is waiting
+  for its next job.
+- **To playtest:** the list in `docs/r85-release-notes.md`.
 
-Not a proposal to ship; one data point for the decision on spreading. This branch is
-`job-a/candidate-day` (R79 + spread cycle + the overtake-needs-a-road rule) with
-`native/phase4` merged in. The spread cycle keeps the script's order-of-service sort.
+## 1 December 2026 - R84: the first look on the real screen, and Phase 4's second round
+Built on this PC in the morning from `route/lines-and-kottayam` (8653c547), after the user
+unlocked the PC and said to test and carry on. **Not pushed** (R80 to R83 are). Notes:
+`docs/r84-release-notes.md`; build record: `docs/builds.md`.
+- **Packaged R83 driven by hand** (`.local/ui/shot.ps1`: real key presses, clicks and the
+  wheel, and captures of the screen), with a user folder of its own: a copy of the real
+  one under `.local/ui/appdata`, reached by setting `APPDATA`, so nothing the test did
+  could touch the real saves. Home, the benchmark to the end and stopped with Esc,
+  Continue, the HUD, the pause menu, the desk's map with wheel, Turn, Fit and the diagram
+  switch: all worked, no script errors.
+- **What looked wrong, and is fixed** (6e54e652): the pause menu a loaded journey opens
+  on had no facts until the first HUD refresh (`pause_menu.show_context`); the panel shown
+  while a journey is read was the old plain one (`loading_screen.backdrop` is now shared);
+  the benchmark banner ran under the driver's strip (lower right now); the results card
+  lost its date behind a packaged build's long name; a stopped run counted the view it was
+  stopped in and was compared with a full run; the desk's tools row jumped when the
+  distance across first appeared; the map's legend had track running through it.
+- **Turn follows the line under the view** (`_bearing()`, over the stretch the view
+  shows). Turned by the end-to-end bearing, Thiruvananthapuram lay diagonally across the
+  desk. Zoom settles the turn and the centre together; tests for five stations.
+- **Phase 4, second round, merged** (25dd1ee9). At 08:33 its notes had the proof that was
+  missing at 07:17: tests in three modes, six identical pairs, both full days equal to
+  R79's audit files call for call. Proved here the same way as before, fingerprints
+  re-recorded for six files, 1148 tests with each core.
+- **Measured from the package:** on the slot 5 ride R84 is R83 within one run's variation
+  (median 20.9 ms, p99 27.3, 10 frames over 30 ms a minute), except that the frame's wait
+  for the step at its 99th percentile is now nothing (R83 2.0 ms, R81 7.3). Fast-forward
+  asked x16 reached x11.7 against R83's x12.7, at 24 fps against 9: not understood, one
+  run each, worth a second look before anyone concludes anything.
+- **Not done:** packaged R84 was not clicked through, because the PC locked again while
+  it was starting. `job-a/candidate-plus-phase4` (01b31ad3) remains a measurement (99th
+  percentile of the step about 7 ms with spreading on top of the second round) and a
+  decision for the user, since spreading changes results and the delayed day's
+  51.8 minute wait is open.
+- **09:03, 09:17 and 10:17 checks of the backup:** nothing new since 08:33; `native/phase4` (25dd1ee9) is
+  all in R84.
+- **To playtest:** the list in `docs/r84-release-notes.md`.
 
-- **Results are the candidate's:** native off, on and verify hash the same
-  (644146b4634b4b94 at 13:00, 3 minutes), equal to the candidate without Phase 4. So the
-  candidate days already recorded (normal longest wait 30.8 min; K1 +10 min 51.8 min,
-  target not met) stand for this branch too; no full day was run again.
-- **The once-a-second step** (six simulated minutes of 1/30 s steps, native on, forecasts
-  on worker threads, one process at a time; 08:00 / 13:00 / 18:00):
+## 1 December 2026 - R83: Phase 4's own fix, an hour after R82. R83 is the build to play
+Built on this PC overnight from `route/lines-and-kottayam` (5a33b605). Notes:
+`docs/r83-release-notes.md`; build record: `docs/builds.md`.
+- **Pushed and tidied in the morning, at the user's word** (1 December, about 08:10): R80
+  to R83 to the private backup (`route/lines-and-kottayam`, ac36c049 -> 962eeed2) and to
+  the public repo as the code-only copy (f1f94dc6 -> 2e2d9271, 29 commits; checked first:
+  no clank clips, nothing outside the allowlist, allowlisted paths equal to the local
+  commit, no email address or home path added). Both R82 folders deleted (`export/` and
+  `D:/Games`, 4.9 GB each); R80, R81 and R83 remain. E: 97 GB free, D: 95 GB.
+- **What happened.** The 04:50 look at the backup found `native/phase4` moved on from the
+  commit merged for R82 (0df56402) to af757c5c: clean measurements of the step, and a fix
+  to one of the shortcuts already merged. The arrival-estimate shortcut keeps a train's
+  table of coming calls for one instant; the dispatcher can move the next call to another
+  platform inside that instant. The author found it reading the code; no check had
+  failed, here or there. R82 has the shortcut without the fix, so R83 was built.
+- **Proved here again** with the fix: off equals on at 08:00, 13:00 and 18:00 at both step
+  sizes, off hashes the R75 references; fingerprints re-recorded for the two files; the
+  day verifies; 1146 tests with each core.
+- **Measured from the package:** as R82 (slot 5 ride p99 27.0 ms, 12 frames over 30 ms a
+  minute; R81 29.5 ms and 24). Table of all three in `docs/r83-release-notes.md`.
+- **Three builds from one night, and which is which:** **R83** is the one to play (new UI,
+  map, Home benchmark, Phase 4 with its fix). **R81** is the same without Phase 4, the
+  fallback if dispatching looks wrong. **R82** was superseded; nothing was deleted
+  overnight, as promised, and its two folders went in the morning (above).
+- **07:17 check: R83's Phase 4 has its full days too; three newer shortcuts are not in.**
+  `native/phase4` 80d1272a (notes, merged here): on af757c5c, the commit R83 carries, the
+  proof set is repeated and both full days finish 256 of 256 with zero events, all 8,238
+  call times in each equal to R79's audit files. After it come three more code commits
+  (076b3014, 5f36ba57, 49b0e7fa, 06:55 to 07:11: arrival estimates in one compiled call a
+  station, claimed platform roads from the mirror, the forecast capture reusing claims)
+  with no proof or measurement written up yet. Not merged: R82 was built on Phase 4
+  commits in that state and was superseded within the hour. They wait for the author's
+  proof line, then the usual proofs here. `job-a/candidate-plus-phase4` 85f36d07 is a
+  measurement only (candidate with Phase 4 underneath: dispatcher step 99th percentile
+  about 8 ms against 14 to 15 for Phase 4 alone and 21 to 24 for R79); it changes results
+  and the delayed day's 51.8 minute wait is still open, so it is a data point for the
+  user's decision on spreading, not a merge.
+- **06:17 check: Phase 4 has its full days.** `native/phase4` moved to fd383abf, notes
+  only (merged here, no code): on the commit R82 was built from, the normal day and the
+  K1 +10 min day both finish 256 of 256 with zero events, and every one of the 8,238
+  recorded call times in each equals R79's audit files. That is the full-day run the
+  branch lacked when it was merged. The same pair on the final head (the fix that is in
+  R83) was still running there. A new branch, `job-a/candidate-plus-phase4` (21350d57), is
+  the Job A candidate with Phase 4 merged for measurement; it changes results like its
+  parent, so it is not merged.
+- **Other agent, as last seen (04:50; nothing new at the 05:20 check):** `job-a/candidate-day` 6b01b56e reports the
+  hold-policy rule `overtake_road`: normal day 256 of 256 with a longest wait of 30.8 min,
+  K1 +10 min 256 of 256 with 51.8 min, so the 40-minute target is not met and it stopped
+  for a decision. It changes results, so it is not merged. `job-b/sim-thread` unchanged.
+- **Lesson kept for next time:** a branch its author calls unfinished can be right in
+  every check and still have a fix an hour behind it. The proofs here are fifteen-minute
+  windows; they did not, and could not be expected to, catch a case that needs a platform
+  change inside one instant. Building R82 on them was a fair call, but it cost a build.
+
+## 1 December 2026 - R82: native Phase 4 merged after proofs here, and two map fixes
+Built on this PC overnight from `route/lines-and-kottayam` (7ef81d25), after R81 the same
+night. **Not pushed.** Notes: `docs/r82-release-notes.md`; build record: `docs/builds.md`.
+- **Why a second build.** The 04:09 look at the backup found `native/phase4` (0df56402):
+  the dispatcher's once-a-second step, which is what is left of the slow frames. The
+  user's instruction was to merge the other agent's work if it was good. It was proved
+  here before going in, and R81 is kept as the same game without it, because the branch's
+  own notes call the phase unfinished (no full-day run, two last commits with no proof
+  written up).
+- **Proved here** (`.local/prove-native.sh`, 15 minutes, `--sync`): off equals on at
+  08:00, 13:00 and 18:00 at the audit step and the fine step, and the off hashes are the
+  R75 references at both, so the script path is untouched. Mean audit step 247 -> 138 ms,
+  fine step 4.6 -> 3.5 ms. Fingerprints re-recorded for the eight changed `sim/` files;
+  the day verifies; 1146 tests with each core.
+- **Measured from the package:** median frame 20.6 ms (48 fps), p95 24.9, p99 27.2, 11 frames over 30 ms a minute and 30 over 27 ms, the frame's wait for the step p99 1.8 ms (R81 the same night: 20.7, 25.3, 29.5, 24 and 57, 7.3 ms). No events.
+- **Map fixes** (c7bb2c96): on the inside of a tight curve the spreading of tracks is held
+  within the curve (`_spread_at`: Kollam's twelve roads were crossing the centre of their
+  350 m curve and folding back), with a test; and the thing in hand is marked on its tag
+  or by a ring, not by the box round a train's footprint.
+- **Not merged:** `job-a/candidate-day` (c9a65575: the `overtake_road` hold-policy rule
+  and its test, no result written up when last looked at) and `job-b/sim-thread`
+  (prototype; the 65-file change is the user's call).
+- **For the user to decide:** push R80 to R82 (nothing has been pushed since R79); whether
+  R82 or R81 is the build to keep playing; `export/update-payloads` (18 GB, untouched);
+  SRTM tiles for N10 and N11 if the map should carry sea and hills.
+- **To playtest:** the lists in `docs/r82-release-notes.md` and `docs/r81-release-notes.md`.
+
+## 1 December 2026 - R81: one look for the whole game, the dispatcher's map in plan, benchmark on Home
+Built on this PC overnight from `route/lines-and-kottayam` (468da3b8). **Not pushed**: R79 is
+the last build on either remote; R80 and R81 wait for the user's word. Notes:
+`docs/r81-release-notes.md`; the map: `docs/dispatcher-map.md`; build record:
+`docs/builds.md`. The user asked, before sleeping, for a tasteful redesign of the UI
+without input, a real map with curves in the dispatcher view, and an hourly look at the
+other agent's branches.
+- **One visual system.** `game/menu_theme.gd` now holds the palette, the type scale
+  (Bahnschrift from Windows, falling back to Segoe UI; nothing is bundled, so no licence
+  entry) and the parts every screen uses: glass panels, cards, key caps, chips, the yellow
+  station nameboard. The old names are kept, so screens that were not rewritten took the
+  new look without edits. The journey browser's and the desk's own colour literals were
+  moved onto it.
+- **Driving HUD.** `game/hud_strip.gd` draws the driver's strip (speed, limit board,
+  handle bar, next-signal lamp, route-ahead line); `game/hud.gd` builds the toolbar with
+  key caps, the journey card (`journey_hud.parts()`), and panels for notices and toasts.
+  The old text labels are kept, invisible, because the playable-check tools read them.
+- **Dispatcher's map in plan** (`game/dispatch_plan_map.gd`, a subclass of the diagram):
+  north up, on the surveyed alignment. Each track is drawn from where it was laid
+  (`graph.position`), moved sideways only by however much wider than life its offset is
+  being drawn at that zoom. At true scale it reproduces the laid track to the centimetre
+  (test); spread tracks still meet at their shared nodes (test). Found on the way: the
+  centre line needs double precision (a 5 m step 130 km from the origin has no reliable
+  direction in single), and an edge on a curve is longer than its chainage, so fractions
+  of length and of chainage are not interchangeable (Kollam's outer roads were 70 m out
+  until tracks were taken from their laid points).
+- **Turn.** The same map laid along the line (Kozhikode left, Nagercoil right), so the
+  whole railway fills a wide desk; `set_turned()`. Station names go to seaward for the
+  coast line and to landward for the inland one, whichever way the map is turned.
+- **The desk is cheaper to keep open.** It redraws ten times a second. The diagram cost
+  16 to 61 ms a redraw; the map costs about 5 to 7. Most of the old cost was
+  `RailWorld.switch_lock_reason`, which walks every route for every set of points; the
+  map (and now the diagram) works locked points out once a redraw. Table in
+  `docs/dispatcher-map.md`.
+- **Benchmark on Home.** `launch_home.show_benchmark()`; the run is asked for through the
+  tree meta `benchmark_request`, uses saved graphics, shows a banner, stops on Esc or B,
+  and returns through `main._return_to_landing()` with `benchmark_result`. Reports go to
+  `user://benchmarks` (newest twelve kept); `performance_benchmark.summary()` is what the
+  page shows. The command-line benchmark is unchanged.
+- **Also restyled:** loading screen, Home (copy brought up to the map as built), settings
+  and benchmark pages at a readable width, controller guide backdrop, F10 overlay as a
+  panel in the lower left, help text (F1) for the railway as built.
+- **Seeing UI with nobody at the PC.** The PC was locked, so the screen could not be
+  captured. `tools/ui_tour.gd` (`-- --ui-tour=<file>`) drives the game through steps and
+  saves the game's own picture; `tools/capture_plan_map.gd` does the map alone and prints
+  its fidelity and redraw cost. Pictures from tonight: `.local/ui/shots/`.
+- **The other agent, checked hourly** (`backup` fetched, nothing pushed): at 03:19 `job-a/candidate-day`
+  had two new commits (a hold-policy rule, `overtake_road`, and its test) with no result
+  written up; at 04:09 a new branch, `native/phase4` (the once-a-second dispatcher step:
+  30.7-34.7 -> 21.8 ms of a simulated second on its PC, six proofs identical, 1127 tests
+  in three modes), which its own notes call unfinished (no full-day run, two later commits
+  with no proof recorded). Neither is in R81. Phase 4 is being tried here on a side branch
+  after this build: see the next entry if it proved out.
+- **Tests:** 1145 passed, 0 failed. New: `test_dispatch_plan_map.gd` (9), `test_benchmark_summary.gd` (4),
+  three more in `test_journey_hud.gd`.
+- **Measured from the package:** slot 5 ride median 20.7 ms (48 fps), p95 25.3, p99 29.5,
+  24 frames over 30 ms a minute (R80 the same night: 20.9, 26.0, 30.6, 33): the new HUD is
+  on screen throughout and costs nothing. Full benchmark as R80 (stations 46 to 61 fps,
+  fast-forward x8 met, x16 reaches x12.35).
+- **Not done, on purpose:** sea and hills on the map (terrain data stops at 10° N; the
+  SRTM tiles for N10 and N11 would be a download, so it waits for a yes); the journey browser's layout (it took the palette
+  and aligned figures only); the 65-file simulation thread; anything in sound.
+- **A mistake of mine, put right.** Running the old check tools to see whether the new
+  look broke them, `tools/check_railway_timeline.gd` boarded a journey and the game wrote
+  its "Before landing" checkpoint into the user's real Recovery 1 slot (03:52), so Home's
+  Continue would have resumed a test train. Recovery 1 was restored from its own backup
+  (the user's 00:45 checkpoint); the test file and the backup as found are kept in
+  `.local/ui/saves-kept/`. Every other slot was untouched (timestamps and summaries
+  checked with `tools/list_saves.gd`). What was lost: the older backup behind Recovery 1.
+  My two test benchmark runs were moved out of `user://benchmarks`. The check runner now
+  gives those tools a user folder of their own (`APPDATA`), and CLAUDE.md says why.
+- **Old check tools:** six pass with the new look (`check_home_resume_ui`,
+  `check_home_preferences`, `check_r44_menu`, `check_dispatch_desk`,
+  `check_dispatch_labels_ui`, `check_menu_shell`). `check_browser_navigation` and
+  `check_railway_timeline` fail on content that predates tonight (a 100-service day,
+  `B007`, the `intensive` timetable); they were stale before this work.
+- **Noticed, not fixed:** Home says "Checking saved journeys…" for about six seconds
+  with fifteen saves (every save is read in full for its summary).
+- **To playtest:** the list in `docs/r81-release-notes.md`.
+
+## 1 December 2026 - R80: the railway is stepped while the frame is drawn
+Built on this PC from `route/lines-and-kottayam` (c8b10da1). **Not pushed** (the user was
+asleep; R79 is the last build on either remote). Notes: `docs/r80-release-notes.md`; build
+record: `docs/builds.md`.
+- **What changed:** `game/main.gd` hands each step to a worker thread at
+  `RenderingServer.frame_pre_draw` and waits for it at `frame_post_draw`, so the step uses
+  the time the main thread spends waiting for the graphics card. One thread touches the
+  world at a time, which is why this needed no change in the 65 `game/` files that read it
+  (the full simulation thread, `job-b/sim-thread` on the backup, would). `--step-on-main`
+  runs the old way; headless runs always do.
+- **The trap found on the way:** the first version moved trains unevenly, because
+  `TrainMotion` snapped to the new state the moment the background step finished. A step's
+  movement is now noted when it ends (`hold()`) and shown from the next step on
+  (`take_up()`), which draws trains one further thirtieth of a second behind the railway.
+- **Measured from the package (slot 5 ride, 4K):** slowest 1% of frames 38.8 → 30.6 ms,
+  frames over 30 ms in a minute 74 → 33, median 21.5 → 20.9 ms. Fast-forward x16 reaches
+  x12.4 (R79 x10.2). What is left over 27 ms is mostly the dispatcher's 17 ms step
+  spilling past the end of the draw; Job A's spread cycle (11 ms) would fit inside it.
+- **To playtest:** the list in `docs/r80-release-notes.md` (smoothness on a ride; stopping
+  at and leaving a platform; pause, save, load, skip; fast-forward; the desk).
+## 1 December 2026 - Native Phase 4: the once-a-second dispatcher step, identical results (branch `native/phase4`)
+On the 7840HS PC, from R79. Same rules as before: behind `RailWorld.native_core`, script
+path untouched, results identical. Aim: the dispatcher's once-a-second step, which is what
+is left between the player and a steady frame rate.
+- **Profiled first, forecasts on worker threads as in the game.** The cycle's main-thread
+  work was the hold policy (`priority_dispatch.update`, nearly all in `conflict`), then the
+  per-train evaluation, the forecast bookkeeping and approach preparation.
+- **A train's forecast plan is looked up once per conflict pass.** `conflict` asked
+  `predictive.choice` for every other train, and each call re-validated the same plan
+  against the whole railway (`valid()`: every active train). Nothing changes inside that
+  loop. On the fast path the plan is looked up once, at the moment the script path first
+  would (or never). Script-level, not C++, but flag-gated and verified like the rest.
+  Hold-policy phase 9.4-10.8 -> 4.8-5.1 ms a cycle.
+- **The planner's approach-signal chain is walked in the mirror**
+  (`RailTrack.approach_signals`; the mirror now also holds each locked route's owner and
+  destination). 157 calls a cycle, also behind `_committed_routes` and the forecast
+  claims. Stays script while any signal is operator-held.
+- **Also on the fast path** (script-level, flag-gated, verified): each train's effective
+  priority is worked out once for the order of service instead of at every comparison;
+  a train's remaining calls are placed once per instant for the arrival estimates inside
+  `conflict` (about 400 a cycle, `Train.eta_calls`, transient); and `Resources.blockers`
+  asks the mirror which trains stand in a point's clearance zone, skipping the pass over
+  every train when none does off a single line.
+- **The once-a-second step, measured clean** (six simulated minutes of 1/30 s steps,
+  native on, forecasts on worker threads as in the game, one process at a time;
+  08:00 / 13:00 / 18:00):
+
+  | Build | 99th percentile | 99.9th | Steps over 20 ms | Mean step |
+  |---|---|---|---|---|
+  | R79 | 22.1 / 24.3 / 21.0 ms | 32 / 38 / 29 ms | 173 / 216 / 133 | 2.72 / 2.79 / 2.56 ms |
+  | `native/phase4` (identical results) | 14.3 / 15.4 / 14.2 | 21 / 22 / 20 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
+  | R79 + spread cycle + hold rule (results change) | 11.2 / 13.2 / 11.9 | 14 / 17 / 16 | 2 / 5 / 4 | 2.66 / 2.76 / 2.62 |
+
+  At 30 steps a second the 99th percentile is the dispatcher step. It is about 36% shorter
+  with no change in results. If the main PC's 17 ms scales the same way it becomes about
+  11 ms, the figure that fits inside the frame, without a re-recorded day.
+- **Dispatcher share of a simulated second** (`benchmark_fast_forward --profile`, 13:00,
+  ten minutes, clean): 23.7 -> 15.0 ms. Hold policy 7.8 -> 3.5, forecast bookkeeping
+  4.4 -> 3.3, evaluation 3.4 -> 2.1, approach preparation 2.6 -> 1.4. Fast-forward
+  x19.8 -> x23.9.
+- **Identical results** (15 minutes, `--sync`, off against on; fine step now 1/30 s): all
+  six pairs match. Audit step 08:00 `60d26068d5b5db7b`, 13:00 `ddba051977a7dca7`, 18:00
+  `5f172350d4c1c8e8` (unchanged). 1/30 s step 08:00 `6dbf4765d99135da`, 13:00
+  `330a2dfb9ef7354d`, 18:00 `a6b36014ab5f21e7` (first record of these on this PC).
+- **Tests:** 1127 passed, 0 failed with the flag off, on, and on in verify mode (no fast
+  or native answer differing from the script).
+- **Proof with all the fast paths** (head 0df56402): tests 1127 passed, 0 failed with the
+  flag off, on, and in verify mode with no differing answer; all six hash pairs identical
+  (the same hashes as above).
+- **Full days on this branch** (0df56402, native on, no snapshots): normal 256 of 256, zero
+  events, longest wait 39.1 min; K1 +10 min 256 of 256, zero events, longest wait
+  24.5 min. Every one of the 8,238 recorded call times in each equals R79's
+  `audit.json` and `disturbed-audit.json`. Wall time 67 min each with the test suite
+  running beside them (84 min for R77's native core in the same conditions).
+- **One hardening after that** (af757c5c, found by review): the kept table of a train's
+  remaining calls is also checked against its next call's road and marker, because the
+  dispatcher can move that call to another platform within one instant; the table is
+  cleared at both places that do it.
+- **Proof on the final head** (af757c5c): tests 1127 passed, 0 failed with the flag off,
+  on, and in verify mode with no differing answer; all six hash pairs identical, the same
+  hashes as above. Full days, native on, no snapshots: normal 256 of 256, zero events,
+  longest wait 39.1 min; K1 +10 min 256 of 256, zero events, longest wait 24.5 min; all
+  8,238 call times in each equal R79's `audit.json` and `disturbed-audit.json` (largest
+  difference 0 s). Wall time 68 min each beside the test suite.
+- **Second round, same morning** (076b3014, 5f36ba57, 49b0e7fa; all flag-gated and
+  verified, results identical):
+  - *Arrival estimates for the hold-policy pass in one compiled call per station.*
+    `priority_dispatch.update` hands the mirror one table of every active train for its
+    pass (`RailTrack.set_arrivals`); `conflict` then reads every train's estimate to a
+    station, and its position seen from there, in one call (`RailTrack.arrivals`).
+    Verify mode checks each value and then answers the whole `conflict` again in script
+    and compares the two answers.
+  - *Claimed platform roads from the mirror.* The dispatcher rebuilt this table every
+    second by walking every routed signal's route in script and testing each edge name;
+    `RailTrack.platform_claims` does the walk and returns the roads in the same order.
+  - *The forecast capture* (every fifth dispatcher step, the longest ones) keeps each
+    train's list of remaining calls (`Train.forecast_calls`, transient, dropped where the
+    dispatcher gives the next call another road) and reuses the claims table the plans
+    were checked against in the same call. Workers only ever see a copy of the capture.
+- **The once-a-second step after the second round** (same measurement as the table
+  above, clean; 08:00 / 13:00 / 18:00):
 
   | Build | 99th percentile | Steps over 20 ms | Mean step |
   |---|---|---|---|
   | R79 | 22.1 / 24.3 / 21.0 ms | 173 / 216 / 133 | 2.72 / 2.79 / 2.56 ms |
-  | `native/phase4` (identical results) | 14.3 / 15.4 / 14.2 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
-  | Candidate (results change) | 11.2 / 13.2 / 11.9 | 2 / 5 / 4 | 2.66 / 2.76 / 2.62 |
-  | `native/phase4` second round (49b0e7fa, identical results) | 12.6 / 13.4 / 12.4 | 4 / 10 / 3 | 2.40 / 2.41 / 2.35 |
-  | Candidate + Phase 4 first round | 7.9 / 8.3 / 8.2 | 2 / 2 / 2 | 2.48 / 2.52 / 2.43 |
-  | Candidate + Phase 4 second round (this branch now) | 6.5 / 7.2 / 7.4 | 2 / 2 / 2 | 2.37 / 2.47 / 2.39 |
+  | `native/phase4` first round (af757c5c) | 14.3 / 15.4 / 14.2 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
+  | `native/phase4` second round (49b0e7fa) | 12.6 / 13.4 / 12.4 | 4 / 10 / 3 | 2.40 / 2.41 / 2.35 |
 
-  The two steps over 20 ms on this branch are the first steps after loading (57 to 74 ms),
-  not the dispatcher.
-- **What it means:** Phase 4 alone takes about 36% off the dispatcher step with no change
-  in results. Spreading on top takes it to about a third of R79's, but it needs a
-  re-recorded day and the delayed day's 51.8 minute wait is still open.
-
-## 1 December 2026 - Job A candidate day with the hold-policy rule: delayed day still over 40 minutes; stopped (branch `job-a/candidate-day`)
-On the 7840HS PC. Branch = R79 + the spread dispatcher cycle + rule `overtake_road` (on) +
-rule `unblocker` (off). The decision was option 1 only; the stop condition applies, so
-nothing further was tried.
-- **Rule** (`priority_dispatch.update`, `overtaker_has_road`): an overtake hold is dropped
-  while the overtaker, still on its way, has no road to be received on at that station (not
-  occupied, not promised, not locked in a route for another train). Holds were already
-  refused on this ground when made; one made while a road was free was kept after the
-  station filled. Fixture test from the replayed Cherthala case,
-  `tests/test_overtake_needs_road.gd` (M064 held on road 1, L078 and M009 on roads 3 and 2,
-  V006 on the line from Tiruvizha): 5 pass, including the hold kept with the rule off.
-- **Candidate days** (native on, no snapshots):
-
-  | Day | Finished | Events | Longest wait | Target |
-  |---|---|---|---|---|
-  | Normal | 256 of 256 | 0 | 30.8 min (L076 and L078 at Cherthala) | met |
-  | K1 +10 min | 256 of 256 | 0 | 51.8 min (L078 at Cherthala) | **not met** |
-
-- **What the rule did:** M064's wait at Cherthala fell from 63.0 to 35.0 min. With its
-  hold dropped it took the Vayalar road M009 freed and left at about 15:58, ahead of L078.
-- **What the replay shows for the 51.8 minutes** (L078, a passenger train, Cherthala road 3,
-  arrived about 15:26): held for a crossing with L071 (15:30); no road at Vayalar, both
-  held by L057 and M009 (15:35 to 15:45); held for V006 to overtake (15:50; V006 is received
-  on road 1 at 16:05 once M064 has gone, so this hold is a real overtake and the rule
-  rightly leaves it); held for S030 to overtake (16:10); single line locked by L057 coming
-  the other way (16:15); held until L057 clears the escape approach (16:20); leaves about
-  16:22. The wait moved from the express to the passenger train beside it: three
-  successive legitimate reasons (a crossing, two overtakes, a crossing), each allowed by
-  the passenger category's long hold budget.
-- **Worst steps** (six simulated minutes of 1/30 s steps, native on, forecasts on worker
-  threads as in the game; 08:00 / 13:00 / 18:00):
-
-  | Build | 99th percentile | 99.9th | Steps over 20 ms | Mean |
-  |---|---|---|---|---|
-  | R79 | 22.1 / 24.3 / 21.0 ms | 32 / 38 / 29 ms | 173 / 216 / 133 | 2.72 / 2.79 / 2.56 ms |
-  | This candidate (results change) | 11.2 / 13.2 / 11.9 | 14 / 17 / 16 | 2 / 5 / 4 | 2.66 / 2.76 / 2.62 |
-  | `native/phase4` (identical results) | 14.3 / 15.4 / 14.2 | 21 / 22 / 20 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
-
-- **For the decision:** `native/phase4` shortens the once-a-second step by about a third
-  with no change in results and no re-recorded day; this candidate shortens it by about
-  half but changes the day and misses the 40-minute target on the delayed day. The two are
-  independent and could be combined. Option 2 (releasing holds at one station in category
-  order) was not tried.
-
-## 1 December 2026 - Job A candidate day: the Cherthala-Vayalar rule does not remove the 63 minute wait (branch `job-a/candidate-day`)
-On the 7840HS PC. Branch = R79 + the spread dispatcher cycle (937c7671) + the rule below,
-which is **switched off** (`dispatcher().rules.unblocker = false`). Stopped here as
-instructed: no further tuning without a decision. No candidate day is offered.
-- **Rule written** (`dispatch_planner._yield_to_unblocker`): a train t about to enter a
-  single line waits when a train s stands at the far station for a road here, every road s
-  could use here is occupied, one of them by u which itself wants to cross, and the far
-  station has room for t or u but not both. Bounded by t's category hold budget; no
-  unsaved state.
-- **Replayed, not guessed.** Disturbed rehearsals refuse saved states, so
-  `tools/replay_day_window.gd` runs the delayed day as the rehearsal tool does, saves the
-  whole world at a chosen clock and replays a window from it, printing chosen trains and
-  every wait over ten minutes. From 14:40 to 17:40 with the rule on: M064 still stands
-  63.0 min at Cherthala (L057 34.5 at Vayalar, L078 28.0 at Cherthala).
-- **Why the rule never applies there.** When Cherthala road 2 frees at 15:49:33 and M009
-  (at Vayalar road 2) asks for it, M064 can use Vayalar roads 1 AND 2. M009's own departure
-  frees road 2, so M009 going first is the right move and the rule correctly stands aside.
-  The write-up's reading (the road should have gone to L057) does not hold: L057 was in its
-  booked dwell until 15:43:33 and M009 leaving also unblocks M064.
-- **What actually costs the time** (from the replay, minute by minute):
-  15:27 M064 arrives Cherthala road 1; L078 is on road 3; a third train holds road 2.
-  15:40 M009 reaches Vayalar road 2 (L057 on road 1): both Vayalar roads M064 could use are
-  now full. 15:50 M009 crosses to Cherthala road 2, freeing Vayalar road 2. At that moment
-  M064 and L078 are both under an advisory hold, "until V006 (Vande Bharat) overtakes".
-  L078's hold is released first and it takes Vayalar road 2 (16:00); then V006's route out
-  of Cherthala blocks M064 (16:10); then L057 crosses (16:20); M064 leaves at about 16:30.
-  So the extra 39 minutes over the shipped day's 24 are an overtake hold kept on the
-  higher-category train while a lower-category one beside it is let go, at a station with
-  no road for the overtaker to arrive on.
-- **Decision needed (not taken):** a rule in the hold policy, not in admission: do not hold
-  a train for an overtake at a station where the overtaker has no receiving road, or
-  release holds at one station in category order. That is a different change from the one
-  asked for, so it waits for a decision.
-- **Spreading alone** is unchanged from the earlier report: normal day 256 of 256, longest
-  wait 30.8 min; K1 +10 min 256 of 256, longest wait 63.0 min; 99th percentile step about
-  11 ms against about 19. It does not meet the 40-minute target on the delayed day.
-- **Also on this branch:** `compare_state_hash.gd --hz=N` (30 is the game's step) and
-  `prove-identical.ps1` using 1/30 s as its fine step.
+  Dispatcher share of a simulated second 15.0 -> 13.4 ms (hold policy 3.5 -> 2.6,
+  forecast bookkeeping 3.3 -> 2.5); fast-forward x23.9 -> x24.8. Against R79 the 99th
+  percentile is now about 45% shorter with no change in results; scaled the same way the
+  main PC's 17 ms becomes about 9.5 ms.
+- **Proof for the second round** (49b0e7fa): tests 1127 passed, 0 failed with the flag
+  off, on, and in verify mode with no differing answer; all six hash pairs identical, the
+  same hashes as the first round. Full days, native on, no snapshots: normal 256 of 256,
+  zero events, longest wait 39.1 min; K1 +10 min 256 of 256, zero events, longest wait
+  24.5 min; all 8,238 call times in each equal R79's `audit.json` and
+  `disturbed-audit.json` (largest difference 0 s). Wall time 65 min each beside the tests.
+- **Left in the cycle:** the per-pair tests inside `conflict` (about 1.3 ms), validating
+  the standing plans, the approach chains for the claims table, and route candidates for
+  trains asking for a road. Each is about a millisecond.
 
 ## 1 December 2026 - R79: frame rate in play, false overtake, native Phase 3
 Built on this PC from `route/lines-and-kottayam` (d3c4db47), pushed to the private backup.

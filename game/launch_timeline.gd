@@ -4,6 +4,10 @@ const Times:=preload("res://persistence/railway_times.gd")
 const Briefing:=preload("res://persistence/service_briefing.gd")
 const UI:=preload("res://game/dispatch_theme.gd")
 var directory:=Times.DIRECTORY
+var view_button: Button
+var turn_button: Button
+static var plan_view:=true
+static var turned_view:=false
 var dispatcher_mode:="classic"
 var states: Array=[]
 var world: RailWorld
@@ -98,6 +102,16 @@ func _build() -> void:
 	UI.button(tools_row,"Full route",func():if map!=null:map.focus_station(-1))
 	UI.button(tools_row,"−",func():if map!=null:map.zoom_at(1.0/1.5))
 	UI.button(tools_row,"+",func():if map!=null:map.zoom_at(1.5))
+	view_button=UI.button(tools_row,"Track diagram" if plan_view else "Map",func():
+		plan_view=not plan_view
+		if map!=null:map.set_geographic(plan_view)
+		view_button.text="Track diagram" if plan_view else "Map")
+	view_button.tooltip_text="Switch between the map on its true alignment and the straightened track diagram"
+	turn_button=UI.button(tools_row,"North up" if turned_view else "Turn",func():
+		turned_view=not turned_view
+		if map!=null:map.set_turned(turned_view)
+		turn_button.text="North up" if turned_view else "Turn")
+	turn_button.tooltip_text="Turn the map so the line runs across the screen, or back to north up"
 	var columns:=HBoxContainer.new();columns.size_flags_vertical=SIZE_EXPAND_FILL;columns.add_theme_constant_override("separation",18);body.add_child(columns)
 	var list_column:=VBoxContainer.new();list_column.custom_minimum_size.x=340;columns.add_child(list_column)
 	roster_title=UI.label(list_column,"ACTIVE PASSENGER SERVICES",14,UI.MINT)
@@ -202,7 +216,7 @@ func _show_world(value: RailWorld) -> void:
 	station_picker.clear()
 	for station in world.stations:station_picker.add_item(station.code+" · "+station.name)
 	station_index=clampi(station_index,0,world.stations.size()-1);station_picker.select(station_index)
-	map=preload("res://game/dispatch_canvas.gd").new();map.clip_contents=true;map.world=world;map_host.add_child(map)
+	map=preload("res://game/dispatch_plan_map.gd").new();map.clip_contents=true;map.world=world;map.geographic=plan_view;map.turned=turned_view;map_host.add_child(map)
 	map.train_selected.connect(_select_train);map.station_selected.connect(_station)
 	map.signal_selected.connect(func(id):
 		var signal_state: Dictionary=world.signals[id]
