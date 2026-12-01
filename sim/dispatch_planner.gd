@@ -3,6 +3,7 @@ extends RefCounted
 const Policy := preload("res://sim/priority_dispatch.gd")
 const Resources := preload("res://sim/dispatch_resources.gd")
 const Precedence := preload("res://sim/precedence.gd")
+const Frames := preload("res://sim/line_frames.gd")
 const MAX_EXIT_LOOKAHEAD := 8
 ## How far ahead (s) a higher-category opposing train is protected on a single line.
 const HIGHER_HORIZON := 900.0
@@ -177,7 +178,75 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 				break
 		if not _can_berth(claims):
 			return {reason="Expect a wait before %s: the remaining platforms are reserved for approaching services" % destination.name, blockers=blocked}
+		if w.dispatcher().rules.get("mutual_lock",false):
+			var lock:=_fills_both_ends(w,t,destination,entry.edge,entry.dir,available.size()-claims.size())
+			if not lock.is_empty():return lock
 	return {}
+
+## Job C (1 Dec 2026): two stations joined by a single line are not both filled
+## with trains waiting for each other. Entering a single line is refused when the
+## train would take the receiving station's last road while the next station on,
+## across the following single line, has no road free and holds a train waiting
+## to come the other way, and every train at the receiving station is heading on
+## towards it. Neither station could then move until a train leaves one of them
+## in the other direction (Cherthala and Vayalar, 15:36 to 15:58 on the K1 +10 min
+## day: 22 minutes for four trains). The train waits where it is instead.
+## Trains other than t inside a single line whose far end, in the sense along, is st.
+func _heading_into(w,t: Train,st: Dictionary,along: int) -> int:
+	var count:=0
+	for o: Train in w.active_trains():
+		if o==t or o.path.is_empty() or o.path[0].edge in st.platform_tracks:continue
+		for seg in o.path:
+			var section: String=w.single_line_sections.get(seg.edge,"")
+			if section.is_empty():continue
+			var sense:=_chainage_sense(w,seg.edge,seg.dir)
+			if sense==along and _exit_station(w,section,sense).get("code","")==st.code:count+=1
+			break
+	return count
+
+## +1 or -1: the way along the station order a movement on this road runs; 0 when
+## the road has no chainage extent to tell.
+static func _chainage_sense(w,edge: String,dir: int) -> int:
+	var e: Dictionary=w.graph.edges[edge]
+	var d: float=float(e.get("chainage_end",0.0))-float(e.get("chainage_start",0.0))
+	if absf(d)<1.0:return 0
+	return dir if d>0 else -dir
+
+func _fills_both_ends(w,t: Train,destination: Dictionary,edge: String,dir: int,free_after: int) -> Dictionary:
+	if free_after>0 or t.timetable==null:return {}
+	if str(t.timetable.stops[-1].block).get_slice("_P",0)==destination.code:return {}
+	# Station order runs with chainage; a road's own direction need not.
+	var along:=_chainage_sense(w,edge,dir)
+	if along==0:return {}
+	if Frames.tracks_beyond(w,destination,along)!=1:return {}
+	var beyond: Dictionary=Frames.neighbour(w,destination,along)
+	while not beyond.is_empty() and beyond.get("through_halt",false):beyond=Frames.neighbour(w,beyond,along)
+	if beyond.is_empty():return {}
+	var occ: Dictionary=w.occupancy()
+	for road: String in destination.platform_tracks:
+		var id: String=occ.get(road,"")
+		if id.is_empty() or id==t.id:continue
+		var o: Train=w.trains[id]
+		if _chainage_sense(w,o.path[0].edge,o.path[0].dir)!=along or o.service_complete or o.timetable==null:return {}
+		if str(o.timetable.stops[-1].block).get_slice("_P",0)==destination.code:return {}
+	var future=w.dispatcher().future_clearances
+	var routed:={}
+	for sig in w.routed_signals():
+		for r in sig.route:
+			if r.edge in beyond.platform_tracks:routed[r.edge]=true
+	# Trains already in the single line towards beyond will take a road there.
+	var free:=-_heading_into(w,t,beyond,along)
+	var waiting:=[]
+	for road: String in beyond.platform_tracks:
+		var id: String=occ.get(road,"")
+		if id.is_empty():
+			if not routed.has(road) and future.owner(road).is_empty():free+=1
+			continue
+		var o: Train=w.trains[id]
+		if _chainage_sense(w,o.path[0].edge,o.path[0].dir)==-along and not o.service_complete and o.timetable!=null and str(o.timetable.stops[-1].block).get_slice("_P",0)!=beyond.code:waiting.append(o)
+	if waiting.is_empty() or free>0:return {}
+	return {reason="Expect a wait before %s: %s and %s would both be full with trains waiting for each other" % [destination.name,destination.name,beyond.name],
+		blockers=waiting.map(func(o):return {train=o.id,kind="receiving_capacity",resource=destination.code})}
 
 ## Vande Bharat precedence on a single line: keep a lower-category train in its
 ## loop when a VB approaching from the other end would
