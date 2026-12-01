@@ -179,8 +179,8 @@ the build that R73-R88 saves stop loading.
   candidate day or audits yet** (`job_c_r89/` is still 23:38's). Nothing merged. The
   build number R90 has since gone to the GPU/roads build, so the layout build will be
   R91.
-- **04:17, hourly check:** no new commits on any backup branch; still waiting for the
-  round (b) candidate day. Nothing merged.
+- **04:17 and 05:18, hourly checks:** no new commits on any backup branch; still waiting
+  for the round (b) candidate day. Nothing merged.
 
 ## 1 December 2026 - R88: Job C Stage 1 installed, saves 19 times lighter, native only
 On `route/lines-and-kottayam`. **Built as R88**
