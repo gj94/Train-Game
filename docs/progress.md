@@ -32,6 +32,8 @@ unlocked the PC and said to test and carry on. **Not pushed** (R80 to R83 are). 
   percentile of the step about 7 ms with spreading on top of the second round) and a
   decision for the user, since spreading changes results and the delayed day's
   51.8 minute wait is open.
+- **09:03 check of the backup:** nothing new since 08:33; `native/phase4` (25dd1ee9) is
+  all in R84.
 - **To playtest:** the list in `docs/r84-release-notes.md`.
 
 ## 1 December 2026 - R83: Phase 4's own fix, an hour after R82. R83 is the build to play
