@@ -1,10 +1,12 @@
 extends RefCounted
 const FILE := "user://audio.cfg"
-const LAYERS := {"master":"Master","traction":"Traction","fans":"TrainFans","horn":"TrainHorn","compressor":"TrainCompressor",
-	"rolling":"RailRolling","impacts":"RailImpacts","squeal":"RailSqueal","wind":"TrainWind","passing_air":"PassingAir",
-	"body":"CoachBody","rattles":"CoachRattles","ambience":"TrainAmbience","footsteps":"TrainFootsteps","doors":"TrainDoors","brake_air":"TrainBrakeAir"}
+## The mix (the user, 2 December 2026): traction (motors and cooling fans), rolling roar,
+## rail-joint clacks, curve screech, wind, brake-release hiss and horn. Every other
+## sound layer was removed; old saved levels for them are simply ignored.
+const LAYERS := {"master":"Master","traction":"Traction","rolling":"RailRolling","impacts":"RailImpacts",
+	"squeal":"RailSqueal","wind":"TrainWind","brake_air":"TrainBrakeAir","horn":"TrainHorn"}
 # New channels inherit their former shared setting once, preserving existing mixes.
-const LEGACY := {"fans":"traction","horn":"traction","compressor":"traction","passing_air":"wind","rattles":"body","footsteps":"ambience","doors":"ambience","brake_air":"ambience"}
+const LEGACY := {"horn":"traction","brake_air":"ambience"}
 var levels: Dictionary = {}
 var muted: Dictionary = {}
 var headphones := false
@@ -60,5 +62,5 @@ func save(path: String="") -> Error:
 func preset(name: String) -> Error:
 	for key in levels:levels[key]=0.0;muted[key]=false
 	quiet=name=="quiet";headphones=name=="headphones";reference=name=="reference"
-	if quiet:levels.impacts=-3.0;levels.wind=-4.0;levels.passing_air=-4.0
+	if quiet:levels.impacts=-3.0;levels.wind=-4.0
 	apply();return save()

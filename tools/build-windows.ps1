@@ -83,8 +83,11 @@ try {
     # project drive needs room for only one copy of the build.
     $sourcePack = Join-Path ([IO.Path]::GetTempPath()) "split-source-$BuildName.pck"
     Move-Item -LiteralPath (Join-Path $buildRoot 'TrainGame.pck') -Destination $sourcePack -Force
-    & node.exe (Join-Path $PSScriptRoot 'updater/split-packs.mjs') $sourcePack $buildRoot
-    if ($LASTEXITCODE -ne 0) { throw "Stable pack partitioning failed. Original export remains at $sourcePack." }
+    # Started as its own process: in a run without a console window, `& node.exe` here
+    # failed once with SetConsoleWindowTitle before node even ran (R89, 2 December 2026).
+    $split = Start-Process -FilePath 'node.exe' -NoNewWindow -Wait -PassThru -ArgumentList @(
+        ('"{0}"' -f (Join-Path $PSScriptRoot 'updater/split-packs.mjs')), ('"{0}"' -f $sourcePack), ('"{0}"' -f $buildRoot))
+    if ($split.ExitCode -ne 0) { throw "Stable pack partitioning failed. Original export remains at $sourcePack." }
     Remove-Item -LiteralPath $sourcePack
     & $engine --headless --path $projectRoot --script res://tools/write_export_notices.gd -- "res://export/$BuildName/ENGINE-LICENSES.txt"
     if ($LASTEXITCODE -ne 0) { throw 'Writing engine notices failed.' }
@@ -140,7 +143,7 @@ try {
     Add-Content -LiteralPath (Join-Path $buildRoot 'MAP-DATA-LICENSE.md') -Value ("`n---`n`n" + [IO.File]::ReadAllText((Join-Path $projectRoot 'data/routes/kerala_north/README.md'))) -Encoding utf8
     Copy-Item -LiteralPath (Join-Path $projectRoot 'art/scenery/coastal-fidelity') -Destination (Join-Path $buildRoot 'guides') -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $projectRoot 'art/scenery/kerala-variety') -Destination (Join-Path $buildRoot 'guides') -Recurse -Force
-    foreach ($guide in @('kerala-coast.md', 'kottayam-line.md', 'kozhikode-line.md', 'passenger-stock.md', 'dispatcher-map.md', 'line-ahead-card.md', 'station-audit-2026-12-01.md', 'station-fixes-2026-12-01.md', 'r88-release-notes.md', 'r87-release-notes.md', 'r86-release-notes.md', 'r85-release-notes.md', 'r84-release-notes.md', 'r83-release-notes.md', 'r82-release-notes.md', 'r81-release-notes.md', 'r80-release-notes.md', 'r79-release-notes.md', 'r78-release-notes.md', 'r77-release-notes.md', 'r76-release-notes.md', 'r75-release-notes.md', 'r74-release-notes.md', 'r73-release-notes.md', 'benchmark-2026-11-30.md', 'kerala-station-audit.md', 'kerala-station-browser-audit.md', 'dispatcher-overhaul.md', 'ride-dynamics.md', 'rakes.md', 'coach-detail.md', 'walking.md', 'controllers.md', 'dispatching.md', 'timetables.md', 'services.md', 'lhb.md', 'wap7.md', 'wap7-detail.md', 'stations.md', 'visual-fidelity.md', 'imported-fleet.md', 'track.md', 'body-v2-audio.md', 'enhanced-audio.md')) {
+    foreach ($guide in @('kerala-coast.md', 'kottayam-line.md', 'kozhikode-line.md', 'passenger-stock.md', 'dispatcher-map.md', 'line-ahead-card.md', 'coach-doors.md', 'station-audit-2026-12-01.md', 'station-fixes-2026-12-01.md', 'r90-release-notes.md', 'r89-release-notes.md', 'r88-release-notes.md', 'r87-release-notes.md', 'r86-release-notes.md', 'r85-release-notes.md', 'r84-release-notes.md', 'r83-release-notes.md', 'r82-release-notes.md', 'r81-release-notes.md', 'r80-release-notes.md', 'r79-release-notes.md', 'r78-release-notes.md', 'r77-release-notes.md', 'r76-release-notes.md', 'r75-release-notes.md', 'r74-release-notes.md', 'r73-release-notes.md', 'benchmark-2026-11-30.md', 'kerala-station-audit.md', 'kerala-station-browser-audit.md', 'dispatcher-overhaul.md', 'ride-dynamics.md', 'rakes.md', 'coach-detail.md', 'walking.md', 'controllers.md', 'dispatching.md', 'timetables.md', 'services.md', 'lhb.md', 'wap7.md', 'wap7-detail.md', 'stations.md', 'visual-fidelity.md', 'imported-fleet.md', 'track.md', 'body-v2-audio.md', 'enhanced-audio.md')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot "docs/$guide") -Destination (Join-Path $buildRoot "guides/$guide")
     }
     $gitRoot = $projectRoot.Replace("\", "/")

@@ -49,13 +49,8 @@ static func update(w) -> void:
 			t.status = "Service complete · in depot storage"
 			w.depot_reservations.erase(t.path[0].edge)
 	scheduled.sort_custom(func(a,b): return a.timetable.departure < b.timetable.departure if a.timetable.departure != b.timetable.departure else a.id.naturalnocasecmp_to(b.id) < 0)
-	var DepotStarts := preload("res://sim/depot_starts.gd")
-	var horizon: float=DepotStarts.SINGLE_LINE_EARLY_LEAD if DepotStarts.enabled(w) else PREPARATION
 	for t: Train in scheduled:
-		if w.clock_seconds() < t.timetable.departure - horizon: break
-		# From a depot when it can (Job C Stage 2); else on its platform, as before.
-		if DepotStarts.try_start(w,t): continue
-		if w.clock_seconds() < t.timetable.departure - PREPARATION: continue
+		if w.clock_seconds() < t.timetable.departure - PREPARATION: break
 		if not can_enter(w,t):
 			t.status = "Awaiting a clear origin berth · " + t.path[0].edge
 			continue

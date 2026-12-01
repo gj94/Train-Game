@@ -20,7 +20,7 @@ func test_without_the_continuation_the_railway_is_the_two_line_map():
 	var w := Kerala.build(true)
 	Kerala.north_line = true
 	if w.stations[0].code != "ERS": return "Ernakulam should be the north end"
-	if Snapshot.signature(w) != "cbf0aad14d7bbf41119e45bcf1539e946e59ff54dc12fae6aead7313c5a392a4": return "Two-line railway differs from R71/R72 as changed in R89 (depot exit signals, Dhanuvachapuram's loop an island, Tiruvalla's building face)"
+	if Snapshot.signature(w) != "cf1272d898c07892cdb26b57f3553265bef2783ce2324a8202104ed5c848417d": return "Two-line railway differs from R71/R72"
 	return true
 
 func test_stations_run_from_kozhikode_to_ernakulam_on_the_coast_axis():
@@ -42,9 +42,7 @@ func test_stations_run_from_kozhikode_to_ernakulam_on_the_coast_axis():
 
 func test_register_platform_counts_are_built():
 	var w := world()
-	# Thrissur, Vallathol Nagar and Kozhikode: the register's four platforms plus a second face
-	# on road 4 towards the station building (Job C Stage 2, docs/station-fixes-2026-12-01.md).
-	var expected := {ERN=2, AWY=3, AFK=3, CKI=3, TCR=5, MGK=3, VTK=5, SRR=7, TIR=3, TA=3, KUL=2, CLT=5}
+	var expected := {ERN=2, AWY=3, AFK=3, CKI=3, TCR=4, MGK=3, VTK=4, SRR=7, TIR=3, TA=3, KUL=2, CLT=4}
 	for code: String in expected:
 		var st := _station(w, code)
 		var faces: int = preload("res://sim/platform_faces.gd").entries(st).size()

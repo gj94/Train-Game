@@ -84,6 +84,7 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	# Development: `-- --ui-tour=<file>` walks the screens and saves pictures (not in the package).
 	if ResourceLoader.exists("res://tools/ui_tour.gd"):load("res://tools/ui_tour.gd").start(get_tree())
+	if ResourceLoader.exists("res://tools/listening_tour.gd"):load("res://tools/listening_tour.gd").start(get_tree())
 	if _bypass():
 		get_tree().change_scene_to_file.call_deferred("res://game/main.tscn");return
 	if "--script" not in OS.get_cmdline_args():display.restore()

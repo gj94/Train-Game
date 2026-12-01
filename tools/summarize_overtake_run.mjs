@@ -4,7 +4,7 @@
 import {readFile,writeFile} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createInterface} from 'node:readline';
-import {TrafficEncounters,locationAt,inService} from './lib/traffic-encounters.mjs';
+import {TrafficEncounters,locationAt} from './lib/traffic-encounters.mjs';
 const [folder,planPath]=process.argv.slice(2).filter(a=>!a.startsWith('--'));
 const out=process.argv.find(a=>a.startsWith('--json='))?.slice(7);
 const report=JSON.parse(await readFile(folder+'/audit.json','utf8')),audit=report.audit;
@@ -12,7 +12,7 @@ const detector=new TrafficEncounters();
 for await(const line of createInterface({input:createReadStream(folder+'/traffic.jsonl'),crlfDelay:Infinity})){
   if(line)detector.sample(JSON.parse(line));
 }
-const events=inService(detector.events,report.services).map(e=>({...e,...locationAt(e.chainage_m,audit.stations??report.stations)}));
+const events=detector.events.map(e=>({...e,...locationAt(e.chainage_m,audit.stations??report.stations)}));
 const passes=events.filter(e=>e.kind==='overtake').map(e=>({passer:e.overtaker,passed:e.a===e.overtaker?e.b:e.a,place:e.station||e.location,time:e.time}));
 const count=(rows,key)=>Object.entries(rows.reduce((m,r)=>(m[r[key]]=(m[r[key]]??0)+1,m),{})).sort((a,b)=>b[1]-a[1]);
 const hm=s=>{const m=Math.floor(s/60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};

@@ -75,6 +75,14 @@ static func draw(c,feature: Dictionary) -> void:
 			var right:=_miter(points,i)*width*.5
 			var corners: Array[Vector3]=[p-left,q-right,q+right,p+left]
 			var drape: bool=not bridge and not profiled[i-1] and not profiled[i]
+			# A ground-following road never runs down a cliff. Where an earthwork leaves
+			# a sheer face (a cutting's side, an underpass cut) the ribbon used to follow
+			# it straight down; it ends at the edge instead (2 December 2026).
+			if drape and absf(ground[i]-ground[i-1])>length*MAX_DRAPE_GRADE:continue
+			# Nor lies sideways on a bank: where the ground across its width is steeper
+			# than this, an earthwork (a cutting's side, mostly) has taken the road's
+			# ground, and the ribbon draped over it read as a road climbing the slope.
+			if drape and (_cross_slope(c,p,_miter(points,i-1)*width*.5)>MAX_CROSS_SLOPE or _cross_slope(c,q,_miter(points,i)*width*.5)>MAX_CROSS_SLOPE):continue
 			# Fade the cross-slope into an engineered approach over its last ground
 			# segment, so the terrain-following edge meets the planar deck exactly.
 			var conform:=Vector2(0 if profiled[maxi(0,i-2)] else 1,0 if profiled[mini(profiled.size()-1,i+1)] else 1)
@@ -108,6 +116,11 @@ static func draw(c,feature: Dictionary) -> void:
 					cursor=stop
 	if c.get("road_supports")!=null:c.road_supports.flush(c)
 
+const MAX_DRAPE_GRADE:=.45  # rise over run beyond which a ground-following road stops
+const MAX_CROSS_SLOPE:=.35  # fall across its width beyond which it is not drawn there
+static func _cross_slope(c,p: Vector3,half: Vector3) -> float:
+	var a:=p-half;var b:=p+half
+	return absf(c._ground(a.x,a.z)-c._ground(b.x,b.z))/maxf(.5,half.length()*2.0)
 const CUT_BRIDGE_DEPTH:=5.5 # shallower cuts keep a level crossing
 const OHE_CLEARANCE:=6.5
 const APPROACH:=25.0

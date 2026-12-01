@@ -14,8 +14,8 @@ extends RefCounted
 ##   "primary" face), no rear wall or fence in between.
 ## - Guard: that road lies closer than the face's rear edge plus 2.02 m. The face
 ##   then stops 2.02 m short of that road's centre, so no platform slab is ever
-##   drawn over a neighbouring track (Shoranur P5/P7, and Vaikom Road, Mulanthuruthi
-##   and Divine Nagar, whose data has the same fault).
+##   drawn over a neighbouring track (Shoranur P5/P7, and Varkala Sivagiri, Murukkampuzha
+##   and Dhanuvachapuram, whose data has the same fault).
 ##
 ## `platform_width` of each returned face is the DRAWN width; the data's own is
 ## kept as `nominal_width`. The data itself is never changed.

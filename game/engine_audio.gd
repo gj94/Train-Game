@@ -20,7 +20,6 @@ var _horn_seen := 0
 var _horn_blocked_through := 0
 var _horn_end := -1.0
 var _clock := 0.0
-var _compressor: AudioStreamPlayer3D
 var _is_vb := false
 
 static func parameters(speed: float,handle: float,max_speed: float,emergency: bool=false) -> Dictionary:
@@ -55,7 +54,7 @@ func setup(owner,train_view,track_sound) -> void:
 	_is_vb=str(view.formation[0].model).begins_with("vb_")
 	acoustic_bus=Layers.filtered_bus(self,"traction",BUS)
 	channel_buses[BUS]=acoustic_bus
-	for destination in ["TrainFans","TrainHorn","TrainCompressor"]:
+	for destination in ["TrainHorn"]:
 		channel_buses[destination]=Layers.filtered_bus(self,destination,destination)
 	_make_loops()
 	if AudioServer.get_bus_index(BUS)<0:
@@ -68,13 +67,13 @@ func setup(owner,train_view,track_sound) -> void:
 		if model not in ["vb_mc","vb_mc2","ir_emu_dmc","ir_memu_dmc","ir_demu_dpc"] and model not in preload("res://sim/stock/ported_stock.gd").LOCOMOTIVES: continue
 		var players: Array[AudioStreamPlayer3D]=[]
 		for layer in 3:
-			var player:=_player(Layers.wave("fan-vb" if _is_vb else "fan-wap",true) if layer==0 else _loops[layer],view.cars[car],"TrainFans" if layer==0 else BUS)
+			var player:=_player(Layers.wave("fan-vb" if _is_vb else "fan-wap",true) if layer==0 else _loops[layer],view.cars[car],BUS)
 			player.position=Vector3(0,1.0,0)
 			player.volume_db=-80;player.play(float(car%5)*.17)
 			players.append(player)
 		sources.append({car=car,players=players})
-	_compressor=_player(Layers.wave("compressor",true),view.cars[0],"TrainCompressor")
-	_compressor.position=Vector3(0,.7,-4);_compressor.volume_db=-80;_compressor.play()
+	# The cooling fans play on the traction bus: the Traction slider sets both. The
+	# periodic air compressor was removed on 2 December 2026 (the user's seven-sound mix).
 	horn_player=_player(load("res://assets/sounds/horn_1.ogg"),view.cars[0],"TrainHorn")
 	horn_player.unit_size=30;horn_player.volume_db=-10
 
@@ -127,11 +126,6 @@ func _process(delta: float) -> void:
 	# A manual button horn uses _horn_end=-1 and is never stopped here.
 	if _horn_end>=0 and (not train.automatic or _clock>=_horn_end):
 		horn_player.stop();_horn_end=-1.0
-	_compressor.stream_paused=paused
-	var cycle:=fposmod(_clock+posmod(hash(train.id),71),71)
-	var compressor_gain:=smoothstep(0,1,cycle)*(1-smoothstep(7,9,cycle))*.32*cabin_gain
-	_compressor.volume_db=linear_to_db(maxf(.0001,compressor_gain if not game.audio_options.reference else 0))
-	_compressor.pitch_scale=shift
 	for source in sources:
 		for layer in 3:
 			var player: AudioStreamPlayer3D=source.players[layer]
@@ -148,6 +142,6 @@ func _exit_tree() -> void:
 	for source in sources:
 		for player in source.players:
 			if is_instance_valid(player):player.stop();player.queue_free()
-	for player in [horn_player,_compressor]:
+	for player in [horn_player]:
 		if is_instance_valid(player):player.stop();player.queue_free()
 	for channel in channel_buses.values():Layers.remove_bus(channel)
