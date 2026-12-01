@@ -128,6 +128,8 @@ func run() -> void:
 			for id in pending.keys():
 				var t: Train=w.trains[id]
 				if t.lifecycle!="active":continue
+				# A rake still coming out of its depot is saved once at its platform.
+				if t.depot.get("phase","")=="positioning":continue
 				if t.speed>.01 or not t.timetable.at_stop or t.timetable.index!=0:printerr("Missed origin "+id);quit(1);return
 				var row:=preload("res://persistence/service_briefing.gd").describe(w,t)
 				var formation:=preload("res://sim/stock/ported_stock.gd").formation(t.stock_kind.trim_prefix("ported:"),t.rake_profile)
@@ -151,6 +153,7 @@ func run() -> void:
 		if held:w.trains[delay_service].controller=-1
 		trial.step()
 		observe_station_waits(w,delay_service if held else "")
+		observe_starts_and_shunts(w)
 		peak=maxi(peak,w.active_trains().size())
 		for t: Train in w.active_trains():
 			var m: Dictionary=metrics[t.id]
@@ -196,6 +199,7 @@ func run() -> void:
 		dispatcher="predictive" if predictive else "classic",
 		delay=delay,delay_service=delay_service,delay_at=delay_at,
 		wait_quality=wait_quality,station_wait_quality=station_quality,maximum_station_wait=longest_station,over_ten_minute_calls=over_budget}
+	audit.starts=summarize_starts(w)
 	json_file(output+"/audit.json",{audit=audit,services=metrics,stations=stations,history=w.dispatch_history,station_waits=call_waits.values(),signal_waits=signal_waits.values(),sources=sources})
 	if snapshots:
 		catalogue.services.sort_custom(func(a,b):return a.departure<b.departure if a.departure!=b.departure else a.id<b.id)
@@ -243,6 +247,52 @@ func observe_station_waits(w: RailWorld, held_id: String) -> void:
 		var reason: String=w.dispatcher().states.get(t.id,{}).get("reason",t.status)
 		row.seconds+=2
 		row.reasons[reason]=row.reasons.get(reason,0.0)+2
+
+## Job C Stage 2. Where each service first appears (a depot road or a platform),
+## when its rake came out of the depot and reached its platform, and how long
+## each passenger train waited with an empty move among its blockers. Kept in
+## `metrics`, so a resumed run carries them on.
+func observe_starts_and_shunts(w: RailWorld) -> void:
+	for t: Train in w.active_trains():
+		var m: Dictionary=metrics[t.id]
+		var phase: String=t.depot.get("phase","")
+		if not m.has("first_road"):
+			m.first_road=t.path[0].edge;m.first_clock=w.clock_seconds()
+			if phase=="positioning":m.depot_start={road=t.depot.road,booked=t.depot.booked,platform=t.timetable.stops[0].block,spawned=w.clock_seconds()}
+		if m.has("depot_start") and not m.depot_start.has("arrived") and phase!="positioning":m.depot_start.arrived=w.clock_seconds()
+		if t.service_complete or phase=="positioning" or t.speed>=.1 or t.timetable==null:continue
+		if t.timetable.at_stop and w.clock_seconds()<=t.timetable.release_time()+2:continue
+		for b: Dictionary in w.dispatcher().states.get(t.id,{}).get("blockers",[]):
+			var other: Train=w.trains.get(b.get("train",""))
+			if other==null or other==t or other.depot.get("phase","") not in ["positioning","working"]:continue
+			if not m.has("shunt_waits"):m.shunt_waits={}
+			m.shunt_waits[other.id]=float(m.shunt_waits.get(other.id,0.0))+2
+			break
+
+func summarize_starts(w: RailWorld) -> Dictionary:
+	const DepotStarts := preload("res://sim/depot_starts.gd")
+	var result:={depot=0,platform=0,portal=0,platform_at_depot_stations=[],by_station={},spawn_lead_minutes=[],ready_before_minutes=[],late_departures=[],shunt_waits=[]}
+	for id: String in metrics:
+		var m: Dictionary=metrics[id]
+		var road: String=m.get("first_road","")
+		if road.is_empty():continue
+		var code: String=road.get_slice("_",0)
+		if not result.by_station.has(code):result.by_station[code]={depot=0,platform=0,portal=0}
+		if m.has("depot_start"):
+			result.depot+=1;result.by_station[code].depot+=1
+			result.spawn_lead_minutes.append(snappedf((float(m.departure)-float(m.depot_start.spawned))/60,.1))
+			if m.depot_start.has("arrived"):result.ready_before_minutes.append(snappedf((float(m.departure)-float(m.depot_start.arrived))/60,.1))
+			var left=w.trains[id].timetable.actual_departures[0] if w.trains[id].completed_timetable==null else w.trains[id].completed_timetable.actual_departures[0]
+			if float(left)>float(m.departure)+30:result.late_departures.append({id=id,minutes=snappedf((float(left)-float(m.departure))/60,.1)})
+		elif "_PORTAL_" in road:
+			result.portal+=1;result.by_station[code].portal+=1
+		else:
+			result.platform+=1;result.by_station[code].platform+=1
+			if not DepotStarts.exits(w,code,1).is_empty() or not DepotStarts.exits(w,code,-1).is_empty():result.platform_at_depot_stations.append({id=id,road=road})
+		for other: String in m.get("shunt_waits",{}):
+			result.shunt_waits.append({id=id,priority=m.priority,shunt=other,minutes=snappedf(float(m.shunt_waits[other])/60,.1)})
+	result.shunt_waits.sort_custom(func(a,b):return a.minutes>b.minutes)
+	return result
 
 func stall_seconds(t: Train) -> float:
 	if not lively:return 2700.0
