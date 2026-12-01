@@ -1,3 +1,34 @@
+## 1 December 2026 - Station audit (four agents), and the tunnel floor that glowed
+After R86, on `route/lines-and-kottayam`. **Not built, not pushed.**
+- **Station audit.** The user asked for the principal stations to be inspected for
+  clipping, misplaced assets, roads over stations and bridges that end abruptly, with a
+  few Opus subagents in parallel. Four agents, twelve stations, inspection only:
+  `docs/station-audit-2026-12-01.md` has the six causes behind most of the faults, what
+  is clean, what nobody looked at, and the four reports in full. Ten pictures in
+  `art/ui/station-audit`; everything else in `.local/station-audit` (622 MB). Nothing
+  was fixed; which of the six causes to tackle first is the user's call.
+- **Tunnel floors glowed in the evening** (reported by the user: roof dark, floor lit as
+  if by the sun). Proved in Thannivila tunnel with one light source removed at a time:
+  it was direct sunlight, not sky light or bounce light, and only with a low sun (dark
+  at noon, lit at 17:45 exactly as with sun shadows switched off). Cause: the sun's
+  shadow "pancake" (engine default 20), which flattens casters lying between the light
+  and each shadow split and so let a low sun through the hill and the lining. Fixed in
+  `game/world_view.gd` (`directional_shadow_pancake_size = 0`). Before and after in
+  `art/ui/tunnel-light`. Outdoors at two stations (Kayamkulam, Thiruvananthapuram
+  Central; 07:12, 12:00, 17:45; three views each) the change is within noise at noon and
+  from above, and 1 to 3% of pixels at eye level with a low sun, where track beds lose
+  or gain a shadow; no acne or detached shadows seen. **Still there:** a faint blue
+  moonlit floor after sunset, because the moon casts no shadows by design; giving it
+  shadows costs shadow resolution at dusk and is not done.
+- **The quit freeze is real.** Two more picture runs from source stopped responding
+  when their script called quit, as one did in the morning (three in about forty runs
+  today, three different scripts). Cause unknown; never seen in a packaged build. My own
+  diagnostic scripts now end the process directly.
+- **To playtest after the next build:** ride through any tunnel south of
+  Thiruvananthapuram between 17:00 and 18:15 (the floor should be dark, with daylight
+  only near the mouths), and look at shadows in the open at sunrise and sunset for
+  anything that looks detached or striped.
+
 ## 1 December 2026 - R86: the line ahead, the driver's card redrawn
 On `route/lines-and-kottayam`, after R85. **Built as R86** at the user's word ("build it,
 then push as well"): `D:/Games/TrainGame-Kerala-Coast-R86-Windows`, source 01bec589;
