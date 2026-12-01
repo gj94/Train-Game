@@ -60,16 +60,11 @@ static func defaults(layout: String = "southern_corridor", busy: bool = false) -
 			stops.append({name=stop.name,block=stop.block,direction=stop.direction,
 				minutes_from_origin=stop.minutes_from_origin,dwell_minutes=stop.dwell_minutes})
 			stops[-1].position_m=stop.s
-		# A service already coming out of its depot is written as booked.
-		var booked_priority: int=train.dispatch_priority
-		if train.depot.get("phase","")=="positioning":
-			stops[0].block=train.depot.booked;stops[0].position_m=train.depot.booked_s
-			booked_priority=int(train.depot.priority)
 		services.append({id=train.id,name=train.service_name,scheduled_entry=busy or train.lifecycle=="scheduled",
 			stock=train.stock_kind.trim_prefix("ported:"),
 			rake=train.rake_profile,
 			speed_limit_kmh=train.max_speed*3.6,
-			priority=booked_priority,
+			priority=train.dispatch_priority,
 			departure=Clock.format_time(schedule.departure),day=Clock.day(schedule.departure),stops=stops})
 	return {format="train-game-services",version=1,layout=layout,
 		layout_signature=signature(world),name="My Kerala Coast services" if layout=="kerala_coast" else "My Southern services",

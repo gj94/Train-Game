@@ -372,43 +372,6 @@ static func refresh_notices(w: RailWorld) -> void:
 ## station: used when this side is full or blocked, never as a first choice.
 const OTHER_SIDE_COST := 60.0
 
-## Rule `depot_starts`, at a station with a depot: a service ending there, or an
-## empty rake coming out of the depot to start one, takes the highest-numbered
-## passenger platform it can have now, one that holds it and is not the platform
-## another rake out of a depot is running to. A terminating train's platform must
-## leave its outgoing running line free for the move to the depot; a starting
-## rake's must reach its next call, and on a double line a road on its own line's
-## side comes first. {} keeps the booked road.
-static func _highest_platform(w: RailWorld,t: Train,options: Array,stop: Dictionary,st: Dictionary,signal_id: String,starting: bool) -> Dictionary:
-	const DepotStarts := preload("res://sim/depot_starts.gd")
-	const Berth := preload("res://sim/berth_clearance.gd")
-	if not DepotStarts.enabled(w) or not DepotStarts.depot_station(w,st.code):return {}
-	var targeted:={}
-	for other: Train in w.active_trains():
-		if other!=t and DepotStarts.positioning(other):targeted[other.timetable.stops[0].block]=true
-	var own_lane: String="D" if t.path[0].dir==1 else "U"
-	var double: bool=starting and preload("res://sim/line_frames.gd").tracks_beyond(w,st,stop.direction)>=2
-	var ranked:=[]
-	for option in options:
-		var last: Dictionary=option.edges[-1]
-		if last.edge not in st.platform_tracks or targeted.has(last.edge):continue
-		if st.platform_details[last.edge].get("platform_width",0)<=0:continue
-		if not starting and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w,st,last.edge,last.dir):continue
-		var own: bool=not double or str(st.platform_details[last.edge].get("lane",own_lane))==("D" if stop.direction==1 else "U")
-		ranked.append({option=option,last=last,rank=(1000 if own else 0)+int(last.edge.get_slice("_P",1))})
-	ranked.sort_custom(func(a,b):return a.rank>b.rank)
-	for entry in ranked:
-		var last: Dictionary=entry.last
-		if w.route_reason(signal_id,entry.option.destination)!="":continue
-		var goal:=stop.duplicate()
-		goal.block=last.edge;goal.s=Berth.marker(w,t,last.edge,last.dir)
-		if not Berth.fits(w,t,last.edge,goal.s,last.dir):continue
-		if starting:
-			var following: Dictionary=t.timetable.stops[1]
-			if is_inf(w._stop_distance(last.edge,last.dir,w.graph.entry_s(last.edge,last.dir),following,[])):continue
-		return {option=entry.option,stop=goal,hold={}}
-	return {}
-
 static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionary,signal_id: String="") -> Dictionary:
 	if not w.scenery.get("geographic",false) or options.is_empty():return {}
 	# Advance preparation can be several automatic signals beyond next_signal.
@@ -418,11 +381,8 @@ static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionar
 	var st:=station(w,options[0].edges[-1].edge)
 	if st.is_empty() or st.through_halt:return {}
 	var stopping: bool=station(w,stop.block).get("code","")==st.code
-	# An empty rake out of a depot: the highest-numbered platform it can have
-	# when its route is set (not necessarily the one in view when it came out).
-	if t.depot.get("phase","")=="positioning":return _highest_platform(w,t,options,stop,st,signal_id,true) if stopping else {}
 	# Finished services keep their allocated terminal road clear of the main.
-	if stopping and t.timetable.index>=t.timetable.stops.size()-1:return _highest_platform(w,t,options,stop,st,signal_id,false)
+	if stopping and t.timetable.index>=t.timetable.stops.size()-1:return {}
 	var decision:=conflict(w,t,st)
 	var keep_main: bool=stopping and decision.is_empty() and through_due(w,t,st,stop)
 	var forecast_road: String=w.dispatcher().predictive.road(w,t,st.code) if w.dispatcher().predictive.enabled else ""
