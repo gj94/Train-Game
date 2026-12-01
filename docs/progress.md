@@ -1,3 +1,34 @@
+## 2 December 2026, overnight - R90: GPU time, frame spikes, shimmer; roads near the line
+On `route/lines-and-kottayam`. The user, going to bed: improve GPU performance without
+sacrificing visual fidelity too much, reduce shimmering, steadier frame times; then the
+world near the tracks (things hanging in the air at stations, roads climbing for no
+reason); a build by 10:00.
+- **Measured first** (4K, the user's settings, from source): `--benchmark-passes` gives
+  the renderer's per-pass GPU times and the slowest frames by pass; `--benchmark-frames`
+  saves lock-step frames for a flicker measure; one-run overrides for experiments
+  (`docs/performance.md` has the method and every figure).
+- **Frame spikes:** SDFGI re-voxelised every tree and palm (all LOD levels at once) when a
+  cascade scrolled behind the cab, 8-13 ms single frames. Vegetation, small things,
+  track parts and wires no longer feed SDFGI (`game/gi_participation.gd`); trains,
+  buildings, ground and the trees' shadow proxies still do. Two dead ends on the way,
+  both reverted: leaving trains out, and 0.5 m SDFGI cells, each lit cab interiors up.
+- **AA:** under TAA, 8× MSAA was no steadier than 2× and cost 5 ms. High/Balanced/
+  Performance use 2×, Epic 8×; saved 4×/8× move to 2× once (graphics.cfg revision 2,
+  a notice in the graphics menu). FSR 2 tried (6-11 ms cheaper, 2-3× the shimmer) and
+  offered as an option only. A benchmark no longer rewrites the player's preferences
+  (an experiment run had rewritten the user's graphics.cfg; restored byte for byte).
+- **Result, cab at 4K:** GPU 22.6 -> 17.0 ms median, 33.0 -> 20.3 p99; frame 23.3 -> 17.5
+  ms (57 fps), p99 35.2 -> 22.7; shimmer equal far off, 5% less on the track bed; a paused
+  frame identical within 0.55/255. At the user's slot-5 save the frame is now held by
+  the main thread (18.8 ms against 16.7 GPU), about 4.6 ms of it the track-sound scripts:
+  the next thing to look at for frame rate.
+- **Roads:** 34 stations not in the 1 December audit swept (aerial, driver's eye,
+  platform; `tools/capture_station_sweep.gd`) plus a headless floating-object audit
+  (`tools/audit_floating.gd`): nothing found standing in the air. Roads draped sideways
+  over a cutting's bank (Wadakkanchery) or down a face are no longer drawn; raised side
+  roads ramp at 1 in 10 at most (road pieces steeper than that 531 -> 97).
+- **To playtest:** `docs/r90-release-notes.md`.
+
 ## 2 December 2026, morning - seven sounds only; R89 built from this
 On `route/lines-and-kottayam`. The user stopped the R89 build after hearing ringing slack
 clanks at a stop: "Keep only the hiss on brake release. Nothing else", the mix to be

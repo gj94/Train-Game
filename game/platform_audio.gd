@@ -401,7 +401,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	_prepare_receiver()
 	# A train that has not moved since the last frame is where it was: its axles
 	# need no locating again (a standing 22-coach train has 94 of them).
-	var profiling: bool=game!=null and game.profiling
+	var profiling: bool=game!=null and game.get("profiling")==true
 	var mark:=Time.get_ticks_usec()
 	var positions: Array = _standing_positions
 	if v>.001 or positions.size()!=_sched.axles.size() or train.odometer!=_standing_odometer or signature_now()!=_standing_signature:
