@@ -1,5 +1,163 @@
 # Enhanced platform acoustics and passenger views
 
+## The seven-sound mix — 2 December 2026
+
+The user: "Keep only the hiss on brake release. Nothing else. So the sound mix is Traction,
+Screech due to curves, Wind noise, Clacks, Brake hiss", then kept Rolling roar and Horn too.
+The mixer (`audio_menu.gd`, Home's `home_preferences.gd`) is one page: master, then
+traction, rolling, clacks (`impacts`), curve screech (`squeal`), wind, brake hiss
+(`brake_air`), horn; `audio_preferences.LAYERS` holds exactly these, old saved levels for
+other layers are ignored. Clacks keep the second-axle balance and the [ / ] track boost.
+- **Gone:** `passing_audio.gd` (bow pulse, wake, rail singing; with its test and check),
+  other trains' air in `train_air_audio.gd` (own train only now), the coach floor thumps
+  (`platform_audio.gd`, the CoachBody bus), the compressor (`engine_audio.gd`), the
+  ventilation hum and footstep/door/clearance cues (`interior_audio.gd` keeps the
+  brake-release cue and the gangway draught; `play()` ignores other names), and in
+  `stopping_audio.gd` the slack clanks, brake-apply air and brake grind. The BBC clank and
+  grind WAVs under `assets/sounds/stopping/` stay on disk, unused.
+- The loco cooling fans now play on the Traction bus, so the Traction slider sets both.
+
+## Aboard: the clack's own voice; coach rattles removed — 2 December 2026
+
+The user: onboard sound should also be updated, "accounting for closure, wind etc.",
+and the random sounds removed fully.
+- **Coach rattles removed:** the synthesized latch/panel resonances (`coach_rattle_audio.gd`,
+  eight WAVs under `assets/sounds/coach_rattle/`, the check tool) rang like a plucked string
+  (one dominant low partial; one-note score 0.69-0.88 against a pure tone's 1). The gangway's
+  footplate clatter, which played the same sounds, is gone too; its draught stays.
+  `sim/coach_rattle.gd` (and its test) stays until the day is next re-made: every `sim/`
+  file is a fingerprinted input of the shipped day and removing one needs a replay. The
+  mixer's "rattles" channel now carries only the coupler slack clank when braking.
+- **The clack's own voice aboard:** the short treble tail (`clack_tail.gd`) and the
+  locomotive's heavier voice now apply wherever the listener is (`_source_voice`); the
+  coach's closure, open windows and wind are applied on top as before. The clack EQ
+  applies aboard without its treble lift above 3 kHz (`IMPACT_EQ_ABOARD`): that lift is the
+  crack heard 2 m from the rail, and the closure filter is too gentle to take it out (with
+  it a sealed AC coach's clacks rose 6 dB). The rolling EQ stays outside only.
+- Measured aboard an ICF express at 90 km/h (`capture_game.gd --onboard=<car> [--window]`):
+  sleeper aisle clacks 12.2 -> 15.6 dB over the rolling, AC 3-tier 11.1 -> 13.0; the AC coach
+  now 4.5 dB quieter in clacks than the sleeper (before: equal) and 13 dB darker at 8 kHz;
+  treble 45 ms after a clack -12 dB (was -7) in both.
+
+## Heard from outside: matched to a recorded pass-by — 1 December 2026
+
+The user supplied a phone recording of a WAP-4 and ICF coaches passing a rail joint at
+90 km/h, about 2 m away (`Sounds/`, with a measured spec; kept local, not shipped), and
+asked for the same sound profile and loudness from a platform. The game's track sound
+was recorded for the same situation (an ICF express at 90 km/h, listener 1.9 m from the
+near rail's joint) and measured the same way, by third-octave band:
+`tools/audio-comparison/pass-by/` (`capture_game.gd` records the master,
+impacts-only and rolling-only buses through the game's own bus setup; `compare2.py`,
+`rhythm.py`, `abtest.py`). **Record in lockstep:** `--audio-driver Dummy --fixed-fps 120
+--write-movie <dir>/f.png --resolution 64x64` in a window. Free-running headless captures
+put clacks tens of milliseconds off and misled the first round (a side-by-side sent to
+the user had a wrong rhythm). Python with numpy: the Codex runtime's; the clip was
+decoded with Blender's bundled ffmpeg (`aud` module).
+
+| | Recording | Before | Now |
+|---|---|---|---|
+| Rhythm (3-3, 2-2 per coach) | | right | right, every axle within 5 ms |
+| Clack over rolling, per third octave | 0 to +14 dB | 2-9 dB short above 2 kHz | within 3 dB |
+| Clack spectrum (vs 1 kHz), 125 Hz-12.5 kHz | | up to 17.5 dB off | within 3.4 dB |
+| Rolling spectrum, 125 Hz-12.5 kHz | | up to 15.5 dB off | within 3.6 dB |
+| Clack's 10 dB fall | 34 ms | 7 ms | 26.5 ms |
+| Clack peak over rolling | 12.8 dB | 13.1 dB | 19.7 dB (the phone's limiter likely flattened the real peaks; every energy figure matches) |
+
+`game/outside_track_voice.gd`: while the listener is outside (and `revised`), an EQ21 on
+each of the shared RailImpacts and RailRolling buses. Nothing else: the approved impact
+bank, rolling loops, kernels, timing and every onboard perspective are unchanged.
+Tried and dropped: letting clacks carry along the rail (4.5 dB a doubling), +3/+5 dB
+outside impacts with -3 dB rolling, a compressor and a reverb ring. In the recording
+only the nearest joint is clearly heard; together these turned a passing train's
+rhythm into constant chatter.
+
+**Locomotive clacks** (the user: "the loco clacks should be different from the coach
+clack, as the recording shows"). In the recording, against the coaches' clacks, the
+loco's are +4 dB at 125 Hz and 2-4 dB lower from 500 Hz up, 1.7 dB less energy: a
+heavier, darker thud. The game played the same bank louder for the heavier axles, so
+its loco clacks were about 2 dB brighter instead. Now, outside, a locomotive's clacks
+take joint routes of their own (`_route_for` keys them apart) with -3.5 dB, a 14 kHz
+low-pass and a +4 dB low shelf below 350 Hz (`LOCO_OUTSIDE_*` in `platform_audio.gd`):
+loco minus coach is within about 1 dB of the recording from 1 to 8 kHz, within 4 dB
+elsewhere, energy -1.2 dB (`tools/audio-comparison/pass-by/loco.py`).
+
+**The locomotive's body** (the user: better, "but it does not capture the ambience").
+In the recording a loco clack's low end (under 800 Hz) peaks 10 ms after the hit and
+stays within about 3 dB for 100 ms, so each triplet is one heavy rolling thud, and the
+gaps inside it stay within 3-8 dB of the clack peaks; the game's fell 7 dB at once and
+its gaps 8-15 dB. Each loco clack heard outside is now also played on a body bus
+(`LOCO_BODY`: 650 Hz low-pass, all-wet dark reverb 8 ms late, low-pass, +14 dB) that
+keeps only that low end and lets it hang: the low envelope now tracks the recording
+within about 1 dB from 20 to 115 ms, the triplet gaps sit 4-10 dB under the peaks.
+The capture now includes the game's traction layer (`engine_audio.gd` on a stand-in
+view): it adds 1.3 dB during the loco's passage, so motor noise was not what was missing.
+`envelopes.py`, `ambience.py`.
+
+**Then, at the user's ears:** the loco EQ fitted to the recording (`LOCO_EQ`, an EQ21 on
+loco routes and the body bus, replacing the low shelf; `fit_loco_eq.py` moves each band by
+80% of the remaining 1/6-octave difference over the six loco clacks, three passes) left
+the loco clacks 3.5 dB rms from the recording. Without the body it measured 2.8, but the
+user preferred it with the body. A high whoosh remained: in the recording a clack's
+treble (8-20 kHz) falls about 11 dB in 45 ms and the gaps between clacks sit 22 dB under
+them; in the game it fell 5-6 dB and the gaps sat 14 dB under, because the outside EQ's
+11-16 kHz lift raised the bank's long treble tails and the rolling hiss. Now, outside:
+`game/clack_tail.gd` plays copies of the kernels whose treble (above 4 kHz, split at 24
+dB an octave) takes an extra 20 ms decay after the hit (the bank on disk unchanged; 176
+ms to make all 16, once, as needed); the rolling EQ's top is 8 dB lower; distant joints
+lose treble faster (`OUTSIDE_TREBLE_FALL_M`). Treble 45 ms after a coach clack -11.0 dB
+(recording -11.4), gaps -20.2 dB (-22.0), loco clacks 3.4 dB rms from the recording
+after a re-fit. Left: below 100 Hz the game is 7-10 dB fuller (rolling and traction; a
+phone records little there) and the loco is 7 dB short at 3.2 kHz.
+
+To hear it in the game: `powershell -ExecutionPolicy Bypass -File tools\listening-tour.ps1
+--listening-tour-start=4` puts the free camera 2 m from a rail joint about 30 s ahead of
+the ICF express M046 (09:00) and lets it pass.
+
+Side-by-side: `.local/clack/ab-recording-old-new.wav`
+(recording, before, now; same average loudness; lockstep).
+
+## Non-AC coaches and clacks heard outside — 1 December 2026
+
+The user: non-AC coaches were as quiet as AC ones, and from a platform a passing
+train's clacks were "too meek and die out in just a few metres". What was found:
+
+- **Non-AC coaches were open only at a window seat.** `listening_space.gd` gave them
+  `.04 + .46*window`, so the aisle (`.04`) was as closed as an AC coach: own rail sound
+  at x0.73 and low-passed to 3.3 kHz. And LHB general, sleeper and second sitting
+  coaches were not counted as non-AC at all. Now `Space.open_coach()` covers ICF, LHB
+  and Amrit Bharat GS/2S/SL/SLRD, Antyodaya and the unit cars, and a non-AC saloon is
+  open throughout (`OPEN_SALOON` .30, plus .40 at a window): in the aisle x0.83 and
+  7.8 kHz; another train is heard about twice as loud and four times as bright as from
+  an AC coach. Joint impacts there get `OPEN_COACH_IMPACT_DB` +4 dB more, and the
+  coach-body thump is stronger in non-AC LHB/gj94 coaches (.14, ICF .18, AC .10).
+- **(Superseded the same night, see the section above: the outside balance and the
+  carry along the rail were removed after a recorded pass-by.)** **Outside, clacks were buried under the roar.** The R55 fix for passing trains
+  (rolling down, impacts up) applied only aboard another train. A platform listener
+  heard every train with the benchmark balance, where the rolling layer is normalised
+  to the nearest bogie and stays level while the clacks of joints further along fall
+  away. With 39 m joints, a listener 5.6 m from the rail and halfway between two joints
+  heard clacks 12 dB below standing at one. Now, outside (platform, free camera):
+  rolling `OUTSIDE_ROLLING_DB` -3 dB, impacts `OUTSIDE_IMPACT_DB` +3 dB, and a clack
+  carries along the rail (`Acoustics.outside_carry`): within 40 m it falls 4.5 dB a
+  doubling instead of 6 or more, then as a point source. Halfway between joints the
+  clacks now stand about 11 dB higher against the roar than before; at a joint, 7 dB.
+- Reference mode and the BODY V2 comparison are unchanged (all of it needs `enhanced()`).
+  The banks, kernels, timing and the onboard benchmark balance of your own train are
+  unchanged.
+- Tests: `tests/test_open_coach_sound.gd`; three older tests that used a non-AC
+  sleeper/general coach as their example of a *closed* saloon now use AC 3-tier.
+- **Listening tour** (to hear it and compare): `powershell -ExecutionPolicy Bypass -File
+  tools\listening-tour.ps1` runs `tools/listening_tour.gd` from source. It finds an ICF
+  express at speed and a non-stop pass at a platform in the shipped day's time states
+  and plays four scenes: sleeper aisle, sleeper window seat, AC 3-tier aisle, platform.
+  Alt+B switches between the mix before these changes and after
+  (`listening_space.gd` `revised`, which restores the old behaviour exactly), Alt+R
+  replays a scene, Alt+N/Alt+P move between scenes. It uses a user folder of its own
+  (`.local/listening/appdata`) with the player's sound and display settings copied in.
+- **Not listened to:** this PC was muted throughout. The numbers are from the gain laws,
+  not from a recording. Constants to adjust after listening: `OPEN_SALOON`,
+  `OPEN_COACH_IMPACT_DB`, `OUTSIDE_ROLLING_DB`, `OUTSIDE_IMPACT_DB`, `CARRY_REACH`.
+
 Active player: `game/platform_audio.gd`. The reference is the user's newer
 `platform-squeal-benchmark-src-md-20261006-221237/platform-experience/Acoustics.md`,
 superseding the earlier curve-squeal snapshot from 21:56. The original nine BODY V2

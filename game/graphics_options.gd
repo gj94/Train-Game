@@ -4,7 +4,8 @@ const EpicVisuals := preload("res://game/extreme_visuals.gd")
 const GROUPS := {"display":"DISPLAY & IMAGE", "lighting":"LIGHT & SHADOW", "scenery":"SCENERY", "trains":"TRAINS & PASSENGERS"}
 const OPTIONS := {
 	"scale": {group="display",label="3D render scale",values=[0.5,0.67,0.75,0.85,1.0],labels=["50%","67%","75%","85%","100% / native"],default=1.0,help="Lower resolution reduces GPU pixel work. FSR spatial upscaling is used below native; menus stay sharp at full resolution."},
-	"msaa": {group="display",label="Edge anti-aliasing",values=[0,1,2,3],labels=["Off","2× MSAA","4× MSAA","8× MSAA"],default=3,help="Smooths rails, wires and silhouettes. 8× is expensive, particularly at high resolution."},
+	"upscaler": {group="display",label="Upscaler / temporal AA",values=["standard","fsr2"],labels=["Standard (TAA, FSR 1 below 100%)","FSR 2 (temporal)"],default="standard",help="FSR 2 rebuilds each frame from several jittered frames and renders below native resolution with little blur, so it is the fastest way to a sharp image at a lower 3D render scale. It replaces TAA, MSAA and FXAA while selected. In our measurements it shimmers more on foliage and wires than the standard TAA."},
+	"msaa": {group="display",label="Edge anti-aliasing",values=[0,1,2,3],labels=["Off","2× MSAA","4× MSAA","8× MSAA"],default=1,help="Smooths rails, wires and silhouettes, together with temporal anti-aliasing. With TAA on, 2× is as steady as 8× and costs far less; 8× is very expensive at high resolution."},
 	"fxaa": {group="display",label="FXAA",values=[false,true],labels=["Off","On"],default=true,help="A lightweight smoothing pass. Can soften small details; works alongside MSAA."},
 	"taa": {group="display",label="Temporal anti-aliasing",values=[false,true],labels=["Off","On"],default=true,help="Steadies shimmering foliage, fences and distant detail, and turns distance-based detail hand-overs into smooth blends instead of a sparkling dither. Slight softening in motion."},
 	"vsync": {group="display",label="V-sync",values=[false,true],labels=["Off","On"],default=true,help="Prevents screen tearing. Disable to measure uncapped performance."},
@@ -33,9 +34,9 @@ const OPTIONS := {
 }
 const PRESETS := {
 	"High": {},
-	"Epic": {sky_detail=true,reflections=false,surface_detail=true,station_shadows=true,vegetation_distance=1.5,building_distance=1.5,mesh_detail=0.5,train_detail=1.5},
-	"Balanced": {msaa=2,shadows=4096,shadow_filter=1,mesh_detail=2.0},
-	"Performance": {scale=0.85,msaa=1,shadows=2048,shadow_distance=100.0,shadow_filter=1,ssil=false,view_distance=1800.0,vegetation_density=0.75,vegetation_distance=0.5,building_distance=0.5,mesh_detail=4.0,train_detail=0.5,passengers=0.5}
+	"Epic": {msaa=3,sky_detail=true,reflections=false,surface_detail=true,station_shadows=true,vegetation_distance=1.5,building_distance=1.5,mesh_detail=0.5,train_detail=1.5},
+	"Balanced": {shadows=4096,shadow_filter=1,mesh_detail=2.0},
+	"Performance": {scale=0.85,shadows=2048,shadow_distance=100.0,shadow_filter=1,ssil=false,view_distance=1800.0,vegetation_density=0.75,vegetation_distance=0.5,building_distance=0.5,mesh_detail=4.0,train_detail=0.5,passengers=0.5}
 }
 var settings_path := "user://graphics.cfg"
 var values: Dictionary = {}
@@ -64,15 +65,28 @@ func set_option(key: String,value: Variant) -> bool:
 	values[key]=value
 	return true
 
-func restore() -> void:
+## Saved preferences older than this are moved on once (see restore()).
+const REVISION := 2
+
+## `persist` false (benchmarks): the one-time update below applies but is not written.
+func restore(persist: bool=true) -> void:
 	preset("High")
 	var config:=ConfigFile.new()
 	if config.load(settings_path)!=OK:return
 	for key in OPTIONS:set_option(key,config.get_value("graphics",key,OPTIONS[key].default))
+	# Revision 2 (R90, 2 December 2026): 8× MSAA was the old default (4× in Balanced).
+	# Under TAA, 2× with the GI changes measured steadier and 6 ms a frame cheaper at 4K,
+	# so a saved 4× or 8× from before moves to 2× once; choosing it again is kept.
+	if int(config.get_value("graphics","revision",1))<REVISION:
+		if values.msaa>1:
+			notice="Edge anti-aliasing moved from %s to 2× MSAA: as steady under TAA and much faster. 4× and 8× are still available." % OPTIONS.msaa.labels[values.msaa]
+			values.msaa=1
+		if persist:save()
 
 func save() -> Error:
 	var config:=ConfigFile.new()
 	for key in OPTIONS:config.set_value("graphics",key,values[key])
+	config.set_value("graphics","revision",REVISION)
 	return config.save(settings_path)
 
 func label_for(key: String) -> String:
@@ -82,12 +96,20 @@ func apply() -> void:
 	EpicVisuals.set_surface_detail(values.surface_detail)
 	if game==null:return
 	var vp: Viewport=game.get_viewport()
-	vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR if values.scale<1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	var fsr2: bool=values.upscaler=="fsr2"
+	vp.scaling_3d_mode=Viewport.SCALING_3D_MODE_FSR2 if fsr2 else (Viewport.SCALING_3D_MODE_FSR if values.scale<1.0 else Viewport.SCALING_3D_MODE_BILINEAR)
 	vp.scaling_3d_scale=values.scale
-	vp.msaa_3d=values.msaa
-	vp.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA if values.fxaa else Viewport.SCREEN_SPACE_AA_DISABLED
-	vp.use_taa=values.taa
+	# FSR 2 is its own temporal anti-aliasing; MSAA and TAA underneath it only cost time.
+	vp.msaa_3d=Viewport.MSAA_DISABLED if fsr2 else values.msaa
+	vp.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA if values.fxaa and not fsr2 else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.use_taa=values.taa and not fsr2
 	vp.mesh_lod_threshold=values.mesh_detail
+	# Development: `--viewport-override=fsr_sharpness=1.0` (GPU experiments only).
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--viewport-override="):
+			for pair in argument.trim_prefix("--viewport-override=").split(",",false):
+				var kv:=pair.split("=")
+				if kv.size()==2 and kv[0] in vp:vp.set(kv[0],str_to_var(kv[1]))
 	Engine.max_fps=values.fps
 	if DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values.vsync else DisplayServer.VSYNC_DISABLED)
@@ -129,6 +151,13 @@ func _apply_tree(node: Node) -> void:
 		env.fog_depth_begin=weather_range.x;env.fog_depth_end=weather_range.y
 		env.fog_depth_curve=haze.curve;env.fog_density=haze.density
 		EpicVisuals.apply_environment(env,values.reflections,values.sky_detail)
+		# Development: `--env-override=sdfgi_min_cell_size=0.5,ssao_radius=1.0` sets
+		# Environment properties for this run only (GPU experiments).
+		for argument in OS.get_cmdline_user_args():
+			if argument.begins_with("--env-override="):
+				for pair in argument.trim_prefix("--env-override=").split(",",false):
+					var kv:=pair.split("=")
+					if kv.size()==2 and kv[0] in env:env.set(kv[0],str_to_var(kv[1]))
 	elif node is DirectionalLight3D:
 		node.shadow_enabled=values.shadows>0 and not node.get_meta("no_night_shadow",false)
 		node.directional_shadow_max_distance=values.shadow_distance

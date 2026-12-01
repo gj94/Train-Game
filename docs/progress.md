@@ -1,3 +1,187 @@
+## 2 December 2026, overnight - R90: GPU time, frame spikes, shimmer; roads near the line
+On `route/lines-and-kottayam`. The user, going to bed: improve GPU performance without
+sacrificing visual fidelity too much, reduce shimmering, steadier frame times; then the
+world near the tracks (things hanging in the air at stations, roads climbing for no
+reason); a build by 10:00.
+- **Measured first** (4K, the user's settings, from source): `--benchmark-passes` gives
+  the renderer's per-pass GPU times and the slowest frames by pass; `--benchmark-frames`
+  saves lock-step frames for a flicker measure; one-run overrides for experiments
+  (`docs/performance.md` has the method and every figure).
+- **Frame spikes:** SDFGI re-voxelised every tree and palm (all LOD levels at once) when a
+  cascade scrolled behind the cab, 8-13 ms single frames. Vegetation, small things,
+  track parts and wires no longer feed SDFGI (`game/gi_participation.gd`); trains,
+  buildings, ground and the trees' shadow proxies still do. Two dead ends on the way,
+  both reverted: leaving trains out, and 0.5 m SDFGI cells, each lit cab interiors up.
+- **AA:** under TAA, 8× MSAA was no steadier than 2× and cost 5 ms. High/Balanced/
+  Performance use 2×, Epic 8×; saved 4×/8× move to 2× once (graphics.cfg revision 2,
+  a notice in the graphics menu). FSR 2 tried (6-11 ms cheaper, 2-3× the shimmer) and
+  offered as an option only. A benchmark no longer rewrites the player's preferences
+  (an experiment run had rewritten the user's graphics.cfg; restored byte for byte).
+- **Result, cab at 4K:** GPU 22.6 -> 17.0 ms median, 33.0 -> 20.3 p99; frame 23.3 -> 17.5
+  ms (57 fps), p99 35.2 -> 22.7; shimmer equal far off, 5% less on the track bed; a paused
+  frame identical within 0.55/255. At the user's slot-5 save the frame is now held by
+  the main thread (18.8 ms against 16.7 GPU), about 4.6 ms of it the track-sound scripts:
+  the next thing to look at for frame rate.
+- **Roads:** 34 stations not in the 1 December audit swept (aerial, driver's eye,
+  platform; `tools/capture_station_sweep.gd`) plus a headless floating-object audit
+  (`tools/audit_floating.gd`): nothing found standing in the air. Roads draped sideways
+  over a cutting's bank (Wadakkanchery) or down a face are no longer drawn; raised side
+  roads ramp at 1 in 10 at most (road pieces steeper than that 531 -> 97).
+- **To playtest:** `docs/r90-release-notes.md`.
+- **After the build (not in R90):** curve squeal's sound-travel-time loop starts from last
+  frame's answer and keeps its bogie copy: 1.42 -> 0.82 ms a frame on the slot-5 save
+  (track sound 4.88 -> 4.43 ms, from source). A further 12 southern stations swept
+  (Nagercoil Town to Veli): nothing standing in the air. R89 and R90 paused station
+  pictures differ by 0.5-1.4 in 255 on average.
+
+## 2 December 2026, morning - seven sounds only; R89 built from this
+On `route/lines-and-kottayam`. The user stopped the R89 build after hearing ringing slack
+clanks at a stop: "Keep only the hiss on brake release. Nothing else", the mix to be
+traction, curve screech, wind, clacks and brake hiss, plus (asked) rolling roar and horn,
+with the mixer showing each.
+- Removed: slack clanks, brake-apply air, brake grind, floor thumps, coach ventilation,
+  footsteps/door/clearance cues, passing-train air and rail singing (`passing_audio.gd`),
+  the compressor. Fans follow the Traction slider.
+- The mixer (in a journey and on Home) is one page: master and the seven sounds.
+- `build-windows.ps1` starts node for the pack split with Start-Process: the failed R89
+  build had stopped there on SetConsoleWindowTitle in a run without a console.
+- **To playtest:** see `docs/r89-release-notes.md`.
+
+## 2 December 2026, small hours - coach rattles removed; the clack's voice aboard too
+On `route/lines-and-kottayam`. The user, after hearing the trackside scene ("sounds good
+in game"): onboard sound should also be updated for closure and wind, and the random
+sounds removed fully.
+- The coach-rattle layer and the gangway clatter are gone (the guitar-string sounds).
+  `sim/coach_rattle.gd` stays until the next day re-make (fingerprinted input).
+- Aboard, clacks now have the recording's short treble tail and the loco's heavier voice,
+  and the clack EQ without its treble lift; closure and wind on top as before. A sealed AC
+  coach is now 4.5 dB quieter in clacks than an open sleeper (it was equal).
+- Tests: sound, mixer, interior and rattle tests pass. Account in `docs/enhanced-audio.md`.
+- **To playtest:** the listening tour, scenes 1-3 (sleeper aisle, window, AC 3-tier).
+
+## 1 December 2026, late - outside track sound matched to the user's recorded pass-by
+On `route/lines-and-kottayam`. The user supplied a recording of a WAP-4 + ICF passing a
+joint at 90 km/h, 2 m away, and asked for that sound from a platform. Account in
+`docs/enhanced-audio.md` (top section).
+- **First round wrong.** EQ plus a compressor, a reverb ring, louder outside clacks and
+  the carry along the rail added earlier: measured close, but the side-by-side sent to
+  the user had no rhythm ("the counts don't match: it should be 3-3-2--2-2"). Two
+  causes: the capture ran free (clacks tens of ms off), and those additions made the
+  joints 39 m away nearly as loud as the near one and smeared every clack.
+- **Now:** only an EQ on the impact and rolling buses while outside; outside balance
+  back to neutral; the carry removed. Recorded in lockstep (movie writer, 120 fps): the
+  rhythm is right to 5 ms and both spectra are within about 3.5 dB of the recording.
+- Tests: the sound tests (137) pass; `test_open_coach_sound` checks the voicing switches.
+- **Then the locomotive's clacks** (the user: they should differ from the coaches', as
+  in the recording): outside, its own joint routes with -3.5 dB, a 14 kHz low-pass and a
+  +4 dB low shelf; loco against coach now within about 1 dB of the recording from 1 to
+  8 kHz. Rhythm unchanged.
+- **Then the loco's body** (the user: "does not capture the ambience"): each loco clack
+  heard outside also feeds a dark low-only body bus, so a triplet is one heavy thud as
+  in the recording (its low end within about 1 dB of the recording from 20 to 115 ms).
+- **Then:** the loco EQ fitted to the recording; the user found a high whoosh, which was
+  the clacks' long treble tails and the rolling hiss raised by the outside EQ: now cut
+  (`game/clack_tail.gd`, rolling top -8 dB, distant joints darker). The user: "looks
+  good". The listening tour gained a trackside scene (scene 4): the free camera 2 m from
+  a joint about 30 s ahead of an ICF express.
+- **To playtest:** `ab-recording-old-new.wav` (sent); then a platform in the game.
+
+## 1 December 2026, night - louder wheels in non-AC coaches and from the platform
+On `route/lines-and-kottayam`. The user: non-AC coaches as silent as AC ones; on a
+platform the clacks of a passing train "too meek and die out in just a few metres";
+"check if it's all done correctly". Account in `docs/enhanced-audio.md` (top section).
+- **Two faults found.** Non-AC coaches were open only at a window seat (the aisle was
+  as closed as an AC coach) and LHB GS/SL/2S were not counted as non-AC. And the
+  R55 balance that keeps clacks above the roar of a passing train applied only aboard
+  another train, not to a listener on a platform, where the rolling layer stays level
+  (normalised to the nearest bogie) while clacks of joints further along fall away
+  (12 dB down halfway between 39 m joints).
+- **Changed:** non-AC saloons open throughout, +4 dB impacts and a stronger body thump
+  in them; outside the train rolling -3 dB, impacts +3 dB, and clacks carry along the
+  rail (4.5 dB a doubling within 40 m). Reference mode, banks and timing unchanged.
+- Tests: `tests/test_open_coach_sound.gd` (4); passenger, journey, gangway, platform,
+  engine, walk and audio tests pass (three changed to use an AC coach as the closed one).
+- **Not listened to** (the PC was muted). **To playtest:** ride in an ICF or LHB
+  sleeper/general coach in the aisle and at a window, then an AC 3-tier, at speed;
+  stand on a platform halfway along while an express passes, and walk along it.
+
+## 1 December 2026, night - coach doors that move, and the last vehicle closed and marked
+On `route/lines-and-kottayam`, on this PC while the other agent makes the combined
+Stage 1b + Stage 2 day. Drawing only: nothing the simulation reads changed. Full
+account: `docs/coach-doors.md`; pictures in `art/ui/coach-doors/`.
+- **Side doors** (the user: "properly model the pax coach doors so that they close and
+  open properly with animations"). Before, the body shader cut a hole that grew from the
+  middle of the door and a flat stand-in panel swung outwards; on the gj94 stock the cut
+  never worked. Now ICF and LHB move the model's own leaves, swinging in; Vande Bharat's
+  plug doors step out and slide to the middle; the gj94 coaches and unit cars have their
+  doorway cut out of the body and drawn on leaves of their own (one swinging in, or two
+  parting on MEMU/DEMU/EMU). gj94 standard materials are drawn with
+  `game/shaders/door_cut_body*.gdshader` so they can be cut; closed, they look as before.
+  First build of each gj94 coach type: 55 to 80 ms once a session (cutting the leaf
+  meshes). A worker-thread version of that deadlocked and was removed.
+- **The last vehicle** (the user: "the last coach of Indian trains tends to not have an
+  open gangway ... a closed coach with X written on it"). The first version (an X edged
+  in black on a door, a white LV board) was wrong; the user said to research it. From
+  photographs of running trains: a tall, narrow X in plain yellow paint on a closed end,
+  and a small red LV board with white letters low on the right by the buffer. Now the
+  rear of the last vehicle is closed flush with its gangway frame in the end's colour
+  with those marks; a free gangway elsewhere (behind the engine) is shut with an end
+  door. Vande Bharat and unit cars carry none.
+- Tests: `tests/test_coach_doors.gd` (9) and the neighbouring feature tests (loading,
+  gj94 stock, Amrit Bharat, passengers, gangways, platform navigation, materials,
+  passage doors). No full run (drawing only; one before the next build).
+- **To playtest:** stop at a platform on an ICF train, an LHB train, a Vande Bharat and
+  a MEMU, and watch the doors open and close from the platform and from inside; look at
+  the rear of a departing train (yellow X, LV board). Not yet looked at in the running
+  game or at night.
+
+## 1 December 2026, evening - waiting for one combined Stage 1b + Stage 2 candidate
+Two branches from the other PC on the backup, both on R88 and neither containing the
+other: `job-c/stage1b` a966f7d9 (candidate day: Stage 1 plus routes by running time;
+longest wait 28.0 / 28.0 min against R88's 23.5 / 33.0, mean delay 8.3 / 8.9 min, 1225
+tests) and `job-c/stage2-depots` 7ecbc549 (layout R89: 56 depot exit signals, Shoranur
+road 7, Dhanuvachapuram loop, second faces on road 4 at four stations; rule
+`depot_starts`; 1235 tests; no candidate day). **Not merged, at the user's word ("wait
+for combined"):** one candidate day with both, so the day is re-made, checked and built
+once and saves break once. When it comes: re-make here on the native core, compare,
+install, verify, tests; signal heads in the 3D world and the dispatcher's map; the line
+ahead card's road prediction (`game/line_ahead.gd` `_step`); tell the user again before
+the build that R73-R88 saves stop loading.
+- **21:04, hourly check:** `job-c/r89-candidate` 3c4e8695 is the combined branch (Stage 1b,
+  then Stage 2 85682400 + df53befd, then a day-tool change: `--save-at` writes states at
+  set clocks). No combined candidate day on it yet (only `job_c_stage1b`'s). Nothing merged.
+- **22:12, hourly check:** `job-c/r89-candidate` b84bf916 adds a fix found while making
+  the combined day: automatic routes set against a single line's locked direction are
+  now cleared (S028 held at TVC_NEM_M5; the K1 +10 min day stalled at 12:47 once
+  Stage 2 rakes came out of the Thiruvananthapuram depot). 1236 tests on its side. Still
+  no combined candidate day. Nothing merged.
+- **23:38, the combined candidate** `job-c/r89-candidate` 21f9ce03 (Stage 1b + layout R89 +
+  Stage 2 + the single-line route fix; audits in `data/timetables/candidates/job_c_r89/`;
+  1236 tests on its side). **Not merged: its own entry says two targets are missed and
+  the user decides.** Normal day's longest wait 50.3 min against 30.8 (L078 at Cherthala:
+  held for an overtaker that was itself waiting for a third train); dispatcher step 8.7-8.8
+  ms at the 99th percentile against about 8. K1 +10 min day fine (27.3 min). 211 services
+  now start from a depot, none at a depot station appears on a platform; 109 passenger waits
+  behind empty moves (254 min, longest 6.9). Its options: (a) install as it is; (b) one
+  more round on the Cherthala knot and the depot-start cost, then both days again (about
+  80 min); (c) ship `job-c/stage1b` (present layout, met Stage 1's targets) now and Stage 2
+  after (b).
+  **The user chose (b)** (2 December, after midnight): one more round on the other PC,
+  then the combined day is re-made, compared and installed here, and R89 built (saves
+  from R73-R88 stop loading: tell the user again before the build).
+- **2 December, hourly check (about 05:00 here):** round (b) is under way on
+  `job-c/r89-candidate`, now 5d75ce7f (8fa1ed65 + 5d75ce7f, both tests passed on its side,
+  1237 / 1236): rule `crossing_wait_cap` (a planned crossing holds its opponent at most
+  10 min beyond its own call; the Cherthala knot from 13:00: L078 50.3 -> 17.4 min);
+  a lighter dispatcher step (99th percentile 8.7 / 8.8 / 8.7 -> 7.2 / 6.7 / 6.2 ms from
+  the candidate's states); depot starts leave from their own side, longer leads past a
+  single line; TVC's south depot access back in the Nemom single line's group. **No new
+  candidate day or audits yet** (`job_c_r89/` is still 23:38's). Nothing merged. The
+  build number R90 has since gone to the GPU/roads build, so the layout build will be
+  R91.
+- **04:17 and 05:18, hourly checks:** no new commits on any backup branch; still waiting
+  for the round (b) candidate day. Nothing merged.
+
 ## 2 December 2026 - Job C R89 candidate, round 2: targets met (branch `job-c/r89-candidate`)
 On the 7840HS PC, overnight, at the user's word ("work all night ... you are allowed to
 make changes to timetable as well"). **Ready for the main PC: re-make, compare call for
@@ -188,6 +372,10 @@ and the depot-start search's cost, then both days again (about 80 min); or (c) s
 On `route/lines-and-kottayam`. **Built as R88**
 (`D:/Games/TrainGame-Kerala-Coast-R88-Windows`, source 23bd9496, 1225 tests with the
 native core; record in `docs/builds.md`, notes in `docs/r88-release-notes.md`).
+**Pushed at 19:10 at the user's word** (62c634bd): private backup 1390efa3 -> 62c634bd;
+public repo, code only, 2384f16d -> 83658c4d (30 commits, the other PC's among them;
+checked first: no clank clips, nothing outside the allowlist, allowlisted paths equal to
+the local commit, no email address or home path added).
 - **Job C Stage 1 merged at the user's word** ("do what is available now first"), from
   the other PC's `job-c/dispatch-and-depots` cc00f5ae: the spread dispatcher cycle and
   four rules. Its own entry is below, kept whole. Merge 50dac99c; only this file
@@ -264,8 +452,8 @@ as well". Full account: `docs/station-fixes-2026-12-01.md`; notes for the build:
 - **Final pictures** of every group retaken from the combined state, zero script errors;
   twelve looked at (`art/ui/station-fixes`).
 - **Waiting for the user's decision** (track data, so signals, run times and saves):
-  Shoranur platforms 5 and 7, Thrissur's building, Vaikom Road, Mulanthuruthi, Divine
-  Nagar, Nagercoil's depot over a tank. Listed in the fixes document with what each
+  Shoranur platforms 5 and 7, Thrissur's building, Varkala Sivagiri, Murukkampuzha,
+  Dhanuvachapuram, Nagercoil's depot over a tank. Listed in the fixes document with what each
   needs.
 - **Checks of the backup at 15:18 and 16:18:** `job-c/dispatch-and-depots` moved once, to
   5985e22f (14:30, a refinement of its mutual_lock rule); `fix/route-running-time`

@@ -59,7 +59,7 @@ func run() -> void:
 	game.audio_options.apply();AudioServer.set_bus_volume_db(0,-80)
 	game.audio.track_level=0 # Isolate external rail; own ambience cannot mask it.
 	game.hud.show_modal("");game._set_paused(false)
-	capture("impacts","RailImpacts");capture("air","PassingAir")
+	capture("impacts","RailImpacts");capture("air","TrainWind")
 	await frames(8)
 	await RenderingServer.frame_post_draw
 	root.get_texture().get_image().save_png(folder+"/start.png")

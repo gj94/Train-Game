@@ -136,6 +136,17 @@ fragments are omitted rather than inventing a large bridge. Profiles are
 precomputed and shared read-only with scenery workers. Geometry remains batched
 by material; no per-frame road planning or additional road traffic is introduced.
 
+**2 December 2026 (R90).** A ground-following road is no longer drawn where it would lie
+sideways on a bank steeper than 35% across its width, or run down a face rising more than
+45% along it (`geographic_road_surface.gd` MAX_CROSS_SLOPE, MAX_DRAPE_GRADE): an earthwork
+has taken its ground, and the draped ribbon read as a road climbing the slope (the road
+beside the line at Wadakkanchery). A raised side road ramps down at 1 in 10 at most
+(`road_surfaces.py` DEAD_END_GRADE, was 1 in 7); otherwise it stays at ground level. Road
+pieces steeper than 1 in 10 map-wide: 531 to 97. Pictures from a sweep of 34 stations not
+in the 1 December audit (`tools/capture_station_sweep.gd`, aerial, driver's-eye and
+platform views) and a headless audit for floating instances (`tools/audit_floating.gd`)
+found nothing else standing in the air; both tools stay for the next check.
+
 To regenerate after changing map inputs, use the portable engine to run
 `tools/export_scenery_context.gd`, then run `tools/maps/road_surfaces.py` with the
 existing `.local/kerala-route/python` dependencies. `node tools/verify-road-surfaces.mjs`
