@@ -1,3 +1,18 @@
+## 1 December 2026, late - outside track sound matched to the user's recorded pass-by
+On `route/lines-and-kottayam`. The user supplied a recording of a WAP-4 + ICF passing a
+joint at 90 km/h, 2 m away, and asked for that sound from a platform. Account in
+`docs/enhanced-audio.md` (top section).
+- **First round wrong.** EQ plus a compressor, a reverb ring, louder outside clacks and
+  the carry along the rail added earlier: measured close, but the side-by-side sent to
+  the user had no rhythm ("the counts don't match: it should be 3-3-2--2-2"). Two
+  causes: the capture ran free (clacks tens of ms off), and those additions made the
+  joints 39 m away nearly as loud as the near one and smeared every clack.
+- **Now:** only an EQ on the impact and rolling buses while outside; outside balance
+  back to neutral; the carry removed. Recorded in lockstep (movie writer, 120 fps): the
+  rhythm is right to 5 ms and both spectra are within about 3.5 dB of the recording.
+- Tests: the sound tests (137) pass; `test_open_coach_sound` checks the voicing switches.
+- **To playtest:** `ab-recording-old-new.wav` (sent); then a platform in the game.
+
 ## 1 December 2026, night - louder wheels in non-AC coaches and from the platform
 On `route/lines-and-kottayam`. The user: non-AC coaches as silent as AC ones; on a
 platform the clacks of a passing train "too meek and die out in just a few metres";

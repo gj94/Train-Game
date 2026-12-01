@@ -28,16 +28,6 @@ func test_another_train_is_heard_better_from_a_non_ac_coach():
 	var shut := Space.response(Space.compartment("icf_3a", Vector3(0, 2, 0), 23, 0), false, "track")
 	return open.x > shut.x * 1.5 and open.y > shut.y * 2.0
 
-func test_outside_a_clack_carries_along_the_rail():
-	if Acoustics.outside_carry(2.0) != 1.0 or not is_equal_approx(Acoustics.outside_carry(4.0), 1.0):return "Lifted at the reference distance"
-	var heard := func(d: float) -> float: return Base.falloff(d, false) * Acoustics.outside_carry(d)
-	# About 4.5 dB a doubling within 40 m, against 6 or more for the point source.
-	var drop := linear_to_db(heard.call(10.0) / heard.call(20.0))
-	if drop < 4.0 or drop > 5.0:return "Drop from 10 to 20 m is %.1f dB" % drop
-	# Beyond 40 m it falls as a point source again: the lift stops growing.
-	var far := Acoustics.outside_carry(400.0) / Acoustics.outside_carry(100.0)
-	if far > 1.15:return "Distant trains keep gaining (%.2f)" % far
-	return Acoustics.outside_carry(20.0) > 1.5
 
 func test_outside_voice_is_on_only_while_the_listener_is_outside():
 	var Voice := preload("res://game/outside_track_voice.gd")
@@ -54,5 +44,5 @@ func test_outside_voice_is_on_only_while_the_listener_is_outside():
 					found += 1
 					if AudioServer.is_bus_effect_enabled(index, i) != outside:return "%s effect %d not %s" % [name, i, outside]
 			states.append(found)
-	# Clacks: EQ, softening and ring; rolling: EQ. Made once, not again on each switch.
-	return states == [3, 1, 3, 1, 3, 1]
+	# One EQ on each bus, made once and not again on each switch.
+	return states == [1, 1, 1, 1, 1, 1]

@@ -5,32 +5,33 @@
 The user supplied a phone recording of a WAP-4 and ICF coaches passing a rail joint at
 90 km/h, about 2 m away (`Sounds/`, with a measured spec; kept local, not shipped), and
 asked for the same sound profile and loudness from a platform. The game's track sound
-was captured natively for the same situation (an ICF express at 90 km/h, listener 1.9 m
-from the near rail's joint) and measured the same way:
-`tools/audio-comparison/pass-by/` (`capture_game.gd` records the master, impacts-only
-and rolling-only buses through the game's own bus setup; `analyse.py` and
-`compare2.py` measure clacks against rolling by third-octave band). Python with
-numpy: the Codex runtime's (`.cache/codex-runtimes/.../python.exe`); the clip was
+was recorded for the same situation (an ICF express at 90 km/h, listener 1.9 m from the
+near rail's joint) and measured the same way, by third-octave band:
+`tools/audio-comparison/pass-by/` (`capture_game.gd` records the master,
+impacts-only and rolling-only buses through the game's own bus setup; `compare2.py`,
+`rhythm.py`, `abtest.py`). **Record in lockstep:** `--audio-driver Dummy --fixed-fps 120
+--write-movie <dir>/f.png --resolution 64x64` in a window. Free-running headless captures
+put clacks tens of milliseconds off and misled the first round (a side-by-side sent to
+the user had a wrong rhythm). Python with numpy: the Codex runtime's; the clip was
 decoded with Blender's bundled ffmpeg (`aud` module).
 
 | | Recording | Before | Now |
 |---|---|---|---|
-| Clack spectrum 125 Hz-8 kHz (vs 1 kHz) | | 2-11 dB off | within 1.5 dB (250 Hz +5) |
-| Clack 10-12.5 kHz | -7 dB | -22 to -25 dB | -11 to -14 dB |
-| Rolling 125 Hz-10 kHz | | to 9 dB off | within 3.5 dB |
-| Clack peak over rolling | 12.8 dB | 14.1 dB | about 14 dB |
-| Clack's 10 dB fall | 34 ms | 5 ms | about 18 ms |
+| Rhythm (3-3, 2-2 per coach) | | right | right, every axle within 5 ms |
+| Clack over rolling, per third octave | 0 to +14 dB | 2-9 dB short above 2 kHz | within 3 dB |
+| Clack spectrum (vs 1 kHz), 125 Hz-12.5 kHz | | up to 17.5 dB off | within 3.4 dB |
+| Rolling spectrum, 125 Hz-12.5 kHz | | up to 15.5 dB off | within 3.6 dB |
+| Clack's 10 dB fall | 34 ms | 7 ms | 26.5 ms |
+| Clack peak over rolling | 12.8 dB | 13.1 dB | 19.7 dB (the phone's limiter likely flattened the real peaks; every energy figure matches) |
 
 `game/outside_track_voice.gd`: while the listener is outside (and `revised`), an EQ21 on
-the shared RailImpacts and RailRolling buses, a mild compressor that takes the spike off
-each clack, and a short bright reverb that lets it ring; `OUTSIDE_IMPACT_DB` is now +5.
-The approved impact bank, rolling loops, kernels and timing are unchanged, and every
-onboard perspective is as before. Still short of the recording: the clack's ring (18 ms
-against 34) and its energy against the rolling (2-8 dB less over a clack's first 60 ms,
-while its peak already matches); a stronger compressor closed that only by lowering
-the clacks. The phone's own limiter probably flattens the recording's peaks, so energy
-is the better guide there. Side-by-side for listening: `.local/clack/ab-recording-old-new.wav`
-(recording, old, new; same average loudness).
+each of the shared RailImpacts and RailRolling buses. Nothing else: the approved impact
+bank, rolling loops, kernels, timing and every onboard perspective are unchanged.
+Tried and dropped: letting clacks carry along the rail (4.5 dB a doubling), +3/+5 dB
+outside impacts with -3 dB rolling, a compressor and a reverb ring. In the recording
+only the nearest joint is clearly heard; together these turned a passing train's
+rhythm into constant chatter. Side-by-side: `.local/clack/ab-recording-old-new.wav`
+(recording, before, now; same average loudness; lockstep).
 
 ## Non-AC coaches and clacks heard outside — 1 December 2026
 
@@ -46,7 +47,8 @@ train's clacks were "too meek and die out in just a few metres". What was found:
   7.8 kHz; another train is heard about twice as loud and four times as bright as from
   an AC coach. Joint impacts there get `OPEN_COACH_IMPACT_DB` +4 dB more, and the
   coach-body thump is stronger in non-AC LHB/gj94 coaches (.14, ICF .18, AC .10).
-- **Outside, clacks were buried under the roar.** The R55 fix for passing trains
+- **(Superseded the same night, see the section above: the outside balance and the
+  carry along the rail were removed after a recorded pass-by.)** **Outside, clacks were buried under the roar.** The R55 fix for passing trains
   (rolling down, impacts up) applied only aboard another train. A platform listener
   heard every train with the benchmark balance, where the rolling layer is normalised
   to the nearest bogie and stays level while the clacks of joints further along fall
