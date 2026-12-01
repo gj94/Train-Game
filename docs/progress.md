@@ -16,7 +16,9 @@ Not a proposal to ship; one data point for the decision on spreading. This branc
   | R79 | 22.1 / 24.3 / 21.0 ms | 173 / 216 / 133 | 2.72 / 2.79 / 2.56 ms |
   | `native/phase4` (identical results) | 14.3 / 15.4 / 14.2 | 12 / 22 / 8 | 2.45 / 2.44 / 2.34 |
   | Candidate (results change) | 11.2 / 13.2 / 11.9 | 2 / 5 / 4 | 2.66 / 2.76 / 2.62 |
-  | Candidate + Phase 4 (this branch) | 7.9 / 8.3 / 8.2 | 2 / 2 / 2 | 2.48 / 2.52 / 2.43 |
+  | `native/phase4` second round (49b0e7fa, identical results) | 12.6 / 13.4 / 12.4 | 4 / 10 / 3 | 2.40 / 2.41 / 2.35 |
+  | Candidate + Phase 4 first round | 7.9 / 8.3 / 8.2 | 2 / 2 / 2 | 2.48 / 2.52 / 2.43 |
+  | Candidate + Phase 4 second round (this branch now) | 6.5 / 7.2 / 7.4 | 2 / 2 / 2 | 2.37 / 2.47 / 2.39 |
 
   The two steps over 20 ms on this branch are the first steps after loading (57 to 74 ms),
   not the dispatcher.
