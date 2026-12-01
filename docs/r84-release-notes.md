@@ -52,18 +52,37 @@ Its author proved it before writing it up (tests in three modes, six identical s
 pairs, and both full days matching the shipped day call for call), which is what was
 waited for this time. Proved again on this PC before merging: off equals on at 08:00,
 13:00 and 18:00 at both step sizes, off results still the R75 reference values, and
-TESTS_LINE
+1148 tests pass with the script core and with the native core.
 
-MEASURED_BLOCK
+Measured from the packages on this PC, the slot 5 ride at 4K, one minute each:
+
+| | R81 | R83 | R84 |
+|---|---:|---:|---:|
+| Median frame | 20.7 ms (48 fps) | 20.6 ms | 20.9 ms (48 fps) |
+| Slowest 1% of frames | 29.5 ms | 27.0 ms | 27.3 ms |
+| Frames over 30 ms in a minute | 24 | 12 | 10 |
+| Wait for the step at the end of a frame, 99 times in 100 | up to 7.3 ms | 2.0 ms | none |
+
+Said plainly: on this ride the second round changes nothing you would notice over R83.
+The frame rate and its slow frames are the same within what one run varies by. What it
+did is finish the job the first round started: the main thread now waits for the
+simulation at the end of a frame less than once in a hundred frames. Ernakulam with
+trains running has its slowest 1% of frames at 17.0 ms (R83 18.7), the same as paused.
+
+Fast-forward is the one figure that moved the other way and is not understood: asked for
+×16 the package reached ×11.7 (R83 ×12.7), though at 24 frames a second where R83 managed
+9. One run of each, so it may be chance. ×8 holds, with its slowest frames at 60 ms
+(R83 72).
 
 ## What to test
 
-0. **A long ride as you would normally play**, watching the railway itself: this build
+1. **A long ride as you would normally play**, watching the railway itself: this build
    changes the dispatcher's path again (results proved identical, but you are the test
    that matters). Fall back to R83, then R81, if dispatching looks wrong.
-1. **Continue** from Home: one continuous loading screen, then a pause menu that already
+2. **Continue** from Home: one continuous loading screen, then a pause menu that already
    names your train.
-2. **The desk, turned:** press Turn, then find your train and follow it. The line should
+3. **The desk, turned:** press Turn, then find your train and follow it. The line should
    lie across the desk at every zoom.
-3. **Benchmark this PC:** a quick check, then start another and stop it with Esc.
-4. Everything listed for R83 and R81.
+4. **Benchmark this PC:** a quick check, then start another and stop it with Esc.
+5. **Fast-forward at ×16** for a few minutes: does it feel faster or slower than before?
+6. Everything listed for R83 and R81.

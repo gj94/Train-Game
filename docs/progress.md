@@ -1,3 +1,39 @@
+## 1 December 2026 - R84: the first look on the real screen, and Phase 4's second round
+Built on this PC in the morning from `route/lines-and-kottayam` (8653c547), after the user
+unlocked the PC and said to test and carry on. **Not pushed** (R80 to R83 are). Notes:
+`docs/r84-release-notes.md`; build record: `docs/builds.md`.
+- **Packaged R83 driven by hand** (`.local/ui/shot.ps1`: real key presses, clicks and the
+  wheel, and captures of the screen), with a user folder of its own: a copy of the real
+  one under `.local/ui/appdata`, reached by setting `APPDATA`, so nothing the test did
+  could touch the real saves. Home, the benchmark to the end and stopped with Esc,
+  Continue, the HUD, the pause menu, the desk's map with wheel, Turn, Fit and the diagram
+  switch: all worked, no script errors.
+- **What looked wrong, and is fixed** (6e54e652): the pause menu a loaded journey opens
+  on had no facts until the first HUD refresh (`pause_menu.show_context`); the panel shown
+  while a journey is read was the old plain one (`loading_screen.backdrop` is now shared);
+  the benchmark banner ran under the driver's strip (lower right now); the results card
+  lost its date behind a packaged build's long name; a stopped run counted the view it was
+  stopped in and was compared with a full run; the desk's tools row jumped when the
+  distance across first appeared; the map's legend had track running through it.
+- **Turn follows the line under the view** (`_bearing()`, over the stretch the view
+  shows). Turned by the end-to-end bearing, Thiruvananthapuram lay diagonally across the
+  desk. Zoom settles the turn and the centre together; tests for five stations.
+- **Phase 4, second round, merged** (25dd1ee9). At 08:33 its notes had the proof that was
+  missing at 07:17: tests in three modes, six identical pairs, both full days equal to
+  R79's audit files call for call. Proved here the same way as before, fingerprints
+  re-recorded for six files, 1148 tests with each core.
+- **Measured from the package:** on the slot 5 ride R84 is R83 within one run's variation
+  (median 20.9 ms, p99 27.3, 10 frames over 30 ms a minute), except that the frame's wait
+  for the step at its 99th percentile is now nothing (R83 2.0 ms, R81 7.3). Fast-forward
+  asked x16 reached x11.7 against R83's x12.7, at 24 fps against 9: not understood, one
+  run each, worth a second look before anyone concludes anything.
+- **Not done:** packaged R84 was not clicked through, because the PC locked again while
+  it was starting. `job-a/candidate-plus-phase4` (01b31ad3) remains a measurement (99th
+  percentile of the step about 7 ms with spreading on top of the second round) and a
+  decision for the user, since spreading changes results and the delayed day's
+  51.8 minute wait is open.
+- **To playtest:** the list in `docs/r84-release-notes.md`.
+
 ## 1 December 2026 - R83: Phase 4's own fix, an hour after R82. R83 is the build to play
 Built on this PC overnight from `route/lines-and-kottayam` (5a33b605). Notes:
 `docs/r83-release-notes.md`; build record: `docs/builds.md`.

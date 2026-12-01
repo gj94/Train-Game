@@ -1,3 +1,31 @@
+## R84 — Fixes from the real screen, and Phase 4's second round: the build to play (local, 1 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R84-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R84-Windows` (524 files, all 164 checksums verified; headless start clean, no errors; native library included, rebuilt with the second round). Source `8653c547`, no uncommitted changes. Tests 1148 passed with the script core and 1148 with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers).
+
+- **Over R83:** the fixes found clicking through packaged R83 on the real screen (pause
+  menu facts on load, one look for both loading screens, Turn following the line under
+  the view, the desk's tools row, the legend's backing, four benchmark details), and
+  native Phase 4's second round (25dd1ee9), merged after its author's proof was written
+  up and repeated here.
+- **Day's proof re-recorded, not replayed,** for the six simulation files of the second
+  round: off equals on at 08:00, 13:00 and 18:00 at both step sizes on this PC, off
+  hashes the R75 references.
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, Vulkan): median frame 20.9 ms (48 fps), p95 25.3, p99 27.3, 10 frames
+  over 30 ms a minute and 33 over 27 ms, the frame's wait for the step p99 0.0 ms (R83:
+  20.6, 24.9, 27.0, 12 and 28, 2.0 ms). The same as R83 within one run's variation,
+  except the wait. No events.
+- **Full benchmark from the package** (4K fullscreen, native core): cab live 21.6 ms
+  (46 fps, p99 32.3); Ernakulam, Shoranur, Kozhikode, Kottayam live 16.0, 18.8, 20.1,
+  21.8 ms (p99 17.0, 19.5, 20.7, 22.5); fast-forward asked x8 achieved x8.01 (p99
+  60.1 ms), asked x16 achieved x11.68 at a median frame of 41 ms (R83: x12.69 at 112 ms;
+  not understood, one run each). Exited by itself.
+- **Not clicked through on screen:** the PC locked again before the packaged R84 could be
+  driven by hand. Its fixes were seen from source through the tour tool.
+- **R83** (without the second round) and **R81** (without Phase 4) are kept beside it.
+
+Notes: `docs/r84-release-notes.md`.
+
 ## R83 — R82 with Phase 4's fix: the build to play (local, 1 December 2026)
 
 Local play folder only (not published, not pushed): `export/TrainGame-Kerala-Coast-R83-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R83-Windows` (523 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `5a33b605`, no uncommitted changes. Tests 1146 passed with the script core and 1146 with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers).
