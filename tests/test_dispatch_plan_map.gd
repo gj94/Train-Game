@@ -232,3 +232,23 @@ func test_on_the_inside_of_a_tight_curve_spread_tracks_stay_inside_it_and_in_ord
 	if not is_equal_approx(outside, free): return "the outside of the curve should be spread as on a straight"
 	if not is_equal_approx(life, 90.0): return "at true scale an offset of 90 m must be drawn as 90 m, got %.2f" % life
 	return true
+
+func test_the_ground_picture_covers_the_whole_railway_with_room_to_spare():
+	# assets/ui/kerala_relief.png, placed by the generated game/relief_extent.gd.
+	const Relief := preload("res://game/relief_extent.gd")
+	if not ResourceLoader.exists(Relief.PICTURE): return "the ground picture is missing: run tools/maps/build_relief.py"
+	var ground := Rect2(Relief.ORIGIN, Vector2(Relief.SIZE) * Relief.METRES_PER_PIXEL)
+	var w := _kerala()
+	var nearest := INF
+	var where := ""
+	for st: Dictionary in w.stations:
+		var at := Vector2(st.origin.x, st.origin.z)
+		var room: float = minf(minf(at.x - ground.position.x, ground.end.x - at.x), minf(at.y - ground.position.y, ground.end.y - at.y))
+		if room < nearest:
+			nearest = room
+			where = st.name
+	if nearest < 30000.0: return "%s is only %.0f km inside the ground picture" % [where, nearest / 1000.0]
+	var picture: Texture2D = load(Relief.PICTURE)
+	if picture == null: return "the ground picture does not load"
+	if picture.get_width() != Relief.SIZE.x or picture.get_height() != Relief.SIZE.y: return "the picture is %d x %d but its extent says %s" % [picture.get_width(), picture.get_height(), Relief.SIZE]
+	return true

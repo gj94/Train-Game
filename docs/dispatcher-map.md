@@ -1,4 +1,4 @@
-# The dispatcher's map in plan (R81, R82)
+# The dispatcher's map in plan (R81 to R85)
 
 The dispatcher desk and "Explore by time" open on a map: north up, the railway on its
 surveyed alignment. The straightened track diagram is still there, one button away
@@ -90,11 +90,29 @@ working out which points are locked once a redraw from the routes that are set. 
 last one was most of the old cost: `RailWorld.switch_lock_reason` walks every route for
 every set of points, 20 ms a redraw at a junction. The diagram still does it.
 
-## Not on it, and why
+## The ground under it (R85)
 
-- **Sea, backwaters and hills.** The horizon terrain (`data/terrain/horizon`) stops at
-  10° N, so it would have drawn a coast for the southern half of the map and nothing for
-  Ernakulam to Kozhikode. Half a coastline is worse than none. With the SRTM tiles for
-  N10 and N11 (a download: ask first) the map could carry real relief and sea.
+The map lies on a picture of the ground: the Arabian Sea, the shore as a thin lighter
+line, the backwaters, and the hills shaded as if lit from the north-west, from the low
+laterite hills behind the coast up to the Ghats and the gap at Palakkad. It is dark and
+low in contrast on purpose, because track, signals and labels are drawn over it.
+
+- **Where it comes from.** `tools/maps/build_relief.py` makes
+  `assets/ui/kerala_relief.png` (2204 x 3437, one pixel to 128 m, north up) and the
+  generated `game/relief_extent.gd`, from NASA/USGS SRTM GL1 (public domain): the ten
+  one-degree tiles from 8 to 12 N that have any land within reach of the railway. Water
+  is ground at or below sea level in that data, which is the sea, Vembanad and the other
+  backwaters, and also the Kuttanad paddy land, which really does lie below the sea.
+- **How it is drawn.** Once a redraw, as one picture for the whole view, with the map's
+  own transform, so it turns with the map. Beyond the picture its edge pixels carry on:
+  sea to the west and south, and flat land to the east, where the shading was faded out
+  for that purpose. There is no frame to see at any scale.
+- **Closing in.** A pixel is 128 m, a coarse mosaic at the scale of a station, so the
+  picture is let down towards plain ground as the view closes in (full strength from
+  36 m a pixel, 42% at 6 m and below). The water is still hinted at.
+- **The locator** in the corner carries the same picture, so it is the shape of Kerala.
+- A build without the picture draws the map on its plain ground as before.
+
+## Not on it, and why
 - **The diagram's own redraw cost** (table above) was measured, not fixed: the same
   changes would apply to `game/dispatch_canvas.gd`.

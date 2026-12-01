@@ -12,7 +12,8 @@ days (which fingerprint that folder) stay valid.
 
 Run with any Python that has numpy, e.g. Blender's bundled one:
   .local/blender/blender-5.2.1-windows-x64/5.2/python/bin/python.exe tools/maps/build_horizon.py
-Needs .local/kerala-route/N0?E07?.tif (SRTM GL1, public domain).
+Needs .local/kerala-route/N??E???.tif (SRTM GL1, public domain): N08E076, N08E077,
+N09E076, N09E077, N10E075, N10E076, N10E077, N11E075, N11E076, N11E077.
 """
 import json, math, pathlib, struct, sys, zlib
 import numpy as np
@@ -82,13 +83,20 @@ class Srtm:
             r0 = np.clip(np.floor(row).astype(int), 0, r.shape[0] - 2); c0 = np.clip(np.floor(col).astype(int), 0, r.shape[1] - 2)
             fr = np.clip(row - r0, 0, 1); fc = np.clip(col - c0, 0, 1)
             out[m] = (r[r0, c0] * (1 - fc) + r[r0, c0 + 1] * fc) * (1 - fr) + (r[r0 + 1, c0] * (1 - fc) + r[r0 + 1, c0 + 1] * fc) * fr
-        # No source tile (north of 10 N): the coast there runs near 76.22 E.
-        gap = np.isnan(out); out[gap] = np.where(lon[gap] < 76.22, 0.0, 2.0)
+        # No source tile: open sea. The archive holds no file for an all-ocean square
+        # (N07E077 and N09E075 were checked to be absent), and since 1 December 2026 the
+        # cache has every land square within reach of the three lines.
+        out[np.isnan(out)] = 0.0
         return out
 
 def main():
     route = json.loads((ROOT / 'data/routes/kerala_coast/route.json').read_text(encoding='utf-8'))
-    line = np.array(route['alignment'])[:, [0, 2]][::20]
+    lines = [np.array(route['alignment'])[:, [0, 2]][::20]]
+    # The lines added since the first horizon: north to Kozhikode, and inland by Kottayam.
+    for name in ['kozhikode', 'kottayam']:
+        extra = ROOT / 'data/routes/kerala_coast/lines' / (name + '.json')
+        if extra.exists(): lines.append(np.array(json.loads(extra.read_text(encoding='utf-8'))['alignment'])[:, [0, 2]][::20])
+    line = np.concatenate(lines)
     dem = Srtm()
     # Self-check against the shipped 32 m terrain tiles: same source, same transform.
     # Use the hilliest shipped tile so a transform error cannot hide in flat sea.
@@ -116,8 +124,8 @@ def main():
             (OUT / f'{tx}_{tz}.bin').write_bytes(b'KHZN' + v.tobytes())
             tiles.append([tx, tz])
     (OUT / 'index.json').write_text(json.dumps({'version': 1, 'tile': TILE, 'samples': N, 'step': STEP, 'sea': SEA,
-        'source': 'NASA/USGS SRTM GL1 (public domain) via OpenTopography; tiles N08E076 N08E077 N09E076 N09E077',
-        'note': 'Render-only horizon; minimum-filtered. North of 10 N (no source tile) is sea west of 76.22 E and 2 m land east of it.', 'tiles': tiles}, indent=1) + '\n')
+        'source': 'NASA/USGS SRTM GL1 (public domain) via OpenTopography; tiles ' + ' '.join('N%02dE%03d' % (la, lo_) for (lo_, la) in sorted(dem.tiles, key=lambda t: (t[1], t[0]))),
+        'note': 'Render-only horizon; minimum-filtered. Where SRTM has no tile the ground is open sea.', 'tiles': tiles}, indent=1) + '\n')
     print('horizon tiles', len(tiles))
 
 if __name__ == '__main__':

@@ -129,8 +129,8 @@ approximation, not a rail engineering survey. Runtime elevation tiles use a
 
 Distant hills (`data/terrain/horizon/`, 26 November 2026) are resampled from the same
 four SRTM GL1 tiles by `tools/maps/build_horizon.py`: a minimum-filtered 128 m grid
-reaching 45 km from the line. North of 10 N there is no source tile; that strip is
-drawn as sea west of 76.22 E and low land east of it. Render only.
+reaching 45 km from the line. Render only. (Until 1 December 2026 it covered the coast
+line alone and drew a placeholder north of 10 N; see the entry of that date below.)
 
 `kerala_*.glb` / `art/scenery/kerala_*.blend` are original architectural models
 from `tools/blender/build_kerala_stations.py`, made in background Blender. Existing
@@ -460,6 +460,20 @@ generated detail textures. Rights holder: user (gj94); permission is the explici
 request to include them in the game. The repo has no licence file, so no open
 redistribution licence is inferred; nothing photographic is bundled. See
 `passenger-stock.md`.
+
+2026-12-01 Sea and hills (R85): two more NASA/USGS SRTM GL1 tiles (public domain),
+N10E077 (13,648,034 bytes, SHA-256 `05aadf36...e46a552`) and N11E077 (13,117,153 bytes,
+SHA-256 `4e4be571...b3462495`), downloaded with the user's approval from the same
+[OpenTopography public SRTM archive](https://opentopography.s3.sdsc.edu/raster?prefix=SRTM_GL1/)
+as the eight already cached. They close the eastern edge (the Palakkad side) of the area
+the dispatcher's map shows. N07E077 and N09E075 were checked and do not exist in the
+archive: those squares are open sea. From the ten tiles:
+- `assets/ui/kerala_relief.png` and the generated `game/relief_extent.gd`, the ground
+  under the dispatcher's map (`tools/maps/build_relief.py`; `docs/dispatcher-map.md`);
+- `data/terrain/horizon/` rebuilt by `tools/maps/build_horizon.py` for all three lines
+  (802 tiles, 509 before): the distant terrain north of Ernakulam was a flat placeholder
+  and the sea south of the Cape was drawn as land. Render only, as before.
+No other source, imagery or map tile is involved.
 
 2026-11-30 Line north of Ernakulam (R73): `data/routes/kerala_coast/lines/kozhikode.json`
 and the scenery database `data/routes/kerala_north` are OSM-derived, **ODbL 1.0**, from

@@ -14,7 +14,12 @@ extends "res://game/dispatch_canvas.gd"
 const Look := preload("res://game/menu_theme.gd")
 const Frames := preload("res://sim/line_frames.gd")
 const WATER := Color("#12344b")
-const GRID := Color("#101c28")
+## The ground under the railway: sea, shore and shaded hills from SRTM, one picture
+## made by tools/maps/build_relief.py. Missing (a build without it), the map is as it was.
+const Relief := preload("res://game/relief_extent.gd")
+static var _relief: Texture2D
+static var _relief_sought := false
+const GRID := Color(1, 1, 1, .035)
 const KEY_STATIONS := ["CLT", "SRR", "TCR", "ERS", "ALLP", "QLN", "TVC", "NCJ", "KTYM"]
 var geographic := true
 ## The map turned so that the coast line runs across the view (Kozhikode at the left,
@@ -76,6 +81,9 @@ func mappable() -> bool:
 
 func _index() -> void:
 	super()
+	# The ground picture is smoothed at every scale and never tiled.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	texture_repeat = CanvasItem.TEXTURE_REPEAT_DISABLED
 	if not mappable():
 		geographic = false
 		return
@@ -592,6 +600,11 @@ func _draw() -> void:
 	_sync()
 	draw_rect(Rect2(Vector2.ZERO, size), PAPER)
 	if world == null or _medges.is_empty() or size.x < 64 or size.y < 160: return
+	# One pixel of the ground picture is 128 m. At the scale of a station that is a
+	# coarse mosaic, so it is let down towards plain ground as the view closes in: the
+	# water is still hinted at, and the track is what is looked at.
+	draw_rect(Rect2(Vector2.ZERO, size), Relief.LAND)
+	_draw_relief(_view, _seen, lerpf(.42, 1.0, smoothstep(6.0, 36.0, _mpp)))
 	_hits.clear()
 	last_footprints.clear()
 	var wide := _k > 0.0
@@ -795,6 +808,18 @@ func _draw() -> void:
 				break
 	draw_ms = (Time.get_ticks_usec() - began) * .001
 
+## The picture of the ground, laid under everything. It is drawn once for the whole
+## view; beyond its edges its edge pixels carry on, which are sea to the west and
+## south and flat land to the east, so there is no frame to see at any scale.
+func _draw_relief(to_screen: Transform2D, ground: Rect2, strength: float = 1.0) -> void:
+	if not _relief_sought:
+		_relief_sought = true
+		if ResourceLoader.exists(Relief.PICTURE): _relief = load(Relief.PICTURE)
+	if _relief == null: return
+	draw_set_transform_matrix(to_screen)
+	draw_texture_rect_region(_relief, ground, Rect2((ground.position - Relief.ORIGIN) / Relief.METRES_PER_PIXEL, ground.size / Relief.METRES_PER_PIXEL), Color(1, 1, 1, strength))
+	draw_set_transform_matrix(Transform2D.IDENTITY)
+
 ## Water where the line bridges it. The crossing is where it really is and as long
 ## as the bridge; the reach either side is a symbol, not the river's true course.
 func _draw_water() -> void:
@@ -949,7 +974,10 @@ func _draw_furniture() -> void:
 	draw_style_box(panel, _mini)
 	var scale_by := minf((broad - 14) / _bounds.size.x, (tall - 14) / _bounds.size.y)
 	_mini_view = Transform2D(0.0, Vector2(scale_by, scale_by), 0.0, _mini.get_center() - _bounds.get_center() * scale_by)
-	for line: PackedVector2Array in _outline: draw_polyline(_mini_view * line, RAIL, 1.4, true)
+	var inner := _mini.grow(-2)
+	var back_mini := _mini_view.affine_inverse()
+	_draw_relief(_mini_view, Rect2(back_mini * inner.position, inner.size / scale_by))
+	for line: PackedVector2Array in _outline: draw_polyline(_mini_view * line, RAIL.lightened(.2), 1.4, true)
 	for t: Train in world.active_trains():
 		if t.id == player_train or not _medges.has(t.path[0].edge): continue
 		draw_circle(_mini_view * _world(_s(t.path[0].edge, t.head_s)), 1.4, AMBER.darkened(.15))
