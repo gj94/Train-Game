@@ -158,6 +158,85 @@ next stop visually, in colours for delay. Described in `docs/line-ahead-card.md`
      then red, with "+N" beside them.
   5. At a platform: Boarding / Departs with a countdown, then Ready or Held.
   6. Is two stations plus "N more" the right amount, or do you want fewer rows?
+## 1 December 2026 - Job C Stage 1: the dispatcher, candidate day proven (branch `job-c/dispatch-and-depots`)
+On the 7840HS PC, from R85 (`route/lines-and-kottayam` b4cc890a). **Proven and ready to
+merge, except the dispatcher-step timing (below).** Results change against the shipped
+day, as the brief expects; the shipped day (`overtakes_v2`) is not replaced. Timetable
+unchanged: no timetable edits were needed in Stage 1.
+- **What is in it:** the spread dispatcher cycle and Job A's `overtake_road` rule (both
+  from `job-a/candidate-plus-phase4`), and three new dispatcher rules, each a switch in
+  `DispatchEngine.rules` with a fixture test:
+  - `mutual_lock` (`dispatch_planner._fills_both_ends`): a train is not let onto a single
+    line when it would take the last road of the station it is going to while the
+    station beyond, across the next single line, is full and holds a train waiting to
+    come the other way, every train at the near station heading on towards it. Trains
+    already in that line count as taking a road; a train at the far station leaving the
+    other way within 3 minutes ends the lock. From the Cherthala and Vayalar standstill
+    (K1 +10 min day, 15:36 to 15:58: both full of trains waiting for each other until
+    L071's 14-minute call ended). `tests/test_single_line_mutual_lock.gd`, 6 pass.
+  - `overtake_departs` (`priority_dispatch.conflict` and `update`): an overtake hold is
+    judged by when the overtaker leaves, not when it arrives; a hold whose overtaker
+    stands here on a long booked call is dropped unless it would leave in time to catch
+    the held train before the next loop. From Thiruvananthapuram North (shipped day,
+    17:37): L042 was held 13 minutes on the up main for M062, parked on road 3 for a
+    13-minute call; V008 then found the main blocked and ran round the 35 km/h loop.
+    From the shipped 17:30 state L042 now leaves at 17:37 as booked.
+    `tests/test_overtake_departs.gd`, 4 pass.
+  - `stopper_loop` (`priority_dispatch.choose_platform`, `through_due`): a stopping
+    train's call goes on a platform loop when a higher-category train that does not
+    call there is due through before it would leave, so the main stays free.
+- **Full days** (native on, no snapshots; starting point = R85 + spread cycle +
+  `overtake_road`, the same as `job-a/candidate-plus-phase4`):
+
+  | | Normal: start -> candidate | K1 +10 min: start -> candidate | Target |
+  |---|---|---|---|
+  | Finished, events | 256/256, 0 -> 256/256, 0 | 256/256, 0 -> 256/256, 0 | all, none |
+  | Longest wait | 30.8 -> **23.5** min | 51.8 -> **33.0** min | <= 30.8 / < 40: met |
+  | Waits of 15 min or more | 8 -> 4 | 16 -> 6 | |
+  | Arrival delay at destination, mean / 90th pct / worst | 10.0 / 23.9 / 66.8 -> 8.6 / 22.3 / 52.3 min | 10.4 / 25.1 / 95.5 -> 8.9 / 22.3 / 52.3 min | |
+  | Real overtakes (places) | 250 (47) -> 247 (49) | 257 (45) -> 253 (47) | >= 80 at 12 |
+  | Departures before booked time | 0 -> 0 | 0 -> 0 | none |
+
+- **Every wait of 15 minutes or more**, before -> after (minutes; train, station, call):
+  - Normal: L076 SRTL 5: 30.7 -> 15.3; L078 SRTL 5: 26.3 -> under 15; L072 SRTL 11: 24.9 ->
+    under; L076 AROR 9: under -> 23.5; L021 PVU 9: under -> 23.0; L085 ERS 0: 21.5 -> under;
+    M050 SRTL 14: 21.3 -> 19.3; L057 TUVR 4: 20.6 -> under; L057 ERS 0: 19.3 -> under; L034
+    KZK 3: 18.4 -> under.
+  - K1 +10 min: L078 SRTL 5: 51.8 -> under; M064 SRTL 11: 35.0 -> under; L057 SRTL 6: under
+    -> 32.9; L057 VAY 5: 30.3 -> under; L072 MAKM 9: 23.5 -> under; L076 AROR 9: 15.2 ->
+    23.5; L017 KVU 14: 22.1 -> under; L076 EZP 8: 21.9 -> under; L006 ALLP 6: 21.5 ->
+    under; L028 QLN 0: 19.6 -> under; M050 SRTL 14: under -> 19.3; L006 SRTL 11: 19.0 ->
+    under; L034 KZK 3: 18.4 -> under; M021 NEM 1: under -> 17.9; L039 KVU 8: 17.7 -> under;
+    L005 TMPY 10: 17.1 -> under; L072 AROR 15: under -> 17.0; L020 QLN 16: 16.1 -> under;
+    K1 KYJ 18: 15.5 -> under; L076 SRTL 5: under -> 15.3; L057 ERS 0: 15.1 -> under.
+  - `python tools/compare_day_waits.py <before run> <after run>` prints these tables.
+- **Category precedence** (longest wait per category, normal / K1 +10 min, start ->
+  candidate): Vande Bharat 6.7 / 15.0 -> 11.9 / 17.5; superfast 10.4 / 25.0 -> 16.2 /
+  16.2; mail 21.4 / 35.0 -> 19.3 / 19.3; passenger 30.8 / 51.8 -> 23.5 / 33.0. No
+  express or VB wait is over 15 minutes for a hold the brief would call without cause,
+  but three are long for their category and are single-line crossings with passenger
+  trains: V004 11.9 min at Ezhupunna and S012 16.2 min there ("preserve the onward
+  crossing route" for L076 and L006 at Aroor), and V006 17.5 min short of Cherthala
+  (planned crossing, waiting for L072 to clear road 3). The Ezhupunna-Aroor single line
+  shows up in the route-running-time branch too; it is the next place to look.
+- **Proof** (head 5985e22f, the code of the candidate days; later commits add tests,
+  tools and these files only): tests 1168 passed, 0 failed with the flag off, on and in
+  verify mode, no differing answer. Six hash pairs, off = on: 08:00 93e14db8194a67fc /
+  fine 77bc2e8f15e3f247; 13:00 2705cc6781905128 / e264ee6c32365e36; 18:00
+  ce30ceb1c6ba20eb / 2eae8a2fbf74a242 (15 min, `--sync`, fine step 1/30 s).
+- **The day's verification:** not run here. At the user's word the snapshot run and the
+  install are left to the main PC; `data/timetables/candidates/job_c_stage1/README.md`
+  has the four commands, and `verify-timetable-variants.mjs --day=job_c_stage1` now
+  checks a candidate folder when named. On this branch the shipped day reports itself
+  stale (`sim/` changed), as it would on any dispatcher change; a merge needs the
+  re-install.
+- **Not done yet:** the dispatcher step at 1/30 s (target about 8 ms at the 99th
+  percentile; the combined branch measured 6.5 / 7.2 / 7.4 ms before these rules) will
+  be measured once the CPU is quiet and added below. Which of the two newer rules
+  removes the K1 +10 min Cherthala wait is not separated: `mutual_lock` alone in its
+  final form leaves it at 51.8 min (its first form gave 27.9 but lengthened V006's wait
+  on the normal day), all three together give 33.0.
+- **Next:** Stage 2, the depot audit page, for a yes before any track change.
 
 ## 1 December 2026 - R85: sea and hills; a clean-up; the next job for the other PC
 Built on this PC from `route/lines-and-kottayam` (9bd61485). **Pushed at 11:30 at the

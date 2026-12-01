@@ -10,10 +10,11 @@ const Precedence := preload("res://sim/precedence.gd")
 ## a controller reacting within a second is still faster than real practice).
 const INTERVAL := 1.0
 const JOURNAL_LIMIT := 256
+const DEFAULT_SPREAD := 8
 var enabled := false
 ## Diagnostic switches for the 24 Nov 2026 rules (all on in the game). Not
 ## saved: trials set them from --disable-rule= to compare behaviour.
-var rules := {precedence=true,tier_aging=true}
+var rules := {precedence=true,tier_aging=true,unblocker=false,overtake_road=true,mutual_lock=true,overtake_departs=true,stopper_loop=true}
 var interval := INTERVAL
 var manual_service := ""
 var hold_maruthur := false
@@ -35,6 +36,13 @@ var _last_state := {}
 var _advisory_release_until := {}
 var _seq := 0
 var _running := false
+## The per-train part of a decision cycle is spread over this many simulation
+## slices after its tick, so no single step carries the whole pass. 1 = the
+## whole cycle inside the tick's slice, as it was until R73.
+var spread := DEFAULT_SPREAD
+## The cycle in flight between slices: stage, order of service, progress and
+## the states decided so far. Saved, so a restored world resumes it exactly.
+var _cycle := {}
 
 func _init(w) -> void:
 	_world = weakref(w)
@@ -48,62 +56,87 @@ func set_mode(mode: String) -> Dictionary:
 
 func advance() -> void:
 	var w = _world.get_ref()
-	if w == null or w.time + .000001 < _next_tick: return
+	if w == null: return
+	if not _cycle.is_empty():
+		_continue_cycle(w)
+		return
+	if w.time + .000001 < _next_tick: return
 	_next_tick = w.time + interval
-	run_cycle(enabled)
+	if spread <= 1:
+		run_cycle(enabled)
+		return
+	if _running: return
+	cycles += 1
+	_cycle = {stage=0,route=enabled,ids=[],index=0,per=1,states={}}
+	_continue_cycle(w)
 
+## A whole decision cycle now. A spread cycle still in flight is completed first.
 func run_cycle(route_trains: bool = true) -> void:
 	var w = _world.get_ref()
 	if w == null or _running: return
-	_running = true
+	while not _cycle.is_empty(): _continue_cycle(w,true)
 	cycles += 1
+	_cycle = {stage=0,route=route_trains,ids=[],index=0,per=1,states={}}
+	while not _cycle.is_empty(): _continue_cycle(w,true)
+
+## One simulation slice's share of a decision cycle (all of it when `whole`):
+## 0 forecasts, 1 holds and the order of service, 2 a few trains at a time,
+## then the results are published together. Interlocking decides each route
+## when it is asked for, so a train decided a few slices later is as safe.
+func _continue_cycle(w, whole: bool = false) -> void:
+	if _running: return
+	_running = true
+	var route_trains: bool = _cycle.route
 	var stamp: int=Time.get_ticks_usec() if w.profile_enabled else 0
-	future_clearances.update(w,self,route_trains)
-	if w.profile_enabled:stamp=w._profile_phase("d.future_clearances",stamp)
-	for id in w.dispatch_holds.keys():
-		if not w.trains.has(id) or not w.trains.has(w.dispatch_holds[id].get("other", "")): w.dispatch_holds.erase(id)
-	if route_trains:predictive.update(w,self)
-	if w.profile_enabled:stamp=w._profile_phase("d.predictive",stamp)
-	if route_trains: Policy.update(w)
-	if w.profile_enabled:stamp=w._profile_phase("d.policy_update",stamp)
-	for id in w.dispatch_holds.keys():
-		var hold: Dictionary=w.dispatch_holds[id]
-		# A station's ready-to-depart wait is shared across successive expresses.
-		# An arrived express still finishes its committed pass with full tail
-		# clearance. Never use lateness accumulated before this booked call.
-		var waited: float=Policy.ready_wait(w,w.trains[id],hold.get("station",""))
-		var budget: float=Precedence.hold_budget(w.trains[id].dispatch_priority)
-		var aged: bool=hold.get("kind","")=="overtake" and (waited>=budget or w.time-hold.get("created",w.time)>budget)
-		if route_trains and aged and not Policy.overtake_in_progress(w,hold) and not _advisory_release_until.has(id):
-			_advisory_release_until[id]=w.time+120
-			_record(w,"replan",id,"Station wait budget reached: seek a safe departure before accepting another overtake")
-		if w.time<_advisory_release_until.get(id,-1):w.dispatch_holds.erase(id)
-	for id in _advisory_release_until.keys():
-		if w.time>=_advisory_release_until[id]:_advisory_release_until.erase(id)
-	var services: Array = w.active_trains().duplicate()
-	if RailWorld.native_core:
-		# Fast path: each train's effective priority is worked out once, not at
-		# every comparison (about 600 a cycle). Same values, so the same order.
-		var rank:={}
-		for t: Train in services:rank[t.id]=_effective_priority(w,t)
-		services.sort_custom(func(a,b):
-			var sa: float=rank[a.id]; var sb: float=rank[b.id]
-			return sa > sb if sa != sb else a.id < b.id)
-		if RailWorld.verify_native:
-			var scripted: Array=w.active_trains().duplicate()
-			scripted.sort_custom(func(a,b):
-				var sa := _effective_priority(w, a); var sb := _effective_priority(w, b)
-				return sa > sb if sa != sb else a.id < b.id)
-			if scripted!=services:
-				RailWorld.native_mismatches+=1
-				push_error("Fast path differs from the script: order of service")
-	else:
+	if _cycle.stage == 0:
+		future_clearances.update(w,self,route_trains)
+		if w.profile_enabled:stamp=w._profile_phase("d.future_clearances",stamp)
+		for id in w.dispatch_holds.keys():
+			if not w.trains.has(id) or not w.trains.has(w.dispatch_holds[id].get("other", "")): w.dispatch_holds.erase(id)
+		if route_trains:predictive.update(w,self)
+		if w.profile_enabled:stamp=w._profile_phase("d.predictive",stamp)
+		_cycle.stage = 1
+		if not whole:
+			_running = false
+			return
+	if _cycle.stage == 1:
+		if route_trains: Policy.update(w)
+		if w.profile_enabled:stamp=w._profile_phase("d.policy_update",stamp)
+		for id in w.dispatch_holds.keys():
+			var hold: Dictionary=w.dispatch_holds[id]
+			# A station's ready-to-depart wait is shared across successive expresses.
+			# An arrived express still finishes its committed pass with full tail
+			# clearance. Never use lateness accumulated before this booked call.
+			var waited: float=Policy.ready_wait(w,w.trains[id],hold.get("station",""))
+			var budget: float=Precedence.hold_budget(w.trains[id].dispatch_priority)
+			var aged: bool=hold.get("kind","")=="overtake" and (waited>=budget or w.time-hold.get("created",w.time)>budget)
+			if route_trains and aged and not Policy.overtake_in_progress(w,hold) and not _advisory_release_until.has(id):
+				_advisory_release_until[id]=w.time+120
+				_record(w,"replan",id,"Station wait budget reached: seek a safe departure before accepting another overtake")
+			if w.time<_advisory_release_until.get(id,-1):w.dispatch_holds.erase(id)
+		for id in _advisory_release_until.keys():
+			if w.time>=_advisory_release_until[id]:_advisory_release_until.erase(id)
+		var services: Array = w.active_trains().duplicate()
 		services.sort_custom(func(a,b):
 			var sa := _effective_priority(w, a); var sb := _effective_priority(w, b)
 			return sa > sb if sa != sb else a.id < b.id)
-	states.clear()
-	if w.profile_enabled:stamp=w._profile_phase("d.holds_and_sort",stamp)
-	for t: Train in services:
+		_cycle.ids = services.map(func(t):return t.id)
+		_cycle.per = maxi(1,ceili(float(services.size())/maxi(1,spread)))
+		if w.profile_enabled:stamp=w._profile_phase("d.holds_and_sort",stamp)
+		_cycle.stage = 2
+		if not whole:
+			_running = false
+			return
+	var ids: Array = _cycle.ids
+	var pending: Dictionary = _cycle.states
+	var share: int = ids.size() if whole else int(_cycle.per)
+	while share > 0 and _cycle.index < ids.size():
+		var id: String = ids[_cycle.index]
+		_cycle.index += 1
+		if not w.trains.has(id): continue
+		var t: Train = w.trains[id]
+		if t.lifecycle != "active": continue
+		share -= 1
 		if route_trains: _prepare_approach(w,t)
 		if w.profile_enabled:stamp=w._profile_phase("d.prepare_approach",stamp)
 		var state := _evaluate(w, t, route_trains)
@@ -112,7 +145,7 @@ func run_cycle(route_trains: bool = true) -> void:
 		state.planned_overtake=predictive.advice(w,t) if predictive.enabled else ""
 		if not state.planned_crossing.is_empty() and state.status in ["blocked","waiting"]:
 			state.reason=state.planned_crossing+" · "+state.reason
-		states[t.id] = state
+		pending[t.id] = state
 		var waiting: bool = state.status in ["waiting", "held", "blocked"] and not operator_holds.has(t.id)
 		if waiting and not _wait_since.has(t.id): _wait_since[t.id] = w.time
 		elif not waiting: _wait_since.erase(t.id)
@@ -121,8 +154,18 @@ func run_cycle(route_trains: bool = true) -> void:
 		if signature != _last_state.get(t.id, ""):
 			_last_state[t.id] = signature
 			_record(w, "decision", t.id, state.reason if not state.reason.is_empty() else state.status.capitalize())
+	if _cycle.index < ids.size():
+		_running = false
+		return
+	# Publish the whole cycle at once: the desk never sees half of one.
+	states.clear()
+	for id in pending: states[id] = pending[id]
 	for t: Train in w.trains.values():
-		if t.lifecycle == "active": continue
+		if t.lifecycle == "active" and states.has(t.id): continue
+		if t.lifecycle == "active":
+			# Entered service while this cycle was in flight: decided next cycle.
+			states[t.id] = {id=t.id,name=t.service_name,priority=t.dispatch_priority,status="running",reason="",signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[]}
+			continue
 		states[t.id] = {id=t.id,name=t.service_name,priority=t.dispatch_priority,status="scheduled" if t.lifecycle=="scheduled" else "complete",reason=t.status,signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[],call={}}
 	if w.profile_enabled:stamp=w._profile_phase("d.states",stamp)
 	_reconcile_waits(w, route_trains)
@@ -132,6 +175,7 @@ func run_cycle(route_trains: bool = true) -> void:
 		var state: Dictionary = states[id]
 		if state.status in ["waiting", "held", "blocked", "attention"]: w.dispatch_notices[id] = state.reason
 	revision += 1
+	_cycle = {}
 	_running = false
 
 ## Seconds this train has been continuously waiting, held or blocked here,
