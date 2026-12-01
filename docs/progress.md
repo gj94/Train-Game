@@ -1,3 +1,33 @@
+## 1 December 2026, night - coach doors that move, and the last vehicle closed and marked
+On `route/lines-and-kottayam`, on this PC while the other agent makes the combined
+Stage 1b + Stage 2 day. Drawing only: nothing the simulation reads changed. Full
+account: `docs/coach-doors.md`; pictures in `art/ui/coach-doors/`.
+- **Side doors** (the user: "properly model the pax coach doors so that they close and
+  open properly with animations"). Before, the body shader cut a hole that grew from the
+  middle of the door and a flat stand-in panel swung outwards; on the gj94 stock the cut
+  never worked. Now ICF and LHB move the model's own leaves, swinging in; Vande Bharat's
+  plug doors step out and slide to the middle; the gj94 coaches and unit cars have their
+  doorway cut out of the body and drawn on leaves of their own (one swinging in, or two
+  parting on MEMU/DEMU/EMU). gj94 standard materials are drawn with
+  `game/shaders/door_cut_body*.gdshader` so they can be cut; closed, they look as before.
+  First build of each gj94 coach type: 55 to 80 ms once a session (cutting the leaf
+  meshes). A worker-thread version of that deadlocked and was removed.
+- **The last vehicle** (the user: "the last coach of Indian trains tends to not have an
+  open gangway ... a closed coach with X written on it"). The first version (an X edged
+  in black on a door, a white LV board) was wrong; the user said to research it. From
+  photographs of running trains: a tall, narrow X in plain yellow paint on a closed end,
+  and a small red LV board with white letters low on the right by the buffer. Now the
+  rear of the last vehicle is closed flush with its gangway frame in the end's colour
+  with those marks; a free gangway elsewhere (behind the engine) is shut with an end
+  door. Vande Bharat and unit cars carry none.
+- Tests: `tests/test_coach_doors.gd` (9) and the neighbouring feature tests (loading,
+  gj94 stock, Amrit Bharat, passengers, gangways, platform navigation, materials,
+  passage doors). No full run (drawing only; one before the next build).
+- **To playtest:** stop at a platform on an ICF train, an LHB train, a Vande Bharat and
+  a MEMU, and watch the doors open and close from the platform and from inside; look at
+  the rear of a departing train (yellow X, LV board). Not yet looked at in the running
+  game or at night.
+
 ## 1 December 2026, evening - waiting for one combined Stage 1b + Stage 2 candidate
 Two branches from the other PC on the backup, both on R88 and neither containing the
 other: `job-c/stage1b` a966f7d9 (candidate day: Stage 1 plus routes by running time;
