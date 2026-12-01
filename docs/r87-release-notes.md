@@ -44,6 +44,20 @@ applies along the whole map, not only where it was first seen.
 The full account, with what each fix is and where it lives: `guides/station-fixes-2026-12-01.md`.
 The inspection that led to it: `guides/station-audit-2026-12-01.md`.
 
+## Measured
+
+From the R87 package on this PC at 4K, once:
+- **The slot 5 ride,** one minute: median frame 21.5 ms (47 fps), slowest 1% of frames
+  28.4 ms, 14 frames over 30 ms a minute (R86: 21.4 ms, 27.9 ms, 10). The same within
+  the run-to-run spread seen today.
+- **Stations:** Ernakulam 16.6 ms (60 fps), Shoranur 19.0 (53), Kozhikode 19.5 (51),
+  Kottayam 19.4 (52), each equal to its paused view. Kozhikode and Kottayam are 2 to
+  3 ms quicker than R86 measured them (21.4 and 23.0), which fits what was removed there
+  (old sidings, buildings over cuttings), though R86's benchmark was taken on a hot PC,
+  so part of that gap is the PC and not the build.
+- **Fast-forward** asked for x16 reached x12.7 (R86 x9.9 on its hot run, R85 x13.1).
+- No errors, no long frames, clean exit.
+
 ## Not fixed, and why
 
 These need the track itself moved, which changes signals and run times and breaks saves

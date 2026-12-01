@@ -1,3 +1,28 @@
+## R87 — Station fixes and dark tunnels (local, 1 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R87-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R87-Windows` (530 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `59fd6e48`, no uncommitted changes. Tests 1203 passed with the native core (the script core is no longer run as a separate pass); `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). Nothing in `sim/` changed since R86.
+
+- **Over R86:** the sun's shadow pancake set to 0 (tunnel floors no longer lit by a low
+  sun, c49661bd) and the station fixes of 59fd6e48 (`docs/station-fixes-2026-12-01.md`):
+  roads at rail level across track, raised roads and steps, island platforms and
+  footbridges, station sites, cuttings, buffer stops, road cuttings under rail bridges.
+  `assets/models/scenery/road-surfaces.json` regenerated (48,965 segments).
+- **Measured from the package, slot 5 save** (`-- --benchmark-save=5`, 4K, the user's
+  graphics settings, Vulkan), once: median frame 21.5 ms (47 fps), p95 26.4, p99 28.4,
+  max 74.2, 14 frames over 30 ms a minute (R86: 21.4, 25.8, 27.9, 71.0, 10). Step mean
+  3.66 ms. No events.
+- **Full benchmark from the package** (4K fullscreen, native core), once, straight after
+  the test run and the build: cab live 21.8 ms (46 fps, p99 32.4); Ernakulam, Shoranur,
+  Kozhikode, Kottayam live 16.6, 19.0, 19.5, 19.4 ms (p99 18.2, 20.4, 20.5, 20.4), each
+  equal to its paused view; fast-forward asked x8 achieved x8.01 (p99 68.7 ms), asked
+  x16 achieved x12.70. R86's benchmark (17.7, 19.9, 21.4, 23.0; x9.93) was taken on a hot
+  PC and never repeated, so the comparison with R85 (16.1, 19.0, 20.4, 22.1; x13.12) is
+  the fairer one: Kozhikode and Kottayam are quicker than R85 by 0.9 and 2.7 ms, the rest
+  level. Exited by itself.
+- **Kept beside it:** R86, R85, R84 and R81.
+
+Notes: `docs/r87-release-notes.md`.
+
 ## R86 — The line ahead: the driver's card redrawn (local, 1 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R86-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R86-Windows` (527 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `01bec589`, no uncommitted changes. Tests 1161 passed with the script core and 1161 with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). Nothing in `sim/` changed since R85.

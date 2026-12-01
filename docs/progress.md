@@ -1,5 +1,9 @@
-## 1 December 2026 - Station fixes by five agents; R87 to follow
-On `route/lines-and-kottayam`. The user said "spin up multiple Opus agents and fix
+## 1 December 2026 - R87: station fixes by five agents, and dark tunnels
+On `route/lines-and-kottayam`. **Built as R87**
+(`D:/Games/TrainGame-Kerala-Coast-R87-Windows`, source 59fd6e48, 1203 tests with the
+native core; record in `docs/builds.md`). Measured once from the package: the slot 5
+ride 47 fps as R86; Kozhikode and Kottayam 1 to 3 ms a frame quicker than R85; x16
+fast-forward x12.7. The user said "spin up multiple Opus agents and fix
 everything", then "ship a new build when done with all the graphics fixes" and "push it
 as well". Full account: `docs/station-fixes-2026-12-01.md`; notes for the build:
 `docs/r87-release-notes.md`.
