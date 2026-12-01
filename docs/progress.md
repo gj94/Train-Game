@@ -105,6 +105,9 @@ the build that R73-R88 saves stop loading.
   more round on the Cherthala knot and the depot-start cost, then both days again (about
   80 min); (c) ship `job-c/stage1b` (present layout, met Stage 1's targets) now and Stage 2
   after (b).
+  **The user chose (b)** (2 December, after midnight): one more round on the other PC,
+  then the combined day is re-made, compared and installed here, and R89 built (saves
+  from R73-R88 stop loading: tell the user again before the build).
 
 ## 1 December 2026 - R88: Job C Stage 1 installed, saves 19 times lighter, native only
 On `route/lines-and-kottayam`. **Built as R88**
