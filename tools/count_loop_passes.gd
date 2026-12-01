@@ -10,9 +10,16 @@ extends SceneTree
 ##   ran     - the train never stopped on the loop;
 ##   held    - it stopped there (the dispatcher's overtake or crossing loop, or a wait);
 ## and, for both, whether the fastest road was free when the train entered.
+## Each loop pass is also put down to one cause, checked in this order:
+##   done     - a crossing or overtake with it at this station was recorded;
+##   planned  - it was held, or its forecast plan named this station, on entry,
+##              but nothing was recorded (the plan dissolved);
+##   blocked  - its own main (road 1 one way, 2 the other) held another train;
+##   routing  - none of these: the route itself took it round the loop.
 ##
 ##   --pack=<pack.json> [--delay=600 --delay-at=27000 --delay-service=K1] [--route-by-length]
 const Pack := preload("res://sim/service_pack.gd")
+const Policy := preload("res://sim/priority_dispatch.gd")
 
 func _initialize() -> void:call_deferred("run")
 
@@ -70,20 +77,29 @@ func run() -> void:
 				if fastest.has(key):
 					for road in fastest[key].roads:
 						if not occ.has(road) or occ[road] == t.id:main_free = true
-				visits[t.id] = {station = st.code, road = edge, dir = t.path[0].dir, stopped = false, main_free = main_free}
+				var own_main: String = st.code + "_P" + str(1 if Policy._single_both(w, st) or t.path[0].dir == 1 else 2)
+				var planned: bool = w.dispatch_holds.get(t.id, {}).get("station", "") == st.code or w.dispatcher().predictive.road(w, t, st.code) != ""
+				visits[t.id] = {station = st.code, road = edge, dir = t.path[0].dir, stopped = false, main_free = main_free,
+					planned = planned, blocked = occ.has(own_main) and occ[own_main] != t.id, history = w.dispatch_history.size(), done = false}
+				visit = visits[t.id]
+			if not visit.is_empty():
+				for k in range(maxi(0, mini(visit.history, w.dispatch_history.size())), w.dispatch_history.size()):
+					var h: Dictionary = w.dispatch_history[k]
+					if h.station == visit.station and (h.train == t.id or h.other == t.id):visit.done = true
+				visit.history = w.dispatch_history.size()
 				visit = visits[t.id]
 			if not visit.is_empty() and t.speed < .1:visit.stopped = true
 		if active == 0 and w.trains.values().all(func(t):return t.lifecycle != "scheduled"):break
 		if w.clock_seconds() > end_clock:break
 	var codes := rows.keys(); codes.sort()
-	var total := {passes = 0, ran = 0, ran_main_free = 0, held = 0, held_main_free = 0}
-	print("LOOPS station  non-calling passes  through a loop: ran (main free) / stopped there (main free)")
+	var total := {passes = 0, ran = 0, ran_main_free = 0, held = 0, held_main_free = 0, done = 0, planned = 0, blocked = 0, routing = 0}
+	print("LOOPS station  non-calling passes  through a loop: ran (main free) / stopped there (main free)  | done planned blocked routing")
 	for code in codes:
 		var r: Dictionary = rows[code]
 		for k in total:total[k] += r[k]
 		if r.ran + r.held > 0:
-			print("LOOPS %-6s %5d   %4d (%d) / %4d (%d)   roads %s" % [code, r.passes, r.ran, r.ran_main_free, r.held, r.held_main_free, str(r.roads)])
-	print("LOOPS total  %5d   %4d (%d) / %4d (%d)" % [total.passes, total.ran, total.ran_main_free, total.held, total.held_main_free])
+			print("LOOPS %-6s %5d   %4d (%d) / %4d (%d)  | %3d %3d %3d %3d   roads %s" % [code, r.passes, r.ran, r.ran_main_free, r.held, r.held_main_free, r.done, r.planned, r.blocked, r.routing, str(r.roads)])
+	print("LOOPS total  %5d   %4d (%d) / %4d (%d)  | %3d %3d %3d %3d" % [total.passes, total.ran, total.ran_main_free, total.held, total.held_main_free, total.done, total.planned, total.blocked, total.routing])
 	print("LOOPS done clock=%s events=%d route_by_time=%s wall=%.0fs" % [w.clock_text(), w.events.size(), RailWorld.route_cost_by_time, (Time.get_ticks_msec() - began) * .001])
 	quit()
 
@@ -92,12 +108,15 @@ func _close(visit: Dictionary, t: Train, rows: Dictionary, fastest: Dictionary) 
 	if t.timetable != null:
 		for stop: Dictionary in t.timetable.stops:
 			if str(stop.block).get_slice("_P", 0) == visit.station:return
-	if not rows.has(visit.station):rows[visit.station] = {passes = 0, ran = 0, ran_main_free = 0, held = 0, held_main_free = 0, roads = {}}
+	if not rows.has(visit.station):rows[visit.station] = {passes = 0, ran = 0, ran_main_free = 0, held = 0, held_main_free = 0, done = 0, planned = 0, blocked = 0, routing = 0, roads = {}}
 	var r: Dictionary = rows[visit.station]
 	r.passes += 1
 	var key: String = visit.station + str(visit.dir)
 	if not fastest.has(key) or visit.road in fastest[key].roads:return
 	r.roads[visit.road] = int(r.roads.get(visit.road, 0)) + 1
+	var cause: String = "done" if visit.done else ("planned" if visit.planned else ("blocked" if visit.blocked else "routing"))
+	r[cause] += 1
+	print("LOOPPASS %s %s %s %s %s" % [t.id, visit.station, visit.road, cause, "stopped" if visit.stopped else "ran"])
 	if visit.stopped:
 		r.held += 1
 		if visit.main_free:r.held_main_free += 1
