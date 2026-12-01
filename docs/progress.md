@@ -1,6 +1,9 @@
 ## 1 December 2026 - R85: sea and hills; a clean-up; the next job for the other PC
-Built on this PC from `route/lines-and-kottayam` (9bd61485). **Not pushed** (R84 is not
-either; R80 to R83 are). Notes: `docs/r85-release-notes.md`; build record:
+Built on this PC from `route/lines-and-kottayam` (9bd61485). **Pushed at 11:30 at the
+user's word,** with R84: private backup e5f66088 -> ff63cd8c; public repo, code only,
+87371f3f -> bbdf9ce5 (14 commits; checked first: no clank clips, nothing outside the
+allowlist, allowlisted paths equal to the local commit, no email address or home path
+added). The other PC can start from the backup's `route/lines-and-kottayam`. Notes: `docs/r85-release-notes.md`; build record:
 `docs/builds.md`. The user said: clean up sensibly, bring in sea and hill data, and asked
 whether the other agent should spread the dispatcher's cost and cut waits with smarter
 dispatching, the day staying compliant.
