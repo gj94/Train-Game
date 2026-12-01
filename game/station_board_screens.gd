@@ -16,17 +16,20 @@ static func sites(graph, station: Dictionary, origin: Vector3) -> Array:
 	if station.code=="VRLR":return result
 	var halt: bool=station.get("through_halt",false)
 	var seen:={}
-	for face in Faces.entries(station):
+	for face in preload("res://game/station_platform_bands.gd").faces(station):
+		# One set per island, on its midline under the one canopy; none on a
+		# strip cut short by a neighbouring track.
+		if not preload("res://game/station_platform_bands.gd").usable(face) or (face.island and not face.primary):continue
 		var road: String=face.edge
 		var side: float=face.platform_side
-		var width: float=face.platform_width
+		var width: float=face.platform_width*2.0 if face.island else face.platform_width
 		var mid: float=graph.edges[road].length*.5
 		# Hang midway between shelter columns (every 12 m from the shelter start).
 		var first:=ceilf(mid-(48.0 if halt else 180.0))
 		var spots:=[mid+14.0] if halt else [mid-96.0,mid+14.0,mid+110.0]
 		for spot in spots:
 			var s: float=first+12.0*roundf((spot-first-6.0)/12.0)+6.0
-			if Civil.has_bridge(station) and s-mid>40 and s-mid<92:continue
+			if Civil.near_bridge(graph,station,road,s,-20,32):continue
 			var f: Vector3=graph.tangent(road,s,1)
 			var right:=f.cross(Vector3.UP)
 			var p: Vector3=graph.position_relative(road,s,origin)+right*side*(2.02+width*.5)+Vector3.UP*(1.26+HANG)

@@ -12,7 +12,9 @@ static func plans(world: RailWorld,station: Dictionary) -> Array:
 		left=minf(left,detail.offset);right=maxf(right,detail.offset)
 	var code: String=station.code
 	var source_path: String="res://assets/models/ported/station_"+Placement.asset_code(code).to_lower()+"_detail/provenance.json"
-	if not FileAccess.file_exists(source_path):return []
+	# A station with no surveyed assembly still has a drawn stand-in building
+	# (geographic_railway_chunk.gd); its site must be cleared all the same.
+	if not FileAccess.file_exists(source_path):return [_standin(world,station,p,f,r,left)]
 	var source: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(source_path))
 	var bounds: Array=source.source_bounds
 	var assembly: Dictionary
@@ -45,6 +47,30 @@ static func _plan(id: String,station: String,p: Vector3,basis: Basis,size: Vecto
 		solid_centre=p,solid_extent=size,height=p.y-.09,building=p,footprint=size,
 		half=half,front=front,outer=outer,back=back,major=major,halt=halt,access=[]}
 
+## The site of the generic building drawn where no surveyed assembly exists:
+## the same position, size and frame as geographic_railway_chunk.build_station,
+## from a 4 m entrance apron out to the nearest platform or ballast on the
+## building side. It clears mapped buildings, sidings and roads (the road
+## reservation reads it like any site) but is not graded, has no drawn
+## forecourt and no access links, so entries() and ground() pass it by.
+static func _standin(world: RailWorld,station: Dictionary,p: Vector3,f: Vector3,r: Vector3,left: float) -> Dictionary:
+	var large: bool=station.major or station.code in ["SRTL","VAK","NYY","KZT","ERL"]
+	var size:=Vector2(66,17) if large else Vector2(18,8)
+	var building: Vector3=p+r*(left-26)
+	var reach:=INF
+	for face in preload("res://sim/platform_faces.gd").entries(station):
+		var c:=world.graph.position(face.edge,world.graph.edges[face.edge].length*.5)
+		var across: float=(c-building).dot(r)
+		for edge_across: float in [across-3.15,across+face.platform_side*(2.02+face.platform_width)]:
+			if edge_across>size.y*.5:reach=minf(reach,edge_across)
+	var back: float=clampf(reach-.5,size.y*.5+2,size.y*.5+30) if reach<INF else size.y*.5+2
+	var front: float=-size.y*.5-4
+	var half: float=size.x*.5+2
+	return {id=station.code+"_STANDIN",code=station.code,centre=building+r*(back+front)*.5,basis=Basis(f,Vector3.UP,r),
+		extent=Vector2(half*2,back-front),solid_centre=building,solid_extent=size,height=building.y-.09,
+		building=building,footprint=size,half=half,front=front,outer=front,back=back,major=station.major,
+		halt=station.get("through_halt",false),access=[],standin=true}
+
 static func build(world: RailWorld,data=null) -> Dictionary:
 	var bins:={}
 	if data==null:
@@ -68,7 +94,7 @@ static func build(world: RailWorld,data=null) -> Dictionary:
 	# Candidate endpoints must see the exact same terrain as rendered roads.
 	data.station_sites=bins
 	for zone: Dictionary in zones:
-		if not zone.halt:zone.access=_access(zone,data,tile_cache,rail_clearance)
+		if not zone.halt and not zone.get("standin",false):zone.access=_access(zone,data,tile_cache,rail_clearance)
 		# Access spurs reserve their corridor against procedural clutter too.
 		for connection in zone.access:
 			var a: Vector3=connection[0];var b: Vector3=connection[1]
@@ -88,14 +114,14 @@ static func entries(bins: Dictionary,station: Dictionary) -> Array:
 	for x in range(floori(p.x/512)-1,floori(p.x/512)+2):
 		for z in range(floori(p.z/512)-1,floori(p.z/512)+2):
 			for zone in bins.get(Vector2i(x,z),[]):
-				if zone.code==station.code and not zone.get("access_zone",false) and not found.has(zone):found.append(zone)
+				if zone.code==station.code and not zone.get("access_zone",false) and not zone.get("standin",false) and not found.has(zone):found.append(zone)
 	return found
 
 static func ground(bins: Dictionary,x: float,z: float,height: float) -> float:
 	var best:=0.0
 	var target:=height
 	for zone in bins.get(Vector2i(floori(x/512),floori(z/512)),[]):
-		if zone.get("access_zone",false):continue
+		if zone.get("access_zone",false) or zone.get("standin",false):continue
 		var delta: Vector3=Vector3(x,zone.centre.y,z)-zone.centre
 		var along: float=absf(delta.dot(zone.basis.x))-zone.extent.x*.5
 		var across: float=delta.dot(zone.basis.z)

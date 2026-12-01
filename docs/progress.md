@@ -1,3 +1,37 @@
+## 1 December 2026 - Station fixes by five agents; R87 to follow
+On `route/lines-and-kottayam`. The user said "spin up multiple Opus agents and fix
+everything", then "ship a new build when done with all the graphics fixes" and "push it
+as well". Full account: `docs/station-fixes-2026-12-01.md`; notes for the build:
+`docs/r87-release-notes.md`.
+- **Five agents, one group each, one working tree:** roads across track at rail level;
+  raised roads, decks and steps; platforms and the station footbridge; station sites,
+  stray sidings and buildings; ground, water and track ends. Shared rules in
+  `.local/station-fix/README.txt`: nothing the simulation reads, no commits, one game
+  window at a time, before and after pictures, a test for each rule. 22 files changed,
+  10 added (four game scripts, six test files), 47 new tests. Nothing under `sim/`, the
+  native library, the route data or the terrain data.
+- **Checked every ten minutes** while they ran (`.local/station-fix/check.sh`), at the
+  user's word. One picture run had loaded the world while another agent's scripts were
+  half edited (7,687 script errors, no stations): from then on every agent kept its
+  scripts compiling at each step, ran `tree-ok.sh` before a picture run and discarded any
+  run with a script error in its log.
+- **One regression the agents missed,** found by the full test run (1,200 passed, 1
+  failed) and then a whole-map check: the new road cutting under rail bridges took the
+  ground from under tracks with no bridge (Kollam's two loops, up to 5.8 m, and the bed
+  beyond both ends of about ten short spans). Fixed in `Earthworks.underpass` by the main
+  session; mirrored in the road-height generator by its agent; data regenerated;
+  `tests/test_station_fix_underpass.gd`.
+- **Final pictures** of every group retaken from the combined state, zero script errors;
+  twelve looked at (`art/ui/station-fixes`).
+- **Waiting for the user's decision** (track data, so signals, run times and saves):
+  Shoranur platforms 5 and 7, Thrissur's building, Vaikom Road, Mulanthuruthi, Divine
+  Nagar, Nagercoil's depot over a tank. Listed in the fixes document with what each
+  needs.
+- **Checks of the backup at 15:18 and 16:18:** `job-c/dispatch-and-depots` moved once, to
+  5985e22f (14:30, a refinement of its mutual_lock rule); `fix/route-running-time`
+  unchanged at 3ba34755. Neither has proofs or full-day figures; nothing merged.
+- **To playtest:** the list in `docs/r87-release-notes.md`.
+
 ## 1 December 2026 - Station audit (four agents), and the tunnel floor that glowed
 After R86, on `route/lines-and-kottayam`. **Not built, not pushed.**
 - **Station audit.** The user asked for the principal stations to be inspected for

@@ -18,12 +18,27 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / ".local/kerala-route/python"))
 from shapely.geometry import LineString, Point, Polygon, box, shape
-from shapely.ops import unary_union
+from shapely.ops import nearest_points, unary_union
 from shapely.strtree import STRtree
 from shapely import affinity
 from road_network import build_road_network, junction_aprons, junction_seeds
 
 GRADE = .075
+UNDER_ROAD_CLEARANCE = 6.8  # 5.5 m headroom, girder and soffit over a road beneath a deck
+# Ground cut for a road under a dry rail bridge: kept equal to the constants of
+# game/geographic_earthworks.gd `underpass` (the game's ground), station fix 1 Dec 2026.
+UNDERPASS_NEAR = 6.0
+UNDERPASS_DEPTH = 6.4
+UNDERPASS_VERGE = 2.0
+UNDERPASS_GRADE = .075
+UNDERPASS_FLAT = 6.0
+UNDERPASS_REACH = 160.0
+UNDERPASS_END = 20.0
+UNBRIDGED_REACH = 4.0      # a road this near a track without a bridge crosses it: no underpass
+UNDERPASS_TRACK_BED = 4.5  # half the track bed a cutting may never take
+UNDERPASS_SKIP = ("footway", "path", "steps", "cycleway", "pedestrian", "bridleway", "corridor", "platform")
+UNDERPASS_WIDTHS = dict(motorway=10.0, trunk=9.0, primary=8.0, secondary=6.5, tertiary=5.5,
+                        residential=4.5, service=3.6, track=2.8)
 STEP = 6.0
 WIDTHS = dict(motorway=10, trunk=9, primary=8, secondary=6.5, tertiary=5.5,
               residential=4.5, service=3.6, footway=1.5, path=1, track=2.8)
@@ -112,6 +127,81 @@ class Ground:
         t = line.project(p, normalized=True) if line.length else 0
         return s, line.distance(p), s["a"][1]*(1-t)+s["b"][1]*t, s["s"]*(1-t)+s.get("end_s", s["s"]+line.length)*t
 
+    def set_underpasses(self, roads, water_polygons):
+        """Roads passing under a dry rail-bridge span (station fix, 1 Dec 2026).
+
+        Mirrors game/geographic_earthworks.gd `underpass_roads`: a road, other
+        than paths and ways tagged bridge or tunnel, whose line comes within
+        UNDERPASS_NEAR of a bridge span's centre line; its crossing C is the
+        nearest such point, y_C the rail level there; skipped when C is in water.
+        """
+        water_tree = STRtree(water_polygons) if water_polygons else None
+        self.underpass_rows = []
+        for way, tags, line in roads:
+            kind = str(tags.get("highway", ""))
+            if (kind in UNDERPASS_SKIP or str(tags.get("bridge", "no")) != "no"
+                    or str(tags.get("tunnel", "no")) != "no"):
+                continue
+            if not len(self.tree.query(line.buffer(UNDERPASS_NEAR), predicate="intersects")):
+                continue
+            # As the game: 2 m samples along each segment near the railway; the
+            # crossing is the sample nearest a bridged rail (within 6 m), and
+            # samples within UNBRIDGED_REACH of a rail without a bridge block it.
+            best, unbridged = None, []
+            coords = list(line.coords)
+            for a, b in zip(coords, coords[1:]):
+                length = math.dist(a, b)
+                mid = Point((a[0]+b[0])*.5, (a[1]+b[1])*.5)
+                if self.nearest(mid)[1] > length*.5+UNDERPASS_NEAR:
+                    continue
+                count = max(1, math.ceil(length/2.0))
+                for k in range(count+1):
+                    q = Point(a[0]+(b[0]-a[0])*k/count, a[1]+(b[1]-a[1])*k/count)
+                    seg, distance, rail_y, chain = self.nearest(q)
+                    if self.rail_bridge(seg, chain):
+                        if distance < UNDERPASS_NEAR and (best is None or distance < best[0]):
+                            best = (distance, q, rail_y)
+                    elif distance < UNBRIDGED_REACH:
+                        unbridged.append(q)
+            if best is None:
+                continue
+            # The bridge must carry every track the road passes under.
+            if any(q.distance(best[1]) <= UNDERPASS_REACH for q in unbridged):
+                continue
+            if water_tree is not None and any(water_polygons[int(w)].contains(best[1])
+                                              for w in water_tree.query(best[1])):
+                continue
+            half = UNDERPASS_WIDTHS.get(kind.removesuffix("_link"), 4.5)*.5
+            self.underpass_rows.append((line, half, best[1], best[2]))
+        self.underpass_tree = STRtree([row[2] for row in self.underpass_rows]) if self.underpass_rows else None
+
+    def rail_bridge(self, seg, chain):
+        """As the game's nearest_rail().bridge: a bridge span at this chainage, not a depot road."""
+        return not seg.get("depot") and any(b["start"] <= chain <= b["end"] for b in self.bridge_bins[math.floor(chain/500)])
+
+    def underpass(self, p, h, nearest=None):
+        """Ground cut under a dry rail bridge for a road passing beneath (as the game's ground)."""
+        tree = getattr(self, "underpass_tree", None)
+        if tree is None:
+            return h
+        # Never from under a track that is not on a bridge: its whole flat
+        # formation is kept (game: Earthworks.underpass, UNDERPASS_TRACK_BED).
+        seg, distance, _, chain = nearest or self.nearest(p)
+        if not self.rail_bridge(seg, chain):
+            plain = seg.get("depot") or seg.get("yard")
+            bed = 12.0 if plain else self.formation_width(chain)
+            if distance < max(UNDERPASS_TRACK_BED, bed):
+                return h
+        for i in tree.query(p, predicate="dwithin", distance=UNDERPASS_REACH):
+            line, half, crossing, rail_y = self.underpass_rows[int(i)]
+            to_c = p.distance(crossing)
+            floor = (rail_y-UNDERPASS_DEPTH+UNDERPASS_GRADE*max(0.0, to_c-UNDERPASS_FLAT)
+                     + max(0.0, to_c-(UNDERPASS_REACH-UNDERPASS_END)))
+            if floor >= h:
+                continue
+            h = min(h, floor+max(0.0, line.distance(p)-half-UNDERPASS_VERGE))
+        return h
+
     def height(self, p):
         x, z = p.x, p.y
         h = self.dem(x, z)
@@ -119,6 +209,7 @@ class Ground:
         width = 12 if s.get("depot") or s.get("yard") else self.formation_width(chain)
         bridge = not s.get("depot") and any(b["start"] <= chain <= b["end"] for b in self.bridge_bins[math.floor(chain/500)])
         h = formation_grade(h, rail_y, distance, width, bridge, s.get("depot") or s.get("yard"))
+        h = self.underpass(p, h, (s, distance, rail_y, chain))
         best, target = 0, h
         for i in self.zone_tree.query(p.buffer(14)):
             zone = self.zones[int(i)]
@@ -193,14 +284,22 @@ def water_edge_seeds(edges, base, heights, waters, water_heights, water_tree):
     return result
 
 
-def railway_edge_seeds(edges, base, heights, rail_tree, rail_heights, overhead_tree, overhead_heights):
+def railway_edge_seeds(edges, base, heights, rail_tree, rail_heights, overhead_tree, overhead_heights, raised=None):
     """Extend real railway flyovers across widened yards and their OHE spans."""
     result = {}
     for edge in edges:
         a, b = edge["a"], edge["b"]
         ha, hb = heights.get(a, base[a]), heights.get(b, base[b])
         if max(ha-base[a], hb-base[b]) <= .01:
-            continue
+            if raised is None or (a not in raised and b not in raised):
+                continue
+            # Any other raised road already above the rails where it passes
+            # over them is carried clear of the wires too, rather than left
+            # crossing a yard or depot fan a few metres up (station fix).
+            ha, hb = raised.get(a, base[a]), raised.get(b, base[b])
+            over = [int(ri) for ri in rail_tree.query(edge["line"].buffer(edge["width"]*.5+1, cap_style=2), predicate="intersects")]
+            if not over or min(ha, hb) <= max(max(rail_heights[ri]) for ri in over)+.52:
+                continue
         ribbon = edge["line"].buffer(edge["width"]*.5+3.0, cap_style=2)
         floor = -math.inf
         for ri in rail_tree.query(ribbon, predicate="intersects"):
@@ -210,6 +309,146 @@ def railway_edge_seeds(edges, base, heights, rail_tree, rail_heights, overhead_t
         for n, h in [(a, ha), (b, hb)]:
             if floor > h+.001:
                 result[n] = max(result.get(n, -math.inf), floor)
+    return result
+
+
+def bank_interpolation(group, edges, banks, base):
+    """Deck level between abutments: straight along the deck, blended by
+    inverse distance along the structure where it branches. With no bank, or
+    banks at one level, this is the former flat deck at bank height+0.35."""
+    vertices = {n for ei in group for n in (edges[ei]["a"], edges[ei]["b"])}
+    if not banks:
+        flat = max(base[n] for n in vertices)+.35
+        return {n: flat for n in vertices}
+    adjacency = defaultdict(list)
+    for ei in group:
+        e = edges[ei]
+        adjacency[e["a"]].append((e["b"], e["length"]));adjacency[e["b"]].append((e["a"], e["length"]))
+    weight, total = defaultdict(float), defaultdict(float)
+    for bank in banks:
+        level = base[bank]+.35
+        distance, queue = {bank: 0.0}, [(0.0, bank)]
+        while queue:
+            d, n = heapq.heappop(queue)
+            if d > distance.get(n, math.inf):
+                continue
+            for other, length in adjacency[n]:
+                if d+length < distance.get(other, math.inf):
+                    distance[other] = d+length
+                    heapq.heappush(queue, (d+length, other))
+        for n, d in distance.items():
+            w = 1/max(d, .001)
+            weight[n] += w;total[n] += w*level
+    top = max(base[b] for b in banks)+.35
+    return {n: (total[n]/weight[n] if weight[n] else top) for n in vertices}
+
+
+DEAD_END_GRADE = .15   # a raised side road may ramp this steeply to reach the ground
+DEAD_END_LIFT = .3     # metres above ground that count as left hanging
+
+
+def settle_dead_ends(nodes, links, base, heights, fixed, max_grade=DEAD_END_GRADE, lift=DEAD_END_LIFT,
+                     over_rail=lambda a, b: False):
+    """Bring raised dead-end branches to the ground (station fix, 1 Dec 2026).
+
+    A side road that leaves a raised road at a junction inherits its height and
+    descends at GRADE; if it ends first it is left hanging in mid-air. Ramp it
+    straight down to the ground at its end when that needs at most `max_grade`,
+    otherwise detach it: it stays at ground level and does not climb to the deck.
+    Returns (changed heights, detached node set, detached junction edges).
+    """
+    detached, cut = set(), set()
+    changed = {}
+    neighbours = {n: {o for o, _ in links[n]} for n in links}
+    for d in list(heights):
+        if len(neighbours.get(d, ())) != 1 or d in fixed or heights[d]-base[d] <= lift:
+            continue
+        path, prev, cur, junction = [d], None, d, None
+        while True:
+            nxt = [o for o in neighbours[cur] if o != prev]
+            if cur != d and (len(neighbours[cur]) != 2 or cur in fixed):
+                junction = cur
+                break
+            if not nxt or nxt[0] in path:
+                break
+            prev, cur = cur, nxt[0]
+            path.append(cur)
+        if junction is None:
+            continue
+        path.pop()  # the junction keeps its own height
+        chain = [junction]+path[::-1]
+        # A branch carried over a railway keeps its clearance height there and
+        # only ramps down beyond its last crossing; it is never detached.
+        crossed = [k for k in range(len(chain)-1) if over_rail(nodes[chain[k]], nodes[chain[k+1]])]
+        if crossed:
+            if crossed[-1]+1 >= len(chain)-1:
+                continue
+            chain = chain[crossed[-1]+1:]
+            junction, path = chain[0], chain[1:][::-1]
+        hj = heights.get(junction, base[junction])
+        dist = [0.0]
+        for a, b in zip(chain, chain[1:]):
+            dist.append(dist[-1]+math.dist(nodes[a], nodes[b]))
+        run, drop = dist[-1], hj-base[d]
+        if run <= 0 or drop <= lift:
+            continue
+        if drop/run <= max_grade:
+            for n, s in zip(chain[1:], dist[1:]):
+                changed[n] = max(base[n], hj-drop*s/run)
+        elif not crossed:
+            detached.update(path)
+            cut.add((junction, chain[1]))
+    return changed, detached, cut
+
+
+FORK_ANGLE = math.radians(45)  # carriageways parting at less than this overlap for metres
+FORK_LIFT = 1.2                # only engineered (raised) forks are levelled
+
+
+def level_forks(nodes, links, base, heights, widths, max_angle=FORK_ANGLE, reach=40.0):
+    """Give raised roads that part at a narrow fork one level while they overlap.
+
+    Station fix, 1 Dec 2026 (TVC east flyover): two carriageways leaving one
+    node 20 m up fell at different rates, so where their ribbons still overlap
+    one stood up to 0.5 m above the other as a wedge (each ribbon is a plane
+    along its own axis). Over the overlap length both arms stay level with the
+    fork, then fall away. Returns seeds {node: fork height}.
+    """
+    result = {}
+    neighbours = {n: [o for o, _ in links[n]] for n in links}
+    for n, h in heights.items():
+        arms = neighbours.get(n, [])
+        if len(arms) < 3 or h-base[n] <= FORK_LIFT:
+            continue
+        walks = []
+        for first in arms:
+            chain, dist, prev, cur = [], 0.0, n, first
+            while True:
+                dist += math.dist(nodes[prev], nodes[cur])
+                if dist > reach:
+                    break
+                chain.append((cur, dist))
+                nxt = [o for o in neighbours.get(cur, []) if o != prev]
+                if len(nxt) != 1:
+                    break
+                prev, cur = cur, nxt[0]
+            if chain:
+                d = (nodes[first][0]-nodes[n][0], nodes[first][1]-nodes[n][1])
+                walks.append((first, math.atan2(d[1], d[0]), chain, widths.get((n, first), 4)))
+        for i in range(len(walks)):
+            for j in range(i+1, len(walks)):
+                fi, ai, ci, wi = walks[i];fj, aj, cj, wj = walks[j]
+                angle = abs((ai-aj+math.pi) % (2*math.pi)-math.pi)
+                if angle >= max_angle or angle < 1e-3:
+                    continue
+                length = min(reach, (wi+wj)*.5/math.sin(angle)+2.0)
+
+                for chain in (ci, cj):
+                    for node, s in chain:
+                        if s > length:
+                            break
+                        if h > heights.get(node, base[node])+.005:
+                            result[node] = max(result.get(node, -math.inf), h)
     return result
 
 
@@ -285,10 +524,14 @@ def prepare(context, source, output, report_path, context_path):
         levels = [water_heights[i] for i in wet if water_heights[i] is not None]
         edges.append(dict(way=way, a=na, b=nb, length=segment.length, explicit=explicit,
                           wet=bool(wet), water=max(levels) if levels else None,
-                          width=WIDTHS.get(tags.get("highway"), 4), line=segment))
+                          width=WIDTHS.get(tags.get("highway"), 4), line=segment,
+                          layer=float(tags.get("layer", 0))))
         links[na].append((nb, segment.length));links[nb].append((na, segment.length))
     print(f"Road network: {len(nodes)} vertices, {len(edges)} segments", flush=True)
+    edge_tree = STRtree([e["line"] for e in edges])
     aprons = junction_aprons(nodes, network_edges, links, junctions, WIDTHS)
+    ground.set_underpasses(features, [w for w, level in zip(waters, water_heights) if level is not None])
+    print(f"Underpass roads: {len(ground.underpass_rows)}", flush=True)
     base = [ground.height(Point(p))+.07 for p in nodes]
     structural = defaultdict(list)
     for i, edge in enumerate(edges):
@@ -321,27 +564,57 @@ def prepare(context, source, output, report_path, context_path):
             continue
         banks = [n for n in vertices if any(other not in vertices for other, _ in links[n])]
         floor = max(base[n] for n in (banks or vertices))+.35
+        # The deck runs straight between its abutments instead of standing at
+        # the highest one's level (station fix: a flyover landing on a hill at
+        # one end hung 12 m over the other end's forecourt).
+        deck = bank_interpolation(group, edges, banks, base)
+        water_floor = -math.inf
         known_water = [edges[ei]["water"] for ei in group if edges[ei]["water"] is not None]
         if known_water:
-            floor = max(floor, max(known_water)+1.2)
+            water_floor = max(known_water)+1.2
         if any(edges[ei]["wet"] and edges[ei]["water"] is None for ei in group):
             # Open stream geometry follows local ground rather than a surveyed
             # water datum. Leave air below the 0.4 m deck, not a submerged soffit.
-            floor = max(floor, max(base[n] for n in vertices)+1.0)
+            water_floor = max(water_floor, max(base[n] for n in vertices)+1.0)
+        floor = max(floor, water_floor)
         rail_crossings = set()
+        # Railway clearance is needed over the tracks, not along the whole deck:
+        # a long overbridge crests over the railway and falls towards its ends,
+        # as real ones do (station fix: a flat deck at wire height pushed its
+        # approaches into the Thiruvananthapuram forecourt car park).
+        crossing = {}
         if explicit:
             for ei in group:
                 e = edges[ei]
+                need = -math.inf
                 for ri in rail_tree.query(e["line"].buffer(e["width"]*.5+1), predicate="intersects"):
                     ri = int(ri);rail_crossings.add(ri)
                     # Clearance includes contact/messenger wires and deck soffit.
-                    floor = max(floor, max(rail_heights[ri])+10.0)
+                    need = max(need, max(rail_heights[ri])+10.0)
                 for oi in overhead_tree.query(e["line"].buffer(e["width"]*.5+3), predicate="intersects"):
-                    floor = max(floor, overhead_heights[int(oi)]+.85)
+                    need = max(need, overhead_heights[int(oi)]+.85)
+                for n in (e["a"], e["b"]):
+                    crossing[n] = max(crossing.get(n, -math.inf), need)
+        # The former flat deck: every node at the highest requirement. No node
+        # is raised above it; the rules above only let parts of the deck fall.
+        floor = max([floor]+[crossing[n] for n in crossing])
+        if explicit:
+            # A lowered deck must still clear mapped roads passing beneath it.
+            for ei in group:
+                e = edges[ei]
+                for oi in edge_tree.query(e["line"].buffer(e["width"]*.5+1), predicate="intersects"):
+                    other = edges[int(oi)]
+                    if (other["explicit"] or other["layer"] >= e["layer"] or int(oi) in used
+                            or {other["a"], other["b"]} & vertices):
+                        continue
+                    need = min(floor, max(base[other["a"]], base[other["b"]])+UNDER_ROAD_CLEARANCE)
+                    for n in (e["a"], e["b"]):
+                        crossing[n] = max(crossing.get(n, -math.inf), need)
         for node in vertices:
-            seeds[node] = max(seeds.get(node, -math.inf), floor, base[node])
+            seeds[node] = max(seeds.get(node, -math.inf), water_floor, deck[node], base[node],
+                              crossing.get(node, -math.inf))
             if rail_crossings:
-                rail_seeds[node] = max(rail_seeds.get(node, -math.inf), floor, base[node])
+                rail_seeds[node] = max(rail_seeds.get(node, -math.inf), seeds[node])
         for ei in group:
             edges[ei]["structure"] = True
         groups.append(dict(kind="rail_overbridge" if rail_crossings else ("mapped_bridge" if explicit else "inferred_culvert"),
@@ -366,7 +639,8 @@ def prepare(context, source, output, report_path, context_path):
         junction_nodes.update(level_junctions)
         for node, height in level_junctions.items():
             extra[node] = max(extra.get(node, -math.inf), height)
-        railway = railway_edge_seeds(edges, base, rail_lifts, rail_tree, rail_heights, overhead_tree, overhead_heights)
+        railway = railway_edge_seeds(edges, base, rail_lifts, rail_tree, rail_heights, overhead_tree, overhead_heights,
+                                     raised=heights)
         railway_edge_nodes.update(railway)
         print(f"clearance pass {iteration+1}: {len(extra)} water/junction and {len(railway)} railway corrections", flush=True)
         if not extra and not railway:
@@ -380,10 +654,29 @@ def prepare(context, source, output, report_path, context_path):
         rail_lifts = propagate(nodes, links, base, rail_seeds)
     else:
         raise RuntimeError(f"Road clearance constraints did not settle in {PASSES} passes; no profile was written.")
+    link_widths = {}
+    for edge in edges:
+        link_widths[(edge["a"], edge["b"])] = link_widths[(edge["b"], edge["a"])] = edge["width"]
+    forks = level_forks(nodes, links, base, heights, link_widths)
+    if forks:
+        for node, height in forks.items():
+            seeds[node] = max(seeds.get(node, -math.inf), height)
+        heights = propagate(nodes, links, base, seeds)
+    print(f"forks: {len(forks)} nodes levelled with the carriageway they part from", flush=True)
+    fixed = {n for edge in edges if edge.get("structure") for n in (edge["a"], edge["b"])}
+    def over_rail(p, q):
+        return len(rail_tree.query(LineString([p, q]).buffer(3.0), predicate="intersects")) > 0
+    ramped, detached, cut = settle_dead_ends(nodes, links, base, heights, fixed, over_rail=over_rail)
+    heights.update(ramped)
+    for n in detached:
+        heights.pop(n, None)
+    print(f"dead ends: {len(ramped)} nodes ramped to the ground, {len(detached)} detached", flush=True)
     rows, biggest = [], 0
     for edge in edges:
         a, b = edge["a"], edge["b"]
         if a not in heights and b not in heights and not edge.get("structure"):
+            continue
+        if (a, b) in cut or (b, a) in cut:
             continue
         ha, hb = max(base[a], heights.get(a, base[a])), max(base[b], heights.get(b, base[b]))
         biggest = max(biggest, ha-base[a], hb-base[b])
@@ -422,6 +715,7 @@ def prepare(context, source, output, report_path, context_path):
                       max(nodes[n][1] for n in region)-min(nodes[n][1] for n in region))
                       for region in aprons),default=0),2),
                   water_edge_nodes=len(water_edge_nodes),railway_edge_nodes=len(railway_edge_nodes),
+                  dead_end_ramped_nodes=len(ramped),dead_end_detached_nodes=len(detached),
                   clearance_rounds=iteration,maximum_uplift=round(biggest,3),
                   file_bytes=output.stat().st_size,source_sha256=digest.hexdigest())
     report["omitted_station_walkways"] = [

@@ -18,23 +18,29 @@ static func plan(graph, station: Dictionary) -> Dictionary:
 	if station.get("through_halt",false) or station.code=="VRLR":return out
 	var surfaces:=[]
 	var rng:=RandomNumberGenerator.new();rng.seed=hash(station.code+"crowd")
+	var Bands:=preload("res://game/station_platform_bands.gd")
 	for road in station.platform_tracks:
-		var detail: Dictionary=station.platform_details[road]
+		if station.platform_details[road].platform_width<=0:continue
+		# The drawn face (station_platform_bands): an island face reaches the
+		# midline; a face cut short by a neighbouring track may hold nobody.
+		var detail: Dictionary=Bands.face(station,road)
+		# Under 2.6 m there is no room to wait clear of the edge and the columns.
+		if detail.is_empty() or detail.platform_width<2.6:continue
 		var width: float=detail.platform_width
-		if width<=0:continue
 		var length: float=graph.edges[road].length
 		var mid:=length*.5
-		# Island platforms: one surface, two roads. Populate it once.
+		# Two roads drawn as the very same surface: populate it once. (The two
+		# halves of an island are separate surfaces, each with its own people.)
 		var f: Vector3=graph.tangent(road,mid,1)
 		var centre: Vector3=graph.position(road,mid)+f.cross(Vector3.UP)*detail.platform_side*(2.02+width*.5)
-		if surfaces.any(func(c):return c.distance_to(centre)<4.0):continue
+		if surfaces.any(func(c):return c.distance_to(centre)<1.0):continue
 		surfaces.append(centre)
 		var items:=[]
 		var half:=180.0
 		var major: bool=station.get("major",false)
 		var groups:=(26 if major else 12)+(6 if width>=6 else 0)
 		# Between the yellow line and the centre-line columns (0.35 m clear).
-		var edge_band:=Vector2(-width*.5+.6,minf(-width*.5+2.4,-.35))
+		var edge_band:=Vector2(-width*.5+.6,minf(minf(-width*.5+2.4,-.35),width*.5-.45))
 		var span_half:=maxf(0,minf(320,mid-200))
 		var rear_ok:=width>=4.4
 		var rear_band:=Vector2(.9,width*.5-1.5)
@@ -66,9 +72,13 @@ static func plan(graph, station: Dictionary) -> Dictionary:
 		for k in range(posts.size()-1):
 			if k%2==1 or posts[k+1]-posts[k]>40:continue
 			var bench: float=(posts[k]+posts[k+1])*.5
-			if preload("res://game/station_platform_civil.gd").has_bridge(station) and bench-mid>40 and bench-mid<92:continue
+			if preload("res://game/station_platform_civil.gd").near_bridge(graph,station,road,bench,-20,32):continue
+			var island: bool=detail.island
+			var seat_across: float=preload("res://game/station_furniture.gd").bench_lateral(detail)-2.02-width*.5-.06
 			for seat in [-.5,.45]:
 				if rng.randf()<.45:
-					items.append({kind=SEATED[rng.randi_range(0,SEATED.size()-1)],s=bench+seat,across=-.06,angle=-PI*.5,bags=[],seated=true})
+					var item:={kind=SEATED[rng.randi_range(0,SEATED.size()-1)],s=bench+seat,across=seat_across,angle=-PI*.5,bags=[],seated=true}
+					if island:item.facing_track=true
+					items.append(item)
 		out[road]=items
 	return out

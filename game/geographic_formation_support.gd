@@ -53,17 +53,29 @@ func _earthworks(world,geo) -> void:
 			var tangent:=Vector2(q.x-p.x,q.z-p.z).normalized()
 			if tangent==Vector2.ZERO:continue
 			var lateral:=Vector2(-tangent.y,tangent.x)
-			var width: float=Earthworks.half_width(bins,chain)
+			# The cut face may stand inside the station envelope (cut_half_width).
+			var full: float=Earthworks.half_width(bins,chain)
+			var width: float=minf(full,Earthworks.cut_half_width(bins,chain))
 			var formation: float=p.y-.15
 			for side in [-1.0,1.0]:
-				var reach:=0.0
+				# Cut faces start at the (narrower) cut width; banks at the full width.
+				var reach:=0.0;var start:=full;var cut:=false
 				for offset in [3.0,8.0,16.0,26.0]:
 					var at: Vector2=Vector2(p.x,p.z)+lateral*side*(width+offset)
 					var natural: float=geo.height_at(at.x,at.y)
-					if Earthworks.shaped(natural,formation):reach=maxf(reach,Earthworks.reach(natural,formation))
+					if Earthworks.shaped(natural,formation):
+						reach=maxf(reach,Earthworks.reach(natural,formation))
+						if natural>formation:cut=true
+				if cut:start=width
+				elif width<full:
+					reach=0.0
+					for offset in [3.0,8.0,16.0,26.0]:
+						var at: Vector2=Vector2(p.x,p.z)+lateral*side*(full+offset)
+						var natural: float=geo.height_at(at.x,at.y)
+						if Earthworks.shaped(natural,formation):reach=maxf(reach,Earthworks.reach(natural,formation))
 				if reach<=0:continue
-				var lateral_offset:=width-1.0
-				while lateral_offset<=width+reach+6.0:
+				var lateral_offset:=start-1.0
+				while lateral_offset<=start+reach+6.0:
 					for step in [-6.0,0.0,6.0]:
 						var at: Vector2=Vector2(p.x,p.z)+lateral*side*lateral_offset+tangent*step
 						var key:=Vector2i(floori(at.x/8),floori(at.y/8))

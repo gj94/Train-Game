@@ -30,6 +30,11 @@ func quad_normals(kind: String,points: PackedVector3Array,normals: PackedVector3
 	var st:=surface(kind)
 	for index in [0,1,2,0,2,3]:
 		st.set_normal(normals[index]);st.set_color(color);st.set_uv(uv[index]);st.add_vertex(points[index])
+## As quad_normals, with a colour per corner (graded terrain tints).
+func quad_colours(kind: String,points: PackedVector3Array,normals: PackedVector3Array,colours: PackedColorArray,uv: Array) -> void:
+	var st:=surface(kind)
+	for index in [0,1,2,0,2,3]:
+		st.set_normal(normals[index]);st.set_color(colours[index]);st.set_uv(uv[index]);st.add_vertex(points[index])
 func box(kind: String,p: Vector3,size: Vector3,color: Color=Color.WHITE,basis: Basis=Basis.IDENTITY) -> void:
 	var v := []
 	for s in [Vector3(-1,-1,-1),Vector3(1,-1,-1),Vector3(1,1,-1),Vector3(-1,1,-1),Vector3(-1,-1,1),Vector3(1,-1,1),Vector3(1,1,1),Vector3(-1,1,1)]:

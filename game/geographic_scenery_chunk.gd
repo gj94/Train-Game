@@ -106,6 +106,7 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 	library.finishes=assets.finishes
 	library.catalog=assets.catalog
 	_register_occupied(tile.get("features",[]))
+	_register_border_roads(key)
 	# Kerala homestead infill where OSM has no outlines (registers its own plots).
 	var infill: Array=Homesteads.infill(self,tile_features)
 	_register_occupied(infill)
@@ -126,6 +127,29 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 	library.flush()
 	library=null
 	return {node=root,origin=origin,night_sites=night_sites}
+
+## Land-cover tint of the 8 m lattice (65 x 65), kept for the 2 m cells.
+var land_tints:=PackedColorArray()
+var _land_point_tints:={}
+func _land_tint_at(p: Vector2) -> Color:
+	if _land_point_tints.has(p):return _land_point_tints[p]
+	var u:=clampf(p.x/8.0,0.0,64.0);var v:=clampf(p.y/8.0,0.0,64.0)
+	var x0:=mini(floori(u),63);var z0:=mini(floori(v),63)
+	var fx:=u-x0;var fz:=v-z0
+	var top:=land_tints[z0*65+x0].lerp(land_tints[z0*65+x0+1],fx)
+	var bottom:=land_tints[(z0+1)*65+x0].lerp(land_tints[(z0+1)*65+x0+1],fx)
+	var tint:=top.lerp(bottom,fz)
+	_land_point_tints[p]=tint
+	return tint
+
+## Ground tint (alpha = bare soil) of a land-cover class.
+static func land_tint(land: int) -> Color:
+	if land==1 or land in [6,7,8]: return Color(.38,.46,.30,.21)
+	if land==2: return Color(.36,.58,.20,.03)
+	if land==3: return Color(.22,.39,.20,.02)
+	if land==4: return Color(.36,.39,.29,.9)
+	if land==5: return Color(.88,.77,.52,.85)
+	return Color(.30,.49,.23,.04)
 
 func _class_at(x: float,z: float) -> int:
 	if mask.size()!=4096: return 0
@@ -212,20 +236,32 @@ func _terrain(size: float,steps: int,far_tile: bool) -> void:
 	var normals:=PackedVector3Array()
 	var terrain_normals=preload("res://game/geographic_terrain_normals.gd").new(
 		(func(x,z):return geo.height_at(origin.x+x,origin.z+z)-.35) if far_tile else _ground,size/steps)
+	# Land-cover tint per lattice vertex, from the 8 m cover cells around it
+	# with a (1,3,3,1) tent over 4 x 4 cells. Taking one cell's class drew
+	# every cover edge (yard pads, sand) as a staircase of 8 m teeth.
+	var vertex_tints:=PackedColorArray()
+	if mask.size()==4096 and steps==64:
+		var weights:=[.125,.375,.375,.125]
+		var rows:=PackedColorArray();rows.resize(64*65) # blurred along x
+		for cz in 64:
+			for vx in 65:
+				var sum:=Color(0,0,0,0)
+				for k in 4:sum+=land_tint(mask[cz*64+clampi(vx-2+k,0,63)])*weights[k]
+				rows[cz*65+vx]=sum
+		vertex_tints.resize(65*65)
+		for vz in 65:
+			for vx in 65:
+				var sum:=Color(0,0,0,0)
+				for k in 4:sum+=rows[clampi(vz-2+k,0,63)*65+vx]*weights[k]
+				vertex_tints[vz*65+vx]=sum
+		land_tints=vertex_tints
 	for z in steps+1:
 		for x in steps+1:
 			var p:=Vector2(x*size/steps,z*size/steps)
 			var height: float=geo.height_at(origin.x+p.x,origin.z+p.y)-.35 if far_tile else _ground(p.x,p.y)
 			vertices.append(Vector3(p.x,height,p.y))
 			normals.append(terrain_normals.at(p))
-			var land:=_class_at(p.x,p.y)
-			var color:=Color(.30,.49,.23,.04)
-			if land==1 or land in [6,7,8]: color=Color(.38,.46,.30,.21)
-			elif land==2: color=Color(.36,.58,.20,.03)
-			elif land==3: color=Color(.22,.39,.20,.02)
-			elif land==4: color=Color(.36,.39,.29,.9)
-			elif land==5: color=Color(.88,.77,.52,.85)
-			colors.append(color)
+			colors.append(vertex_tints[z*65+x] if not vertex_tints.is_empty() else land_tint(_class_at(p.x,p.y)))
 	for z in steps:
 		for x in steps:
 			if far_tile and Vector2i(floori((origin.x+(x+.5)*size/steps)/512),floori((origin.z+(z+.5)*size/steps)/512)) in near_tiles: continue
@@ -266,19 +302,56 @@ func _shore_cell(start: Vector2,width: float,corners: Array,terrain_normals=null
 		for p in points:
 			uvs.append(Vector2(p.x+origin.x,p.z+origin.z)/3.5)
 			normals.append(terrain_normals.at(Vector2(p.x,p.z)))
-		var colour:=Color(.32,.44,.23,.18)
-		if earth:colour=earthwork_colour(points)
-		batch.quad_normals("ground",points,normals,colour,uvs)
+		if not earth:
+			if land_tints.is_empty():
+				batch.quad_normals("ground",points,normals,Color(.32,.44,.23,.18),uvs)
+			else:
+				# The coarse lattice's land cover, not one flat grass tint: a
+				# grass-only 2 m band round rails and water drew yard pads
+				# and sand with 8 m saw-tooth edges.
+				var tints:=PackedColorArray()
+				for p in points:tints.append(_land_tint_at(Vector2(p.x,p.z)))
+				batch.quad_colours("ground",points,normals,tints,uvs)
+			continue
+		# Tint each corner from the slope over 8 m round it: one tint per 2 m
+		# quad drew the rock/grass line of every cut and bank as a staircase of
+		# squares, and a 4 m slope still left 2 m saw-teeth along a crest that
+		# runs across the grid. The wider slope varies slowly enough between
+		# corners for the interpolated rock line to run straight.
+		var colours:=PackedColorArray()
+		for p in points:colours.append(earthwork_tint(_tint_normal(Vector2(p.x,p.z))))
+		batch.quad_colours("ground",points,normals,colours,uvs)
+
+var _tint_normals:={}
+func _tint_normal(p: Vector2) -> Vector3:
+	if _tint_normals.has(p):return _tint_normals[p]
+	var dx: float=_ground(p.x+4,p.y)-_ground(p.x-4,p.y)
+	var dz: float=_ground(p.x,p.y+4)-_ground(p.x,p.y-4)
+	var n:=Vector3(-dx,8.0,-dz).normalized()
+	_tint_normals[p]=n
+	return n
 
 ## Steep cut faces expose laterite: alpha in [.975, 1] carries the face weight
 ## to the ground shader (graded, so faces near the threshold do not flicker
 ## between rock and grass); gentler banks are grassed with bare patches.
 static func earthwork_colour(points: PackedVector3Array) -> Color:
-	var n:=(points[1]-points[0]).cross(points[3]-points[0]).normalized()
+	return earthwork_tint((points[1]-points[0]).cross(points[3]-points[0]).normalized())
+
+## Earthwork corners carry alpha in [EARTH_ALPHA, 1]: the shader reads
+## e = (alpha - EARTH_ALPHA) / (1 - EARTH_ALPHA), a weight LINEAR in the slope
+## (0 at n.y .93, 1 at n.y .55), and draws grass, bare bank and the laterite
+## face from it (geographic_ground.gdshader). Being linear, e interpolates
+## across the 2 m triangles without bunching, so the rock line (e .35, about
+## n.y .80) runs straight along a crest instead of as saw-teeth hugging the
+## vertices, which a near-step alpha did. Land cover never exceeds .90.
+## Vertex colours are stored as 8-bit, so the base is an exact level (235/255)
+## and the shader tests a little below it.
+const EARTH_ALPHA := 235.0/255.0
+static func earthwork_tint(n: Vector3) -> Color:
 	if n.y<0:n=-n
-	var rock:=smoothstep(.9,.68,n.y)
-	if rock>0.0:return Color(.47,.32,.24,.975+.025*rock)
-	return Color(.30,.46,.22,lerpf(.08,.45,smoothstep(.97,.9,n.y)))
+	var e:=clampf((.93-n.y)/(.93-.55),0.0,1.0)
+	var rgb:=Color(.30,.46,.22).lerp(Color(.47,.32,.24),smoothstep(.25,.45,e))
+	return Color(rgb.r,rgb.g,rgb.b,EARTH_ALPHA+(1.0-EARTH_ALPHA)*e)
 
 func _water(feature: Dictionary) -> void:
 	var y: float=feature.get("water_height",0.0)+.06
@@ -327,6 +400,7 @@ func _building(feature: Dictionary) -> void:
 		var levels:=clampi(int(feature.tags.get("building:levels","2" if seed_value%4==0 else "1")),1,18)
 		var height:=maxf(2.8,float(feature.tags.get("height",str(levels*3.1)).trim_suffix(" m")))
 		var footing:=Foundations.outline(ring,_ground)
+		if _over_earthwork(footing):continue
 		var y: float=maxf(Foundations.surface_height(_ground,centre.x,centre.y),footing.map(func(p):return p.y).max())
 		Foundations.skirt(batch,footing,y)
 		var front:=Kerala.frontage(self,centre,tile_features)
@@ -395,26 +469,104 @@ func _building(feature: Dictionary) -> void:
 
 func _mapped_rail(feature: Dictionary) -> void:
 	if feature.tags.get("railway")!="rail": return
+	if geo.operating_ways.has(str(feature.id)):return
+	var pieces:=[]
+	var conflict:=0.0
 	for line in _lines(feature.geometry):
 		for i in range(1,line.size()):
 			var a:=Vector3(line[i-1][0],0,line[i-1][1])
 			var b:=Vector3(line[i][0],0,line[i][1])
-			if geo.operating_ways.has(str(feature.id)):continue
 			var count:=maxi(1,ceili(a.distance_to(b)/5.0))
 			for j in count:
 				var p:=a.lerp(b,j/float(count)); var q:=a.lerp(b,(j+1)/float(count))
 				var centre:=p.lerp(q,.5)
 				var distance: float=geo.nearest_rail(origin.x+centre.x,origin.z+centre.z).distance
 				if distance<26 or distance>Budget.CORRIDOR_WIDTH: continue
-				p.y=_ground(p.x,p.z)+.12; q.y=_ground(q.x,q.z)+.12
-				var side: Vector3=(q-p).normalized().cross(Vector3.UP)
-				batch.quad("ballast",p-side*2.1,q-side*2.1,q+side*2.1,p+side*2.1,Vector3.UP)
-				for signum in [-1,1]:
-					batch.beam("siding_steel",p+side*signum*.838+Vector3.UP*.20,q+side*signum*.838+Vector3.UP*.20,.075,Color.WHITE,.14)
-				var sleepers:=maxi(1,ceili(p.distance_to(q)/.75))
-				for k in sleepers:
-					var c:=p.lerp(q,k/float(sleepers))+Vector3.UP*.07
-					batch.beam("concrete",c-side*1.35,c+side*1.35,.20,Color.WHITE,.13)
+				if not _mapped_rail_piece_clear(p,q):
+					conflict+=p.distance_to(q);continue
+				pieces.append([p,q])
+	# A way that runs 25 m or more inside a rebuilt track, platform or station
+	# site is an old yard road the game has replaced: drop all of it in this
+	# tile rather than leave cut stubs. A siding that only touches at its
+	# points keeps the rest.
+	if conflict>=25.0:return
+	for piece in pieces:
+		var p: Vector3=piece[0];var q: Vector3=piece[1]
+		p.y=_ground(p.x,p.z)+.12; q.y=_ground(q.x,q.z)+.12
+		var side: Vector3=(q-p).normalized().cross(Vector3.UP)
+		batch.quad("ballast",p-side*2.1,q-side*2.1,q+side*2.1,p+side*2.1,Vector3.UP)
+		for signum in [-1,1]:
+			batch.beam("siding_steel",p+side*signum*.838+Vector3.UP*.20,q+side*signum*.838+Vector3.UP*.20,.075,Color.WHITE,.14)
+		var sleepers:=maxi(1,ceili(p.distance_to(q)/.75))
+		for k in sleepers:
+			var c:=p.lerp(q,k/float(sleepers))+Vector3.UP*.07
+			batch.beam("concrete",c-side*1.35,c+side*1.35,.20,Color.WHITE,.13)
+
+## The main-line distance index leaves out loops within 24 m of the line, so
+## a rebuilt yard can lie on the map's old sidings. Keep each drawn piece
+## (ballast 2.1 m each side) off every real running road and platform, and
+## out of every station site: building, forecourt and the strip to the platforms.
+func _mapped_rail_piece_clear(p: Vector3,q: Vector3) -> bool:
+	var a:=Vector2(p.x+origin.x,p.z+origin.z);var b:=Vector2(q.x+origin.x,q.z+origin.z)
+	var mid:=(a+b)*.5
+	if StationSites.contains(geo.station_sites,mid.x,mid.y,2.1):return false
+	var clearance=geo.get("vegetation_clearance")
+	if clearance==null or a.is_equal_approx(b):return true
+	var side:=(b-a).normalized().orthogonal()*2.1
+	return clearance.clear_polygon(PackedVector2Array([a-side,b-side,b+side,a+side]))
+
+## A footprint whose drawn ground falls more than 3 m, at least 2 m of it made
+## by the railway's cuttings and banks (the drawn ground against the natural
+## surface), stood on land the earthwork has removed or buried: its foundation
+## would hang into the cutting. Natural hillside plinths are kept.
+func _over_earthwork(footing: Array) -> bool:
+	if footing.is_empty() or geo==null or not geo.has_method("height_at"):return false
+	var low:=INF;var high:=-INF;var natural_low:=INF;var natural_high:=-INF
+	for p: Vector3 in footing:
+		low=minf(low,p.y);high=maxf(high,p.y)
+		var natural: float=geo.height_at(p.x+origin.x,p.z+origin.z)
+		natural_low=minf(natural_low,natural);natural_high=maxf(natural_high,natural)
+	return high-low>3.0 and (high-low)-(natural_high-natural_low)>2.0
+
+const BORDER_REACH:=64.0
+const BORDER_CACHE_LIMIT:=48
+## Roads are stored per 512 m tile, but a building near a border can stand on
+## the neighbour's carriageway. Reserve those roads too. The parsed road lists
+## are cached on this worker's own data copy, so a tile is read once per worker.
+func _register_border_roads(key: Vector2i) -> void:
+	if not (geo is Object):return
+	if not geo.has_meta("border_roads"):geo.set_meta("border_roads",{entries={},order=[]})
+	var cache: Dictionary=geo.get_meta("border_roads")
+	var area:=Rect2(Vector2.ZERO,Vector2(512,512)).grow(BORDER_REACH)
+	for x in range(key.x-1,key.x+2):
+		for z in range(key.y-1,key.y+2):
+			var source:=Vector2i(x,z)
+			if source==key:continue
+			if not cache.entries.has(source):
+				cache.entries[source]=_reserving_roads(geo.tile(source).get("features",[]))
+				cache.order.append(source)
+				if cache.order.size()>BORDER_CACHE_LIMIT:cache.entries.erase(cache.order.pop_front())
+			var offset:=Vector2(source-key)*512.0
+			for road: Array in cache.entries[source]:
+				var a: Vector2=road[0]+offset;var b: Vector2=road[1]+offset
+				if area.intersects(Rect2(a,Vector2.ZERO).expand(b),true):mapped_road_clearance.add_road(a,b,road[2])
+
+## Segments [a, b, reserved half width] of the roads that keep buildings off
+## their carriageway (same rule as _register_occupied).
+static func _reserving_roads(features: Array) -> Array:
+	var result:=[]
+	for feature in features:
+		if feature.kind!="road":continue
+		var tags: Dictionary=feature.tags
+		var half_width: float=ROAD_HALF_WIDTHS.get(tags.get("highway",""),2.0)
+		if half_width<1.5 or tags.get("highway","") in ["proposed","construction","steps","pedestrian"] or tags.get("tunnel","no")!="no" or float(tags.get("layer","0"))<0:continue
+		var lines: Array=feature.geometry.coordinates if feature.geometry.type=="MultiLineString" else ([feature.geometry.coordinates] if feature.geometry.type=="LineString" else [])
+		for line in lines:
+			for i in range(1,line.size()):
+				result.append([Vector2(line[i-1][0],line[i-1][1]),Vector2(line[i][0],line[i][1]),half_width+.65])
+	return result
+
+const ROAD_HALF_WIDTHS:={"motorway":5.0,"trunk":4.5,"primary":4.0,"secondary":3.25,"tertiary":2.75,"residential":2.25,"service":1.8,"footway":.75,"path":.5,"track":1.4}
 
 func _near_mapped_rail(p: Vector2,clearance: float) -> bool:
 	for segment in mapped_rails:

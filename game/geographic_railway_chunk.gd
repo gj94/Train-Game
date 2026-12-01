@@ -36,7 +36,8 @@ func build_station(index: int) -> Dictionary:
 	batch=MeshBuilder.new()
 	var furnished:={}
 	preload("res://game/station_board_screens.gd").draw(batch,root,graph,station,origin,materials)
-	for face in preload("res://sim/platform_faces.gd").entries(station):
+	# Drawn faces: islands meet on their midline, no slab over a neighbouring track.
+	for face in preload("res://game/station_platform_bands.gd").faces(station):
 		preload("res://game/station_furniture.gd").draw(batch,root,graph,station,face,origin,furnished)
 		var road: String=face.edge
 		var detail: Dictionary=face
@@ -62,24 +63,8 @@ func build_station(index: int) -> Dictionary:
 			batch.quad("paint",a+near+right*side*.18+Vector3.UP*1.268,b+near_b+right_b*side*.18+Vector3.UP*1.268,b+near_b+right_b*side*.37+Vector3.UP*1.268,a+near+right*side*.37+Vector3.UP*1.268,Vector3.UP,Color(.78,.70,.30))
 		for ramp_end in [0,1]:
 			preload("res://game/station_platform_civil.gd").ramp(batch,geo,graph,road,float(ceili(start)) if ramp_end==0 else end,-1.0 if ramp_end==0 else 1.0,side,detail.platform_width,origin)
-		var shelter_half:=48.0 if station.get("through_halt",false) else 180.0
-		if station.code=="VRLR":shelter_half=0.0 # Exact authored open shelters below.
-		for s in range(ceili(e.length*.5-shelter_half),floori(e.length*.5+shelter_half),12):
-			if preload("res://game/station_platform_civil.gd").has_bridge(station) and s-e.length*.5>50 and s-e.length*.5<82:continue
-			var p:=graph.position_relative(road,s,origin)
-			var f:=graph.tangent(road,s,1)
-			var right:=f.cross(Vector3.UP)
-			var centre: Vector3=p+right*side*(2.02+detail.platform_width*.5)
-			var basis:=Basis.looking_at(f)
-			batch.box("metal",centre+Vector3.UP*3.8,Vector3(.16,5.15,.16),Color.WHITE,basis)
-			batch.box("roof",centre+Vector3.UP*6.35,Vector3(minf(4.8,detail.platform_width+1.0),.10,12.25),Color.WHITE,basis)
-			batch.beam("metal",centre+Vector3.UP*5.1,centre+right*2.1+Vector3.UP*6.27,.07)
-			batch.beam("metal",centre+Vector3.UP*5.1,centre-right*2.1+Vector3.UP*6.27,.07)
-			for off in [-1.8,-.6,.6,1.8]:
-				batch.beam("metal",centre+right*off-f*6+Vector3.UP*6.24,centre+right*off+f*6+Vector3.UP*6.24,.045)
-			if posmod(s,36)<12:
-				batch.box("metal",centre+Vector3.UP*1.85,Vector3(2.1,.09,.48),Color.WHITE,basis)
-				for x in [-.8,.8]: batch.box("metal",centre+right*x+Vector3.UP*1.54,Vector3(.07,.50,.38),Color.WHITE,basis)
+		preload("res://game/station_platform_civil.gd").shelters(batch,graph,station,face,origin)
+		if not preload("res://game/station_platform_bands.gd").usable(face):continue
 		var board_offset:=maxf(0,half_platform-28)
 		for s in [e.length*.5-board_offset,e.length*.5+board_offset]:
 			var p:=graph.position_relative(road,s,origin)
@@ -143,14 +128,14 @@ func build_station(index: int) -> Dictionary:
 	# platform navigation blocks exactly these positions).
 	var crowd: Dictionary=preload("res://game/platform_crowd_plan.gd").plan(graph,station)
 	for eid in crowd:
-		var detail: Dictionary=station.platform_details[eid]
+		var detail: Dictionary=preload("res://game/station_platform_bands.gd").face(station,eid)
 		var side: float=detail.platform_side
 		for item in crowd[eid]:
 			var forward:=graph.tangent(eid,item.s,1)
 			var across_dir:=forward.cross(Vector3.UP)
 			var out:=across_dir*side
 			var at: Vector3=graph.position_relative(eid,item.s,origin)+out*(2.02+detail.platform_width*.5+item.across)+Vector3.UP*1.27
-			var d: Vector3=-across_dir if item.get("seated",false) else forward*cos(item.angle)+out*sin(item.angle)
+			var d: Vector3=(-out if item.get("facing_track",false) else -across_dir) if item.get("seated",false) else forward*cos(item.angle)+out*sin(item.angle)
 			props.place(item.kind,at+(Vector3.UP*.0 if not item.get("seated",false) else Vector3.UP*-.02),atan2(d.x,d.z)+PI)
 			for bag in item.bags:
 				var bf:=graph.tangent(eid,bag.s,1)

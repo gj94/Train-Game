@@ -66,5 +66,12 @@ static func quads(c,start: Vector2,corners: PackedVector3Array,fine: bool) -> Ar
 				elif uv.y==1 and stitch[2]:height=lerpf(corners[3].y,corners[2].y,uv.x)
 				elif uv.x==0 and stitch[3]:height=lerpf(corners[0].y,corners[3].y,uv.y)
 				points.append(Vector3(p.x,height,p.y))
+			# Every consumer splits a quad along points 0-2. Start a fine quad at
+			# the corner that makes that the flatter diagonal, so the crease
+			# follows a cutting crest or bank toe instead of crossing it (a fixed
+			# split drew crests as saw-teeth on the 2 m grid). Coarse cells keep
+			# the split of the ordinary terrain lattice.
+			if fine and absf(points[1].y-points[3].y)<absf(points[0].y-points[2].y)-.001:
+				points=PackedVector3Array([points[1],points[2],points[3],points[0]])
 			result.append(points)
 	return result
