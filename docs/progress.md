@@ -1,3 +1,45 @@
+## 3 December 2026, night - through trains ask for the starter early (other PC)
+On `dispatch/run-through-starters`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93),
+independent of Job D and the feathers branch. **Changes the day** (dispatching).
+**Status: READY for the main PC to merge.** The user accepted the trade below. Candidate
+audits: `data/timetables/candidates/run_through/` (README has the re-make, compare and
+install commands). Job D (exact, same day) and the feathers (display only) do not change
+the day, so merging all three should still give this candidate's day call for call.
+- **Why:** the user saw a yellow on entering a station a train runs through, then a green
+  at the next signal. The dispatcher prepared a through train's home about three minutes
+  ahead but asked for the starter only once the train had passed the home, so the home showed
+  yellow (starter at danger) until the train was past it. Measured 08:00-09:00: 137 through
+  trains met such a yellow at braking distance + 300 m; the starter had no route in all of
+  them when the train passed the home, and was set about a second later.
+- **Rule `run_through`** (`dispatch_engine._prepare_run_through`, user's design): once a train
+  is between the green and the yellow - its next signal is a controlled signal that is off
+  and leads to a controlled signal still without a route - the dispatcher decides that
+  signal now, with its usual decision (priorities, planned overtakes and crossings, holds,
+  operator reds, conflicts). A train calling before it is "arriving" and keeps the yellow.
+  **Double line only:** a starter with a route onto a single-line section is decided as
+  before. A first trial without that limit took single-line directions a block early, broke
+  planned crossings, and gridlocked the delayed day at Turavur-Cherthala (155/256 at 16:44).
+  `--disable-rule=run_through` gives R93's dispatching.
+- **Days (normal / K1 +10 min):** both 256/256, no events, complete-day check passes.
+  Longest wait 35.2 / 21.6 min (R93 23.0 / 25.3); calls over 10 min 22 / 22 (R93 26 / 26);
+  overtakes 250 at 46 places (R93 255 at 49; minimum 80 at 12). The longest is M064 at
+  Cherthala (call 11): 16 min "approach reserved for M009 to enter SRTL_P2", then the single
+  line beyond Vayalar locked by an opposing train; it was already R93's fifth-longest there
+  (16.1 min, same kind of reason).
+- **Yellows left** at braking distance + 300 m, per hour from 08:00 / 13:00 / 18:00: 66 / 63 /
+  49 (R93 08:00: 137). The rest are single-line starters (now excluded on purpose: a real
+  starter there waits for the block from the next station) and real reds. The 8 starters
+  in the first hour that stayed red 55-640 s were all real: 5 single-line crossings or
+  Vande Bharat precedence, 3 trains ahead or opposing trains still in the station throat.
+- **Cost:** none measurable. The check is 0.35-0.39 ms per simulated second at x16; rule on
+  against off at 08:00 / 13:00 / 18:00 (69.1 / 65.4-70.8 / 66.6 against 70.0 / 65.3-95.3 /
+  64.5 ms per simulated second) is within this PC's run-to-run noise. No optimisation needed.
+- **Tests:** `tests/test_run_through_starters.gd` (green at the home on a run through; a
+  stopping train keeps the yellow; not before the green is passed; occupied line ahead,
+  operator red and holds still rule; rule off = R93; not onto a single line).
+- **Next, if wanted:** Cherthala (SRTL) is the weak spot on both R93 and this day; a look at
+  why M064 waits behind M009's approach there.
+
 ## 2 December 2026, night - junction route indicators (feathers), sim side (other PC)
 On `feathers/route-indicators`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93),
 independent of Job D. Display only: no point, route or aspect changes, so the operating day is
