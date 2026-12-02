@@ -72,8 +72,6 @@ void RailTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_signal_link", "id", "owner", "destination"), &RailTrack::set_signal_link);
 	ClassDB::bind_method(D_METHOD("approach_signals", "edge", "dir", "head_s", "range", "train"), &RailTrack::approach_signals);
 	ClassDB::bind_method(D_METHOD("signal_stamp"), &RailTrack::signal_stamp);
-	ClassDB::bind_method(D_METHOD("script_route_stamp", "signals"), &RailTrack::script_route_stamp);
-	ClassDB::bind_method(D_METHOD("list_routed", "signals", "target"), &RailTrack::list_routed);
 	ClassDB::bind_method(D_METHOD("rebuild_claims"), &RailTrack::rebuild_claims);
 	ClassDB::bind_method(D_METHOD("set_sections", "names", "edge_sections", "automatic"), &RailTrack::set_sections);
 	ClassDB::bind_method(D_METHOD("list_routes", "signals"), &RailTrack::list_routes);
@@ -455,65 +453,6 @@ int64_t RailTrack::signal_stamp() const {
 		}
 	}
 	return (int64_t)total;
-}
-
-// The loop at the top of RailWorld.step, the same integers: for every signal with
-// a route, (str(id).hash() ^ (size * 7919)) + str(last edge).hash() * 31 +
-// (int(first dir) + 2) * 131, and its cleared/owned/cancel terms. Read from the
-// script's dictionaries, not the mirror, so a route changed behind the world's
-// back is still seen. Wrapping 64-bit sums, as GDScript's int.
-// Read without copying: each signal through the array's own Variant, and its
-// route as a Variant (an Array is "true" when it is not empty). Copying every
-// dictionary and route into godot-cpp objects cost about 450 us a call.
-PackedInt64Array RailTrack::script_route_stamp(const Dictionary &p_signals) const {
-	const Keys &k = keys();
-	uint64_t route_total = 0;
-	uint64_t flag_total = 0;
-	int64_t routed_count = 0;
-	const Array values = p_signals.values();
-	const int64_t n = values.size();
-	for (int64_t i = 0; i < n; i++) {
-		const Variant &sig = values[i];
-		const Variant route_value = sig.get(k.route);
-		if (!route_value.booleanize()) {
-			continue;
-		}
-		const Array route = route_value;
-		routed_count++;
-		const Variant &first = route[0];
-		const Variant &last = route[route.size() - 1];
-		const uint64_t id_hash = (uint64_t)String(sig.get(k.id)).hash();
-		const uint64_t last_hash = (uint64_t)String(last.get(k.edge)).hash();
-		const int64_t dir = (int64_t)first.get(k.dir);
-		route_total += (id_hash ^ ((uint64_t)route.size() * 7919u)) + last_hash * 31u + (uint64_t)(dir + 2) * 131u;
-		if (sig.get(k.cleared).booleanize()) {
-			flag_total += 5308455;
-		}
-		if (sig.get(k.owner).booleanize()) {
-			flag_total += 39083849;
-		}
-		if (sig.get(k.cancel).booleanize()) {
-			flag_total += 7481;
-		}
-	}
-	PackedInt64Array result;
-	result.append((int64_t)route_total);
-	result.append(routed_count);
-	result.append((int64_t)flag_total);
-	return result;
-}
-
-void RailTrack::list_routed(const Dictionary &p_signals, Dictionary p_target) const {
-	const Keys &k = keys();
-	p_target.clear();
-	const Array values = p_signals.values();
-	const int64_t n = values.size();
-	for (int64_t i = 0; i < n; i++) {
-		const Variant &sig = values[i];
-		if (sig.get(k.route).booleanize()) {
-			p_target[sig.get(k.id)] = sig;
-		}
-	}
 }
 
 void RailTrack::set_sections(const PackedStringArray &p_names, const PackedInt32Array &p_edge_sections, const PackedInt32Array &p_automatic) {

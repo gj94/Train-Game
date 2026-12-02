@@ -8,8 +8,7 @@ static func can_enter(w, t: Train) -> bool:
 	var road: String = t.path[0].edge
 	if w.occupancy().has(road): return false
 	if not preload("res://sim/berth_clearance.gd").fits(w,t,road,t.head_s,t.path[0].dir): return false
-	# Both tests need a route: only signals with one are looked at (Job D).
-	for sig in w.routed_signals():
+	for sig in w.signals.values():
 		if sig.route.any(func(r): return r.edge == road): return false
 		# A route departing this berth also needs the origin clear.
 		if sig.edge == road and not sig.route.is_empty(): return false

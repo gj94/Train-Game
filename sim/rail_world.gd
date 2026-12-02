@@ -47,14 +47,7 @@ var _signals_on := {}    # "edge|dir" -> [signal ids]
 var _next_auto_update := 0.0
 var _route_distances
 var _route_options_cache := {}
-var _route_topology_size := -1
-## Automatic signals whose single route moves no points, by the route options
-## they were judged from (Job D: judged once, not twice a second).
-var _automatic_eligible := {}
-var _automatic_sections_cache := {}
-## Train id -> [release time, at origin, status text] for trains dwelling.
-var _dwell_status := {}
-var _feather_cache := {} # route_feathers.gd: display only, same lifetime as the route options cache
+var _route_topology_size := ""
 var profile_enabled := false
 ## AI driver decisions (look-ahead and controller) run every this many 0.05 s
 ## slices for a moving train well clear of its nearest stop point; movement and
@@ -83,18 +76,6 @@ static var verify_route_index := false
 static var route_index_mismatches := 0
 static var route_index_rebuilds := 0
 static var route_index_kept := 0
-## Job D (fast-forward): every route change made through the world sets
-## `_claims_dirty`, and every signal change it makes is copied to the native
-## mirror. So with nothing dirty the step takes its fingerprints from the index
-## and the mirror instead of reading all 1,521 signals (about 9 ms per simulated
-## second at x16). Code that changes signals without the world's methods calls
-## `native_invalidate()`, as a restored state does, or turns this off.
-static var trust_signal_writes := true
-## Test aid: on every trusted step, read the signals anyway and count the steps
-## where the fingerprints differ from those the step trusted.
-static var verify_signal_trust := false
-static var signal_trust_mismatches := 0
-static var signal_trust_steps := 0
 var _edge_claims := {}
 var _point_claims := {}
 var _direction_claims := {}
@@ -149,7 +130,7 @@ static func requested_simulation_workers() -> int:
 
 ## A signal `offset` metres before the exit end of `edge`, facing trains moving in `dir`.
 func add_signal(id: String, edge: String, dir: int, offset: float = 10.0) -> void:
-	_route_options_cache.clear();_feather_cache.clear()
+	_route_options_cache.clear()
 	var s := graph.exit_s(edge, dir) - dir * offset
 	signals[id] = {id = id, edge = edge, dir = dir, s = s, cleared = false, route = [],
 		destination = "", owner = "", cancel_pending = false}
@@ -294,33 +275,6 @@ func _ensure_automatic_index() -> void:
 	_automatic_set={}
 	for sid in automatic_signals:_automatic_set[sid]=true
 	_automatic_set_size=automatic_signals.size()
-
-
-## The signal whose locked route holds `edge` ("" if none): of several, the last
-## in the order routes are listed, as a walk over routed_signals() would leave
-## it. From the route index (Job D), not a walk over every route.
-func route_holder(edge: String) -> String:
-	if not _cache_occupancy:
-		# Outside a step: walk the routes, so that asking never rebuilds the index.
-		var found := ""
-		for sig in routed_signals():
-			for r in sig.route:
-				if r.edge == edge:found = sig.id
-		return found
-	_index_route_claims()
-	if _native_live:
-		var holder: int=_core.claim_conflict(edge,"")
-		var found: String="" if holder<0 else _native_signal_ids[holder]
-		if verify_native and found!=_edge_claims.get(edge,""):_native_mismatch("route holder "+edge)
-		return found
-	return _edge_claims.get(edge,"")
-
-
-## Whether `sig_id` is an automatic block signal: a set lookup, where
-## `sig_id in automatic_signals` searched the whole list (Job D).
-func is_automatic(sig_id: String) -> bool:
-	_ensure_automatic_index()
-	return _automatic_set.has(sig_id)
 
 
 func routed_signals() -> Array:
@@ -576,10 +530,9 @@ func route_options(sig_id: String) -> Array:
 	# Geographic layouts are immutable once assembled. Occupancy and point
 	# settings are deliberately absent: this cache stores possible paths only.
 	if scenery.get("geographic",false):
-		# One integer, not a formatted string: this runs on every call (Job D).
-		var topology: int = (graph.edges.size() * 1000003 + graph.switches.size()) * 1000003 + signals.size()
+		var topology := "%d:%d:%d" % [graph.edges.size(),graph.switches.size(),signals.size()]
 		if topology != _route_topology_size:
-			_route_options_cache.clear();_feather_cache.clear()
+			_route_options_cache.clear()
 			_route_topology_size=topology
 		if _route_options_cache.has(sig_id): return _route_options_cache[sig_id]
 	var sig: Dictionary = signals[sig_id]
@@ -762,51 +715,28 @@ func release_emergency(train_id: String) -> Dictionary:
 func step(dt: float) -> void:
 	# Bound movement even at accelerated time / long frames. Each train sees
 	# the preceding train's updated occupancy before it is allowed to move.
-	var prelude := Time.get_ticks_usec() if profile_enabled else 0
 	_active_trains = active_trains()
 	_cached_occupancy = occupancy()
-	if profile_enabled:prelude = _profile_phase("step_trains", prelude)
 	# Was any route changed since the index was built, by the world or behind
 	# its back (a test, a restored save)? Only then list and index them again.
 	var route_stamp := 0; var routed := 0; var native_stamp := 0
-	var trusted: bool = trust_signal_writes and native_core and _core != null and not verify_native and not _native_resync and not _claims_dirty and _route_order_plain
-	if trusted:signal_trust_steps += 1
-	if trusted and not verify_signal_trust:
-		route_stamp = _claims_stamp; routed = _route_signals.size(); native_stamp = _core.signal_stamp() - _claims_stamp
-	elif native_core and _core != null and not verify_native:
-		# The same sums in the native library: the loop below over every signal,
-		# 20 times a simulated second, was the step's largest cost (Job D).
-		var sums: PackedInt64Array = _core.script_route_stamp(signals)
-		route_stamp = sums[0]; routed = sums[1]; native_stamp = sums[2]
-		if trusted and (route_stamp != _claims_stamp or routed != _route_signals.size() or route_stamp + native_stamp != _core.signal_stamp()):
-			signal_trust_mismatches += 1
-			if signal_trust_mismatches <= 10:push_error("Signals changed without the world's methods at %.2f s (trusted step)" % time)
-	else:
-		for sig in signals.values():
-			if sig.route.is_empty():continue
-			routed += 1
-			route_stamp += _route_stamp(sig)
-			if native_core:native_stamp += (5308455 if sig.cleared else 0) + (39083849 if sig.owner != "" else 0) + (7481 if sig.cancel_pending else 0)
-		if verify_native and native_core and _core != null:
-			var sums: PackedInt64Array = _core.script_route_stamp(signals)
-			if sums[0] != route_stamp or sums[1] != routed or sums[2] != native_stamp:_native_mismatch("route stamp")
+	for sig in signals.values():
+		if sig.route.is_empty():continue
+		routed += 1
+		route_stamp += _route_stamp(sig)
+		if native_core:native_stamp += (5308455 if sig.cleared else 0) + (39083849 if sig.owner != "" else 0) + (7481 if sig.cancel_pending else 0)
 	var relisted:=false
 	if _claims_dirty or not _route_order_plain or route_stamp != _claims_stamp or routed != _route_signals.size():
 		relisted=true
+		_route_signals.clear()
 		_claims_dirty=true
-		if native_core and _core != null and not verify_native:
-			_core.list_routed(signals, _route_signals)
-		else:
-			_route_signals.clear()
-			for sig in signals.values():
-				if not sig.route.is_empty(): _route_signals[sig.id] = sig
+		for sig in signals.values():
+			if not sig.route.is_empty(): _route_signals[sig.id] = sig
 		_route_order_plain=true
 	else:
 		route_index_kept += 1
 	_cache_occupancy = true
-	if profile_enabled:prelude = _profile_phase("step_prelude", prelude)
 	if native_core:_native_begin(route_stamp+native_stamp,relisted)
-	if profile_enabled:prelude = _profile_phase("native_begin", prelude)
 	var remaining := maxf(dt, 0.0)
 	while remaining > 0.000001:
 		var slice := minf(remaining, 0.05)
@@ -862,7 +792,7 @@ func step(dt: float) -> void:
 				if _native_live:_core.move_train(train_index,t.path,t.head_s)
 			if profile_enabled: stamp = _profile_phase("movement", stamp)
 			if t.timetable != null:
-				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, 1.1, arrival_window(t))
+				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, _arrival_tolerance(t))
 			if t.timetable != null:
 				t.service_complete = t.completed_timetable!=null or t.timetable.complete()
 				if t.service_complete and t.depot.is_empty():
@@ -877,7 +807,6 @@ func step(dt: float) -> void:
 		_step_route_directions={}
 		if verify_native and _native_live:_native_verify_state("slice end")
 		remaining -= slice
-	if profile_enabled:prelude = Time.get_ticks_usec()
 	# Outside a step the script's own claim dictionaries are complete again.
 	if _script_index_stale:
 		_core.export_index(_edge_claims,_point_claims,_direction_claims,_section_claims,_section_directions)
@@ -886,7 +815,6 @@ func step(dt: float) -> void:
 	_cache_occupancy = false
 	_cached_occupancy.clear()
 	_active_trains.clear()
-	if profile_enabled:_profile_phase("step_end", prelude)
 
 
 func _profile_phase(phase: String, start: int) -> int:
@@ -895,38 +823,22 @@ func _profile_phase(phase: String, start: int) -> int:
 	return now
 
 
-## Where the current call counts, as the range of `ahead` (metres from the train's
-## head to the stop marker, positive before it). AI trains: within 1.1 m of the
-## marker. A human driver on the geographic map: anywhere the whole formation stands
-## within the platform's usable length (berth_clearance.gd limits: 5 m clear of each
-## platform end, clear of points and signals), whatever side of the marker.
-func arrival_window(t: Train) -> Vector2:
-	var exact:=Vector2(-1.1,1.1)
-	if t.automatic or not scenery.get("geographic",false) or t.timetable==null or t.timetable.complete():return exact
-	var stop: Dictionary=t.timetable.stops[t.timetable.index]
-	var platform:=false
-	for st in stations:
-		if stop.block in st.platform_tracks:platform=true;break
-	if not platform:return exact
-	var bounds:=preload("res://sim/berth_clearance.gd").limits(self,stop.block)
-	var low: float;var high: float
-	if int(stop.direction)==1:
-		low=float(stop.s)-bounds.y;high=float(stop.s)-bounds.x-t.length
-	else:
-		low=bounds.x-float(stop.s);high=bounds.y-t.length-float(stop.s)
-	if low>high:return exact
-	return Vector2(minf(low,exact.x),maxf(high,exact.y))
-
-## The largest distance either side of the marker that is inside the window.
 func _arrival_tolerance(t: Train) -> float:
-	var window:=arrival_window(t)
-	return maxf(0.0,minf(-window.x,window.y))
+	if t.automatic or not scenery.get("geographic",false) or t.timetable==null:return 1.1
+	var stop: Dictionary=t.timetable.stops[t.timetable.index]
+	# The full formation must fit the platform, but a human need not hit a
+	# one-metre AI target. Leave five metres at each usable platform end.
+	for st in stations:
+		if stop.block not in st.platform_tracks:continue
+		var bounds:=preload("res://sim/berth_clearance.gd").limits(self,stop.block)
+		var tail: float=stop.s-stop.direction*t.length
+		return maxf(0,minf(minf(stop.s,tail)-bounds.x,bounds.y-maxf(stop.s,tail)))
+	return 1.1
 
 func _update_automatic_blocks() -> void:
 	if time < _next_auto_update:
 		return
 	_next_auto_update = time + .5
-	var began := Time.get_ticks_usec() if profile_enabled else 0
 	var directions:=single_line_directions()
 	_auto_direction_snapshot=directions
 	_updating_automatic=true
@@ -937,51 +849,24 @@ func _update_automatic_blocks() -> void:
 	# never uses them; when a train then takes the line the other way before
 	# that moment's routes are cleared, they used to stand for good and block it
 	# (Thiruvananthapuram Central, 1 Dec 2026: S028 against a depot move).
-	var sections := _automatic_sections()
-	for i: int in sections.single:
-		var sid: String=automatic_signals[i]
+	for sid in automatic_signals:
 		var sig: Dictionary=signals[sid]
-		var section: String=sections.of[i]
-		if not sig.owner.is_empty():continue
+		var section: String=single_line_sections.get(sig.edge,"")
+		if section.is_empty() or not sig.owner.is_empty():continue
 		if not directions.has(section) or (int(directions[section])!=int(sig.dir) and not sig.route.is_empty()):
-			# Already clear: writing the same state again only marked the index dirty
-			# twice a second for nothing (Job D).
-			if sig.route.is_empty() and not sig.cleared:continue
 			sig.route=[];sig.cleared=false;_claims_dirty=true
 			_native_signal(sig)
-	for i: int in automatic_signals.size():
-		var sid: String=automatic_signals[i]
-		var section: String=sections.of[i]
+	for sid in automatic_signals:
+		var section: String=single_line_sections.get(signals[sid].edge,"")
 		if not section.is_empty() and directions.get(section,0)!=signals[sid].dir:continue
 		if not signals[sid].route.is_empty():
 			continue
 		var options := route_options(sid)
-		var judged: Array = _automatic_eligible.get(sid, [])
-		if judged.is_empty() or not is_same(judged[0], options):
-			judged = [options, options.size() == 1 and not options[0].edges.any(func(r): return r.switch != "")]
-			_automatic_eligible[sid] = judged
-		if not judged[1]:
+		if options.size() != 1 or options[0].edges.any(func(r): return r.switch != ""):
 			continue # automatic block control is never allowed to move a point
 		set_route(sid, options[0].destination)
 	_updating_automatic=false
 	_auto_direction_snapshot={}
-	if profile_enabled:_profile_phase("s.automatic_blocks", began)
-
-## Each automatic signal's single-line section ("" if none), by its index in
-## `automatic_signals`, and the indices of those on a single line, in order.
-## Fixed for a built layout; rebuilt if the lists change size.
-func _automatic_sections() -> Dictionary:
-	var key: int = (automatic_signals.size() * 1000003 + single_line_sections.size()) * 1000003 + signals.size()
-	if _automatic_sections_cache.get("key", -1) == key:return _automatic_sections_cache
-	var of: Array[String] = []
-	var single: Array[int] = []
-	for i in automatic_signals.size():
-		var section: String = single_line_sections.get(signals[automatic_signals[i]].edge, "")
-		of.append(section)
-		if not section.is_empty():single.append(i)
-	_automatic_sections_cache = {key = key, of = of, single = single}
-	return _automatic_sections_cache
-
 
 func single_line_directions() -> Dictionary:
 	if single_line_sections.is_empty():return {}
@@ -1021,15 +906,9 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 			t.controller = -1.0
 			return
 		if tt.at_stop:
-			var release: float = tt.release_time()
-			if clock_seconds() + 0.000001 < release:
+			if clock_seconds() + 0.000001 < tt.release_time():
 				Cues.cancel(t)
-				# The same text, formatted once per release time, not every slice (Job D).
-				var memo: Array = _dwell_status.get(t.id, [])
-				if memo.is_empty() or memo[0] != release or memo[1] != (tt.index == 0):
-					memo = [release, tt.index == 0, ("Departs " if tt.index == 0 else "Dwell until ") + Clock.format_time(release)]
-					_dwell_status[t.id] = memo
-				t.status = memo[2]
+				t.status = ("Departs " if tt.index == 0 else "Dwell until ") + Clock.format_time(tt.release_time())
 				t.controller = -1.0
 				return
 			var scenario_hold: String=preload("res://sim/priority_dispatch.gd").hold_reason(self,t)
@@ -1291,9 +1170,7 @@ func _step_train(t: Train, dt: float) -> void:
 	var hit_speed := t.speed
 	var res := t.advance(graph, d)
 	for nxt in res.entered:
-		# Only signals with a route can own one: within a step every such signal is
-		# listed in _route_signals (step() relists, set_route adds, releases shrink).
-		for sig in (_route_signals.values() if _cache_occupancy else signals.values()):
+		for sig in signals.values():
 			if sig.owner == t.id:
 				for r in sig.route:
 					if r.edge == nxt.edge:

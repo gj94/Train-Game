@@ -69,9 +69,6 @@ const LOCO_OUTSIDE_DB := -3.5
 # only that low end and lets it hang (low-pass, all-wet dark reverb, low-pass), so the
 # attack and the treble stay the dry clack's.
 const LOCO_BODY := {cutoff = 650.0, room = .35, damping = .6, spread = .4, gain_db = 14.0, delay_ms = 8.0}
-## Tools only (capture_game.gd): try another body level or no locomotive EQ.
-var experiment_body_db := INF
-var experiment_loco_eq := true
 const LOCO_EQ := [-24.0, -24.0, -24.0, -24.0, -21.8, 5.0, -9.9, -6.9, -0.5, -5.0, -2.3, 4.2, 1.7, -1.1, -8.5, -1.3, -5.0, -7.1, -7.8, 16.1, 0.0]
 # Riding in a non-AC coach, its windows open: the wheels' clank comes in plainly.
 const OPEN_COACH_IMPACT_DB := 4.0
@@ -618,7 +615,7 @@ func _start_event(event: Dictionary) -> void:
 		if event.get("heavy",false) and _source_voice():
 			var body:=_loco_body()
 			event.body_ids=[]
-			for side in 2:event.body_ids.append(body.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side]))+(LOCO_BODY.gain_db if experiment_body_db==INF else experiment_body_db),1.0))
+			for side in 2:event.body_ids.append(body.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side]))+LOCO_BODY.gain_db,1.0))
 
 		route.until=maxf(route.until,event.end); route.priority=event.priority
 		if -1 in event.ids:
@@ -717,7 +714,7 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	slot.filter.cutoff_hz=_route_cutoff(contact.source,heavy)
 	AudioServer.set_bus_effect_enabled(index,0,not bypass)
 	# The locomotive EQ (effect 1) only for a locomotive's clacks heard outside.
-	AudioServer.set_bus_effect_enabled(index,1,heavy and _source_voice() and experiment_loco_eq)
+	AudioServer.set_bus_effect_enabled(index,1,heavy and _source_voice())
 	slot.key=key; slot.heavy=heavy; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
 	slot.playback=_playing(slot.player,slot.playback)
 	return slot

@@ -413,7 +413,7 @@ func _save_draft() -> void:
 func _read_file(path: String) -> Dictionary:
 	var file := FileAccess.open(path,FileAccess.READ)
 	if file==null: return {ok=false,reason="Cannot open file: "+error_string(FileAccess.get_open_error())}
-	if file.get_length()>Pack.MAX_BYTES: return {ok=false,reason="Service file exceeds 8 MiB"}
+	if file.get_length()>Pack.MAX_BYTES: return {ok=false,reason="Service file exceeds 256 KiB"}
 	return Pack.decode(file.get_as_text(),layout)
 
 func _write_file(path: String, data: Dictionary) -> Error:

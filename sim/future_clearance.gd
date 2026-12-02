@@ -56,7 +56,7 @@ func update(w, engine, discover: bool) -> void:
 func propose(w, engine, t: Train) -> Dictionary:
 	if not w.scenery.get("geographic",false) or _participant(t.id) or _unavailable(engine,t):return {}
 	var ns: Dictionary=w.next_signal(t)
-	if ns.is_empty() or w.is_automatic(ns.id) or engine.inhibited_signals.has(ns.id):return {}
+	if ns.is_empty() or ns.id in w.automatic_signals or engine.inhibited_signals.has(ns.id):return {}
 	var approach := _approach(w,t)
 	if approach.is_empty():return {}
 	var st: Dictionary=approach.station
@@ -190,14 +190,13 @@ func _unavailable(engine,t: Train) -> bool:
 
 func _reserved(w,road: String) -> bool:
 	if not owner(road).is_empty():return true
-	# Only a signal with a route can hold one (Job D: not every signal on the map).
-	return w.routed_signals().any(func(sig):return sig.route.any(func(e):return e.edge==road))
+	return w.signals.values().any(func(sig):return sig.route.any(func(e):return e.edge==road))
 
 func _exclusive(w,sections: Array,actors: Array) -> bool:
 	for t: Train in w.active_trains():
 		if t.id not in actors and t.path.any(func(seg):return w.single_line_sections.get(seg.edge,"") in sections):return false
-	for sig in w.routed_signals():
-		if w.is_automatic(sig.id) or not sig.route.any(func(seg):return w.single_line_sections.get(seg.edge,"") in sections):continue
+	for sig in w.signals.values():
+		if sig.id in w.automatic_signals or not sig.route.any(func(seg):return w.single_line_sections.get(seg.edge,"") in sections):continue
 		var found:=false
 		for id in actors:
 			if sig.owner==id or _planner.approach_signals(w,w.trains[id]).any(func(a):return a.id==sig.id):found=true

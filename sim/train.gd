@@ -53,9 +53,6 @@ var passenger_lanes: Array = []
 var passenger_begun: Array = []
 var passenger_ended: Array = []
 var passenger_ordered := false
-## The earliest exchange time at which a lane has an event to begin or finish
-## (-INF: not known). Before it, a pass over the lanes would change nothing.
-var passenger_next_due := -INF
 var dispatch_priority := 50   # larger number gets the earliest available route
 var station_approach: Dictionary = {} # persistent arrival speed ceiling
 var horn_sequence := 0

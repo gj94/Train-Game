@@ -2,7 +2,6 @@ extends Control
 ## Lightweight front door: captured railway backdrop, no live world to load.
 signal chosen(action: String)
 const Style:=preload("res://game/menu_theme.gd")
-const Assists := preload("res://game/assists.gd")
 var buttons: Dictionary={}
 var subtitle: Label
 var info: Label
@@ -286,24 +285,9 @@ func show_settings(group: String="") -> void:
 		_setting("Sound mixer",func():show_settings("sound"))
 		_setting("Display mode · "+("Fullscreen" if display.is_fullscreen() else "Windowed"),func():display.toggle();show_settings();focus_setting("Display mode"))
 		_setting("Graphics preset · "+graphics.preset_name(),func():show_settings("presets"))
-		_setting("Assists · "+Assists.preset_name(),func():show_settings("assists"))
 		for key in graphics.GROUPS:_setting(graphics.GROUPS[key].capitalize(),func():show_settings(key))
 	elif group=="controller" or group.begins_with("sound"):
 		preferences.build(self,group)
-	elif group=="assists":
-		settings_title.text="Assists"
-		settings_status.text="Driving aids and notices on the HUD. Saved at once.  B / Esc back"
-		for preset in Assists.PRESETS:
-			var p:=_setting("Preset: "+preset+(" · selected" if Assists.preset_name()==preset else ""),func():var result: int=Assists.apply_preset(preset);show_settings(group);focus_setting("Preset: "+preset);preference_result(result))
-			p.tooltip_text=Assists.PRESETS[preset]
-		for heading in Assists.GROUPS:
-			Style.label(option_list,heading.to_upper(),13,Style.MUTED)
-			for row in Assists.LIST:
-				if row[1]!=heading:continue
-				var id: String=row[0];var name: String=row[2]
-				var b:=_setting(name+" · "+("On" if Assists.on(id) else "Off"),func():var result: int=Assists.toggle(id);show_settings(group);focus_setting(name+" ·");preference_result(result))
-				b.tooltip_text=row[3]
-				var help:=Style.label(option_list,row[3],14,Style.MUTED);help.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	elif group=="presets":
 		settings_title.text="Graphics presets"
 		for preset in graphics.PRESETS:_setting(preset+(" · selected" if graphics.preset_name()==preset else ""),func():graphics.preset(preset);var result: int=graphics.save();show_settings(group);focus_setting(preset);preference_result(result))
@@ -337,8 +321,6 @@ func back() -> void:
 			options.hide();buttons.benchmark.grab_focus()
 		elif _settings_group=="controller" or _settings_group.begins_with("sound"):
 			var parent: Dictionary=preferences.parent(_settings_group);show_settings(parent.page);focus_setting(parent.focus)
-		elif _settings_group=="assists":
-			show_settings();focus_setting("Assists")
 		elif not _settings_group.is_empty():
 			var prefix: String="Graphics preset" if _settings_group=="presets" else graphics.GROUPS.get(_settings_group,_settings_group).capitalize()
 			show_settings();focus_setting(prefix)

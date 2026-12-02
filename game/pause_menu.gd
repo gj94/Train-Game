@@ -25,8 +25,7 @@ const ENTRIES:=[
 	[
 		["graphics","Graphics & performance","Choose a preset or tune scenery, shadows, reflections and detail."],
 		["audio:open","Sound mixer","Balance rail joints, rolling hiss, wind, traction and other layers."],
-		["assists:open","Assists","Choose the driving aids and notices the HUD shows: speed, limits, signals, platform and hints."],
-		["journey:open","Recovery & tools","Recovery saves, viewpoints, the dispatcher and local diagnostics."],
+		["journey:open","HUD, recovery & tools","Signal hints, recovery saves, bookmarks and local diagnostics."],
 		["controllers","Controller preferences","Sensitivity, deadzones, inverted look and vibration."],
 		["skip:settings","Time-skip events","Choose the events that bring you back to your journey."],
 		["fullscreen","Display mode","Switch between fullscreen and a window. Also available with F11."]

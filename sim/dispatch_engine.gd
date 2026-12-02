@@ -14,7 +14,7 @@ const DEFAULT_SPREAD := 8
 var enabled := false
 ## Diagnostic switches for the 24 Nov 2026 rules (all on in the game). Not
 ## saved: trials set them from --disable-rule= to compare behaviour.
-var rules := {precedence=true,tier_aging=true,unblocker=false,overtake_road=true,mutual_lock=true,overtake_departs=true,stopper_loop=true,depot_starts=true,crossing_wait_cap=true}
+var rules := {precedence=true,tier_aging=true,unblocker=false,overtake_road=true,mutual_lock=true,overtake_departs=true,stopper_loop=true,depot_starts=true,crossing_wait_cap=true,run_through=true}
 var interval := INTERVAL
 var manual_service := ""
 var hold_maruthur := false
@@ -148,6 +148,8 @@ func _continue_cycle(w, whole: bool = false) -> void:
 		share -= 1
 		if route_trains: _prepare_approach(w,t)
 		if w.profile_enabled:stamp=w._profile_phase("d.prepare_approach",stamp)
+		if route_trains: _prepare_run_through(w,t)
+		if w.profile_enabled:stamp=w._profile_phase("d.prepare_run_through",stamp)
 		var state := _evaluate(w, t, route_trains)
 		if w.profile_enabled:stamp=w._profile_phase("d.evaluate",stamp)
 		state.planned_crossing=future_clearances.advice(w,t)
@@ -206,7 +208,7 @@ func _prepare_approach(w, t: Train) -> void:
 	var approach: Array=_planner.approach_signals(w,t)
 	if approach.size()<2:return
 	var home_id: String=approach[-1].id
-	if w.is_automatic(home_id):return
+	if home_id in w.automatic_signals:return
 	var home: Dictionary=w.signals[home_id]
 	if not home.route.is_empty():return
 	var distance: float=approach[-1].distance
@@ -219,6 +221,46 @@ func _prepare_approach(w, t: Train) -> void:
 	var prepared:=_evaluate(w,t,true,{id=home_id,distance=distance})
 	if prepared.status=="cleared":_record(w,"approach_route",t.id,"Prepared "+home_id+" ahead of "+approach[0].id)
 
+## A train running through a station should not meet a yellow at the home when
+## the starter beyond could be cleared (3 December 2026). Once it is between the
+## green and the yellow - its next signal is a controlled signal that is off and
+## leads to a controlled signal still without a route, on double line - ask the dispatcher about
+## that signal now, with the same decision it makes on reaching it: priorities,
+## planned overtakes and holds, conflicts. A train calling before it is
+## "arriving" there and is not routed early.
+func _prepare_run_through(w, t: Train) -> void:
+	if not rules.get("run_through",false):return
+	if not t.automatic and t.id!=manual_service:return
+	if t.timetable==null or t.timetable.at_stop:return
+	var ns: Dictionary=w.next_signal(t)
+	if ns.is_empty() or ns.id in w.automatic_signals:return
+	var sig: Dictionary=w.signals[ns.id]
+	if sig.route.is_empty() or w.is_red(ns.id):return
+	var beyond: String=sig.destination
+	if not w.signals.has(beyond) or beyond in w.automatic_signals:return
+	if not w.signals[beyond].route.is_empty():return
+	# Not onto a single line: there the starter waits for the line ahead as before,
+	# and taking its direction early upsets planned crossings (a first trial, 3 Dec,
+	# gridlocked the delayed day at Turavur-Cherthala).
+	for option in w.route_options(beyond):
+		if option.edges.any(func(e):return w.single_line_sections.has(e.edge)):return
+	var distance: float=_distance_to(w,ns,sig,w.signals[beyond])
+	var call: Dictionary=t.timetable.stop_ahead()
+	if not call.is_empty():
+		var to_call: float=w._stop_distance(t.path[0].edge,t.path[0].dir,t.head_s,call,[])
+		if to_call<distance:return
+	var prepared:=_evaluate(w,t,true,{id=beyond,distance=distance})
+	if prepared.status=="cleared":_record(w,"run_through",t.id,"Cleared "+beyond+" ahead of "+ns.id+" for a run through")
+
+## Metres from the train to `destination`, along `sig`'s set route (`ahead` is
+## the train's view of `sig`: {id, distance}).
+func _distance_to(w, ahead: Dictionary, sig: Dictionary, destination: Dictionary) -> float:
+	if destination.edge==sig.edge:return ahead.distance+(destination.s-sig.s)*sig.dir
+	var distance: float=ahead.distance+absf(w.graph.exit_s(sig.edge,sig.dir)-sig.s)
+	for entry in sig.route:
+		distance+=absf((destination.s if entry.edge==destination.edge else w.graph.exit_s(entry.edge,entry.dir))-w.graph.entry_s(entry.edge,entry.dir))
+		if entry.edge==destination.edge:break
+	return distance
 func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Dictionary:
 	var ns: Dictionary = w.next_signal(t) if approach.is_empty() else approach
 	var state := {id=t.id, name=t.service_name, priority=t.dispatch_priority,
@@ -290,7 +332,7 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 		return state
 	if hold_maruthur and ns.id.begins_with("MRT-") and ns.id not in ["MRT-HE","MRT-HW"]:
 		state.status="held"; state.reason="Maruthur exercise: departures held"; return state
-	if w.is_automatic(ns.id):
+	if ns.id in w.automatic_signals:
 		state.status="running" if not w.is_red(ns.id) else "waiting"
 		state.reason="Automatic block ahead" if state.status=="running" else "Waiting for automatic block clearance"
 		if state.status=="waiting":
@@ -492,7 +534,6 @@ func delete_service(id: String, protected_service: String="") -> Dictionary:
 	for sig in w.signals.values():
 		if sig.owner!=id and not (sig.owner.is_empty() and sig.id==next.get("id","")):continue
 		sig.cleared=false;sig.route=[];sig.owner="";sig.destination="";sig.cancel_pending=false
-		w._claims_dirty=true
 		w._native_signal(sig)
 		released.append(sig.id)
 	w.trains.erase(id)

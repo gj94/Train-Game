@@ -486,8 +486,3 @@ Station names, platform counts and distances are facts from the user's
 [gj94/route-research-](https://github.com/gj94/route-research-) notes; station roads,
 stabling and the link curve north of Ernakulam are reconstructed. No imagery, map tiles or
 third-party artwork were added. See `docs/kozhikode-line.md` and the data folder's README.
-
-2026-12-03 level-crossing gates: `data/terrain/level_crossings.json` (333 sites) is derived
-from the same OpenStreetMap tiles (**© OpenStreetMap contributors, ODbL 1.0**): mapped
-road/railway crossings at grade, matched to the game's tracks by
-`tools/maps/build_level_crossings.gd`. The gates, deck and lodge are procedural geometry.
