@@ -1,3 +1,18 @@
+## 2 December 2026, afternoon - the 1 FPS at TVC found and fixed; what sound costs
+On `route/lines-and-kottayam`, not built, nothing pushed. The user's R91 wait for L022 at
+Thiruvananthapuram Central fell to 1 FPS: the engine's audio mixer was overloaded by every train
+within 3.2 km keeping all its voices playing, and our sound calls waited seconds for its lock.
+**c7019ad0:** train sounds only within 50 m of the listener (fading 40-70 m), dormant beyond with
+players stopped and effects bypassed; only the horn carries, to 600 m (the user's rule). Proven by
+replaying L022 past 19:37. Then, at the user's "profile first", every sound family measured
+(docs/performance.md): main thread now 0.5 ms at TVC, 1.1 ms in a moving cab; the mixer 2-14% of a
+core at a busy platform. Left for the user's decision: the audio rework (shared wave copies, no
+rolling voices for standing trains, budgets); a train's sound setup costs 25-54 ms in one frame
+because every train duplicates the same squeal and rolling waves. Not sound: a 1.8 s stall once a
+run, cause unknown (the stall recorder now runs in benchmarks to catch it), and train builds with
+shader compiles (521 ms) as trains come into view.
+- **To playtest:** nothing new built; R91 still has the 1 FPS at TVC.
+
 ## 2 December 2026, morning - the other PC's round 2 merged and its day installed (for R91)
 On `route/lines-and-kottayam`. **Built as R91 at the user's word ("Yes build it")**:
 `D:/Games/TrainGame-Kerala-Coast-R91-Windows`, saves from R73-R90 do not load; R90 kept.
@@ -30,7 +45,7 @@ email address or home path added).
 - **Tests:** 1247 passed, 0 failed, native core.
 - **Not done:** the line-ahead card still predicts a station road by distance, while routes
   are now chosen by running time; it is right once the route is set.
-- **07:17 to 11:19, hourly checks:** no new commits from the other PC.
+- **07:17 to 13:17, hourly checks:** no new commits from the other PC.
 
 ## 2 December 2026, overnight - R90: GPU time, frame spikes, shimmer; roads near the line
 On `route/lines-and-kottayam`. The user, going to bed: improve GPU performance without

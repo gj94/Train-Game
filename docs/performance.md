@@ -1,5 +1,53 @@
 # Performance and target-PC benchmark
 
+## 2 December 2026, afternoon: the 1 FPS at Thiruvananthapuram Central, and what sound costs
+
+**The 1 FPS (R91, the user's L022 wait at TVC, 19:25-19:41).** Reproduced from L022's prepared
+start (`--benchmark-service=L022 --benchmark-watch=:900`, 4K, D3D12, the user's graphics). From
+19:29 single frames of 0.2-0.9 s, from 19:37 every frame 4-13 s; GPU 12 ms throughout, trains and
+world about 11 ms; the time was "audio control", our sound scripts. Thread stacks during the 1 FPS:
+the main thread blocked on a critical section inside an engine call from GDScript, one engine thread
+running in AudioServer's mix in every sample (11.6 CPU-minutes in a 15-minute run). Every train
+within 3.2 km had its full sound set, and trains "asleep" beyond 400 m still played every voice at
+-120 dB: a rolling voice per bogie side, up to 24 joint-route buses each with a low-pass and a
+21-band EQ, two or three reverbs, 12 squeal buses made and deleted per squeal. The mixer could not
+keep up, held its lock, and every sound call on the main thread waited for it. Paused, nothing plays,
+so the menu was smooth.
+
+**Fix (c7019ad0):** a train's own sounds only within 40 m of the listener, fading to 70 m; beyond,
+dormant: players stopped, buses bypassed (a reverb processes silence otherwise), engine, air and
+brake-hiss nodes dormant with it; wakes inside 50 m. Your own train too. Only the horn carries, to
+600 m. Squeal buses reused. Same replay after: audio control median 1-3 ms, frame median 18.0 ms,
+p99 31.3 ms, no collapse.
+
+**Profile after the fix** (`--benchmark-sound-ablate=SECONDS`, game/sound_ablation.gd: each family
+of train sound off in turn for SECONDS; the mixer thread's CPU sampled from outside with
+`.local/slow/mixer-cpu.ps1`, which finds it by its stack):
+
+| | Main thread, our sound scripts | Mixer thread |
+|---|---|---|
+| TVC platform, 4 trains awake, all standing | 0.52 ms mean, 4.5 p99 | 2-14% of a core |
+| Moving cab, 08:00, 24-129 km/h | 1.12 ms mean, 4.8 p99 | too idle to catch in 20 stack samples |
+| Before the fix, same TVC replay | 17 ms mean, seconds at worst | 100% |
+
+Standing at TVC, switching off: rolling 14 -> 5%, squeal 8 -> 5%, traction fans 8 -> 5%,
+reverbs 6 -> 4.5%, all effects 10 -> 5.5%, all train sound -> 2% (noisy, trains coming and going).
+Rolling is the largest share although every train stands still: 4 awake trains keep 344 rolling
+voices playing. Main-thread parts in the moving cab (ms/frame): rolling .26, events .18, squeal .16,
+history .14, sweep .12, look-ahead .09, locate .04.
+
+**A train's sound setup is a hitch of its own:** 25-54 ms in one frame (134 ms once) whenever a
+train comes within 3.2 km. Timed in game: the four squeal loops loaded and duplicated per train
+38 ms, the rolling bed and impact samples 21 ms, the engine's fan loops up to 26 ms; buses, players
+and the rest about 3 ms. (Measured with a stray second game running, so high in absolute terms;
+the shares hold.) The duplicated waves are identical for every train.
+
+**Two remaining stalls are not sound:** a 1.8 s frame (0.2, 0.7, 1.8 s in a row) once per run,
+with our scripts at 10-19 ms and the GPU at 14 ms, cause unknown; and a train coming into view
+(train build 521 ms in one frame with 122 shader compilations). The stall recorder
+(game/hang_watchdog.gd) now runs in benchmarks too, also from source, where it had been switched
+off by the editor build's "editor" feature.
+
 ## 2 December 2026 overnight: GPU time, frame spikes and shimmer (R90)
 
 The user asked for better GPU performance "without sacrificing visual fidelity too much",

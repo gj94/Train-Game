@@ -46,6 +46,21 @@ static func day_clock() -> String:
 
 ## The prepared start for that run, or {} (also when the state cannot be loaded).
 static func prepared_day_start() -> Dictionary:
+	# `--benchmark-service=L022`: that service's own prepared start, as the service
+	# browser loads it (the player's train standing at its origin, chosen to drive).
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--benchmark-service="):
+			var id:=arg.trim_prefix("--benchmark-service=")
+			const Starts:=preload("res://persistence/service_starts.gd")
+			var catalogue:=Starts.catalogue()
+			if not catalogue.ok:push_error("Benchmark service: "+str(catalogue.reason));return {}
+			for row: Dictionary in catalogue.data.services:
+				if row.id!=id:continue
+				var result:=Starts.load_start(row)
+				if not result.ok:push_error("Benchmark service: "+str(result.reason));return {}
+				Starts.select(result.world,id)
+				return {world=result.world,service=id,mode="ride",timetable_id="overtakes_v2",passenger_start=false}
+			push_error("Benchmark service: no prepared start for "+id);return {}
 	var text:=day_clock()
 	const Times:=preload("res://persistence/railway_times.gd")
 	var catalogue:=Times.catalogue()
@@ -260,14 +275,58 @@ func _operating_day() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--benchmark-only="):only=Array(arg.trim_prefix("--benchmark-only=").to_upper().split(",",false))
 	report.operating_day.only=only
+	# `--benchmark-watch=:900` (no station): the game's own camera and the player's own
+	# train as the journey starts, the day running for that many seconds.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--benchmark-watch=:"):
+			game._set_paused(false)
+			for ablate in OS.get_cmdline_user_args():
+				if ablate.begins_with("--benchmark-sound-ablate="):_ablate_cycles(ablate.get_slice("=",1))
+			await _capture("watch_start",float(arg.get_slice(":",1)))
+			report.cases[-1].clock_end=game.world.clock_text()
+			game._set_paused(true)
+			_write();return
 	game._pilot_camera();game.train.automatic=true
+	# `--benchmark-watch=TVC:900`: an overview of that station from above, the day running
+	# at normal speed for that many seconds, every frame recorded (trains arriving and
+	# leaving). Nothing else is measured.
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--benchmark-watch="):
+			var code: String=arg.trim_prefix("--benchmark-watch=").get_slice(":",0).to_upper()
+			var seconds: float=float(arg.get_slice(":",1)) if ":" in arg else 900.0
+			var found: Array=game.world.stations.filter(func(s):return s.code==code)
+			if found.is_empty():report.error="No station "+code;_write();return
+			game._visit_station(game.world.stations.find(found[0]))
+			if not await _settle("watch_"+code.to_lower()):return
+			# A free camera standing in the station: on the middle of its first platform
+			# road, 6 m up, looking along the platforms, as a player waiting there sees it.
+			var station: Dictionary=found[0]
+			var road: String=station.platform_tracks[0]
+			var length: float=game.world.graph.edges[road].length
+			var p: Vector3=game.world.graph.position_relative(road,length*.5,game.wv.coordinate_origin)
+			var f: Vector3=game.world.graph.tangent(road,length*.5,1);f.y=0;f=f.normalized()
+			var eye: Vector3=p+f.cross(Vector3.UP)*-6.0+Vector3.UP*6.0
+			game.cam.enter_free(eye,(p+f*120.0+Vector3.UP*2.0-eye).normalized());game._set_cab_visuals(false)
+			game._set_paused(false)
+			await _capture("watch_"+code.to_lower(),seconds)
+			report.cases[-1].clock_end=game.world.clock_text()
+			game._set_paused(true)
+			_write();return
 	# "CAB" in `--benchmark-only` measures the cab cases (with the others named).
 	if only.is_empty() or "CAB" in only:
 		if _passes:report.transparent=transparent_census(game,game.cam);report.gi_census=gi_census(game,game.cam)
 		await _capture("day_cab_static",8)
 		game._set_paused(false)
 		await _capture_frames()
-		await _capture("day_live_cab",20 if "--benchmark-short" in OS.get_cmdline_user_args() else 60)
+		var cab_seconds:=20.0 if "--benchmark-short" in OS.get_cmdline_user_args() else 60.0
+		# With `--benchmark-sound-ablate=SECONDS` the running cab is profiled too, one
+		# cycle through the sound families (game/sound_ablation.gd).
+		for ablate in OS.get_cmdline_user_args():
+			if ablate.begins_with("--benchmark-sound-ablate="):
+				var step:=float(ablate.get_slice("=",1).get_slice("@",0).get_slice(",",0))
+				cab_seconds=step*preload("res://game/sound_ablation.gd").KINDS.size()+2
+				report.sound_ablation=[];_ablate_cycle(step)
+		await _capture("day_live_cab",cab_seconds)
 		game._set_paused(true)
 	var placement:=preload("res://game/coastal_station_placement.gd")
 	for code: String in ["ERS","SRR","CLT","KTYM"]:
@@ -351,7 +410,36 @@ func _capture(label: String,seconds: float,start: Vector3=Vector3.ZERO,direction
 		report.cases[-1].window_pixels=[get_window().size.x,get_window().size.y]
 		captured.save_png(output.get_basename()+"-"+label+".png")
 
+## `--benchmark-sound-ablate=SECONDS` beside `--benchmark-watch=:N`: every SECONDS one
+## family of train sound is switched off (game/sound_ablation.gd), and the phase
+## column says which, so the mixer thread's load can be read against it.
+## `20@0,20@880`: a cycle of 20 s steps at once, another 880 s into the watch.
+var _phase_suffix := ""
+func _ablate_cycles(spec: String) -> void:
+	report.sound_ablation=[]
+	var began:=Time.get_ticks_msec()
+	for item: String in spec.split(",",false):
+		var delay: float=float(item.get_slice("@",1)) if "@" in item else 0.0
+		while Time.get_ticks_msec()-began<delay*1000:await get_tree().create_timer(.5).timeout
+		await _ablate_cycle(float(item.get_slice("@",0)))
+
+func _ablate_cycle(seconds: float) -> void:
+	const Ablation:=preload("res://game/sound_ablation.gd")
+	for kind: String in Ablation.KINDS:
+		_phase_suffix="/"+kind
+		var census: Dictionary=Ablation.census(game)
+		census.speed=snappedf(game.train.speed*3.6,.1);census.clock=game.world.clock_text()
+		print("ABLATE %s %.3f %s" % [kind,Time.get_unix_time_from_system(),JSON.stringify(census)])
+		report.sound_ablation.append({kind=kind,unix_time=Time.get_unix_time_from_system(),census=census})
+		var began:=Time.get_ticks_msec()
+		while Time.get_ticks_msec()-began<seconds*1000:
+			Ablation.apply(game,kind)
+			await get_tree().create_timer(.25).timeout
+	print("ABLATE end %.3f" % Time.get_unix_time_from_system())
+	_phase_suffix=""
+
 func _sample(phase: String) -> Array:
+	phase+=_phase_suffix
 	var now:=Time.get_ticks_usec()
 	var delta:=(now-_last)*.001;_last=now
 	var audio_ms:=0.0

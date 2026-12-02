@@ -47,6 +47,8 @@ var performance_overlay
 var train_views := {}
 var train_motions := {}
 var train_audio := {}
+## A benchmark is measuring: losing focus does not pause it.
+var benchmarking := false
 var passenger_crowd
 var traffic_presentation
 var _journey_snapshot := {}
@@ -404,9 +406,13 @@ func _ready() -> void:
 	StartupTrace.mark("time skip and view restore")
 	_step_start()
 	if benchmark:
+		benchmarking=true
 		var runner:=preload("res://game/performance_benchmark.gd").new()
 		add_child(runner)
 		runner.run.call_deferred(self)
+		# The stall recorder runs in benchmarks too, from source as well (an editor build
+		# has the "editor" feature): a 1.8 s frame there must say where it was.
+		hang_watch.start({build=preload("res://game/build_version.gd").current(),started=Time.get_datetime_string_from_system(),benchmark=true})
 	elif not OS.has_feature("editor"):
 		journey_diagnostics.start({build=preload("res://game/build_version.gd").current(),
 			engine=Engine.get_version_info().string,adapter=RenderingServer.get_video_adapter_name(),
@@ -1419,7 +1425,8 @@ func _notification(what: int) -> void:
 		if time_skip!=null and time_skip.running():
 			time_skip.request_quit();return
 		_request_action("quit")
-	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and not paused:
+	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT and not paused and not benchmarking:
+		# (A benchmark keeps running: its window may lose focus while it measures.)
 		# Alt-tab cannot leave a manually driven train accelerating unattended.
 		_set_paused(true)
 		hud.show_modal("pause", labels_enabled)
