@@ -1,3 +1,12 @@
+## R92 — The 1 FPS at Thiruvananthapuram Central fixed; sound only near the listener (local, 2 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R92-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R92-Windows` (536 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `ae0b20be`, no uncommitted changes. Tests 1248 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). Operating day and layout are R91's: **R91 saves load**. Built at the user's word ("ship all our fixes as a build and then push as well. Then a benchmark").
+
+- A train's own sounds within 40-70 m of the listener only, dormant beyond (players stopped, buses bypassed); horns to 600 m.
+- Players that sound now and then play only while they sound; standing trains stop their rolling voices and skip their per-frame work; sound waves shared by every train.
+- L022 at TVC, 4K, D3D12: R91 1 FPS from 19:37; R92 mixer 1-3% of a core with the trains standing, our sound 0.8 ms a frame (6-10 ms with trains squealing past).
+- Release notes: `docs/r92-release-notes.md` (packaged in `guides/`).
+
 ## R91 — Trains from their depots, the Job C day, layout corrections (local, 2 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R91-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R91-Windows` (535 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `10719844`, no uncommitted changes. Tests 1247 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). **Layout changed: saves from R73-R90 do not load** (the user's word to build, 2 December).
