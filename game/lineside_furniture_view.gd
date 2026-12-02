@@ -50,7 +50,8 @@ func _init(world: RailWorld, geo=null, exclusion=null) -> void:
 		var spot:=_clear_spot(clearance,exclusion,at,forward,4.2)
 		if spot.is_empty():continue
 		jobs.append({id="location-box:"+str(sid),kind="lineside",item="location_box",point=spot.point,forward=forward,side=spot.side,rail_y=at.y})
-	for pair in [["white",Color("e4e1d6")],["black",Color("16191a")],["cabinet",Color("8b9092")],["concrete",Color("a7a39a")],["shade",Color("3c4143")]]:
+	if world.scenery.get("geographic",false):jobs.append_array(preload("res://game/level_crossing_view.gd").jobs())
+	for pair in [["lc_white",Color("ecebe6")],["lc_red",Color("b8201c")],["lc_lamp",Color("3a1210")],["lc_lodge",Color("d9c9a3")],["lc_roof",Color("7a3b2a")],["lc_shade",Color("2a2d2e")],["lc_deck",Color("3b3c3d")],["white",Color("e4e1d6")],["black",Color("16191a")],["cabinet",Color("8b9092")],["concrete",Color("a7a39a")],["shade",Color("3c4143")]]:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color=pair[1];mat.roughness=.8 if pair[0] in ["white","concrete"] else .55
 		mat.vertex_color_use_as_albedo=true
@@ -78,6 +79,16 @@ func build(job: Dictionary, geo=null) -> Dictionary:
 	assembly.position=job.point-origin;assembly.position.y=ground
 	assembly.basis=Basis.looking_at(job.forward,Vector3.UP)
 	var batch := Batch.new()
+	if job.item=="level_crossing":
+		# The road crosses at rail level; the gates stand on it.
+		assembly.position.y=job.rail_y-.2
+		var Gates:=preload("res://game/level_crossing_view.gd")
+		var pivots:=Gates.build(assembly,batch,job)
+		batch.finish(assembly,materials,"LevelCrossing")
+		for pivot: Node3D in pivots:
+			pivot.get_meta("batch").finish(pivot,materials,"Boom");pivot.remove_meta("batch")
+		for child in assembly.find_children("*","GeometryInstance3D",true,false):child.visibility_range_end=700
+		return {node=node,origin=origin,crossing={pivots=pivots,point=Vector2(job.point.x,job.point.z),track=job.track}}
 	if job.item=="km_post":
 		# Post, painted head and black band; the number reads both ways.
 		batch.box("white",Vector3(0,.45,0),Vector3(.18,.9,.18))

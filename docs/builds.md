@@ -1,3 +1,13 @@
+## R94 — Feathers, brighter signals, Assists, whole-train stops (local, 3 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R94-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R94-Windows` (538 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `1d4a8d51`, no uncommitted changes. Tests 1269 passed with the native core; `overtakes_v2` re-made with Job D, the feathers and the stop window (same day: 8,238 calls, 0 differing, normal and delayed; restore check 351/256) and verified. Built at the user's word ("Build, commit push").
+
+- Job D merged (fast-forward railway step about 30% cheaper, same day).
+- Junction route indicators (feathers) on signals and on the line-ahead card; signals brighter with a fuller lens and smoother hoods (approved by the user).
+- Assists: every HUD aid switchable from Home and the pause menu, three presets; Realistic is the default.
+- Manual stops count anywhere the whole train is on the platform; "Whole train on the platform" bar (assist, off by default).
+- Release notes: `docs/r94-release-notes.md` (packaged in `guides/`). R93 is kept beside it.
+
 ## R93 — R92 with quitting fixed (local, 2 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R93-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R93-Windows` (537 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `a0fdf229`, no uncommitted changes. Tests 1248 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). R91 and R92 saves load.

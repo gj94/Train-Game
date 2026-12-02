@@ -208,7 +208,7 @@ func _prepare_approach(w, t: Train) -> void:
 	var approach: Array=_planner.approach_signals(w,t)
 	if approach.size()<2:return
 	var home_id: String=approach[-1].id
-	if home_id in w.automatic_signals:return
+	if w.is_automatic(home_id):return
 	var home: Dictionary=w.signals[home_id]
 	if not home.route.is_empty():return
 	var distance: float=approach[-1].distance
@@ -332,7 +332,7 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 		return state
 	if hold_maruthur and ns.id.begins_with("MRT-") and ns.id not in ["MRT-HE","MRT-HW"]:
 		state.status="held"; state.reason="Maruthur exercise: departures held"; return state
-	if ns.id in w.automatic_signals:
+	if w.is_automatic(ns.id):
 		state.status="running" if not w.is_red(ns.id) else "waiting"
 		state.reason="Automatic block ahead" if state.status=="running" else "Waiting for automatic block clearance"
 		if state.status=="waiting":
@@ -534,6 +534,7 @@ func delete_service(id: String, protected_service: String="") -> Dictionary:
 	for sig in w.signals.values():
 		if sig.owner!=id and not (sig.owner.is_empty() and sig.id==next.get("id","")):continue
 		sig.cleared=false;sig.route=[];sig.owner="";sig.destination="";sig.cancel_pending=false
+		w._claims_dirty=true
 		w._native_signal(sig)
 		released.append(sig.id)
 	w.trains.erase(id)

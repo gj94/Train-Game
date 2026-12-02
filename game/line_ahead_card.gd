@@ -15,7 +15,7 @@ const PITCH := 8.0                    # between the strokes of neighbouring road
 const NEAR := 14.0                    # from the badge's centre to its first neighbour
 const BADGE := Vector2(17, 21)
 const TRAIN := Color("a5d2ff")
-const HEIGHTS := {train = 20.0, here = 58.0, run = 34.0, gap = 22.0, stop = 62.0, later = 34.0, note = 28.0}
+const HEIGHTS := {train = 20.0, feather = 30.0, here = 58.0, run = 34.0, gap = 22.0, stop = 62.0, later = 34.0, note = 28.0}
 const FOOT := 46.0
 var height := 0.0
 var _items: Array = []
@@ -52,12 +52,17 @@ static func countdown(seconds: float) -> String:
 ## The rows of the card, top to bottom, from the journey's facts and the line ahead
 ## (`game/line_ahead.gd`). At most two stations run through, then the next stop,
 ## then the stop after it; anything left out is counted, never silently dropped.
-static func plan(journey: Dictionary, line: Dictionary) -> Array:
+## `show` answers whether an assist is on (game/assists.gd, by default): with the
+## line-ahead card off only the clock stays; the feather row and the held marks are
+## assists of their own.
+static func plan(journey: Dictionary, line: Dictionary, show: Callable = Callable()) -> Array:
+	if not show.is_valid(): show = preload("res://game/assists.gd").on
 	var items: Array = []
+	if not show.call("line_card"): return items
 	var rows: Array = line.get("rows", [])
 	var here: Dictionary = line.get("here", {})
 	var live: bool = journey.get("scheduled", false) and not journey.get("complete", false)
-	var waiting: bool = not str(journey.get("waiting", "")).is_empty()
+	var waiting: bool = show.call("hold_reason") and not str(journey.get("waiting", "")).is_empty()
 	if here.is_empty():
 		items.append({kind = "train"})
 	else:
@@ -74,6 +79,10 @@ static func plan(journey: Dictionary, line: Dictionary) -> Array:
 			status = "Departs" if left > 0.0 else ("Held" if waiting else "Ready")
 			warn = left <= 0.0 and waiting
 		items.append({kind = "here", row = here, status = status, seconds = left, warn = warn})
+	# The next signal shows a junction route indicator: the feather as the driver sees it.
+	var feather: Dictionary = line.get("feather", {})
+	if not feather.is_empty() and show.call("feather"):
+		items.append({kind = "feather", side = str(feather.side), position = int(feather.position), far = far(float(feather.get("distance_m", INF)))})
 	var first := -1
 	for i in rows.size():
 		if rows[i].stop:
@@ -237,6 +246,19 @@ func _roads(row: Dictionary, line_x: float, y: float, kind: String) -> void:
 	if number > 0:
 		_centred(Vector2(line_x, y - .5), str(number), Look.figures(700), 12 if number < 10 else 10, Look.NAMEBOARD_INK if filled else colour)
 
+## A signal on the line with its lit route indicator: five lamps radiating from above
+## the head at 45, 90 or 135 degrees, to the driver's left or right (the card's left
+## is the driver's left).
+func _feather(at: Vector2, side: String, position: int) -> void:
+	var head := Rect2(at - Vector2(5, 6.5), Vector2(10, 13))
+	_box(head, Color(Look.INK, 1.0), 2)
+	draw_circle(at, 2.4, Look.PROCEED)
+	var angle := deg_to_rad(45.0 * clampi(position, 1, 3))
+	var towards := Vector2((-1.0 if side == "left" else 1.0) * sin(angle), -cos(angle))
+	var origin := at + Vector2(0, -8.5)
+	for k in 5:
+		draw_circle(origin + towards * (3.6 + k * 3.4), 1.7, Color("fff8e0"))
+
 func _board(at: Vector2, text: String, width: float) -> void:
 	var font := Look.font(600, 100, false, 1)
 	var font_size := 15
@@ -247,9 +269,29 @@ func _board(at: Vector2, text: String, width: float) -> void:
 	_box(rect, Look.NAMEBOARD, 4)
 	_centred(rect.get_center() + Vector2(0, -.5), shown, font, font_size, Look.NAMEBOARD_INK)
 
+## The clock, the day and the rate, under the rows; all that is left when the
+## line-ahead card is switched off in the assists.
+func _draw_foot(foot: float) -> void:
+	var right := WIDTH - PAD
+	var figures := Look.figures(600)
+	var plain := Look.font(400)
+	draw_line(Vector2(PAD, foot + 4), Vector2(right, foot + 4), Color(1, 1, 1, .08), 1.0)
+	var clock_wide := _left(Vector2(PAD + 2.0, foot + 31), _clock, figures, 21, Look.TEXT)
+	_left(Vector2(PAD + 2.0 + clock_wide + 10.0, foot + 31), "Day %d" % _day, plain, 13, Look.MUTED)
+	if _rate != 1:
+		var text := "×%d" % _rate
+		var chip_font := Look.font(600, 100, false, 1)
+		var chip_wide := chip_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16.0
+		var chip := Rect2(right - chip_wide, foot + 15, chip_wide, 20)
+		_box(chip, Color(Look.GOLD, .17), 10)
+		_centred(chip.get_center() + Vector2(0, -.5), text, chip_font, 12, Look.GOLD)
+
 func _draw() -> void:
-	if _items.is_empty(): return
+	if _clock.is_empty(): return
 	draw_style_box(Look.glass(0, .86), Rect2(Vector2.ZERO, size))
+	if _items.is_empty():
+		_draw_foot(PAD - 2.0)
+		return
 	# Room either side of the line for the widest station on the card.
 	var lefts := 2
 	var rights := 2
@@ -270,7 +312,7 @@ func _draw() -> void:
 	var y := PAD - 2.0
 	var anchors: Array = []          # {y, item}
 	for item: Dictionary in _items:
-		var centre: float = y + {train = 9.0, here = 16.0, run = 17.0, gap = 11.0, stop = 16.0, later = 17.0, note = 14.0}[item.kind]
+		var centre: float = y + {train = 9.0, feather = 17.0, here = 16.0, run = 17.0, gap = 11.0, stop = 16.0, later = 17.0, note = 14.0}[item.kind]
 		anchors.append({y = centre, top = y, item = item})
 		y += HEIGHTS[item.kind]
 	var foot := y
@@ -307,6 +349,12 @@ func _draw() -> void:
 			"train":
 				draw_circle(Vector2(line_x, at), 7.0, Color(TRAIN, .2))
 				draw_circle(Vector2(line_x, at), 4.5, TRAIN)
+			"feather":
+				_feather(Vector2(line_x, at), str(item.side), int(item.position))
+				var reach := str(item.far)
+				var edge := right
+				if not reach.is_empty(): edge = _right(Vector2(right, at + 5), reach, figures, 12, Look.MUTED) - 10.0
+				_left(Vector2(text_x, at + 5), _fit("Diverging route", plain, 13, edge - text_x), plain, 13, Look.TEXT.darkened(.14))
 			"here":
 				_roads(row, line_x, at, "here")
 				_board(Vector2(text_x, at - 12), str(row.name), right - text_x)
@@ -345,13 +393,4 @@ func _draw() -> void:
 			"note":
 				_left(Vector2(PAD + 2.0, at + 5), _fit(str(item.text), plain, 14, WIDTH - PAD * 2 - 4.0), plain, 14, Look.MUTED)
 
-	draw_line(Vector2(PAD, foot + 4), Vector2(right, foot + 4), Color(1, 1, 1, .08), 1.0)
-	var clock_wide := _left(Vector2(PAD + 2.0, foot + 31), _clock, figures, 21, Look.TEXT)
-	_left(Vector2(PAD + 2.0 + clock_wide + 10.0, foot + 31), "Day %d" % _day, plain, 13, Look.MUTED)
-	if _rate != 1:
-		var text := "×%d" % _rate
-		var chip_font := Look.font(600, 100, false, 1)
-		var chip_wide := chip_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16.0
-		var chip := Rect2(right - chip_wide, foot + 15, chip_wide, 20)
-		_box(chip, Color(Look.GOLD, .17), 10)
-		_centred(chip.get_center() + Vector2(0, -.5), text, chip_font, 12, Look.GOLD)
+	_draw_foot(foot)

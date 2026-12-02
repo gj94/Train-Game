@@ -6,6 +6,10 @@ const Progress := preload("res://sim/service_progress.gd")
 const Line := preload("res://game/line_ahead.gd")
 const Card := preload("res://game/line_ahead_card.gd")
 
+## Every assist on: the card tests describe the full card.
+func _all(_id: String) -> bool:
+	return true
+
 static var _world: RailWorld
 
 func _traffic() -> RailWorld:
@@ -81,7 +85,7 @@ func _rows(count: int, stop_at: int, later := true) -> Array:
 
 func test_the_card_shows_two_stations_counts_the_rest_and_ends_with_the_stop_after():
 	var journey := {scheduled = true, next_name = "Station 4", distance_m = 20000.0, estimated_seconds = 840.0}
-	var items: Array = Card.plan(journey, {here = {}, rows = _rows(8, 4), late_seconds = 200.0})
+	var items: Array = Card.plan(journey, {here = {}, rows = _rows(8, 4), late_seconds = 200.0}, _all)
 	if _kinds(items) != ["train", "run", "run", "gap", "stop", "later"]: return str(_kinds(items))
 	if items[3].count != 2: return "two more stations before the stop: %d" % items[3].count
 	if items[4].row.name != "Station 4" or items[4].far != "20 km" or items[4].eta != "14 min": return "the stop: " + str(items[4])
@@ -92,34 +96,34 @@ func test_lateness_has_a_colour_and_a_figure():
 	if Card.tone(-240.0) != Look.PROCEED or Card.tone(30.0) != Look.PROCEED: return "early and on time are green"
 	if Card.tone(180.0) != Look.GOLD or Card.tone(900.0) != Look.DANGER: return "a few minutes down is amber, more is red"
 	var journey := {scheduled = true, next_name = "Station 0", distance_m = 4000.0, estimated_seconds = 300.0}
-	var late: Dictionary = Card.plan(journey, {here = {}, rows = _rows(1, 0, false), late_seconds = 200.0})[1]
-	var early: Dictionary = Card.plan(journey, {here = {}, rows = _rows(1, 0, false), late_seconds = -130.0})[1]
-	var punctual: Dictionary = Card.plan(journey, {here = {}, rows = _rows(1, 0, false), late_seconds = 20.0})[1]
+	var late: Dictionary = Card.plan(journey, {here = {}, rows = _rows(1, 0, false), late_seconds = 200.0}, _all)[1]
+	var early: Dictionary = Card.plan(journey, {here = {}, rows = _rows(1, 0, false), late_seconds = -130.0}, _all)[1]
+	var punctual: Dictionary = Card.plan(journey, {here = {}, rows = _rows(1, 0, false), late_seconds = 20.0}, _all)[1]
 	return true if late.delta == "+3" and early.delta == "−2" and punctual.delta == "" else "%s %s %s" % [late.delta, early.delta, punctual.delta]
 
 func test_a_missed_stop_and_a_missing_route_promise_no_time():
 	var journey := {scheduled = true, next_name = "Station 0", distance_m = INF, estimated_seconds = INF}
-	var waiting: Dictionary = Card.plan(journey, {here = {}, rows = []})[1]
+	var waiting: Dictionary = Card.plan(journey, {here = {}, rows = []}, _all)[1]
 	if waiting.kind != "stop" or waiting.row.name != "Station 0" or waiting.note != "Awaiting route" or waiting.eta != "": return "no route: " + str(waiting)
 	journey.missed = true
-	var missed: Dictionary = Card.plan(journey, {here = {}, rows = []})[1]
+	var missed: Dictionary = Card.plan(journey, {here = {}, rows = []}, _all)[1]
 	return true if missed.warn and missed.note.begins_with("Missed") and missed.eta == "" else "missed: " + str(missed)
 
 func test_standing_at_a_platform_says_what_is_happening_and_for_how_long():
 	var here: Dictionary = _rows(1, 0, false)[0]
 	var journey := {scheduled = true, current = "Station 0", next_name = "Station 1", distance_m = 9000.0, estimated_seconds = 600.0,
 		passengers = {phase = "exchange", onboard = 404, seconds = 30.0}}
-	var boarding: Dictionary = Card.plan(journey, {here = here, rows = [], dwell_seconds = 45.0})[0]
+	var boarding: Dictionary = Card.plan(journey, {here = here, rows = [], dwell_seconds = 45.0}, _all)[0]
 	if boarding.kind != "here" or boarding.status != "Boarding" or Card.countdown(boarding.seconds) != "0:30": return "boarding: " + str(boarding)
 	journey.passengers = {}
-	var booked: Dictionary = Card.plan(journey, {here = here, rows = [], dwell_seconds = 95.0})[0]
+	var booked: Dictionary = Card.plan(journey, {here = here, rows = [], dwell_seconds = 95.0}, _all)[0]
 	if booked.status != "Departs" or Card.countdown(booked.seconds) != "1:35": return "waiting time: " + str(booked)
 	journey.waiting = "Wait for K3"
-	var held: Dictionary = Card.plan(journey, {here = here, rows = [], dwell_seconds = -5.0})[0]
+	var held: Dictionary = Card.plan(journey, {here = here, rows = [], dwell_seconds = -5.0}, _all)[0]
 	return true if held.status == "Held" and held.warn else "held: " + str(held)
 
 func test_a_train_with_no_booked_stops_still_sees_the_stations_ahead():
-	var items: Array = Card.plan({scheduled = false}, {here = {}, rows = _rows(5, -1, false)})
+	var items: Array = Card.plan({scheduled = false}, {here = {}, rows = _rows(5, -1, false)}, _all)
 	if _kinds(items) != ["train", "run", "run", "run", "note"]: return str(_kinds(items))
 	return true if items[-1].text == "No scheduled stops" else str(items[-1])
 

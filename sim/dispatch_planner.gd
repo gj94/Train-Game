@@ -134,9 +134,10 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 		var blocked: Array = []
 		var available: Array = []
 		var approaches := {}
-		for sig in w.routed_signals():
-			for r in sig.route:
-				if r.edge in destination.platform_tracks: approaches[r.edge] = sig.id
+		# Only tested with has(): the route index answers per road (Job D).
+		for road: String in destination.platform_tracks:
+			var holder: String = w.route_holder(road)
+			if not holder.is_empty(): approaches[road] = holder
 		for road: String in destination.platform_tracks:
 			if not future.owner(road).is_empty() and future.owner(road)!=t.id:continue
 			if not w.graph.allows(road, entry.dir) or preload("res://sim/berth_clearance.gd").capacity(w,road,false)<t.length: continue
@@ -236,9 +237,8 @@ func _fills_both_ends(w,t: Train,destination: Dictionary,edge: String,dir: int,f
 		if str(o.timetable.stops[-1].block).get_slice("_P",0)==destination.code:return {}
 	var future=w.dispatcher().future_clearances
 	var routed:={}
-	for sig in w.routed_signals():
-		for r in sig.route:
-			if r.edge in beyond.platform_tracks:routed[r.edge]=true
+	for road: String in beyond.platform_tracks:
+		if not w.route_holder(road).is_empty():routed[road]=true
 	# Trains already in the single line towards beyond will take a road there.
 	var free:=-_heading_into(w,t,beyond,along)
 	var waiting:=[]
@@ -471,7 +471,7 @@ func approach_signals(w,t: Train) -> Array:
 		var sig: Dictionary=w.signals[next.id]
 		if sig.owner not in ["",t.id]:break
 		result.append(next)
-		if next.id not in w.automatic_signals:break
+		if not w.is_automatic(next.id):break
 		if w.dispatcher().inhibited_signals.has(next.id):break
 		if not sig.cleared or sig.route.is_empty() or not sig.owner.is_empty():break
 		if sig.route.any(func(p):return occ.has(p.edge) or (p.switch!="" and w.graph.switches[p.switch].reversed!=p.reversed)):break
