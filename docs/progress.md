@@ -30,7 +30,14 @@
   journey (they change at once). Drive a manual stop with "Whole train on the platform" on:
   bar goes green when the last coach is in; stop short (not counted) and past (missed).
   The signals and feathers at Kollam/Kayamkulam.
-- **Next:** WAP-7 head-out "boomy metallic thud" (profile which sound layer first).
+- **WAP-7 head-out thud: parked by the user (3 December).** `capture_game.gd --headout
+  --speed=100` records the driver's head out of the left cab window, riding along (lockstep
+  capture as in docs/enhanced-audio.md), with stems. Found so far: removing the loco clack body
+  layer (LOCO_BODY) changes the mix by a low layer ~9 dB under the rolling roar and the user
+  heard no difference, so it is not the thud. The rolling roar is the mix's loudest part
+  (-1 dB re master, heavy 20-315 Hz), clacks -7, traction -17. Next time: the user picks
+  the thud from the per-layer clips (`.local/thud/WAP7-headout-layer-*.wav`), wind not yet
+  captured. `platform_audio.gd` has tool-only `experiment_body_db` / `experiment_loco_eq`.
 ## 2 December 2026, night - junction route indicators (feathers), sim side (other PC)
 On `feathers/route-indicators`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93),
 independent of Job D. Display only: no point, route or aspect changes, so the operating day is

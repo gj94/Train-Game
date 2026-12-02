@@ -24,6 +24,9 @@ var onboard := -1        # a car to ride in, instead of standing beside the join
 var across := -.6        # where in it: the aisle of a sleeper or 3-tier, or a window seat
 var ear_node
 static var OLD_VOICE := false
+var headout := false     # the driver's head out of the WAP-7's cab window, riding along
+var body_db := INF       # experiment: the locomotive clack body's level (INF = as the game has it)
+var loco_eq := true      # experiment: the locomotive EQ on its own clacks
 
 class Options:
 	var reference := false
@@ -55,6 +58,10 @@ func _initialize() -> void:
 		if a == "--window":across = 1.2
 		if a.begins_with("--power="):power = a.trim_prefix("--power=").to_float()
 		if a == "--old-voice":OLD_VOICE = true
+		if a == "--headout":headout = true
+		if a.begins_with("--speed="):speed = a.trim_prefix("--speed=").to_float() / 3.6
+		if a.begins_with("--body-db="):body_db = a.trim_prefix("--body-db=").to_float()
+		if a == "--no-loco-eq":loco_eq = false
 	call_deferred("_run")
 
 func _run() -> void:
@@ -89,6 +96,12 @@ func _run() -> void:
 		stub.train = train;sound.listener_owner = sound
 		ear.mode = 2;ear.set_meta("on_platform", false)
 		print("CAPTURE onboard car %d %s at x %.1f" % [onboard, Stock.formation(choice, "express")[onboard].model, across])
+	if headout:
+		stub.train = train;sound.listener_owner = sound
+		ear.mode = 3;ear.set_meta("on_platform", false)
+		stub.audio_space = {inside = false, exposure = 1.0, room = 0.0, velocity = Vector3(speed, 0, 0)}
+		if body_db != INF:sound.experiment_body_db = body_db
+		sound.experiment_loco_eq = loco_eq
 	# The listener beside the joint nearest 700 m along, facing the track (or aboard).
 	var joint: Dictionary = {}
 	for c in sound.layout.contacts.line:
@@ -98,6 +111,7 @@ func _run() -> void:
 	ear.pivot = Vector3(joint.s, 0, 0)
 	# The train's nose 25 m before the joint, at 90 km/h.
 	train.head_s = joint.s - 25.0
+	if headout:train.head_s = joint.s - 60.0;_head_out()
 	train.speed = speed
 	train.controller = power   # cruising at 90 km/h: some power on
 	print("CAPTURE joint at %.1f m, ear %.2f m from it, %s, revised=%s" % [joint.s, ear.position.distance_to(joint.source), choice, Space.revised])
@@ -130,6 +144,7 @@ func _process(delta: float) -> bool:
 			var back: float = train.head_s - float(view.formation[i].center)
 			view.cars[i].position = Vector3(back, 1.8, 0)
 	if onboard >= 0:_ride()
+	if headout:_head_out()
 	sound._track_sound(speed, speed * 3.6, delta)
 	elapsed += delta
 	if elapsed >= seconds:
@@ -166,3 +181,10 @@ func _ride() -> void:
 	var space := Space.compartment(model, Vector3(across, 2.65, 0), Stock.geometry(model).pitch, 0)
 	space.car = onboard;space.service = train.id
 	sound.game.audio_space = space
+
+## The driver's head out of the left cab window of the leading WAP-7: 7.8 m ahead of the
+## loco's centre, 1.9 m out, 3.05 m up (ported_train_view.gd head_out_transform).
+func _head_out() -> void:
+	var centre: float = train.head_s - float(Stock.formation("icf", "express")[0].center)
+	ear_node.position = Vector3(centre + 7.8, 3.05, 1.9)
+	ear_node.look_at(ear_node.position + Vector3(1, -.025, 0))
