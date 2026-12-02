@@ -60,9 +60,9 @@ func test_a_signal_without_diverging_routes_gets_no_arms():
 
 func test_the_card_shows_the_lit_feather_of_the_next_signal():
 	var journey := {scheduled = true, distance_m = 4000.0, estimated_seconds = 300.0}
-	var plain: Array=Card.plan(journey,{rows = []})
+	var plain: Array=Card.plan(journey,{rows = []},func(_id):return true)
 	if plain.any(func(i):return i.kind=="feather"):return "Feather row with nothing lit"
-	var items: Array=Card.plan(journey,{rows = [], feather = {side = "right", position = 1, distance_m = 420.0}})
+	var items: Array=Card.plan(journey,{rows = [], feather = {side = "right", position = 1, distance_m = 420.0}},func(_id):return true)
 	var row: Dictionary={}
 	for i: Dictionary in items:if i.kind=="feather":row=i
 	if row.is_empty():return "No feather row"

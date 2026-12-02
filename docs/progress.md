@@ -1,3 +1,36 @@
+## 3 December 2026 - main PC: Job D and feathers merged, signals reworked, assists, whole-train stops
+- **Merged:** Job D (fast-forward step about 30% cheaper; re-made here before the feathers merge:
+  SAME DAY, 8,238 calls, 0 differing in the normal and delayed runs) and the feathers sim side.
+  **The installed day is not yet re-sealed:** `sim/` changed since (feathers, the stop window
+  below), so the day needs a re-make + install before the next build (`.local/remake-jobd.sh`
+  pattern; compare-day against the installed day, then install and `verify-timetable-variants`).
+- **Feathers drawn** (`game/route_feather_view.gd`): each arm a thick black bar with five flush
+  white lamps on a block on the head's top, lit with the set route; the feather row on the
+  line-ahead card. **Signals reworked** (approved): brighter, fuller lit lens, smoother
+  shallower hoods (`signal_asset.gd`, `signal_lens.gdshader`).
+- **Manual stops count anywhere the whole train is on the platform** (`RailWorld.arrival_window`):
+  for a driven train at a booked platform, any stop with the whole formation inside the usable
+  platform (berth_clearance limits: platform ends less margins, signals, points) counts; short
+  of it is not yet a stop, past it is missed. AI trains and non-platform stops keep the exact
+  +/-1.1 m mark. `sim/` change: the day re-make above covers it (AI behaviour unchanged).
+- **Assists** (`game/assists.gd`, `user://assists.cfg`): every HUD aid can be switched off or on,
+  from Home -> Settings -> Assists or Pause -> Assists (pad: Settings -> Assists). Presets
+  Realistic (default), Everything off, Everything on. Default on: speed, speed limit, distance to
+  the next limit change, next signal's distance, line-ahead card. Default off: next limit
+  value, overspeed alarm, next signal's aspect, feather on the card, gradient, booked platform
+  side, buffer warning, reason for a red signal (and the card's held marks), proceed-signal
+  notification, key hints, whole train on the platform. Old Journey-tools switches the player
+  had turned off carry over once. The strip closes up round hidden sections; with the card off
+  only the clock stays. F6 floating labels stay outside Assists (key press only).
+- **Whole train on the platform** (assist, off by default; `game/platform_fit.gd`): a row on the
+  driver's strip while the head is on the booked platform road: the usable platform as a band,
+  the train as a bar, gold "Not all on" / green "Whole train on" exactly when a stop would count.
+- Tests: `test_assists.gd` (6), `test_manual_stops.gd` (window), card tests take an all-on set.
+- **Playtest:** Settings -> Assists: try each preset and a few single aids, in Home and in a
+  journey (they change at once). Drive a manual stop with "Whole train on the platform" on:
+  bar goes green when the last coach is in; stop short (not counted) and past (missed).
+  The signals and feathers at Kollam/Kayamkulam.
+- **Next:** WAP-7 head-out "boomy metallic thud" (profile which sound layer first).
 ## 2 December 2026, night - junction route indicators (feathers), sim side (other PC)
 On `feathers/route-indicators`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93),
 independent of Job D. Display only: no point, route or aspect changes, so the operating day is

@@ -52,12 +52,17 @@ static func countdown(seconds: float) -> String:
 ## The rows of the card, top to bottom, from the journey's facts and the line ahead
 ## (`game/line_ahead.gd`). At most two stations run through, then the next stop,
 ## then the stop after it; anything left out is counted, never silently dropped.
-static func plan(journey: Dictionary, line: Dictionary) -> Array:
+## `show` answers whether an assist is on (game/assists.gd, by default): with the
+## line-ahead card off only the clock stays; the feather row and the held marks are
+## assists of their own.
+static func plan(journey: Dictionary, line: Dictionary, show: Callable = Callable()) -> Array:
+	if not show.is_valid(): show = preload("res://game/assists.gd").on
 	var items: Array = []
+	if not show.call("line_card"): return items
 	var rows: Array = line.get("rows", [])
 	var here: Dictionary = line.get("here", {})
 	var live: bool = journey.get("scheduled", false) and not journey.get("complete", false)
-	var waiting: bool = not str(journey.get("waiting", "")).is_empty()
+	var waiting: bool = show.call("hold_reason") and not str(journey.get("waiting", "")).is_empty()
 	if here.is_empty():
 		items.append({kind = "train"})
 	else:
@@ -76,7 +81,7 @@ static func plan(journey: Dictionary, line: Dictionary) -> Array:
 		items.append({kind = "here", row = here, status = status, seconds = left, warn = warn})
 	# The next signal shows a junction route indicator: the feather as the driver sees it.
 	var feather: Dictionary = line.get("feather", {})
-	if not feather.is_empty():
+	if not feather.is_empty() and show.call("feather"):
 		items.append({kind = "feather", side = str(feather.side), position = int(feather.position), far = far(float(feather.get("distance_m", INF)))})
 	var first := -1
 	for i in rows.size():
@@ -264,9 +269,29 @@ func _board(at: Vector2, text: String, width: float) -> void:
 	_box(rect, Look.NAMEBOARD, 4)
 	_centred(rect.get_center() + Vector2(0, -.5), shown, font, font_size, Look.NAMEBOARD_INK)
 
+## The clock, the day and the rate, under the rows; all that is left when the
+## line-ahead card is switched off in the assists.
+func _draw_foot(foot: float) -> void:
+	var right := WIDTH - PAD
+	var figures := Look.figures(600)
+	var plain := Look.font(400)
+	draw_line(Vector2(PAD, foot + 4), Vector2(right, foot + 4), Color(1, 1, 1, .08), 1.0)
+	var clock_wide := _left(Vector2(PAD + 2.0, foot + 31), _clock, figures, 21, Look.TEXT)
+	_left(Vector2(PAD + 2.0 + clock_wide + 10.0, foot + 31), "Day %d" % _day, plain, 13, Look.MUTED)
+	if _rate != 1:
+		var text := "×%d" % _rate
+		var chip_font := Look.font(600, 100, false, 1)
+		var chip_wide := chip_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16.0
+		var chip := Rect2(right - chip_wide, foot + 15, chip_wide, 20)
+		_box(chip, Color(Look.GOLD, .17), 10)
+		_centred(chip.get_center() + Vector2(0, -.5), text, chip_font, 12, Look.GOLD)
+
 func _draw() -> void:
-	if _items.is_empty(): return
+	if _clock.is_empty(): return
 	draw_style_box(Look.glass(0, .86), Rect2(Vector2.ZERO, size))
+	if _items.is_empty():
+		_draw_foot(PAD - 2.0)
+		return
 	# Room either side of the line for the widest station on the card.
 	var lefts := 2
 	var rights := 2
@@ -368,13 +393,4 @@ func _draw() -> void:
 			"note":
 				_left(Vector2(PAD + 2.0, at + 5), _fit(str(item.text), plain, 14, WIDTH - PAD * 2 - 4.0), plain, 14, Look.MUTED)
 
-	draw_line(Vector2(PAD, foot + 4), Vector2(right, foot + 4), Color(1, 1, 1, .08), 1.0)
-	var clock_wide := _left(Vector2(PAD + 2.0, foot + 31), _clock, figures, 21, Look.TEXT)
-	_left(Vector2(PAD + 2.0 + clock_wide + 10.0, foot + 31), "Day %d" % _day, plain, 13, Look.MUTED)
-	if _rate != 1:
-		var text := "×%d" % _rate
-		var chip_font := Look.font(600, 100, false, 1)
-		var chip_wide := chip_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16.0
-		var chip := Rect2(right - chip_wide, foot + 15, chip_wide, 20)
-		_box(chip, Color(Look.GOLD, .17), 10)
-		_centred(chip.get_center() + Vector2(0, -.5), text, chip_font, 12, Look.GOLD)
+	_draw_foot(foot)
