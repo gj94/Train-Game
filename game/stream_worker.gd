@@ -61,6 +61,14 @@ func close() -> Dictionary:
 	_stop=true
 	_mutex.unlock()
 	_wake.post()
-	if thread.is_started():thread.wait_to_finish()
+	# A builder still at work may be waiting for the renderer to answer it, and in the
+	# release package the main thread answers those requests: joining without answering
+	# them hung R92 on exit (2 December 2026). Answer them until the thread has finished.
+	if thread.is_started():
+		if OS.get_thread_caller_id()==OS.get_main_thread_id():
+			while thread.is_alive():
+				RenderingServer.force_sync()
+				OS.delay_usec(200)
+		thread.wait_to_finish()
 	_callback=Callable()
 	return take()
