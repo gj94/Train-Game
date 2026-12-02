@@ -18,8 +18,17 @@ menu was fine.
   that the train is silent and costs the mixer nothing. This includes your own train: with
   the free camera 100 m away you hear none of it.
 - **Horns carry up to 600 m.**
-- Measured on the same L022 wait at 4K: before, frames of 4 to 13 seconds from 19:37; now
-  a typical frame of 18 ms, the slowest 1% 31 ms, and our sound work about 1 ms a frame.
+- **Sound no longer works when nothing is sounding.** Players that only sound now and
+  then (clacks, the coach body, your train's brake air and wind) used to be left playing
+  silence, and the mixer kept their effects running all the same; a standing train kept
+  a rolling voice for every bogie. They now play only while they sound, and a standing,
+  silent train does no sound work at all.
+- **No hitch when a train comes into range:** every train used to copy the same sound
+  files for itself (25 to 54 ms in one frame); they are now made once and shared.
+- Measured on the same L022 wait at 4K: before, frames of 4 to 13 seconds from 19:37.
+  Now, with the trains standing, the audio mixer uses 1 to 3% of a processor core (it
+  was about half a core even after the first fix) and our sound work 0.8 ms a frame;
+  with trains squealing past, 6 to 10 ms.
 
 ## Smaller
 

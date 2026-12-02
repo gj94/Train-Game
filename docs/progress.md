@@ -11,7 +11,10 @@ rolling voices for standing trains, budgets); a train's sound setup costs 25-54 
 because every train duplicates the same squeal and rolling waves. Not sound: a 1.8 s stall once a
 run, cause unknown (the stall recorder now runs in benchmarks to catch it), and train builds with
 shader compiles (521 ms) as trains come into view.
-- **To playtest:** nothing new built; R91 still has the 1 FPS at TVC.
+- **Later:** silent players stopped, standing trains skip their work, wave copies shared
+  (fc53f7ce): the mixer at TVC from about 50% of a core to 1-3%, our sound 2.9 -> 0.8 ms.
+  Then R92 built at the user's word ("ship all our fixes as a build and then push as well.
+  Then a benchmark").
 
 ## 2 December 2026, morning - the other PC's round 2 merged and its day installed (for R91)
 On `route/lines-and-kottayam`. **Built as R91 at the user's word ("Yes build it")**:
@@ -45,7 +48,7 @@ email address or home path added).
 - **Tests:** 1247 passed, 0 failed, native core.
 - **Not done:** the line-ahead card still predicts a station road by distance, while routes
   are now chosen by running time; it is right once the route is set.
-- **07:17 to 13:17, hourly checks:** no new commits from the other PC.
+- **07:17 to 14:17, hourly checks:** no new commits from the other PC.
 
 ## 2 December 2026, overnight - R90: GPU time, frame spikes, shimmer; roads near the line
 On `route/lines-and-kottayam`. The user, going to bed: improve GPU performance without

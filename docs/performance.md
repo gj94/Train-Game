@@ -42,6 +42,19 @@ train comes within 3.2 km. Timed in game: the four squeal loops loaded and dupli
 and the rest about 3 ms. (Measured with a stray second game running, so high in absolute terms;
 the shares hold.) The duplicated waves are identical for every train.
 
+**Correction, later the same afternoon.** The profile above under-counts: switching the
+clack family off paused the track player, and the track sound skips its whole update when that
+player is paused, so the ablation runs measured 0.5 ms where play costs more. Without ablation
+(`--benchmark-audio-census`) the mixer climbed from 5% to about 50% of a core in 2.5 minutes at
+TVC and stayed there with every train standing. Single interventions, each left in place
+(`--benchmark-sound-probe`): stopping the 10 idle joint-route players 49 -> 35%, bypassing the
+train buses' effects -> 15%, stopping the fans -> 13.5%, stopping every train player -> 2.4%.
+Godot mixes a playing player even when it is silent and keeps its bus and effects (EQ21,
+reverbs) running. Fixed (fc53f7ce): those players play only while something sounds on them,
+standing trains stop their rolling voices and skip their per-frame work, the waves are shared.
+Same replay after: mixer 1-3% standing (peaks 25% while trains squeal past), our sound scripts
+0.8 ms a frame standing (was 2.9), 6-10 ms with trains moving past (was 9-13).
+
 **Two remaining stalls are not sound:** a 1.8 s frame (0.2, 0.7, 1.8 s in a row) once per run,
 with our scripts at 10-19 ms and the GPU at 14 ms, cause unknown; and a train coming into view
 (train build 521 ms in one frame with 122 shader compilations). The stall recorder
