@@ -5,6 +5,11 @@ Measured in `docs/builds.md`: frame rate as R90 once trains are built, but more 
 near the cab (first-appearance stalls) and **fast-forward heavier** (x8 at 19 fps against
 41, x16 reaches x10.6 against x13.4): the next thing to look at, with the other PC (the
 step at fast-forward).
+**Pushed at the user's word** ("Push your work so far to remote repos"): private backup
+`route/lines-and-kottayam` 62c634bd -> cfc5494f (full history); public repo, code only,
+83658c4d -> f46d3633 (47 commits, the other PC's among them; checked first: no clank
+clips, nothing outside the allowlist, allowlisted paths equal to the local commit, no
+email address or home path added).
 - **06:18, hourly check:** `job-c/r89-candidate` 65b2e002, round 2, meets every target by
   its own figures (entry below): longest wait 23.0 / 25.3 min against 30.8 / 27.3,
   dispatcher step 6.5-8.0 ms at the 99th percentile, expresses better, 256/256 with no
