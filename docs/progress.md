@@ -1,3 +1,25 @@
+## 3 December 2026, night - main PC: run-through merged, 1024 services, yellow boards, level crossings (R95)
+- **Merged** `dispatch/run-through-starters` (other PC, rule `run_through`): through trains ask
+  for the starter early on double line. The day was re-made here with snapshots (the other PC
+  makes no snapshot runs; the user, 3 December: "we will do it here anyway") and compared with
+  the candidate day call for call; minor longer waits were approved in advance.
+- **1024 services** (`sim/service_pack.gd MAX_SERVICES`): saves, the predictive dispatcher's
+  checkpoint and service files (now up to 8 MiB) take 1024; the shipped day stays at 256.
+  `tests/test_train_capacity.gd`.
+- **Level crossings** (`game/level_crossing_view.gd`, `tools/maps/build_level_crossings.gd`,
+  `data/terrain/level_crossings.json`): 333 mapped crossings matched to the game's tracks
+  (skipped on platforms and inside stations); lifting barriers both sides closing for an
+  approaching train, road deck and ramps, lodge clear of the tracks; 203 W/L boards 600 m
+  before, on the left of the line trains use that way.
+- **Yellow boards** (user: "way too many"): speed boards only for limits between stations on
+  the running line (3,428 masts, 6.2/km, to 888, 1.6/km), numbers only, no road plaques;
+  island platforms no longer double their nameboards; coach route boards (ICF yellow board,
+  LHB stainless name panel) read "<id>  <FROM> – <TO>" (`game/coach_route_boards.gd`).
+- **Tried and left out:** the two Kottayam tunnels (the game's Kottayam yard covers their
+  sites; see `docs/kottayam-line.md`); station buildings for Kottayam, Chengannur, Tiruvalla
+  (no source models in the coastal collection).
+- **Incoming-work checker:** `.local/watch-backup.sh` polls the backup remote every 5 minutes
+  and exits when the other PC pushes; re-arm it after each merge.
 ## 3 December 2026 - main PC: Job D and feathers merged, signals reworked, assists, whole-train stops
 - **Merged:** Job D (fast-forward step about 30% cheaper; re-made here before the feathers merge:
   SAME DAY, 8,238 calls, 0 differing in the normal and delayed runs) and the feathers sim side.
