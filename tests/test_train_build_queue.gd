@@ -12,7 +12,7 @@ func test_shared_audio_contacts_keep_separate_playback_and_reject_another_graph(
 	first.setup(game.world.trains.A,game.world,listener,axles)
 	second.layout=first.layout
 	second.setup(game.world.trains.B,game.world,listener,axles)
-	var valid: bool=second.layout==first.layout and second._sweep!=first._sweep and second._history!=first._history and second._track_pb!=first._track_pb
+	var valid: bool=second.layout==first.layout and second._sweep!=first._sweep and second._history!=first._history and second._rolling!=first._rolling and second._body_player!=first._body_player
 	var other:=RailWorld.new()
 	other.graph.add_node("a",Vector3.ZERO);other.graph.add_node("b",Vector3(200,0,0));other.graph.add_edge("road","a","b")
 	var third:=Sound.new();game.add_child(third);third.layout=first.layout
