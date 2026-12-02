@@ -139,6 +139,12 @@ public:
 	// through clear automatic routes, as (signal index, distance) pairs.
 	PackedFloat64Array approach_signals(const String &p_edge, int p_dir, double p_head_s, double p_range, const String &p_train) const;
 	int64_t signal_stamp() const;
+	// RailWorld.step's fingerprint over the script's own signal dictionaries:
+	// [sum of _route_stamp, routed signals, sum of the cleared/owned/cancel terms].
+	PackedInt64Array script_route_stamp(const Dictionary &p_signals) const;
+	// RailWorld.step's relisting: `p_target` is cleared and given every signal
+	// with a route, id -> the signal's own dictionary, in the order of `p_signals`.
+	void list_routed(const Dictionary &p_signals, Dictionary p_target) const;
 	void rebuild_claims();
 	void set_sections(const PackedStringArray &p_names, const PackedInt32Array &p_edge_sections, const PackedInt32Array &p_automatic);
 	void list_routes(const PackedStringArray &p_signals);
