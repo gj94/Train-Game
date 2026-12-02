@@ -763,8 +763,16 @@ func step(dt: float) -> void:
 	# Bound movement even at accelerated time / long frames. Each train sees
 	# the preceding train's updated occupancy before it is allowed to move.
 	var prelude := Time.get_ticks_usec() if profile_enabled else 0
-	_active_trains = active_trains()
-	_cached_occupancy = occupancy()
+	# One pass in trains' order, as active_trains() then occupancy() would give, but
+	# without filtering every train twice through a lambda (perf).
+	var active: Array = []
+	var occ := {}
+	for t: Train in trains.values():
+		if t.lifecycle != "active":continue
+		active.append(t)
+		for seg in t.path:occ[seg.edge] = t.id
+	_active_trains = active
+	_cached_occupancy = occ
 	if profile_enabled:prelude = _profile_phase("step_trains", prelude)
 	# Was any route changed since the index was built, by the world or behind
 	# its back (a test, a restored save)? Only then list and index them again.
@@ -878,10 +886,8 @@ func step(dt: float) -> void:
 		if verify_native and _native_live:_native_verify_state("slice end")
 		remaining -= slice
 	if profile_enabled:prelude = Time.get_ticks_usec()
-	# Outside a step the script's own claim dictionaries are complete again.
-	if _script_index_stale:
-		_core.export_index(_edge_claims,_point_claims,_direction_claims,_section_claims,_section_directions)
-		_script_index_stale=false
+	# The script's own claim dictionaries are left behind the mirror (perf): every
+	# reader asks _index_route_claims() first, which outside a step rebuilds them.
 	_native_live=false
 	_cache_occupancy = false
 	_cached_occupancy.clear()

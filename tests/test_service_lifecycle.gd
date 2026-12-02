@@ -109,7 +109,7 @@ func test_route_direction_index_survives_multiple_physics_slices():
 	w.set_route("S","BUFFER:C")
 	w.step(.15)
 	# Clearing the per-slice reference must not erase the shared direction map.
-	return w._direction_claims.get("E",0)==1
+	return w._reservation_directions().get("E",0)==1
 
 func test_entry_preserves_sole_passenger_face_for_incoming_train():
 	var w:=Kerala.build()

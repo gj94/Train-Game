@@ -11,6 +11,13 @@ var enabled := true
 var plans: Array = []
 var _next_search := 0.0
 var _planner := Planner.new()
+## Within one search nothing in the railway moves, so these pure answers are kept
+## for its length (perf): each train's approach, its committed routes, and the
+## roads that routed signals hold. Empty outside a search.
+var _searching := false
+var _approaches := {}
+var _committed := {}
+var _routed_roads := {}
 
 func update(w, engine, discover: bool) -> void:
 	for p in plans.duplicate():
@@ -45,6 +52,9 @@ func update(w, engine, discover: bool) -> void:
 	_next_search = w.time + 10.0
 	var trains: Array = w.active_trains().duplicate()
 	trains.sort_custom(func(a,b):return a.id<b.id)
+	_searching=true;_approaches.clear();_committed.clear();_routed_roads.clear()
+	for sig in w.routed_signals():
+		for e in sig.route:_routed_roads[e.edge]=true
 	for t: Train in trains:
 		if t.service_complete or t.timetable==null or (not t.automatic and engine.manual_service!=t.id):continue
 		if t.timetable.at_stop and t.timetable.release_time()>w.clock_seconds():continue
@@ -52,6 +62,7 @@ func update(w, engine, discover: bool) -> void:
 		if proposed.is_empty():continue
 		plans.append(proposed)
 		engine._record(w,"crossing_plan",t.id,"Approach "+proposed.station+"; receive into "+proposed.future_road+" after "+proposed.vacater+" clears; hold "+proposed.opponent+" until arrival")
+	_searching=false;_approaches.clear();_committed.clear();_routed_roads.clear()
 
 func propose(w, engine, t: Train) -> Dictionary:
 	if not w.scenery.get("geographic",false) or _participant(t.id) or _unavailable(engine,t):return {}
@@ -73,7 +84,7 @@ func propose(w, engine, t: Train) -> Dictionary:
 		if not occ.has(road) or _reserved(w,road):continue
 		var v: Train=w.trains[occ[road]]
 		if v==t or _participant(v.id) or not v.automatic or _unavailable(engine,v):continue
-		if engine.inhibited_signals.has(w.next_signal(v).get("id","")):continue
+		if not engine.inhibited_signals.is_empty() and engine.inhibited_signals.has(w.next_signal(v).get("id","")):continue
 		if v.path[0].dir!=t.path[0].dir or not _contained(v,road) or v.speed>.01:continue
 		if v.timetable==null or not v.timetable.at_stop or v.timetable.complete():continue
 		# An overdue AI departure can still vacate after its opposing arrival.
@@ -90,7 +101,7 @@ func propose(w, engine, t: Train) -> Dictionary:
 		if escape_roads.is_empty():continue
 		for o: Train in w.active_trains():
 			if o==t or o==v or _participant(o.id) or not o.automatic or _unavailable(engine,o):continue
-			if engine.inhibited_signals.has(w.next_signal(o).get("id","")):continue
+			if not engine.inhibited_signals.is_empty() and engine.inhibited_signals.has(w.next_signal(o).get("id","")):continue
 			if o.timetable==null or o.service_complete or o.path[0].dir==t.path[0].dir:continue
 			var other:=_approach(w,o)
 			if other.is_empty() or other.station.code!=st.code or other.section!=escape.section:continue
@@ -156,9 +167,20 @@ func _arrival_fixed(w,t: Train,st: Dictionary) -> bool:
 	# A home route may still traverse a single-line depot access, but its
 	# platform is already committed. Never promise a different arrival road.
 	# Include prepared homes beyond the next automatic signal as well.
-	return (t.path+_planner._committed_routes(w,t)).any(func(seg):return seg.edge in st.platform_tracks)
+	var committed: Array
+	if _searching:
+		if not _committed.has(t.id):_committed[t.id]=_planner._committed_routes(w,t)
+		committed=_committed[t.id]
+	else:committed=_planner._committed_routes(w,t)
+	return (t.path+committed).any(func(seg):return seg.edge in st.platform_tracks)
 
 func _approach(w,t: Train) -> Dictionary:
+	if _searching:
+		if not _approaches.has(t.id):_approaches[t.id]=_find_approach(w,t)
+		return _approaches[t.id]
+	return _find_approach(w,t)
+
+func _find_approach(w,t: Train) -> Dictionary:
 	var ns: Dictionary=w.next_signal(t)
 	if ns.is_empty():return {}
 	for option in w.route_options(ns.id):
@@ -191,6 +213,7 @@ func _unavailable(engine,t: Train) -> bool:
 func _reserved(w,road: String) -> bool:
 	if not owner(road).is_empty():return true
 	# Only a signal with a route can hold one (Job D: not every signal on the map).
+	if _searching:return _routed_roads.has(road)
 	return w.routed_signals().any(func(sig):return sig.route.any(func(e):return e.edge==road))
 
 func _exclusive(w,sections: Array,actors: Array) -> bool:

@@ -126,8 +126,11 @@ func _continue_cycle(w, whole: bool = false) -> void:
 		for id in _advisory_release_until.keys():
 			if w.time>=_advisory_release_until[id]:_advisory_release_until.erase(id)
 		var services: Array = w.active_trains().duplicate()
+		# Each train's priority once, not twice per comparison (perf; same order).
+		var key := {}
+		for s: Train in services:key[s] = _effective_priority(w, s)
 		services.sort_custom(func(a,b):
-			var sa := _effective_priority(w, a); var sb := _effective_priority(w, b)
+			var sa: float = key[a]; var sb: float = key[b]
 			return sa > sb if sa != sb else a.id < b.id)
 		_cycle.ids = services.map(func(t):return t.id)
 		_cycle.per = maxi(1,ceili(float(services.size())/maxi(1,spread)))
