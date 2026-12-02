@@ -25,7 +25,26 @@ static func jobs() -> Array:
 		out.append({id=str(row.id),kind="lineside",item="level_crossing",point=Vector3(row.point[0],row.point[1],row.point[2]),
 			road=Vector2(row.road[0],row.road[1]),track=Vector2(row.track[0],row.track[1]),span=float(row.span),
 			width=float(row.width),lodge=row.get("lodge",[]),forward=Vector3(row.road[0],0,row.road[1]),rail_y=float(row.point[1])})
+		var n:=0
+		for board: Dictionary in row.get("boards",[]):
+			out.append({id="%s:wl%d" % [row.id,n],kind="lineside",item="whistle_board",point=Vector3(board.point[0],board.point[1],board.point[2]),
+				forward=Vector3(board.forward[0],0,board.forward[1]),rail_y=float(board.point[1])})
+			n+=1
 	return out
+
+## The W/L board ("whistle, level crossing ahead"): black letters on yellow, facing the
+## driver, on a post beside the line.
+static func build_whistle_board(assembly: Node3D, batch) -> void:
+	batch.box("black",Vector3(0,1.1,0),Vector3(.09,2.2,.09))
+	# The assembly's -Z runs with the traffic; the driver approaches from +Z.
+	batch.box("black",Vector3(0,2.45,.045),Vector3(.66,.66,.02))
+	batch.box("lc_yellow",Vector3(0,2.45,.06),Vector3(.62,.62,.03))
+	var label:=Label3D.new()
+	label.text="W/L";label.font_size=72;label.pixel_size=.0052
+	label.modulate=Color("121212");label.outline_size=0;label.double_sided=false;label.shaded=true
+	label.position=Vector3(0,2.45,.08)
+	label.visibility_range_end=320
+	assembly.add_child(label)
 
 ## Places along the road (local -Z) and across it (local +X) for one gate.
 static func gate_spots(job: Dictionary) -> Array:

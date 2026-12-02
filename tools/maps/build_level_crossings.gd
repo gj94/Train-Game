@@ -11,6 +11,7 @@ const WIDTHS := preload("res://game/geographic_road_surface.gd").WIDTHS
 const OUT := "res://data/terrain/level_crossings.json"
 const STEP := 4.0
 const BIN := 64.0
+var clearance
 var segments := {}   # Vector2i -> [[a: Vector2, b: Vector2, y: float, edge: String]]
 
 func _initialize() -> void:call_deferred("run")
@@ -32,6 +33,45 @@ func _index(world: RailWorld) -> void:
 					if not segments.has(key):segments[key]=[]
 					segments[key].append([a,b,(last.y+p.y)*.5,id,s_mid])
 			last=p
+
+## Whistle boards: WARN m before the crossing on each running line, for trains coming
+## either way, on the driver's left, clear of every track. [{point, forward}].
+const WARN := 600.0
+func _whistle_boards(world: RailWorld, hits: Array) -> Array:
+	var out:=[]
+	var t0: Vector3=world.graph.tangent(hits[0].edge,float(hits[0].s),1)
+	for sense in [1.0,-1.0]:
+		# One direction of travel in the world; each line's own edge may run either way.
+		var way: Vector3=t0*sense
+		var left0:=Vector3.UP.cross(way).normalized()
+		# Left-hand running: trains this way use the line furthest to their left.
+		var best:={};var most:=-INF;var d:=1
+		for h: Dictionary in hits:
+			var lateral:=Vector2(left0.x,left0.z).dot(h.point)
+			if best.is_empty() or lateral>most+.5:
+				most=lateral;best=h
+				d=1 if world.graph.tangent(h.edge,float(h.s),1).dot(way)>0 else -1
+		var at:=_walk(world,best.edge,float(best.s),-d,WARN)
+		if at.is_empty():continue
+		var forward: Vector3=world.graph.tangent(at.edge,at.s,d)
+		var p: Vector3=world.graph.position(at.edge,at.s)
+		var left:=Vector3.UP.cross(forward).normalized()
+		for offset in [3.4,3.9,4.4,5.0,5.6]:
+			var q: Vector3=p+left*offset
+			if _clear(Vector2(q.x,q.z),3.0) and clearance.clear_point(q,3.0) and not "_P" in str(at.edge):
+				out.append({point=[snappedf(q.x,.01),snappedf(p.y,.01),snappedf(q.z,.01)],forward=[snappedf(forward.x,.0001),snappedf(forward.z,.0001)]});break
+	return out
+
+func _walk(world: RailWorld, edge: String, s: float, dir: int, distance: float) -> Dictionary:
+	var left:=distance
+	for i in 64:
+		var to_end: float=absf(world.graph.exit_s(edge,dir)-s)
+		if left<=to_end:return {edge=edge,s=s+dir*left}
+		left-=to_end
+		var next: Dictionary=world.graph.next(edge,dir)
+		if next.is_empty() or "_DEPOT_" in str(next.edge):return {}
+		edge=next.edge;dir=next.dir;s=world.graph.entry_s(edge,dir)
+	return {}
 
 func _clear(p: Vector2, metres: float) -> bool:
 	for x in range(floori((p.x-metres)/BIN),floori((p.x+metres)/BIN)+1):
@@ -60,6 +100,7 @@ func run() -> void:
 	var geo:=preload("res://game/geographic_data.gd").new(world.scenery.route)
 	geo.install_railway(world)
 	var sites_at:=preload("res://game/coastal_station_sites.gd").build(world)
+	clearance=preload("res://game/scenery_clearance.gd").new(world.graph)
 	_index(world)
 	var sites:=[]
 	var mapped:=0;var unmatched:=0
@@ -104,7 +145,7 @@ func run() -> void:
 						if h.s>span.x-25.0 and h.s<span.y+25.0:on_platform=true
 			if on_platform:continue
 			sites.append({point=centre,y=y,direction=direction,track=hits[0].track,span=near-far,tracks=hits.size(),
-				width=float(WIDTHS.get(str(road.tags.get("highway","")),4.5)),highway=str(road.tags.get("highway","")),way=str(crossing.way)})
+				width=float(WIDTHS.get(str(road.tags.get("highway","")),4.5)),highway=str(road.tags.get("highway","")),way=str(crossing.way),hits=hits})
 	# One site per crossing: the map often has it in two tiles, or the road twice.
 	var kept:=[]
 	for s: Dictionary in sites:
@@ -126,7 +167,8 @@ func run() -> void:
 			# Local frame: -Z runs along the road, +X across it.
 			var at: Vector2=s.point-s.direction*local.y+across*local.x
 			if _clear(at,6.0):lodge=[snappedf(local.x,.01),snappedf(local.y,.01)];break
-		rows.append({lodge=lodge,id="lc:%d:%d" % [roundi(s.point.x),roundi(s.point.y)],point=[snappedf(s.point.x,.01),snappedf(s.y,.01),snappedf(s.point.y,.01)],
+		var boards:=_whistle_boards(world,s.hits).filter(func(b):return not preload("res://game/coastal_station_sites.gd").contains(sites_at,b.point[0],b.point[2],8.0))
+		rows.append({boards=boards,lodge=lodge,id="lc:%d:%d" % [roundi(s.point.x),roundi(s.point.y)],point=[snappedf(s.point.x,.01),snappedf(s.y,.01),snappedf(s.point.y,.01)],
 			road=[snappedf(s.direction.x,.0001),snappedf(s.direction.y,.0001)],track=[snappedf(s.track.x,.0001),snappedf(s.track.y,.0001)],
 			span=snappedf(s.span,.01),tracks=s.tracks,width=s.width,highway=s.highway,way=s.way,km=snappedf(float(rail.get("s",0.0))*.001,.01)})
 	rows.sort_custom(func(a,b):return a.km<b.km)

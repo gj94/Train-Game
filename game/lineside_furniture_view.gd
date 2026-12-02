@@ -51,7 +51,7 @@ func _init(world: RailWorld, geo=null, exclusion=null) -> void:
 		if spot.is_empty():continue
 		jobs.append({id="location-box:"+str(sid),kind="lineside",item="location_box",point=spot.point,forward=forward,side=spot.side,rail_y=at.y})
 	if world.scenery.get("geographic",false):jobs.append_array(preload("res://game/level_crossing_view.gd").jobs())
-	for pair in [["lc_white",Color("ecebe6")],["lc_red",Color("b8201c")],["lc_lamp",Color("3a1210")],["lc_lodge",Color("d9c9a3")],["lc_roof",Color("7a3b2a")],["lc_shade",Color("2a2d2e")],["lc_deck",Color("3b3c3d")],["white",Color("e4e1d6")],["black",Color("16191a")],["cabinet",Color("8b9092")],["concrete",Color("a7a39a")],["shade",Color("3c4143")]]:
+	for pair in [["lc_white",Color("ecebe6")],["lc_red",Color("b8201c")],["lc_lamp",Color("3a1210")],["lc_lodge",Color("d9c9a3")],["lc_roof",Color("7a3b2a")],["lc_shade",Color("2a2d2e")],["lc_deck",Color("3b3c3d")],["lc_yellow",Color("e8c21c")],["white",Color("e4e1d6")],["black",Color("16191a")],["cabinet",Color("8b9092")],["concrete",Color("a7a39a")],["shade",Color("3c4143")]]:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color=pair[1];mat.roughness=.8 if pair[0] in ["white","concrete"] else .55
 		mat.vertex_color_use_as_albedo=true
@@ -89,6 +89,12 @@ func build(job: Dictionary, geo=null) -> Dictionary:
 			pivot.get_meta("batch").finish(pivot,materials,"Boom");pivot.remove_meta("batch")
 		for child in assembly.find_children("*","GeometryInstance3D",true,false):child.visibility_range_end=700
 		return {node=node,origin=origin,crossing={pivots=pivots,point=Vector2(job.point.x,job.point.z),track=job.track}}
+	if job.item=="whistle_board":
+		preload("res://game/level_crossing_view.gd").build_whistle_board(assembly,batch)
+		batch.finish(assembly,materials,"Lineside")
+		for child in assembly.get_children():
+			if child is GeometryInstance3D and not child is Label3D:child.visibility_range_end=700
+		return {node=node,origin=origin}
 	if job.item=="km_post":
 		# Post, painted head and black band; the number reads both ways.
 		batch.box("white",Vector3(0,.45,0),Vector3(.18,.9,.18))
