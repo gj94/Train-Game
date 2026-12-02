@@ -52,25 +52,32 @@ static func update(w, t: Train, dt: float, defer_release: bool=false) -> float:
 			t.passenger_events_seen=p.events;_index_events(t,p.events)
 		var events: Array=p.events
 		if t.passenger_ordered:
-			for lane in t.passenger_lanes.size():
-				var ids: Array=t.passenger_lanes[lane]
-				var begun: int=t.passenger_begun[lane]
-				while begun<ids.size():
-					var e: Dictionary=events[ids[begun]]
-					if e.state==0:
-						if p.elapsed<e.begin:break
-						e.state=1
-						if e.kind=="alight":p.cars[e.car].seats[e.seat]=-1
-					begun+=1
-				t.passenger_begun[lane]=begun
-				var ended: int=t.passenger_ended[lane]
-				while ended<begun:
-					var e: Dictionary=events[ids[ended]]
-					if e.state==1:
-						if p.elapsed<e.end:break
-						_finish(p,e)
-					ended+=1
-				t.passenger_ended[lane]=ended
+			if p.elapsed>=t.passenger_next_due:
+				# Each lane stops at an event not yet due; the earliest of those times is
+				# when a pass can next change anything (Job D: skipped until then).
+				var due:=INF
+				for lane in t.passenger_lanes.size():
+					var ids: Array=t.passenger_lanes[lane]
+					var begun: int=t.passenger_begun[lane]
+					while begun<ids.size():
+						var e: Dictionary=events[ids[begun]]
+						if e.state==0:
+							if p.elapsed<e.begin:
+								due=minf(due,e.begin);break
+							e.state=1
+							if e.kind=="alight":p.cars[e.car].seats[e.seat]=-1
+						begun+=1
+					t.passenger_begun[lane]=begun
+					var ended: int=t.passenger_ended[lane]
+					while ended<begun:
+						var e: Dictionary=events[ids[ended]]
+						if e.state==1:
+							if p.elapsed<e.end:
+								due=minf(due,e.end);break
+							_finish(p,e)
+						ended+=1
+					t.passenger_ended[lane]=ended
+				t.passenger_next_due=due
 		else:
 			for e: Dictionary in events:
 				if e.state==0 and p.elapsed>=e.begin:
@@ -119,6 +126,7 @@ static func _index_events(t: Train, events: Array) -> void:
 	t.passenger_begun.resize(t.passenger_lanes.size());t.passenger_begun.fill(0)
 	t.passenger_ended.resize(t.passenger_lanes.size());t.passenger_ended.fill(0)
 	t.passenger_ordered=ordered
+	t.passenger_next_due=-INF
 
 static func _destination(rng: RandomNumberGenerator, call: int, calls: int) -> int:
 	# Local journeys dominate the stopping service; some riders stay to terminus.
