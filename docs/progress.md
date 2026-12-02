@@ -1,7 +1,7 @@
 ## 3 December 2026 - main PC: Job D and feathers merged, signals reworked, assists, whole-train stops
 - **Merged:** Job D (fast-forward step about 30% cheaper; re-made here before the feathers merge:
   SAME DAY, 8,238 calls, 0 differing in the normal and delayed runs) and the feathers sim side.
-  **The installed day is not yet re-sealed:** `sim/` changed since (feathers, the stop window
+  **Day re-sealed:** `sim/` changed since (feathers, the stop window
   below): re-made with all of it (SAME DAY, 8,238 calls, 0 differing, both runs; restore check
   351/256), installed and verified; 1269 native tests pass.
 - **Feathers drawn** (`game/route_feather_view.gd`): each arm a thick black bar with five flush
