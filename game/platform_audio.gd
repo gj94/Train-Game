@@ -9,6 +9,7 @@ const History := preload("res://game/acoustic_history.gd")
 const Timing := preload("res://game/audio_output_timing.gd")
 const Space := preload("res://game/listening_space.gd")
 const OutsideVoice := preload("res://game/outside_track_voice.gd")
+const Layers := preload("res://game/audio_layers.gd")
 const ClackTail := preload("res://game/clack_tail.gd")
 var game
 var listening := {}
@@ -80,10 +81,23 @@ static func _part(name: String, since: int) -> int:
 	var now:=Time.get_ticks_usec()
 	part_us[name]=int(part_us.get(name,0))+now-since
 	return now
-const FADE_DISTANCE := 300.0
-const SILENT_DISTANCE := 400.0
-const WAKE_DISTANCE := 380.0
+## A train's own sounds (rolling, clacks, squeal, traction, brake hiss, wind) are
+## heard only near the listener: full within 40 m, fading out to 70 m, and from
+## there the train is dormant, its players stopped and its mixer effects bypassed,
+## so the engine's mixer does no work for it at all. It wakes again inside 50 m.
+## Only the horn carries further (engine_audio.gd, HORN_RANGE). Until 2 December
+## 2026 this was 300-400 m with near-silent voices still playing: at Thiruvananthapuram
+## Central five trains kept hundreds of voices and 120 buses in the mixer, which then
+## held its lock for seconds at a time (1 FPS, docs/performance.md).
+const FADE_DISTANCE := 40.0
+const SILENT_DISTANCE := 70.0
+const WAKE_DISTANCE := 50.0
+const WAKE_CHECK := .1
 var _asleep := false
+## The train's other sound nodes (engine, air, stopping) sleep and wake with it.
+var companions: Array = []
+## Squeal buses kept for reuse: making and deleting a bus takes the mixer's lock.
+var _squeal_pool: Array = []
 var _wake_in := 0.0
 var _pending_delta := 0.0
 var _pending_frames := 0
@@ -167,7 +181,7 @@ func set_axles(axles: Array) -> void:
 			if detail.car==b.car and absf(detail.x-b.x)<.00001: b.merge(detail,true); break
 	_bogies.sort_custom(func(a,b): return a.x<b.x)
 	# set_axles after setup must also preserve the rolling filter route.
-	if _hiss!=null:_restart_rolling(_buses[0])
+	if _hiss!=null and not _asleep:_restart_rolling(_buses[0])
 
 ## Starts one looping rolling voice per bogie side on a fresh playback. Stopped
 ## polyphonic streams keep their slots until the next mix, so re-adding voices
@@ -184,7 +198,7 @@ func _restart_rolling(bus_name: String) -> void:
 func reset_positions() -> void:
 	super.reset_positions()
 	_body_ids.clear()
-	if _body_player!=null:
+	if _body_player!=null and not _asleep:
 		_body_player.stop();_body_player.play();_body_pb=_body_player.get_stream_playback()
 	_sweep.reset(); _history.clear(); _last_history=-1
 	_cancel_events(true)
@@ -202,6 +216,13 @@ func set_paused(value: bool) -> void:
 		if player is AudioStreamPlayer: player.stream_paused=value
 
 func _make_filter_bus(label: String,effect: AudioEffect) -> String:
+	const Watch:=preload("res://game/hang_watchdog.gd")
+	Watch.mark("mixer: track bus "+label);var began:=Time.get_ticks_usec()
+	var made:=_make_filter_bus_now(label,effect)
+	Watch.slow("mixer: track bus "+label,(Time.get_ticks_usec()-began)*.001)
+	return made
+
+func _make_filter_bus_now(label: String,effect: AudioEffect) -> String:
 	var name := "P%s-%s"%[get_instance_id(),label]
 	AudioServer.add_bus()
 	var index := AudioServer.bus_count-1
@@ -293,6 +314,14 @@ func _receiver_at(dt: float) -> Vector3:
 	return (front+rear)*.5+tangent*ctx.along+tangent.cross(Vector3.UP)*ctx.side+Vector3.UP*ctx.height
 
 func _process(delta: float) -> void:
+	# Marked and timed for the stall recorder (game/hang_watchdog.gd).
+	const Watch:=preload("res://game/hang_watchdog.gd")
+	var where: String="sound: track "+(train.id if train!=null else "?")
+	Watch.mark(where);var began:=Time.get_ticks_usec()
+	_update(delta)
+	Watch.slow(where,(Time.get_ticks_usec()-began)*.001);Watch.mark("idle")
+
+func _update(delta: float) -> void:
 	last_process_ms=0
 	if train==null or _paused or _track.stream_paused: return
 	var started := Time.get_ticks_usec()
@@ -302,9 +331,9 @@ func _process(delta: float) -> void:
 	if _asleep:
 		_wake_in-=delta
 		if _wake_in>0: return
-		_wake_in=.25
+		_wake_in=WAKE_CHECK
 		if distance_to_listener()>WAKE_DISTANCE: return
-		_asleep=false;nearest_distance=WAKE_DISTANCE
+		_wake();nearest_distance=WAKE_DISTANCE
 	# Another train some way off is controlled every second frame, with the time
 	# that has passed: its contacts are still timed within the interval and
 	# looked ahead for, and its levels change slowly at that distance.
@@ -314,7 +343,7 @@ func _process(delta: float) -> void:
 	var step := _pending_delta
 	_pending_delta=0.0;_pending_frames=0
 	_track_sound(train.speed,train.speed*3.6,step)
-	if not is_own() and nearest_distance>SILENT_DISTANCE: _sleep()
+	if ranged() and nearest_distance>SILENT_DISTANCE: _sleep()
 	last_process_ms=(Time.get_ticks_usec()-started)*.001
 
 ## The train the listener is on, the one the microphone follows, and every
@@ -328,10 +357,19 @@ func update_interval() -> int:
 	if is_own() or nearest_distance<200.0: return 1
 	return 2
 
-## Rolling, joints and squeal of another train fade out between 300 and 400 m
-## from the listener (already about 40 dB below a train passing beside you).
+## Whether the listening range applies: to every train in the game, your own
+## included (a free camera 100 m from it hears nothing of it but its horn); not to
+## tools and tests without a game, nor to the reference player.
+func ranged() -> bool:
+	return game!=null and not reference_mode
+
+## Rolling, joints and squeal fade out between 40 and 70 m from the listener.
 func track_fade() -> float:
-	return 1.0 if is_own() else 1.0-smoothstep(FADE_DISTANCE,SILENT_DISTANCE,nearest_distance)
+	return 1.0 if not ranged() else 1.0-smoothstep(FADE_DISTANCE,SILENT_DISTANCE,nearest_distance)
+
+## Called once the train's sound nodes are all made: a train out of range starts dormant.
+func settle_range() -> void:
+	if ranged() and not _asleep and distance_to_listener()>WAKE_DISTANCE: _sleep()
 
 ## Distance from the listener (the camera: your seat, not the locomotive) to the
 ## nearest part of this train, sampled at five points along it.
@@ -341,14 +379,35 @@ func distance_to_listener() -> float:
 	for i in 5: nearest=minf(nearest,_point_at(train.length*i/4.0).distance_to(ear))
 	return nearest
 
+## Dormant: every player stopped (a stopped player costs the mixer nothing; one
+## playing at -120 dB costs as much as one heard) and the train's buses bypassed
+## (a reverb runs on silence otherwise).
 func _sleep() -> void:
-	_asleep=true;_wake_in=.25
+	_asleep=true;_wake_in=WAKE_CHECK
 	reset_positions()
 	_roll_gain=0.0
-	for b in _bogies:
-		for side in 2:
-			if b.has("ids") and _roll_pb!=null: _roll_pb.set_stream_volume(b.ids[side],-120.0)
+	for b in _bogies: b.erase("ids")
+	_roll_pb=null
+	for player in get_children():
+		if player is AudioStreamPlayer: player.stop()
+	_track_pb=null;_body_pb=null;_body_bus_pb=null
+	for name in _buses: Layers.bypass(name,true)
 	_standing_positions=[]
+	for node in companions:
+		if is_instance_valid(node): node.set_dormant(true)
+
+func _wake() -> void:
+	_asleep=false
+	for name in _buses: Layers.bypass(name,false)
+	_track.play();_track_pb=_track.get_stream_playback()
+	if _body_player!=null: _body_player.play();_body_pb=_body_player.get_stream_playback()
+	if _body_bus_player!=null: _body_bus_player.play();_body_bus_pb=_body_bus_player.get_stream_playback()
+	for route in _routes:
+		route.player.play();route.playback=route.player.get_stream_playback();route.key="";route.until=0.0
+	if _hiss!=null: _restart_rolling(_buses[0])
+	reset_positions()
+	for node in companions:
+		if is_instance_valid(node): node.set_dormant(false)
 
 func signature_now() -> String:
 	return str(train.path[0]) if not train.path.is_empty() else ""
@@ -787,14 +846,11 @@ func _update_squeal(v: float,delta: float) -> void:
 			# Tails occupy slots until their 300 ms release finishes; avoid an
 			# unbounded bank of releasing voices during rapid curve re-entry.
 			if _squeals.size()>=MAX_SQUEAL_VOICES: continue
-			var filter := AudioEffectLowPassFilter.new()
-			filter.resonance=pow(10,.5/20); filter.db=AudioEffectFilter.FILTER_6DB
-			_voice_serial+=1
-			var texture := AudioEffectHighShelfFilter.new()
-			texture.cutoff_hz=4800; texture.resonance=.5; texture.db=AudioEffectFilter.FILTER_6DB
+			var channel: Dictionary=_squeal_channel()
+			var filter: AudioEffectLowPassFilter=channel.filter
+			var texture: AudioEffectHighShelfFilter=channel.texture
 			texture.gain=pow(10,state.edge_db/40)
-			var bus := _make_filter_bus("squeal%d"%_voice_serial,texture)
-			AudioServer.add_bus_effect(AudioServer.get_bus_index(bus),filter)
+			var bus: String=channel.bus
 			var player := _poly_player(2)
 			player.bus=bus
 			var playback := player.get_stream_playback() as AudioStreamPlaybackPolyphonic
@@ -837,12 +893,26 @@ func _update_squeal(v: float,delta: float) -> void:
 			voice.playback.set_stream_volume(voice.ids[side],linear_to_db(maxf(.000001,gains[side])))
 			voice.playback.set_stream_pitch_scale(voice.ids[side],voice.pitch)
 
+## A squeal voice's bus: one kept from an earlier voice, or a new one. The buses
+## stay with the train until it is released, at most MAX_SQUEAL_VOICES of them.
+func _squeal_channel() -> Dictionary:
+	if not _squeal_pool.is_empty():
+		var kept: Dictionary=_squeal_pool.pop_back()
+		kept.filter.cutoff_hz=2000.0
+		return kept
+	var filter := AudioEffectLowPassFilter.new()
+	filter.resonance=pow(10,.5/20); filter.db=AudioEffectFilter.FILTER_6DB
+	_voice_serial+=1
+	var texture := AudioEffectHighShelfFilter.new()
+	texture.cutoff_hz=4800; texture.resonance=.5; texture.db=AudioEffectFilter.FILTER_6DB
+	var bus := _make_filter_bus("squeal%d"%_voice_serial,texture)
+	AudioServer.add_bus_effect(AudioServer.get_bus_index(bus),filter)
+	return {bus=bus,filter=filter,texture=texture}
+
 func _stop_squeal(voice: Dictionary) -> void:
 	voice.player.stop()
 	voice.player.free()
-	var index := AudioServer.get_bus_index(voice.bus)
-	if index>=0: AudioServer.remove_bus(index)
-	_buses.erase(voice.bus)
+	_squeal_pool.append({bus=voice.bus,filter=voice.filter,texture=voice.texture})
 
 func _exit_tree() -> void:
 	for player in get_children():

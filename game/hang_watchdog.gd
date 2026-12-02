@@ -5,7 +5,7 @@ extends RefCounted
 ## frame stages include RenderingServer's pre/post-draw signals, so a stall
 ## inside the renderer or the graphics driver ("draw" without "drawn") is told
 ## apart from one inside game scripts. No scene-tree access off the main thread.
-const STALL_MS := 4000
+const STALL_MS := 1500   # was 4000; the 1 FPS frames of 2 December were 2-4.5 s each
 const MAX_BYTES := 256*1024
 var path := "user://logs/hang.jsonl"
 var _mutex := Mutex.new()
@@ -16,12 +16,24 @@ var _beat := 0
 var _frames := 0
 var _stop := false
 var _header := {}
+## The running recorder, so sound nodes and mixer helpers can mark themselves too.
+static var current = null
+const SLOW_MS := 100
+
+## Marks where the main thread is (a stall names it) without needing the game.
+static func mark(stage: String) -> void:
+	if current!=null:current.at(stage)
+
+## Records a single call that took SLOW_MS or more, with its name.
+static func slow(where: String, ms: float) -> void:
+	if current!=null and ms>=SLOW_MS:current._append({event="slow",where=where,ms=snappedf(ms,.1),wall_ms=Time.get_ticks_msec()})
 
 func start(header: Dictionary, directory: String="user://logs") -> void:
 	path=directory.path_join("hang.jsonl")
 	_header=header.duplicate(true)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(directory))
 	_beat=Time.get_ticks_msec()
+	current=self
 	RenderingServer.frame_pre_draw.connect(_pre_draw)
 	RenderingServer.frame_post_draw.connect(_post_draw)
 	_thread.start(_watch,Thread.PRIORITY_LOW)
@@ -39,6 +51,7 @@ func _post_draw() -> void:
 	at("drawn")
 
 func close() -> void:
+	if current==self:current=null
 	if not _thread.is_started():return
 	_mutex.lock();_stop=true;_mutex.unlock()
 	_thread.wait_to_finish()

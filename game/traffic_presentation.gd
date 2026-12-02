@@ -52,6 +52,9 @@ func ensure_audio(id: String) -> void:
 	var stopping:=preload("res://game/stopping_audio.gd").new()
 	stopping.name="StoppingAudio"
 	roots[id].add_child(stopping);stopping.setup(game,game.train_views[id],sound)
+	# Only the horn is heard beyond the listening range; the rest sleeps with the track.
+	sound.companions=[engine,air,stopping]
+	sound.settle_range()
 
 func distance_to(id: String) -> float:
 	if game.world.trains[id].lifecycle != "active": return INF

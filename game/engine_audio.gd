@@ -21,6 +21,10 @@ var _horn_blocked_through := 0
 var _horn_end := -1.0
 var _clock := 0.0
 var _is_vb := false
+## Out of the listening range (platform_audio.gd) the fans and traction stop;
+## the horn alone carries, to HORN_RANGE.
+var dormant := false
+const HORN_RANGE := 600.0
 
 static func parameters(speed: float,handle: float,max_speed: float,emergency: bool=false) -> Dictionary:
 	var kmh:=maxf(0,speed)*3.6
@@ -75,7 +79,17 @@ func setup(owner,train_view,track_sound) -> void:
 	# The cooling fans play on the traction bus: the Traction slider sets both. The
 	# periodic air compressor was removed on 2 December 2026 (the user's seven-sound mix).
 	horn_player=_player(load("res://assets/sounds/horn_1.ogg"),view.cars[0],"TrainHorn")
-	horn_player.unit_size=30;horn_player.volume_db=-10
+	horn_player.unit_size=30;horn_player.volume_db=-10;horn_player.max_distance=HORN_RANGE
+
+func set_dormant(value: bool) -> void:
+	if dormant==value:return
+	dormant=value
+	Layers.bypass(acoustic_bus.name,value)
+	for source in sources:
+		for layer in 3:
+			var player: AudioStreamPlayer3D=source.players[layer]
+			if value:player.stop()
+			else:player.volume_db=-80;player.play(float(source.car%5)*.17)
 
 func _player(stream: AudioStream,parent: Node3D,destination: String=BUS) -> AudioStreamPlayer3D:
 	var player:=AudioStreamPlayer3D.new()
@@ -104,6 +118,14 @@ func _departure_horn_due(paused: bool, now: float) -> bool:
 	return train.automatic and not paused and _horn_seen>_horn_blocked_through and age>=0 and age<.6
 
 func _process(delta: float) -> void:
+	# Marked and timed for the stall recorder (game/hang_watchdog.gd).
+	const Watch:=preload("res://game/hang_watchdog.gd")
+	var where: String="sound: engine "+(train.id if train!=null else "?")
+	Watch.mark(where);var began:=Time.get_ticks_usec()
+	_update(delta)
+	Watch.slow(where,(Time.get_ticks_usec()-began)*.001);Watch.mark("idle")
+
+func _update(delta: float) -> void:
 	if game==null: return
 	var paused: bool=track._paused
 	var state:=parameters(train.speed,train.controller,train.max_speed,train.emergency)
@@ -127,6 +149,7 @@ func _process(delta: float) -> void:
 	if _horn_end>=0 and (not train.automatic or _clock>=_horn_end):
 		horn_player.stop();_horn_end=-1.0
 	for source in sources:
+		if dormant:break
 		for layer in 3:
 			var player: AudioStreamPlayer3D=source.players[layer]
 			player.stream_paused=paused

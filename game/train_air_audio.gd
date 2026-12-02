@@ -11,6 +11,12 @@ var voices := []
 var bus := {}
 var _refresh := 0.0
 var nearest := 0
+## Wind is your own train's alone, and only within the listening range
+## (platform_audio.gd); otherwise its players are stopped, not muted.
+var dormant := false
+var _running := false
+func set_dormant(value: bool) -> void:
+	dormant=value
 static func air_level(speed: float, distance: float, own: bool, exposure: float) -> float:
 	if distance>150:return 0.0
 	var level:=pow(clampf(speed/30,0,2),1.7)*.65
@@ -27,16 +33,29 @@ func setup(owner,train_view,track_sound) -> void:
 	for i in 3:
 		var player:=AudioStreamPlayer3D.new();player.stream=Layers.wave("wake" if i==2 else "rush",true)
 		player.bus=bus.name;player.unit_size=3.0;player.max_distance=150;player.max_db=0;player.volume_db=-80
-		add_child(player);player.play(i*.613);voices.append(player)
+		add_child(player);voices.append(player)
 func _process(delta: float) -> void:
+	# Marked and timed for the stall recorder (game/hang_watchdog.gd).
+	const Watch:=preload("res://game/hang_watchdog.gd")
+	var where: String="sound: air "+(view.train.id if view!=null else "?")
+	Watch.mark(where);var began:=Time.get_ticks_usec()
+	_update(delta)
+	Watch.slow(where,(Time.get_ticks_usec()-began)*.001);Watch.mark("idle")
+
+func _update(delta: float) -> void:
 	if game==null:return
 	var quiet: bool=track._paused or track.reference_mode or game.audio_options.reference
-	for voice in voices:voice.stream_paused=quiet
 	var own: bool=game.train==view.train
-	if quiet or not own:
-		if not own:
-			for voice in voices:voice.volume_db=-80
-		return
+	var wanted: bool=own and not dormant
+	if _running!=wanted:
+		_running=wanted
+		Layers.bypass(bus.name,not wanted)
+		for i in voices.size():
+			if wanted:voices[i].volume_db=-80;voices[i].play(i*.613)
+			else:voices[i].stop()
+	if not wanted:return
+	for voice in voices:voice.stream_paused=quiet
+	if quiet:return
 	_refresh-=delta
 	if _refresh<=0:
 		_refresh=.1;var best:=INF

@@ -24,6 +24,7 @@ var _stopped_for := 0.0
 var _released := false
 var _phase := ""
 var events := {release=0}        # counter for checks
+var dormant := false             # out of the listening range (platform_audio.gd)
 
 func setup(owner,train_view,track_sound) -> void:
 	game=owner;view=train_view;track=track_sound
@@ -51,14 +52,30 @@ func _build_couplings() -> void:
 		for i in count:couplings.append((i+1)*view.train.length/(count+1))
 	couplings.sort()
 
+func set_dormant(value: bool) -> void:
+	if dormant==value:return
+	dormant=value
+	Layers.bypass(air_bus.name,value)
+	if value:
+		for voice in voices:voice.stop()
+		queue.clear()
+
 func _point(at: float) -> Vector3:
 	return view.motion.point(clampf(at,0,view.train.length))+Vector3.UP*.4
 
 func _process(delta: float) -> void:
+	# Marked and timed for the stall recorder (game/hang_watchdog.gd).
+	const Watch:=preload("res://game/hang_watchdog.gd")
+	var where: String="sound: stopping "+(view.train.id if view!=null else "?")
+	Watch.mark(where);var began:=Time.get_ticks_usec()
+	_update(delta)
+	Watch.slow(where,(Time.get_ticks_usec()-began)*.001);Watch.mark("idle")
+
+func _update(delta: float) -> void:
 	if game==null or view==null or view.motion==null:return
 	var quiet: bool=track._paused or track.reference_mode or game.audio_options.reference
 	for voice in voices:voice.stream_paused=quiet
-	if quiet or view.train.lifecycle!="active":return
+	if quiet or dormant or view.train.lifecycle!="active":return
 	var step: float=delta*track.simulation_rate
 	_time+=step
 	var speed: float=absf(view.train.speed)

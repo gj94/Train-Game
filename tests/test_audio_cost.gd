@@ -53,7 +53,7 @@ func test_squeal_is_exactly_zero_below_the_curvature_the_gate_uses():
 			if Acoustics.squeal_demand(speed, limit * 3.0, wheelbase) <= 0.0: return "No squeal above the limit: the test no longer covers the gate"
 	return true
 
-func test_only_other_trains_at_a_distance_are_controlled_less_often_or_silenced():
+func test_every_train_in_the_game_is_heard_only_near_the_listener():
 	var sound := Sound.new()
 	var own := Train.new("OWN", 100.0)
 	var other := Train.new("OTHER", 100.0)
@@ -62,27 +62,28 @@ func test_only_other_trains_at_a_distance_are_controlled_less_often_or_silenced(
 	sound.train = other
 	sound.nearest_distance = 1500.0
 	# Tools and tests have no game: every frame, full level.
-	if sound.update_interval() != 1 or sound.track_fade() != 1.0:
+	if sound.update_interval() != 1 or sound.track_fade() != 1.0 or sound.ranged():
 		sound.free(); return "Without a game the sound must be controlled every frame at full level"
 	sound.game = game
 	var readings := {}
-	for distance: float in [50.0, 199.0, 250.0, 300.0, 350.0, 400.0, 1500.0]:
+	for distance: float in [20.0, 40.0, 55.0, 70.0, 1500.0]:
 		sound.nearest_distance = distance
-		readings[distance] = [sound.update_interval(), sound.track_fade()]
-	sound.nearest_distance = 1500.0
+		readings[distance] = sound.track_fade()
 	sound.train = own
-	var mine := [sound.update_interval(), sound.track_fade(), sound.is_own()]
-	sound.train = other
-	sound.listener_owner = sound
-	var followed := [sound.update_interval(), sound.track_fade()]
+	var mine := [sound.track_fade(), sound.ranged()]
+	sound.nearest_distance = 10.0
+	var mine_near := sound.track_fade()
+	sound.reference_mode = true
+	var reference := [sound.track_fade(), sound.ranged()]
 	sound.free()
-	if mine != [1, 1.0, true]: return "The listener's own train must be controlled every frame at full level, however far its other end is"
-	if followed != [1, 1.0]: return "The train the microphone follows must be controlled every frame at full level"
-	if readings[50.0] != [1, 1.0] or readings[199.0] != [1, 1.0]: return "A train within 200 m must be controlled every frame at full level"
-	if readings[250.0] != [2, 1.0] or readings[300.0] != [2, 1.0]: return "Between 200 and 300 m: every second frame, still at full level"
-	if readings[350.0][1] <= 0.0 or readings[350.0][1] >= 1.0: return "Track sound should be fading at 350 m"
-	if readings[400.0][1] != 0.0 or readings[1500.0][1] != 0.0: return "Track sound of another train must be silent from 400 m"
+	if readings[20.0] != 1.0 or readings[40.0] != 1.0: return "A train within 40 m must be heard at full level"
+	if readings[55.0] <= 0.0 or readings[55.0] >= 1.0: return "Track sound should be fading at 55 m"
+	if readings[70.0] != 0.0 or readings[1500.0] != 0.0: return "Track sound must be silent from 70 m"
+	if mine != [0.0, true]: return "Your own train 1.5 km from the camera must be silent too (only its horn carries)"
+	if mine_near != 1.0: return "Your own train beside the listener must be at full level"
+	if reference != [1.0, false]: return "The reference player is not ranged"
 	if Sound.WAKE_DISTANCE >= Sound.SILENT_DISTANCE or Sound.WAKE_DISTANCE <= Sound.FADE_DISTANCE: return "A dormant train must wake inside the silent distance, while it is still fading in"
+	if Sound.SILENT_DISTANCE > 80.0: return "The listening range has grown past 80 m"
 	return true
 
 class Ear extends Node3D:
@@ -111,22 +112,34 @@ func test_a_passing_train_wakes_sounds_its_joints_and_goes_quiet_again():
 	sound.game = game
 	var asleep_at_start := false; var woke_at := -1.0; var heard_joints := false; var slept_again_at := -1.0
 	var nearest_awake := INF
+	var playing_while_dormant := 0; var unbypassed_while_dormant := 0; var playing_awake := 0
 	for frame in 60 * 110:
 		world.step(1.0 / 60.0)
 		passing.speed = 30.0 # keep it rolling past
 		sound._process(1.0 / 60.0)
 		var distance: float = sound.distance_to_listener()
-		if frame == 30: asleep_at_start = sound._asleep
+		if frame == 30:
+			asleep_at_start = sound._asleep
+			for child in sound.get_children():
+				if child is AudioStreamPlayer and child.playing: playing_while_dormant += 1
+			for name in sound._buses:
+				if not AudioServer.is_bus_bypassing_effects(AudioServer.get_bus_index(name)): unbypassed_while_dormant += 1
 		if not sound._asleep and frame > 30:
 			if woke_at < 0: woke_at = distance
 			nearest_awake = minf(nearest_awake, distance)
 			if sound._events.size() > 0 and distance < 60.0: heard_joints = true
+			if distance < 20.0 and playing_awake == 0:
+				for child in sound.get_children():
+					if child is AudioStreamPlayer and child.playing: playing_awake += 1
 		if sound._asleep and woke_at >= 0 and slept_again_at < 0 and frame > 60 * 50: slept_again_at = distance
 		if passing.head_s > 3800.0: break
 	sound.free(); ear.free()
 	if not asleep_at_start: return "A train 1.4 km from the listener was not dormant"
+	if playing_while_dormant > 0: return "%d players still playing on a dormant train: the mixer still works for it" % playing_while_dormant
+	if unbypassed_while_dormant > 0: return "%d of a dormant train's buses still run their effects" % unbypassed_while_dormant
+	if playing_awake < 3: return "Only %d players running beside the listener: waking did not restart the track, rolling and body" % playing_awake
 	if woke_at < 0: return "The train never woke as it approached"
-	if woke_at > Sound.SILENT_DISTANCE or woke_at < 300.0: return "It woke %.0f m away, not just inside %.0f m" % [woke_at, Sound.SILENT_DISTANCE]
+	if woke_at > Sound.SILENT_DISTANCE or woke_at < Sound.WAKE_DISTANCE - 10.0: return "It woke %.0f m away, not just inside %.0f m" % [woke_at, Sound.WAKE_DISTANCE]
 	if nearest_awake > 20.0: return "The train never came close (nearest %.0f m): the test is not exercising a pass" % nearest_awake
 	if not heard_joints: return "No rail joints were scheduled as the train passed the listener"
 	if slept_again_at < 0: return "The train did not go dormant again after it had gone"

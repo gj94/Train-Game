@@ -31,6 +31,14 @@ func play(name: String, gain: float=.5, pitch: float=1) -> void:
 	if game.paused or game.audio_options.reference or game.audio.reference_mode:return
 	playback.play_stream(Layers.wave(name),0,linear_to_db(gain),pitch)
 func _process(delta: float) -> void:
+	# Marked and timed for the stall recorder (game/hang_watchdog.gd).
+	const Watch:=preload("res://game/hang_watchdog.gd")
+	var where: String="sound: interior"
+	Watch.mark(where);var began:=Time.get_ticks_usec()
+	_update(delta)
+	Watch.slow(where,(Time.get_ticks_usec()-began)*.001);Watch.mark("idle")
+
+func _update(delta: float) -> void:
 	if game==null or game.audio==null:return
 	var quiet: bool=game.paused or game.audio_options.reference or game.audio.reference_mode or game.audio._paused
 	draught.stream_paused=quiet

@@ -575,6 +575,7 @@ func _step_before_draw() -> void:
 
 func _step_after_draw() -> void:
 	if not _step_running:return
+	hang_watch.at("step: waiting for the railway")
 	var began:=Time.get_ticks_usec()
 	# Polled, not a plain wait: a script error on the worker must not hang the game.
 	while not _step_done.try_wait():
@@ -585,6 +586,8 @@ func _step_after_draw() -> void:
 	_step_running=false
 	for motion in _step_ticking: motion.hold()
 	step_wait_ms=(Time.get_ticks_usec()-began)*.001
+	preload("res://game/hang_watchdog.gd").slow("step: waiting for the railway",step_wait_ms)
+	hang_watch.at("drawn")
 	step_count+=1;step_ms_total+=step_ms;step_wait_ms_total+=step_wait_ms
 	# What the frame paid for the step: only the wait.
 	simulation_ms=step_wait_ms
