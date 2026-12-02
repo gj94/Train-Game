@@ -351,19 +351,19 @@ func _ready() -> void:
 		_enter_cab()
 		train.controller = -1.0
 		DispatchPlan.update(world, false, train.id)
-		_hint("YOUR SERVICE: " + train.id + " · " + train.service_name + " · F1 scenario briefing · A AI driver", "YOUR SERVICE: " + train.id + " · " + train.service_name)
+		hud.toast("YOUR SERVICE: " + train.id + " · " + train.service_name + " · F1 scenario briefing · A AI driver")
 	elif not imported_fleet.is_empty():
 		_enter_cab()
-		_hint(PortedStock.LABELS[imported_fleet] + " · F9 fleet · Tab exterior · V passengers · F1 controls", PortedStock.LABELS[imported_fleet])
+		hud.toast(PortedStock.LABELS[imported_fleet] + " · F9 fleet · Tab exterior · V passengers · F1 controls")
 	elif lhb_drive:
 		_enter_cab()
-		_hint("WAP-7 + LHB · W power / S brake · V passenger · Tab exterior · F1 controls")
+		hud.toast("WAP-7 + LHB · W power / S brake · V passenger · Tab exterior · F1 controls")
 	elif wap7_drive:
 		_enter_cab()
-		_hint("WAP-7 30306 · W power / S brake · Tab exterior · C onward routes · F2 MEMU services")
+		hud.toast("WAP-7 30306 · W power / S brake · Tab exterior · C onward routes · F2 MEMU services")
 	else:
 		_enter_cab()
-		_hint("D opens dispatch · AUTO DISPATCH runs services · Tab exterior · F1 controls")
+		hud.toast("D opens dispatch · AUTO DISPATCH runs services · Tab exterior · F1 controls")
 	StartupTrace.mark("controls and first view")
 	walker=preload("res://game/train_walk.gd").new()
 	walker.game=self
@@ -751,7 +751,7 @@ func _process(delta: float) -> void:
 		emergency = train.emergency,
 		next_signal = ns,
 		next_aspect = world.aspect(ns.id) if not ns.is_empty() else 0,
-		platform_fit=preload("res://game/platform_fit.gd").facts(world,train) if preload("res://game/assists.gd").on("platform_fit") else {},
+		show_signal_aspect=journey_tools.show_signal_aspect if journey_tools!=null else true,
 		buffer = world.distance_to_buffer(train, 600.0),
 		boundary_exit = preload("res://sim/boundary_services.gd").on_exit_road(world,train),
 		protection = world.protection,
@@ -835,7 +835,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 			return
 		if _passenger_seated() and event.physical_keycode in [KEY_A,KEY_X,KEY_H,KEY_SPACE,KEY_R,KEY_P]:
-			_hint("AI drives while you are seated · E / Y to stand up")
+			hud.toast("AI drives while you are seated · E / Y to stand up")
 			return
 		match event.physical_keycode:
 			KEY_END:
@@ -1063,7 +1063,7 @@ func _enter_passenger() -> void:
 	wv.set_labels_visible(false)
 	audio.set_interior(true)
 	dispatcher.set_open(false)
-	_hint("1 first · 2 middle · 3 last coach · PgUp/PgDn coach · ←/→ position · Home aisle/seat" + (" · B middle berths" if lhb_drive else ""))
+	hud.toast("1 first · 2 middle · 3 last coach · PgUp/PgDn coach · ←/→ position · Home aisle/seat" + (" · B middle berths" if lhb_drive else ""))
 
 
 func _toggle_pause() -> void:
@@ -1081,12 +1081,6 @@ func _set_paused(value: bool) -> void:
 	for sound in train_audio.values():
 		sound.set_paused(paused or (geographic_drive and wv.loading))
 
-
-## A reminder of the keys: shown only with the Key hints assist on; `plain` (if any)
-## is what is said instead without it.
-func _hint(text: String, plain: String = "") -> void:
-	if preload("res://game/assists.gd").on("key_hints"):hud.toast(text)
-	elif not plain.is_empty():hud.toast(plain)
 
 func _set_time_scale(value: int) -> void:
 	if value not in [1,2,4,8,16,32]:return
@@ -1112,11 +1106,6 @@ func _ui_action(action: String) -> void:
 		hud.controller_options.merge(controller.action_context(),true)
 	if action.begins_with("audio:"):
 		preload("res://game/audio_menu.gd").action(self,action);return
-	if action.begins_with("assists:"):
-		var menu:=preload("res://game/assists_menu.gd")
-		if action=="assists:open":menu.show(self)
-		else:menu.action(self,action)
-		return
 	if action.begins_with("journey:"):
 		journey_tools.action(action);return
 	if action.begins_with("skip:"):

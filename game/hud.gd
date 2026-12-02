@@ -530,13 +530,13 @@ func refresh(s: Dictionary) -> void:
 	var speed := "[b]%d[/b] km/h  ·  Limit %d" % [kmh, lim]
 	if over:
 		speed = "[color=#ff7868]" + speed + "  OVERSPEED[/color]"
-	var signal_text := preload("res://game/signal_readout.gd").text(s.next_signal,s.next_aspect,preload("res://game/assists.gd").on("signal_aspect"))
+	var signal_text := preload("res://game/signal_readout.gd").text(s.next_signal,s.next_aspect,s.get("show_signal_aspect",true))
 	if s.get("boundary_exit",false) and s.next_signal.is_empty():signal_text="Railway continues beyond the map"
 	elif s.buffer < 500.0:
 		signal_text += "  ·  Buffer %d m" % roundi(s.buffer)
 	_info.text = "%s   ·   %s\n%s   ·   %s / %s%s" % [speed, handle, signal_text, s.train_id, "AI" if s.automatic else "MANUAL", "  [color=#ffca72]PROTECTION OFF[/color]" if not s.protection else ""]
 	_strip.show_state(s,str(s.get("route_ahead","")))
-	_dispatch_notice.text=s.get("dispatch_expectation","") if preload("res://game/assists.gd").on("hold_reason") else ""
+	_dispatch_notice.text=s.get("dispatch_expectation","")
 	_show_notice(not clean_view and not desk_open and modal.is_empty() and not _dispatch_notice.text.is_empty())
 	_info.text+="\n"+s.get("route_ahead","") if not s.get("route_ahead","").is_empty() else ""
 	_mode.text = preload("res://game/journey_hud.gd").text(s.get("journey",{}))+"\nD%d  %s  ·  ×%d" % [s.world_day, s.world_clock, s.time_scale]

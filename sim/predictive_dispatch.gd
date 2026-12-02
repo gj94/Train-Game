@@ -227,7 +227,7 @@ func checkpoint() -> Dictionary:
 
 func restore(w: RailWorld,data) -> String:
 	if not data is Dictionary or data.get("version")!=1 or not data.get("enabled") is bool:return "Invalid predictive dispatcher version or mode"
-	if not data.get("plans") is Dictionary or data.plans.size()>preload("res://sim/service_pack.gd").MAX_SERVICES or not data.get("next_refresh") is float or not is_finite(data.next_refresh):return "Invalid predictive dispatcher state"
+	if not data.get("plans") is Dictionary or data.plans.size()>256 or not data.get("next_refresh") is float or not is_finite(data.next_refresh):return "Invalid predictive dispatcher state"
 	for id in data.plans:
 		var p=data.plans[id]
 		if not p is Dictionary or id!=p.get("train","") or not w.trains.has(id) or not w.trains.has(p.get("other","")):return "Missing predictive dispatcher participant"

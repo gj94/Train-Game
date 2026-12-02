@@ -174,13 +174,12 @@ func run() -> void:
 	await tap(JOY_BUTTON_B);check(game.hud.modal=="pause","B from guide returns to Pause")
 	await choose("controllers");await choose("controller_guide");await tap(JOY_BUTTON_B)
 	check(game.hud.modal=="controllers","guide opened from preferences returns to preferences")
-	await tap(JOY_BUTTON_B);await choose("assists:open")
-	var Assists:=preload("res://game/assists.gd")
-	var old: bool=Assists.on("signal_aspect")
-	await choose("assists:toggle:signal_aspect")
-	check(Assists.on("signal_aspect")!=old,"Signal aspect assist toggles")
+	await tap(JOY_BUTTON_B);await choose("journey:open")
+	var old: bool=game.journey_tools.show_signal_aspect
+	await choose("journey:toggle:show_signal_aspect")
+	check(game.journey_tools.show_signal_aspect!=old,"HUD aspect option toggles")
 	# Restore the user's preference after this fixture.
-	await choose("assists:toggle:signal_aspect")
+	await choose("journey:toggle:show_signal_aspect")
 	await capture("signal-settings")
 	await tap(JOY_BUTTON_B);await tap(JOY_BUTTON_B)
 	game.dispatcher.set_open(true);await frames()

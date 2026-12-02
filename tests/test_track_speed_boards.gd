@@ -141,8 +141,7 @@ func test_shared_verge_posts_merge_roads_but_keep_direction_and_release_safety()
 	var source=[job("one","speed",Vector3(100,0,8),35,"TEST_P1"),job("two","speed",Vector3(102,0,8),35,"TEST_P2"),job("reverse","speed",Vector3(101,0,8),35,"TEST_P1",-1)]
 	var posts: Array=view.consolidate(source)
 	if posts.size()!=2 or posts[0].plates.size()!=1 or posts[0].point.x!=100:return "Duplicate verge post / moved start later"
-	# Numbers only since 3 December 2026: a shared mast carries no road plaque.
-	if not posts[0].plates[0].route.is_empty():return "Road plaque on a shared mast: "+posts[0].plates[0].route
+	if not posts[0].plates[0].route.contains("P1") or not posts[0].plates[0].route.contains("P2"):return "Lost road qualification"
 	var ends: Array=view.consolidate([job("a","termination",Vector3(100,0,8),90,"TEST_P1"),job("b","termination",Vector3(102,0,8),90,"TEST_P2")])
 	return ends.size()==1 and ends[0].point.x==102 and source[0].plates[0].route==""
 
@@ -151,25 +150,20 @@ func test_consolidation_preserves_distinct_limits_and_separate_restrictions():
 	var posts: Array=view.consolidate([job("a","speed",Vector3.ZERO,35,"TEST_P1"),job("b","speed",Vector3.RIGHT,25,"TEST_P2"),job("c","speed",Vector3.RIGHT*50,35,"TEST_P1")])
 	return posts.size()==2 and posts[0].plates.size()==2 and posts[1].point.x==50
 
-func test_only_the_running_lines_own_restrictions_are_boarded():
-	# Points, loops, platform roads and depots are governed by the signals and the
-	# rules, as on Indian Railways; boarding them put six masts a kilometre on the route.
+func test_depot_cautions_do_not_fan_out_across_passenger_roads():
 	var w:=Kerala.build()
 	var view=preload("res://game/track_speed_board_view.gd").new(w)
-	var codes:={}
-	for st in w.stations:codes[str(st.code)]=true
-	var plates:=0
+	var depot_starts:=0;var access_cautions:=0
 	for post in view.jobs:
 		var unique:={}
-		if not post.road.is_empty():return "Road plaque "+post.road
 		for plate in post.plates:
-			plates+=1
-			if not view.running_line(plate.source,codes) or not view.running_line(plate.edge,codes):return "Board for %s on %s" % [plate.source,plate.edge]
+			if plate.kind=="caution" and view.depot_branch(plate.source) and not view.depot_branch(plate.edge):return "Depot caution on passenger road"
+			if plate.kind=="speed" and "_DEPOT_" in plate.source:depot_starts+=1
+			if plate.kind=="caution" and plate.source.ends_with("_ACCESS"):access_cautions+=1
 			var key: String=plate.kind+str(plate.limit)
 			if unique.has(key):return "Repeated same plate on shared mast"
 			unique[key]=true
-	if view.jobs.size()>1200:return "Still %d masts" % view.jobs.size()
-	return plates>300 or "Only %d plates" % plates
+	return depot_starts>0 and access_cautions>0
 
 func test_shared_road_labels_compact_only_genuinely_contiguous_roads():
 	var view=preload("res://game/track_speed_board_view.gd")

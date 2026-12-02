@@ -11,7 +11,6 @@ const MAX_EDGES := 2400
 const BEYOND_THE_STOP := 150      # pieces of track followed past the next stop
 const WALK_EVERY_MS := 1000       # the way ahead is followed once a second
 const MAX_MARKS_A_SIDE := 6
-const Feathers := preload("res://sim/route_feathers.gd")
 var _indexed_for: RailWorld
 var _roads := {}          # platform road -> its station
 var _walked := {}         # the last walk: {key, world, when, rows}
@@ -64,9 +63,7 @@ func ahead(world: RailWorld, train: Train, progress: Dictionary = {}) -> Diction
 	var now := Time.get_ticks_msec()
 	if _walked.get("key", "") == walk and _walked.get("world") == world and now - int(_walked.when) < WALK_EVERY_MS:
 		result.rows = _walked.rows
-		_feather(world, _walked.next_signal, result)
 		return result
-	var next_signal := {}     # the first signal ahead: {id, edge, distance_m}
 	var laid := true
 	var travelled := 0.0
 	var beyond := BEYOND_THE_STOP
@@ -79,16 +76,11 @@ func ahead(world: RailWorld, train: Train, progress: Dictionary = {}) -> Diction
 			# take it from the timetable instead.
 			beyond -= 1
 			if beyond < 0: break
-		if laid or next_signal.is_empty():
-			var nearest_here := INF
+		if laid:
 			for id: String in world._signals_on.get(world._key(cur.edge, cur.dir), []):
 				var sig: Dictionary = world.signals[id]
-				var ahead_m: float = (float(sig.s) - from_s) * cur.dir
-				if ahead_m < 0.0: continue
-				if ahead_m < nearest_here and (next_signal.is_empty() or next_signal.get("edge") == cur.edge):
-					nearest_here = ahead_m
-					next_signal = {id = id, edge = cur.edge, distance_m = travelled + ahead_m}
-				if laid and (not sig.cleared or str(sig.owner) not in ["", train.id]): laid = false
+				if (float(sig.s) - from_s) * cur.dir < 0.0: continue
+				if not sig.cleared or str(sig.owner) not in ["", train.id]: laid = false
 		travelled += absf(graph.exit_s(cur.edge, cur.dir) - from_s)
 		var onward := _step(world, cur, laid, stops[target] if target >= 0 else {})
 		if onward.is_empty(): break
@@ -115,18 +107,8 @@ func ahead(world: RailWorld, train: Train, progress: Dictionary = {}) -> Diction
 	if found == 1 and target >= 0 and target < stops.size():
 		var later: Dictionary = _booked(world, train, stops[target])
 		if not later.is_empty(): result.rows.append(later)
-	_walked = {key = walk, world = world, when = now, rows = result.rows, next_signal = next_signal}
-	_feather(world, next_signal, result)
+	_walked = {key = walk, world = world, when = now, rows = result.rows}
 	return result
-
-## The junction route indicator lit on the first signal ahead, if any, as
-## result.feather = {side, position, distance_m}. Read live: it lights as the
-## signal clears, between the once-a-second walks.
-func _feather(world: RailWorld, next_signal: Dictionary, result: Dictionary) -> void:
-	if next_signal.is_empty(): return
-	var lit: Dictionary = Feathers.lit(world, str(next_signal.id))
-	if lit.is_empty(): return
-	result.feather = {side = str(lit.side), position = int(lit.position), distance_m = float(next_signal.distance_m)}
 
 ## The stop after next when it is too far to follow the track to: the booked road,
 ## from the timetable.

@@ -54,7 +54,6 @@ var _automatic_eligible := {}
 var _automatic_sections_cache := {}
 ## Train id -> [release time, at origin, status text] for trains dwelling.
 var _dwell_status := {}
-var _feather_cache := {} # route_feathers.gd: display only, same lifetime as the route options cache
 var profile_enabled := false
 ## AI driver decisions (look-ahead and controller) run every this many 0.05 s
 ## slices for a moving train well clear of its nearest stop point; movement and
@@ -149,7 +148,7 @@ static func requested_simulation_workers() -> int:
 
 ## A signal `offset` metres before the exit end of `edge`, facing trains moving in `dir`.
 func add_signal(id: String, edge: String, dir: int, offset: float = 10.0) -> void:
-	_route_options_cache.clear();_feather_cache.clear()
+	_route_options_cache.clear()
 	var s := graph.exit_s(edge, dir) - dir * offset
 	signals[id] = {id = id, edge = edge, dir = dir, s = s, cleared = false, route = [],
 		destination = "", owner = "", cancel_pending = false}
@@ -579,7 +578,7 @@ func route_options(sig_id: String) -> Array:
 		# One integer, not a formatted string: this runs on every call (Job D).
 		var topology: int = (graph.edges.size() * 1000003 + graph.switches.size()) * 1000003 + signals.size()
 		if topology != _route_topology_size:
-			_route_options_cache.clear();_feather_cache.clear()
+			_route_options_cache.clear()
 			_route_topology_size=topology
 		if _route_options_cache.has(sig_id): return _route_options_cache[sig_id]
 	var sig: Dictionary = signals[sig_id]
@@ -862,7 +861,7 @@ func step(dt: float) -> void:
 				if _native_live:_core.move_train(train_index,t.path,t.head_s)
 			if profile_enabled: stamp = _profile_phase("movement", stamp)
 			if t.timetable != null:
-				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, 1.1, arrival_window(t))
+				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, _arrival_tolerance(t))
 			if t.timetable != null:
 				t.service_complete = t.completed_timetable!=null or t.timetable.complete()
 				if t.service_complete and t.depot.is_empty():
@@ -895,32 +894,17 @@ func _profile_phase(phase: String, start: int) -> int:
 	return now
 
 
-## Where the current call counts, as the range of `ahead` (metres from the train's
-## head to the stop marker, positive before it). AI trains: within 1.1 m of the
-## marker. A human driver on the geographic map: anywhere the whole formation stands
-## within the platform's usable length (berth_clearance.gd limits: 5 m clear of each
-## platform end, clear of points and signals), whatever side of the marker.
-func arrival_window(t: Train) -> Vector2:
-	var exact:=Vector2(-1.1,1.1)
-	if t.automatic or not scenery.get("geographic",false) or t.timetable==null or t.timetable.complete():return exact
-	var stop: Dictionary=t.timetable.stops[t.timetable.index]
-	var platform:=false
-	for st in stations:
-		if stop.block in st.platform_tracks:platform=true;break
-	if not platform:return exact
-	var bounds:=preload("res://sim/berth_clearance.gd").limits(self,stop.block)
-	var low: float;var high: float
-	if int(stop.direction)==1:
-		low=float(stop.s)-bounds.y;high=float(stop.s)-bounds.x-t.length
-	else:
-		low=bounds.x-float(stop.s);high=bounds.y-t.length-float(stop.s)
-	if low>high:return exact
-	return Vector2(minf(low,exact.x),maxf(high,exact.y))
-
-## The largest distance either side of the marker that is inside the window.
 func _arrival_tolerance(t: Train) -> float:
-	var window:=arrival_window(t)
-	return maxf(0.0,minf(-window.x,window.y))
+	if t.automatic or not scenery.get("geographic",false) or t.timetable==null:return 1.1
+	var stop: Dictionary=t.timetable.stops[t.timetable.index]
+	# The full formation must fit the platform, but a human need not hit a
+	# one-metre AI target. Leave five metres at each usable platform end.
+	for st in stations:
+		if stop.block not in st.platform_tracks:continue
+		var bounds:=preload("res://sim/berth_clearance.gd").limits(self,stop.block)
+		var tail: float=stop.s-stop.direction*t.length
+		return maxf(0,minf(minf(stop.s,tail)-bounds.x,bounds.y-maxf(stop.s,tail)))
+	return 1.1
 
 func _update_automatic_blocks() -> void:
 	if time < _next_auto_update:
