@@ -67,7 +67,7 @@ static func restore(data) -> Dictionary:
 	if data.get("version")!=VERSION:return error("This save uses an unsupported version")
 	if not data.get("layout") is String or data.layout not in ["kerala_coast","southern_corridor","first_line"]:return error("Unknown saved railway")
 	if not data.get("world") is Dictionary or not data.get("dispatcher") is Dictionary or not data.get("future") is Dictionary or not data.get("switches") is Dictionary or not data.get("session") is Dictionary:return error("Incomplete save")
-	if not data.get("trains") is Array or data.trains.is_empty() or data.trains.size()>256:return error("Invalid saved service list")
+	if not data.get("trains") is Array or data.trains.is_empty() or data.trains.size()>Pack.MAX_SERVICES:return error("Invalid saved service list")
 	data=data.duplicate(true) # Restoring/stepping must never mutate the checkpoint.
 	if not data.dispatcher.has("_cycle"):data.dispatcher._cycle={} # saves from before spread decision cycles
 	var boundaries=data.get("boundary_network",false)
