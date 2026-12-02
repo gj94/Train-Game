@@ -46,7 +46,9 @@ func _update(delta: float) -> void:
 	if game==null:return
 	var quiet: bool=track._paused or track.reference_mode or game.audio_options.reference
 	var own: bool=game.train==view.train
-	var wanted: bool=own and not dormant
+	# Standing still and faded out, the wind stops (a silent player still costs the mixer).
+	var moving: bool=absf(view.train.speed)>.5 or (not voices.is_empty() and voices[0].volume_db>-70.0)
+	var wanted: bool=own and not dormant and moving
 	if _running!=wanted:
 		_running=wanted
 		Layers.bypass(bus.name,not wanted)

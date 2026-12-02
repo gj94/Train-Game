@@ -146,3 +146,42 @@ func test_a_passing_train_wakes_sounds_its_joints_and_goes_quiet_again():
 	# Going dormant is judged from the nearest bogie; this test measures at five points along the train.
 	if slept_again_at < Sound.SILENT_DISTANCE - 15.0: return "It went dormant only %.0f m away" % slept_again_at
 	return true
+
+func test_a_standing_train_beside_the_listener_leaves_nothing_playing():
+	var world := RailWorld.new()
+	world.graph.add_node("a", Vector3.ZERO)
+	world.graph.add_node("b", Vector3(4000, 0, 0))
+	world.graph.add_edge("main", "a", "b")
+	var train := Train.new("STAND", 100.0)
+	preload("res://sim/stock/ported_stock.gd").configure(train, "memu3")
+	world.place_train(train, "main", 300, 1)
+	train.automatic = false; train.controller = 0.0; train.speed = 0.0
+	var tree_root: Node = (Engine.get_main_loop() as SceneTree).root
+	var ear := Ear.new()
+	tree_root.add_child(ear)
+	ear.position = Vector3(250, 3, 6); ear.pivot = ear.position
+	var sound := Sound.new()
+	tree_root.add_child(sound)
+	var game := Game.new()
+	game.train = Train.new("MINE", 100.0)
+	sound.setup(train, world, ear, preload("res://sim/stock/ported_stock.gd").sound_axles("memu3"))
+	sound.set_process(false)
+	sound.game = game
+	for frame in 60: sound._process(1.0 / 60.0)
+	var standing := [sound._rolling_idle, sound._rolling.playing, sound._asleep]
+	var playing_standing := []
+	for child in sound.get_children():
+		if child is AudioStreamPlayer and child.playing: playing_standing.append(child.bus)
+	train.speed = 8.0
+	for frame in 30:
+		world.step(1.0 / 60.0); train.speed = 8.0
+		sound._process(1.0 / 60.0)
+	var moving := [sound._rolling_idle, sound._rolling.playing, sound._roll_gain > 0.0]
+	var shared: bool = sound._rolling_waves == preload("res://game/body_v2_audio.gd").shared_waves().rolling and sound._squeal_waves == Sound.shared_squeal_waves()
+	sound.free(); ear.free()
+	if standing[2]: return "The train beside the listener went dormant: the test is not exercising rolling"
+	if standing[0] != true or standing[1] != false: return "A standing train still plays its rolling voices (idle %s, playing %s)" % [standing[0], standing[1]]
+	if not playing_standing.is_empty(): return "A standing train beside the listener still has players running (silent, they keep their buses' effects running in the mixer): %s" % [playing_standing]
+	if moving[0] != false or moving[1] != true or not moving[2]: return "Moving off did not start the rolling voices again (idle %s, playing %s, gain rising %s)" % moving
+	if not shared: return "The rolling and squeal waves are not the one shared set"
+	return true

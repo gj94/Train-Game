@@ -125,6 +125,12 @@ var _buses := []
 var _hiss: AudioEffectHighShelfFilter
 var _hiss_db := 0.0
 var _roll_gain := 0.0
+## A standing train's rolling voices are stopped, not played at -120 dB: at
+## Thiruvananthapuram Central four standing trains kept 344 of them in the mixer,
+## two thirds of its work (docs/performance.md, 2 December 2026).
+const ROLLING_IDLE_SPEED := .15      # m/s, about half a km/h
+const ROLLING_IDLE_GAIN := .002      # the rolling level has faded below -54 dB
+var _rolling_idle := false
 var _owner_context := {}
 var _receiver_velocity := Vector3.ZERO
 var _previous_target := Vector3.ZERO
@@ -146,7 +152,9 @@ func horn() -> void:
 func setup(t: Train,w: RailWorld,listener: Node3D,axles: Array) -> void:
 	if layout==null or layout.graph!=w.graph:layout=Contacts.new(w.graph)
 	super.setup(t,w,listener,axles)
-	_track.stop(); _track.stream.polyphony=128; _track.play(); _track_pb=_track.get_stream_playback()
+	# The base class's track player is not this voice's (clacks go to joint routes): a
+	# player left playing feeds its bus silence and keeps that bus's effects running.
+	_track.stop(); _track_pb=null
 	_hiss=AudioEffectHighShelfFilter.new()
 	_hiss.cutoff_hz=900; _hiss.resonance=.5; _hiss.db=AudioEffectFilter.FILTER_6DB; _hiss.gain=1.0
 	var rolling_bus := _make_filter_bus("rolling",_hiss)
@@ -158,19 +166,27 @@ func setup(t: Train,w: RailWorld,listener: Node3D,axles: Array) -> void:
 	var body_bus:=_make_filter_bus("structure",_body_filter)
 	_room=AudioEffectReverb.new();_room.room_size=.25;_room.damping=.85;_room.wet=0;_room.dry=1
 	AudioServer.add_bus_effect(AudioServer.get_bus_index(body_bus),_room)
-	_body_player=_poly_player(12);_body_player.bus=body_bus;_body_pb=_body_player.get_stream_playback()
+	_body_player=_poly_player(12);_body_player.bus=body_bus;_body_player.stop();_body_pb=null
 	# Desktop streaming ignores play_stream's per-substream bus argument.
 	# Route the owning AudioStreamPlayer so the shelf reaches the actual PCM.
 	_rolling.bus=rolling_bus
 	_restart_rolling(rolling_bus)
-	for i in 4:
-		var pair := []
-		for side in ["left","right"]:
-			var wav: AudioStreamWAV=load(EnhancedData.ROOT+"squeal-%d-%s.wav"%[i,side]).duplicate()
-			wav.loop_mode=AudioStreamWAV.LOOP_FORWARD; wav.loop_begin=0; wav.loop_end=EnhancedData.SQUEAL_FRAMES
-			pair.append(wav)
-		_squeal_waves.append(pair)
+	_squeal_waves=shared_squeal_waves()
 	_last_cab=train.cab_end
+
+## The four looped squeal pairs, made once for every train (copying them for each
+## train was 38 ms of a frame whenever one came into range).
+static var _shared_squeal := []
+static func shared_squeal_waves() -> Array:
+	if _shared_squeal.is_empty():
+		for i in 4:
+			var pair := []
+			for side in ["left","right"]:
+				var wav: AudioStreamWAV=load(EnhancedData.ROOT+"squeal-%d-%s.wav"%[i,side]).duplicate()
+				wav.loop_mode=AudioStreamWAV.LOOP_FORWARD; wav.loop_begin=0; wav.loop_end=EnhancedData.SQUEAL_FRAMES
+				pair.append(wav)
+			_shared_squeal.append(pair)
+	return _shared_squeal
 
 func set_axles(axles: Array) -> void:
 	super.set_axles(axles)
@@ -181,13 +197,14 @@ func set_axles(axles: Array) -> void:
 			if detail.car==b.car and absf(detail.x-b.x)<.00001: b.merge(detail,true); break
 	_bogies.sort_custom(func(a,b): return a.x<b.x)
 	# set_axles after setup must also preserve the rolling filter route.
-	if _hiss!=null and not _asleep:_restart_rolling(_buses[0])
+	if _hiss!=null and not _asleep and not _rolling_idle:_restart_rolling(_buses[0])
 
 ## Starts one looping rolling voice per bogie side on a fresh playback. Stopped
 ## polyphonic streams keep their slots until the next mix, so re-adding voices
 ## after stop_stream() overflowed the pool and left long rakes silent past
 ## their 18th bogie.
 func _restart_rolling(bus_name: String) -> void:
+	_rolling_idle=false
 	_rolling.stop();_rolling.stream.polyphony=maxi(128,_bogies.size()*2+8)
 	_rolling.play();_roll_pb=_rolling.get_stream_playback()
 	for i in _bogies.size():
@@ -198,8 +215,8 @@ func _restart_rolling(bus_name: String) -> void:
 func reset_positions() -> void:
 	super.reset_positions()
 	_body_ids.clear()
-	if _body_player!=null and not _asleep:
-		_body_player.stop();_body_player.play();_body_pb=_body_player.get_stream_playback()
+	if _body_player!=null:
+		_body_player.stop();_body_pb=null
 	_sweep.reset(); _history.clear(); _last_history=-1
 	_cancel_events(true)
 	_recent.clear(); _owner_context.clear()
@@ -399,11 +416,8 @@ func _sleep() -> void:
 func _wake() -> void:
 	_asleep=false
 	for name in _buses: Layers.bypass(name,false)
-	_track.play();_track_pb=_track.get_stream_playback()
-	if _body_player!=null: _body_player.play();_body_pb=_body_player.get_stream_playback()
-	if _body_bus_player!=null: _body_bus_player.play();_body_bus_pb=_body_bus_player.get_stream_playback()
-	for route in _routes:
-		route.player.play();route.playback=route.player.get_stream_playback();route.key="";route.until=0.0
+	# Clack, body and locomotive-body players start again with their next sound.
+	for route in _routes: route.key="";route.until=0.0
 	if _hiss!=null: _restart_rolling(_buses[0])
 	reset_positions()
 	for node in companions:
@@ -420,7 +434,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	var context:="%s:%d" % [train.id,int(listening.get("car",-1))] if enhanced() and game.train==train and listening.get("inside",false) else ""
 	if context!=_body_context:
 		_body_context=context;_body_ids.clear()
-		_body_player.stop();_body_player.play();_body_pb=_body_player.get_stream_playback()
+		_body_player.stop();_body_pb=null
 	if _transmission!=null:_transmission.cutoff_hz=lerpf(_transmission.cutoff_hz,received().y,1-exp(-delta/.1))
 	if _room!=null:_room.wet=float(listening.get("room",0)) if enhanced() else 0.0
 	if _air_room!=null:_air_room.wet=float(listening.get("room",0))*.6 if enhanced() else 0.0
@@ -458,6 +472,18 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	_ear.position=_ear.position.lerp(target.position,smooth)
 	_ear.forward=_ear.forward.lerp(target.forward,smooth).normalized(); _ear.up=target.up
 	_prepare_receiver()
+	# A standing train with nothing sounding: its axles, contacts and history are as
+	# they were, so none of it is worked out again (3 ms a frame for the trains standing
+	# at Thiruvananthapuram Central). Only the distance to the listener is followed, for
+	# the range, and the history gets a frame a second so it stays continuous.
+	if v<=.001 and _rolling_idle and _events.is_empty() and _squeals.is_empty() and not _standing_positions.is_empty() 			and _standing_positions.size()==_sched.axles.size() and train.odometer==_standing_odometer and signature_now()==_standing_signature:
+		if _time-_last_history>=1.0: _record_history(_standing_positions,v); _last_history=_time
+		var nearest:=INF
+		for b in _bogies:
+			if b.has("target"): nearest=minf(nearest,b.target.distance_to(_ear.position))
+		if nearest<INF: nearest_distance=nearest
+		_stop_idle_players()
+		return
 	# A train that has not moved since the last frame is where it was: its axles
 	# need no locating again (a standing 22-coach train has 94 of them).
 	var profiling: bool=game!=null and game.get("profiling")==true
@@ -483,6 +509,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 		_cancel_events(false)
 	_last_speed=v; _route_signature=signature
 	_update_events(delta)
+	_stop_idle_players()
 	if profiling:mark=_part("events",mark)
 	for h in hits: _schedule(h.axle,h.contact,h.relative)
 	if v>.001:
@@ -601,7 +628,7 @@ var _body_bus_pb: AudioStreamPlaybackPolyphonic
 
 ## The playback of the locomotive clack body bus (LOCO_BODY), made on first use.
 func _loco_body() -> AudioStreamPlaybackPolyphonic:
-	if _body_bus_pb==null:
+	if _body_bus_player==null:
 		var low:=AudioEffectLowPassFilter.new();low.cutoff_hz=LOCO_BODY.cutoff;low.db=AudioEffectFilter.FILTER_12DB
 		var bus:=_make_filter_bus("locobody",low)
 		var index:=AudioServer.get_bus_index(bus)
@@ -613,10 +640,11 @@ func _loco_body() -> AudioStreamPlaybackPolyphonic:
 		AudioServer.add_bus_effect(index,_loco_eq())
 		_body_bus_player=_poly_player(48);_body_bus_player.bus=bus
 		_body_bus_pb=_body_bus_player.get_stream_playback()
+	_body_bus_pb=_playing(_body_bus_player,_body_bus_pb);_loco_body_until=_time+IDLE_AFTER+1.0
 	return _body_bus_pb
 
 func _stop_body(event: Dictionary) -> void:
-	if _body_bus_pb==null:return
+	if _body_bus_pb==null or not _body_bus_player.playing:return
 	for id in event.get("body_ids",[]):_body_bus_pb.stop_stream(id)
 
 static func _loco_eq() -> AudioEffectEQ21:
@@ -688,13 +716,37 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	# The locomotive EQ (effect 1) only for a locomotive's clacks heard outside.
 	AudioServer.set_bus_effect_enabled(index,1,heavy and _source_voice())
 	slot.key=key; slot.heavy=heavy; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
+	slot.playback=_playing(slot.player,slot.playback)
 	return slot
+
+## Players that sound only now and then (clack routes, coach body, locomotive body)
+## play only while something is sounding on them: Godot mixes a playing player even
+## when it is silent and keeps its bus's effects (EQ, reverb) running, and these alone
+## held half a core of the mixer at a standing station (docs/performance.md).
+const IDLE_AFTER := 2.5     # s of railway time after a sound starts: the longest kernel is 2.34 s
+var _body_until := -INF
+var _loco_body_until := -INF
+
+func _playing(player: AudioStreamPlayer, playback: AudioStreamPlaybackPolyphonic) -> AudioStreamPlaybackPolyphonic:
+	if player.playing and playback!=null: return playback
+	player.play()
+	return player.get_stream_playback()
+
+func _stop_idle_players() -> void:
+	for route in _routes:
+		if route.player.playing and _time>route.until+.5:
+			route.player.stop();route.playback=null
+	if _body_player!=null and _body_player.playing and _time>_body_until:
+		_body_player.stop();_body_pb=null
+	if _body_bus_player!=null and _body_bus_player.playing and _time>_loco_body_until:
+		_body_bus_player.stop();_body_bus_pb=null
 
 func _update_events(delta: float) -> void:
 	for i in range(_body_ids.size()-1,-1,-1):
 		var body: Dictionary=_body_ids[i]
 		if body.at<=_time+Timing.delay_seconds()*simulation_rate:
 			if enhanced() and game.train==train and listening.get("inside",false) and listening.get("car",-1)==body.car:
+				_body_pb=_playing(_body_player,_body_pb);_body_until=_time+IDLE_AFTER
 				_body_pb.play_stream(_kernels[body.variant],maxf(0,_time-body.at+Timing.delay_seconds()*simulation_rate),linear_to_db(maxf(.000001,body.gain)),1)
 			_body_ids.remove_at(i)
 	var onboard:=_onboard()
@@ -748,6 +800,14 @@ func _update_rolling(v: float,delta: float) -> void:
 	_hiss_db=lerpf(_hiss_db,mix.y,1-exp(-delta/.08))
 	# Godot's shelf gain is RBJ A=10^(dB/40), not the amplitude ratio.
 	if _hiss!=null: _hiss.gain=pow(10,_hiss_db/40)
+	# Standing still and faded out: stop the voices. Moving off: start them again,
+	# from silence (the gain above rises from zero).
+	if absf(v)<ROLLING_IDLE_SPEED and _roll_gain<ROLLING_IDLE_GAIN:
+		if not _rolling_idle: _idle_rolling()
+		return
+	if _rolling_idle:
+		if absf(v)<ROLLING_IDLE_SPEED: return
+		_restart_rolling(_buses[0])
 	var shell := db_to_linear(remote_balance().x)
 	var fade := track_fade()
 	for i in _bogies.size():
@@ -759,6 +819,11 @@ func _update_rolling(v: float,delta: float) -> void:
 		for side in 2:
 			_roll_pb.set_stream_volume(b.ids[side],linear_to_db(maxf(gains[side],.000001)))
 			_roll_pb.set_stream_pitch_scale(b.ids[side],b.pitch)
+
+func _idle_rolling() -> void:
+	_rolling_idle=true;_roll_gain=0.0
+	_rolling.stop();_roll_pb=null
+	for b in _bogies: b.erase("ids")
 
 func _record_history(positions: Array,v: float) -> void:
 	var points := PackedVector3Array()

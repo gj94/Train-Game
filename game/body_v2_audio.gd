@@ -42,18 +42,30 @@ var _smooth_normalizer := 0.0
 func setup(t: Train,w: RailWorld,listener: Node3D,axles: Array) -> void:
 	train=t; world=w; camera=listener
 	_make_bus()
-	for i in Data.KERNELS:
-		_kernels.append(load(Data.ROOT+"impact-%d.wav"%i))
-		_routed.append([load(Data.ROOT+"impact-%d-left.wav"%i),load(Data.ROOT+"impact-%d-right.wav"%i)])
-	for side in ["left","right"]:
-		var wav: AudioStreamWAV = load(Data.ROOT+"rolling-bed-"+side+".wav").duplicate()
-		wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
-		wav.loop_begin=0; wav.loop_end=Data.RATE*8
-		_rolling_waves.append(wav)
+	var waves:=shared_waves()
+	_kernels=waves.kernels;_routed=waves.routed;_rolling_waves=waves.rolling
 	_track=_poly_player(64); _track_pb=_track.get_stream_playback()
 	_rolling=_poly_player(128); _roll_pb=_rolling.get_stream_playback()
 	_sched=AxleJoint.new()
 	set_axles(axles)
+
+## The impact kernels and the looped rolling bed, made once for every train: each
+## train loading and copying them cost 20 ms of a frame (docs/performance.md).
+## Nothing changes them after this, so one set serves every train.
+static var _shared := {}
+static func shared_waves() -> Dictionary:
+	if _shared.is_empty():
+		var kernels:=[];var routed:=[];var rolling:=[]
+		for i in Data.KERNELS:
+			kernels.append(load(Data.ROOT+"impact-%d.wav"%i))
+			routed.append([load(Data.ROOT+"impact-%d-left.wav"%i),load(Data.ROOT+"impact-%d-right.wav"%i)])
+		for side in ["left","right"]:
+			var wav: AudioStreamWAV = load(Data.ROOT+"rolling-bed-"+side+".wav").duplicate()
+			wav.loop_mode=AudioStreamWAV.LOOP_FORWARD
+			wav.loop_begin=0; wav.loop_end=Data.RATE*8
+			rolling.append(wav)
+		_shared={kernels=kernels,routed=routed,rolling=rolling}
+	return _shared
 
 func _poly_player(count: int) -> AudioStreamPlayer:
 	var poly:=AudioStreamPolyphonic.new()

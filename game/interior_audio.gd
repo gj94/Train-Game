@@ -22,13 +22,18 @@ func _ready() -> void:
 	var room:=AudioEffectReverb.new();room.room_size=.28;room.wet=.06;room.damping=.8
 	AudioServer.add_bus_effect(AudioServer.get_bus_index(bus.name),room)
 	cue=AudioStreamPlayer.new();var poly:=AudioStreamPolyphonic.new();poly.polyphony=2;cue.stream=poly;cue.bus=bus.name
-	add_child(cue);cue.play();playback=cue.get_stream_playback()
+	add_child(cue)
 	draught_bus=Layers.filtered_bus(self,"draught","TrainWind")
 	draught=AudioStreamPlayer.new();draught.stream=Layers.wave("rush",true);draught.bus=draught_bus.name;draught.volume_db=-80
-	add_child(draught);draught.play()
+	add_child(draught)
+# Both players play only while they sound: a playing player, silent or not, keeps its
+# bus and the reverb on it running in the mixer (docs/performance.md, 2 December 2026).
+var _cue_until := -INF
 func play(name: String, gain: float=.5, pitch: float=1) -> void:
 	if name not in CUES:return
 	if game.paused or game.audio_options.reference or game.audio.reference_mode:return
+	if not cue.playing or playback==null:cue.play();playback=cue.get_stream_playback()
+	_cue_until=Time.get_ticks_msec()+4000
 	playback.play_stream(Layers.wave(name),0,linear_to_db(gain),pitch)
 func _process(delta: float) -> void:
 	# Marked and timed for the stall recorder (game/hang_watchdog.gd).
@@ -52,6 +57,7 @@ func _update(delta: float) -> void:
 		play("brake-air",.18);_cooldown=1.5;_brake=brake
 	_brake=maxf(_brake,brake) if inside else brake
 	_cooldown=maxf(0,_cooldown-delta)
+	if cue.playing and Time.get_ticks_msec()>_cue_until:cue.stop();playback=null
 	_gangway(space,delta)
 
 ## Standing in an inter-car gangway: ICF bellows gaps let the slipstream in.
@@ -62,6 +68,10 @@ func _gangway(space: Dictionary, delta: float) -> void:
 	var leak: float=Space.GANGWAY.get(family,[0,0,0.0])[2]
 	var air: float=g*leak*smoothstep(4.0,32.0,speed)*.55
 	draught.volume_db=lerpf(draught.volume_db,linear_to_db(maxf(.0001,air)),1-exp(-delta*6))
+	var wanted: bool=air>.0002 or draught.volume_db>-70.0
+	if wanted!=draught.playing:
+		if wanted:draught.play()
+		else:draught.stop();draught.volume_db=-80
 	draught_bus.filter.cutoff_hz=lerpf(1800,7000,smoothstep(8,35,speed))
 	draught.pitch_scale=lerpf(.85,1.15,smoothstep(5,35,speed))
 func _exit_tree() -> void:

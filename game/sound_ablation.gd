@@ -43,3 +43,39 @@ static func census(game) -> Dictionary:
 		for b in sound._bogies:if b.has("ids"):rolling+=2
 	return {trains=game.train_audio.size(),awake=awake,rolling_voices=rolling,joint_routes=routes,
 		squeal_voices=squeals,queued_impacts=events,buses=AudioServer.bus_count}
+
+## Every player in the tree that is playing, grouped by its class and bus prefix, and
+## the polyphonic voices our sound nodes hold: to find what accumulates in the mixer.
+static func players(game) -> Dictionary:
+	var counts := {}
+	var stack: Array=[game]
+	while not stack.is_empty():
+		var node: Node=stack.pop_back()
+		for child in node.get_children():stack.append(child)
+		if (node is AudioStreamPlayer or node is AudioStreamPlayer3D) and node.playing:
+			var bus: String=node.bus
+			var key: String="%s %s%s" % [node.get_class(),bus.substr(0,bus.find("-")+1) if "-" in bus else bus,"(paused)" if node.stream_paused else ""]
+			if bus.begins_with("P") and "-" in bus:key="%s P*-%s" % [node.get_class(),bus.get_slice("-",1).rstrip("0123456789")]
+			counts[key]=int(counts.get(key,0))+1
+	return counts
+
+## `--benchmark-sound-probe=DELAY`: once the mixer has settled, single interventions,
+## each left in place (cumulative), to see which one takes the mixer's load away.
+const PROBE_STEPS := ["baseline","reapply_once","stop_route_players","bypass_all_train_buses",
+	"stop_3d_players","stop_all_train_players"]
+static func probe(game, step: String) -> void:
+	match step:
+		"reapply_once":apply(game,"all")
+		"stop_route_players":
+			for sound in game.train_audio.values():
+				for route in sound._routes:route.player.stop()
+		"bypass_all_train_buses":
+			for index in AudioServer.bus_count:
+				var name:=AudioServer.get_bus_name(index)
+				if (name.begins_with("P") or name.begins_with("Journey")) and "-" in name:AudioServer.set_bus_bypass_effects(index,true)
+		"stop_3d_players","stop_all_train_players":
+			var stack: Array=[game]
+			while not stack.is_empty():
+				var node: Node=stack.pop_back()
+				for child in node.get_children():stack.append(child)
+				if node is AudioStreamPlayer3D or (step=="stop_all_train_players" and node is AudioStreamPlayer):node.stop()

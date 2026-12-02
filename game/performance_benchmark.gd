@@ -282,6 +282,7 @@ func _operating_day() -> void:
 			game._set_paused(false)
 			for ablate in OS.get_cmdline_user_args():
 				if ablate.begins_with("--benchmark-sound-ablate="):_ablate_cycles(ablate.get_slice("=",1))
+				if ablate.begins_with("--benchmark-sound-probe="):_sound_probe(float(ablate.get_slice("=",1)))
 			await _capture("watch_start",float(arg.get_slice(":",1)))
 			report.cases[-1].clock_end=game.world.clock_text()
 			game._set_paused(true)
@@ -438,8 +439,25 @@ func _ablate_cycle(seconds: float) -> void:
 	print("ABLATE end %.3f" % Time.get_unix_time_from_system())
 	_phase_suffix=""
 
+func _sound_probe(delay: float) -> void:
+	const Ablation:=preload("res://game/sound_ablation.gd")
+	await get_tree().create_timer(delay).timeout
+	for step: String in Ablation.PROBE_STEPS:
+		print("PROBE %s %.3f %s" % [step,Time.get_unix_time_from_system(),JSON.stringify(Ablation.census(game))])
+		_phase_suffix="/"+step
+		Ablation.probe(game,step)
+		await get_tree().create_timer(20.0).timeout
+	print("PROBE end %.3f" % Time.get_unix_time_from_system())
+	_phase_suffix=""
+
+var _census_at := 0
 func _sample(phase: String) -> Array:
 	phase+=_phase_suffix
+	# `--benchmark-audio-census`: every 10 s, what is playing in the mixer.
+	if Time.get_ticks_msec()>=_census_at and "--benchmark-audio-census" in OS.get_cmdline_user_args():
+		_census_at=Time.get_ticks_msec()+10000
+		const Ablation:=preload("res://game/sound_ablation.gd")
+		print("CENSUS %s %s %s" % [game.world.clock_text(),JSON.stringify(Ablation.census(game)),JSON.stringify(Ablation.players(game))])
 	var now:=Time.get_ticks_usec()
 	var delta:=(now-_last)*.001;_last=now
 	var audio_ms:=0.0
