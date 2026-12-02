@@ -454,6 +454,7 @@ func _remove(id: String) -> void:
 	var chunk: Dictionary=loaded[id]
 	if id.begins_with("signal:"):
 		signal_lamps.erase(id.trim_prefix("signal:"))
+		signal_feathers.erase(id.trim_prefix("signal:"))
 	for label in chunk.get("labels",[]): labels.erase(label)
 	chunk.node.queue_free()
 	loaded.erase(id)
@@ -580,8 +581,10 @@ func _signal(job: Dictionary) -> Dictionary:
 	context.world.graph=LocalGraph.new(world.graph,origin,[sig.edge])
 	context.world.signals={job.sid:sig}
 	context.world.automatic_signals=world.automatic_signals
+	context.feather_world=world
 	context._build_signal(job.sid)
 	signal_lamps[job.sid]=context.signal_lamps[job.sid]
+	if context.signal_feathers.has(job.sid):signal_feathers[job.sid]=context.signal_feathers[job.sid]
 	labels.append_array(context.labels)
 	for label in context.labels: label.visible=_labels_on
 	return {node=context.root,origin=origin,labels=context.labels}
@@ -689,6 +692,9 @@ func update() -> void:
 			if _warm.has("signal:"+sid):continue
 			var aspect:=world.aspect(sid)
 			preload("res://game/signal_asset.gd").apply(signal_lamps[sid],aspect)
+		for sid in signal_feathers:
+			if _warm.has("signal:"+sid):continue
+			FeatherView.refresh(signal_feathers[sid],world,sid)
 		_refresh_loading()
 	if _joints_on and camera_absolute.distance_squared_to(_joint_focus)>150*150: _make_joint_markers()
 	last_stream_ms=(Time.get_ticks_usec()-began)*.001

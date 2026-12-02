@@ -25,6 +25,10 @@ var world: RailWorld
 var root: Node3D
 var signal_lamps := {}            # signal id -> [green, yellow, red] MeshInstance3D
 var route_indicators := {}
+const Feathers := preload("res://sim/route_feathers.gd")
+const FeatherView := preload("res://game/route_feather_view.gd")
+var signal_feathers := {}         # signal id -> {"left1": lamps MeshInstance3D, ...} (route_feather_view.gd)
+var feather_world: RailWorld      # the full railway, when building in a one-signal context
 var switch_markers := {}          # node id -> {label: Label3D, lamp: MeshInstance3D}
 var labels: Array = []            # Label3D nodes to hide in cab view
 var joint_markers := {}           # "edge|k" -> MeshInstance3D (rail-joint markers, J toggles)
@@ -675,10 +679,15 @@ func _build_signal(sid: String) -> void:
 		indicator.position = Vector3(0,6.95,-.16)
 		node.add_child(indicator)
 		route_indicators[sid] = indicator
+	# Junction route indicator: arms read from the full railway (a streamed signal is
+	# built in a one-signal context, see geographic_world.gd _signal()).
+	var source=feather_world if feather_world!=null else world
+	var arms: Array=Feathers.arms(source,sid)
+	if not arms.is_empty():signal_feathers[sid]=FeatherView.build(node,arms)
 
 	var label := Label3D.new()
 	label.text = sid
-	label.position = Vector3(0, 7.6, 0)
+	label.position = Vector3(0, 8.4 if signal_feathers.has(sid) else 7.6, 0)
 	_style_marker_label(label)
 	node.add_child(label)
 	labels.append(label)
@@ -759,6 +768,8 @@ func update() -> void:
 		preload("res://game/signal_asset.gd").apply(signal_lamps[sid],a)
 		if route_indicators.has(sid):
 			route_indicators[sid].text = world.signals[sid].destination.right(1) if a != RailWorld.Aspect.RED else ""
+	for sid in signal_feathers:
+		FeatherView.refresh(signal_feathers[sid],world,sid)
 	for nid in switch_markers:
 		var m: Dictionary = switch_markers[nid]
 		var rev: bool = world.graph.switches[nid].reversed

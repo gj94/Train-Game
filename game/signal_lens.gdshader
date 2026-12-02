@@ -3,6 +3,9 @@ render_mode unshaded, cull_back, depth_draw_never;
 global uniform float train_night_glow;
 uniform vec4 light_color : source_color = vec4(1.0,0.04,0.01,1.0);
 uniform bool lit = false;
+// Quad size at rest and the least it is held to on screen (route feathers use smaller lamps).
+uniform float base_size = 0.18;
+uniform float min_pixels = 7.0;
 varying float core_frac;
 varying float night_k;
 varying float far_k;
@@ -15,11 +18,11 @@ void vertex() {
 	float pixel_width = 2.0 * distance_m / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y);
 	night_k = clamp(train_night_glow / 1.8, 0.0, 1.0);
 	far_k = smoothstep(150.0, 900.0, distance_m);
-	float core_world = lit ? max(0.18, pixel_width * 7.0) : 0.18;
-	float quad_world = lit ? core_world * (1.0 + 1.5 * night_k + 0.5 * far_k) : 0.18;
-	quad_world = min(quad_world, 0.18 * 140.0);
+	float core_world = lit ? max(base_size, pixel_width * min_pixels) : base_size;
+	float quad_world = lit ? core_world * (1.0 + 1.5 * night_k + 0.5 * far_k) : base_size;
+	quad_world = min(quad_world, base_size * 140.0);
 	core_frac = core_world / quad_world;
-	VERTEX.xy *= quad_world / 0.18;
+	VERTEX.xy *= quad_world / base_size;
 }
 void fragment() {
 	float radius = length(UV-vec2(0.5))*2.0;

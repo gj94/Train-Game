@@ -15,7 +15,7 @@ const PITCH := 8.0                    # between the strokes of neighbouring road
 const NEAR := 14.0                    # from the badge's centre to its first neighbour
 const BADGE := Vector2(17, 21)
 const TRAIN := Color("a5d2ff")
-const HEIGHTS := {train = 20.0, here = 58.0, run = 34.0, gap = 22.0, stop = 62.0, later = 34.0, note = 28.0}
+const HEIGHTS := {train = 20.0, feather = 30.0, here = 58.0, run = 34.0, gap = 22.0, stop = 62.0, later = 34.0, note = 28.0}
 const FOOT := 46.0
 var height := 0.0
 var _items: Array = []
@@ -74,6 +74,10 @@ static func plan(journey: Dictionary, line: Dictionary) -> Array:
 			status = "Departs" if left > 0.0 else ("Held" if waiting else "Ready")
 			warn = left <= 0.0 and waiting
 		items.append({kind = "here", row = here, status = status, seconds = left, warn = warn})
+	# The next signal shows a junction route indicator: the feather as the driver sees it.
+	var feather: Dictionary = line.get("feather", {})
+	if not feather.is_empty():
+		items.append({kind = "feather", side = str(feather.side), position = int(feather.position), far = far(float(feather.get("distance_m", INF)))})
 	var first := -1
 	for i in rows.size():
 		if rows[i].stop:
@@ -237,6 +241,19 @@ func _roads(row: Dictionary, line_x: float, y: float, kind: String) -> void:
 	if number > 0:
 		_centred(Vector2(line_x, y - .5), str(number), Look.figures(700), 12 if number < 10 else 10, Look.NAMEBOARD_INK if filled else colour)
 
+## A signal on the line with its lit route indicator: five lamps radiating from above
+## the head at 45, 90 or 135 degrees, to the driver's left or right (the card's left
+## is the driver's left).
+func _feather(at: Vector2, side: String, position: int) -> void:
+	var head := Rect2(at - Vector2(5, 6.5), Vector2(10, 13))
+	_box(head, Color(Look.INK, 1.0), 2)
+	draw_circle(at, 2.4, Look.PROCEED)
+	var angle := deg_to_rad(45.0 * clampi(position, 1, 3))
+	var towards := Vector2((-1.0 if side == "left" else 1.0) * sin(angle), -cos(angle))
+	var origin := at + Vector2(0, -8.5)
+	for k in 5:
+		draw_circle(origin + towards * (3.6 + k * 3.4), 1.7, Color("fff8e0"))
+
 func _board(at: Vector2, text: String, width: float) -> void:
 	var font := Look.font(600, 100, false, 1)
 	var font_size := 15
@@ -270,7 +287,7 @@ func _draw() -> void:
 	var y := PAD - 2.0
 	var anchors: Array = []          # {y, item}
 	for item: Dictionary in _items:
-		var centre: float = y + {train = 9.0, here = 16.0, run = 17.0, gap = 11.0, stop = 16.0, later = 17.0, note = 14.0}[item.kind]
+		var centre: float = y + {train = 9.0, feather = 17.0, here = 16.0, run = 17.0, gap = 11.0, stop = 16.0, later = 17.0, note = 14.0}[item.kind]
 		anchors.append({y = centre, top = y, item = item})
 		y += HEIGHTS[item.kind]
 	var foot := y
@@ -307,6 +324,12 @@ func _draw() -> void:
 			"train":
 				draw_circle(Vector2(line_x, at), 7.0, Color(TRAIN, .2))
 				draw_circle(Vector2(line_x, at), 4.5, TRAIN)
+			"feather":
+				_feather(Vector2(line_x, at), str(item.side), int(item.position))
+				var reach := str(item.far)
+				var edge := right
+				if not reach.is_empty(): edge = _right(Vector2(right, at + 5), reach, figures, 12, Look.MUTED) - 10.0
+				_left(Vector2(text_x, at + 5), _fit("Diverging route", plain, 13, edge - text_x), plain, 13, Look.TEXT.darkened(.14))
 			"here":
 				_roads(row, line_x, at, "here")
 				_board(Vector2(text_x, at - 12), str(row.name), right - text_x)
