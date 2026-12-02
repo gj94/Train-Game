@@ -1,3 +1,23 @@
+## R91 — Trains from their depots, the Job C day, layout corrections (local, 2 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R91-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R91-Windows` (535 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `10719844`, no uncommitted changes. Tests 1247 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). **Layout changed: saves from R73-R90 do not load** (the user's word to build, 2 December).
+
+- **Over R90:** the other PC's `job-c/r89-candidate` round 2 (Stage 1b routes by running
+  time, layout R89 with 56 depot exit signals, Stage 2 depot starts, the Cherthala
+  crossing cap, a lighter dispatcher step, calls at six two-road stations capped at 5
+  min), its day re-made here equal call for call and installed; road heights regenerated
+  for the moved tracks (`docs/progress.md`, `docs/r91-release-notes.md`).
+- **The slot-5 save was not measured:** it was made on the R90 layout and does not load.
+- **Full benchmark from the package** (4K fullscreen, High), once: cab standing 16.9 ms;
+  cab live 19.5 ms median (51 fps), p99 57.8 (R90 17.4, p99 21.5). The difference is the
+  day, not the renderer: 5 trains drawn near the cab against 1 (rakes out of depots
+  earlier), each new one a 50-55 ms build, and first-time pipeline compilation as they
+  came into view (1,315 to 1,498 within 50 frames, about 75 ms of render CPU on several
+  frames). Ernakulam, Shoranur, Kozhikode, Kottayam live 15.1, 16.1, 16.4, 15.9 ms (R90
+  13.5, 15.3, 15.6, 15.2). **Fast-forward is heavier:** 55-56 active trains against 50
+  and the main thread waiting for the step 20.6 ms a frame at x8 against 8.7: asked x8
+  achieved x8.02 at 52.9 ms a frame (R90 24.4), asked x16 achieved x10.59 (R90 x13.35).
+
 ## R90 — Faster and steadier picture; roads off the cutting banks (local, 2 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R90-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R90-Windows` (534 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `aced8531`, no uncommitted changes. Tests 1236 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 2 distinct K1 overtakers). The day, dispatcher and layout are R89's: R73-R89 saves load.

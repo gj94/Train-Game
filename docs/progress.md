@@ -1,7 +1,10 @@
 ## 2 December 2026, morning - the other PC's round 2 merged and its day installed (for R91)
-On `route/lines-and-kottayam`. **Not built: R91 waits for the user's word, because saves
-from R73 to R90 stop loading with it** (the layout changes; the user asked to be told again
-before that build).
+On `route/lines-and-kottayam`. **Built as R91 at the user's word ("Yes build it")**:
+`D:/Games/TrainGame-Kerala-Coast-R91-Windows`, saves from R73-R90 do not load; R90 kept.
+Measured in `docs/builds.md`: frame rate as R90 once trains are built, but more trains
+near the cab (first-appearance stalls) and **fast-forward heavier** (x8 at 19 fps against
+41, x16 reaches x10.6 against x13.4): the next thing to look at, with the other PC (the
+step at fast-forward).
 - **06:18, hourly check:** `job-c/r89-candidate` 65b2e002, round 2, meets every target by
   its own figures (entry below): longest wait 23.0 / 25.3 min against 30.8 / 27.3,
   dispatcher step 6.5-8.0 ms at the 99th percentile, expresses better, 256/256 with no
