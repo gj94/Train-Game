@@ -37,6 +37,7 @@ func build_station(index: int) -> Dictionary:
 	var furnished:={}
 	preload("res://game/station_board_screens.gd").draw(batch,root,graph,station,origin,materials)
 	# Drawn faces: islands meet on their midline, no slab over a neighbouring track.
+	var nameboards:=[]
 	for face in preload("res://game/station_platform_bands.gd").faces(station):
 		preload("res://game/station_furniture.gd").draw(batch,root,graph,station,face,origin,furnished)
 		var road: String=face.edge
@@ -71,10 +72,21 @@ func build_station(index: int) -> Dictionary:
 			var f:=graph.tangent(road,s,1)
 			var right:=f.cross(Vector3.UP)
 			var position:=p+right*side*(platform_far-.5)
-			var basis:=Basis.looking_at(right*side)
-			batch.box("sign",position+Vector3.UP*3.45,Vector3(5.6,1.5,.10),Color(.91,.72,.20),basis)
-			for x in [-2.4,2.4]: batch.box("concrete",position+basis.x*x+Vector3.UP*2.45,Vector3(.13,2.4,.13))
-			preload("res://game/station_nameboard.gd").add(root,station,position+Vector3.UP*3.45,basis)
+			nameboards.append({position=position,basis=Basis.looking_at(right*side)})
+	# An island platform is drawn from both its faces; each face's boards would stand
+	# back to back a few metres apart. One double-sided board between them instead.
+	var merged:=[]
+	for board: Dictionary in nameboards:
+		var twin:=-1
+		for i in merged.size():
+			if Vector2(merged[i].position.x-board.position.x,merged[i].position.z-board.position.z).length()<14.0:twin=i;break
+		if twin<0:merged.append(board)
+		else:merged[twin].position=(merged[twin].position+board.position)*.5
+	for board: Dictionary in merged:
+		var position: Vector3=board.position;var basis: Basis=board.basis
+		batch.box("sign",position+Vector3.UP*3.45,Vector3(5.6,1.5,.10),Color(.91,.72,.20),basis)
+		for x in [-2.4,2.4]: batch.box("concrete",position+basis.x*x+Vector3.UP*2.45,Vector3(.13,2.4,.13))
+		preload("res://game/station_nameboard.gd").add(root,station,position+Vector3.UP*3.45,basis)
 	preload("res://game/station_platform_civil.gd").perimeter(batch,geo,world,station,origin)
 	# Frontage runs along the railway, with the distinctive entrance facing out.
 	var road: String=station.platform_tracks[0]

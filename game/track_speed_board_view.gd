@@ -10,7 +10,14 @@ var materials := {}
 func _init(world: RailWorld, exclusion=null) -> void:
 	var clearance := Clearance.new(world.graph)
 	var groups := {}
+	var codes := {}
+	for station in world.stations:codes[str(station.code)]=true
 	for board: Dictionary in Plan.build(world):
+		# Boards for the line's own restrictions only (curves, bridges, line speed).
+		# As on Indian Railways, speed through points, loops, platform roads and
+		# depots is governed by the signals and the rules, not by lineside boards:
+		# boarding every turnout put six masts a kilometre along the route.
+		if not running_line(str(board.source),codes) or not running_line(str(board.edge),codes):continue
 		# Depot ladders are approached under their entry board/signals. Fanning
 		# their 1.2 km warnings backwards across every passenger road filled
 		# whole platforms with unrelated depot cautions.
@@ -30,7 +37,8 @@ func _init(world: RailWorld, exclusion=null) -> void:
 			if clearance.clear_point(candidate,3.05) and (exclusion==null or exclusion.clear(Vector2(candidate.x,candidate.z),.8)):break
 			offset+=.5
 		var point := p+left*offset
-		var route := Plan.label(board.edge) if offset>4.0 else ""
+		# Numbers only: no road plaques (the driver knows the road from the route set).
+		var route := ""
 		jobs.append({id="speed-board:"+key,kind="speed_board",point=point,forward=f,plates=plates,road=route,rail_y=p.y})
 	jobs=consolidate(jobs)
 	for pair in [["yellow",Color("eac327")],["black",Color("171b18")],["white",Color("d5d3c6")],["steel",Color("4e544e")]]:
@@ -39,6 +47,12 @@ func _init(world: RailWorld, exclusion=null) -> void:
 		mat.vertex_color_use_as_albedo=true
 		if pair[0]=="steel":mat.metallic=.65
 		materials[pair[0]]=mat
+
+## A running-line edge between two stations (CODE_CODE_...), not a road inside a
+## station's limits (platform roads, ladders, crossovers, loops, depot leads).
+static func running_line(edge: String, codes: Dictionary) -> bool:
+	var parts:=edge.split("_")
+	return parts.size()>=2 and codes.has(parts[0]) and codes.has(parts[1]) and not "DEPOT" in edge
 
 static func depot_branch(edge: String) -> bool:
 	# ACCESS is a through-running segment at the junction, despite its prefix.
@@ -89,8 +103,8 @@ static func consolidate(source: Array) -> Array:
 		job.plates=plates
 		for plate: Dictionary in job.plates:
 			plate.roads.sort()
-			if job.members.size()>1 or plate.roads.size()>1:
-				plate.route=road_label(plate.roads)
+			# Numbers only: shared masts no longer carry road plaques.
+			plate.route=""
 	return result
 
 static func road_label(roads: Array) -> String:
@@ -121,8 +135,8 @@ func build(job: Dictionary, geo=null) -> Dictionary:
 	var slots:=[]
 	var height:=2.7
 	for plate: Dictionary in plates:
-		var route: String=plate.route if not plate.route.is_empty() else job.road
-		var slot:=1.22+maxi(0,route.split("\n").size()-1)*.24
+		var route: String=""
+		var slot:=1.22
 		slots.append(slot);height+=slot
 	height-=1.22
 	batch.box("white",Vector3(0,-(base_height-ground)*.5+.09,0),Vector3(.52,base_height-ground+.34,.52))
@@ -136,9 +150,9 @@ func build(job: Dictionary, geo=null) -> Dictionary:
 		if plate.kind=="speed":_text(assembly,str(roundi(plate.limit*3.6)),Vector3(0,y-.055,.067),.0046,72)
 		elif plate.kind=="termination":
 			_text(assembly,"T/P",Vector3(0,y,.067),.0043,72)
-			_plaque(batch,assembly,str(roundi(plate.limit*3.6))+" km/h",y-.62)
-		var route: String=plate.route if not plate.route.is_empty() else job.road
-		if not route.is_empty():_plaque(batch,assembly,route,y-(.91 if plate.kind=="termination" else .63)-maxi(0,route.split("\n").size()-1)*.12)
+
+		if plate.kind=="caution" and plate.limit>0:_text(assembly,str(roundi(plate.limit*3.6)),Vector3(0,y,.067),.0040,72)
+
 		y-=slots[i]
 	batch.finish(assembly,materials,"Indicator")
 	return {node=node,origin=origin}

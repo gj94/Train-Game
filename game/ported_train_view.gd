@@ -120,6 +120,7 @@ func build_next_car() -> bool:
 	models.append(model)
 	passenger_portals.append(preload("res://game/passenger_portals.gd").new(model,entry.model,spec,preload("res://game/gangway_connection.gd").connected_ends(formation,cars.size()-1)))
 	preload("res://game/coach_ends.gd").dress(model,entry.model,formation,cars.size()-1)
+	preload("res://game/coach_route_boards.gd").dress(model,entry.model,t)
 	var _t4:=Time.get_ticks_usec()
 	var car_bogies := []
 	for pivot in spec.bogies:
