@@ -5,6 +5,9 @@ const Berth := preload("res://sim/berth_clearance.gd")
 const CAPACITY := {"ir_tejas_cc":80,"ir_humsafar_3a":80,"ir_garibrath_3a":80,"ir_antyodaya_gs":80,"ir_vistadome":44,"ir_ddeck":50,"ir_emu_dmc":18,"ir_memu_dmc":18,"ir_demu_dpc":14,"icf_1a":18,"icf_2a":46,"icf_3a":64,"icf_2s":108,"icf_cc":73,"icf_sl":72,"icf_gs":108,"lhb_1a":24,"lhb_2a":52,"lhb_3a":72,"lhb_2s":102,"lhb_cc":78,"lhb_sl":80,"lhb_gs":100,"vb_dtc":44,"vb_mc":78,"vb_mc2":78,"vb_tc_cc":78,"vb_tc_ec":52,"vb_ndtc_ec":52,"vb_ndtc_ec2":52,"ab2_sl":80,"ab2_gs":80,"ab2_slrd":8}
 const OPEN_SECONDS := 3.0
 const CLOSE_SECONDS := 3.0
+## Phases with doors open or opening (constant, not a literal on every check).
+const DOOR_PHASES := ["opening","exchange","closing"]
+const DEPOT_PHASES := ["working","stabled"]
 
 static func setup(t: Train) -> void:
 	if not t.passengers.is_empty() or not t.stock_kind.begins_with("ported:"):return
@@ -34,10 +37,10 @@ static func update(w, t: Train, dt: float, defer_release: bool=false) -> float:
 	setup(t)
 	if t.passengers.is_empty():return -1.0
 	var p:=t.passengers
-	if t.completed_timetable!=null and t.depot.get("phase","") in ["working","stabled"]:return -1.0
+	if t.completed_timetable!=null and t.depot.get("phase","") in DEPOT_PHASES:return -1.0
 	var tt=t.completed_timetable if t.completed_timetable!=null else t.timetable
 	if tt==null:return -1.0
-	if p.phase in ["opening","exchange","closing"]:
+	if p.phase in DOOR_PHASES:
 		# Defensive against teleports or external train movement: close openings
 		# and stop transfers. Ordinary controls are traction-interlocked below.
 		if t.speed>.05 or t.path[0].edge!=p.road:
@@ -179,7 +182,7 @@ static func _cancel(p: Dictionary) -> void:
 	p.phase="interrupted";p.door_open=0.0;p.events=[];p.visit=-1;p.revision+=1
 
 static func departure_blocked(t: Train) -> bool:
-	return not t.passengers.is_empty() and t.passengers.phase in ["opening","exchange","closing"]
+	return not t.passengers.is_empty() and t.passengers.phase in DOOR_PHASES
 
 static func snapshot(t: Train) -> Dictionary:
 	if t.passengers.is_empty():return {}

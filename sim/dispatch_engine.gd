@@ -14,6 +14,9 @@ const DEFAULT_SPREAD := 8
 var enabled := false
 ## Diagnostic switches for the 24 Nov 2026 rules (all on in the game). Not
 ## saved: trials set them from --disable-rule= to compare behaviour.
+## Status groups (constants, not literals built on every check).
+const WAITING_STATUSES := ["waiting", "held", "blocked"]
+const NOTICE_STATUSES := ["waiting", "held", "blocked", "attention"]
 var rules := {precedence=true,tier_aging=true,unblocker=false,overtake_road=true,mutual_lock=true,overtake_departs=true,stopper_loop=true,depot_starts=true,crossing_wait_cap=true,run_through=true}
 var interval := INTERVAL
 var manual_service := ""
@@ -160,7 +163,7 @@ func _continue_cycle(w, whole: bool = false) -> void:
 		if not state.planned_crossing.is_empty() and state.status in ["blocked","waiting"]:
 			state.reason=state.planned_crossing+" · "+state.reason
 		pending[t.id] = state
-		var waiting: bool = state.status in ["waiting", "held", "blocked"] and not operator_holds.has(t.id)
+		var waiting: bool = state.status in WAITING_STATUSES and not operator_holds.has(t.id)
 		if waiting and not _wait_since.has(t.id): _wait_since[t.id] = w.time
 		elif not waiting: _wait_since.erase(t.id)
 		state.wait_seconds = maxf(0, w.time - _wait_since.get(t.id, w.time))
@@ -187,7 +190,7 @@ func _continue_cycle(w, whole: bool = false) -> void:
 	w.dispatch_notices.clear()
 	for id in states:
 		var state: Dictionary = states[id]
-		if state.status in ["waiting", "held", "blocked", "attention"]: w.dispatch_notices[id] = state.reason
+		if state.status in NOTICE_STATUSES: w.dispatch_notices[id] = state.reason
 	revision += 1
 	_cycle = {}
 	_running = false

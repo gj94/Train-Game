@@ -1356,7 +1356,7 @@ func _release_routes() -> void:
 		if keep.size()!=sig.route.size():
 			_claims_dirty=true
 			altered=true
-		sig.route = keep
+			sig.route = keep
 		if keep.is_empty():
 			sig.owner = ""
 			sig.destination = ""
