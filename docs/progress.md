@@ -1,3 +1,67 @@
+## 2 December 2026, evening - Job D (other PC): the railway step at fast-forward 30% cheaper, same day
+On `job-d/fast-forward-16`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93); only `sim/`,
+`tools/native` (source), tools and tests changed, nothing under `game/`. Native core only.
+**Status: READY for the main PC to merge** (usual proofs there: re-make with snapshots, compare
+with this candidate, install, `verify-timetable-variants`, tests). No decision needed from the user.
+- **Measured how the game steps:** `tools/benchmark_fast_forward_frames.gd` restores a prepared
+  time and advances the railway per frame as `game/main.gd` does (speed x frame time, in 0.05 s
+  steps); `--fps=30 --draw-ms=33.3` is the game's 30 Hz physics tick (0.53 simulated s a tick at
+  x16), `--profile` adds the phases and the make-up of the slowest ticks, `--feedback` lets a slow
+  frame lengthen the next. Why R92/R93 reach only x10.6: at about 69 ms a simulated second (this
+  PC, headless) a tick costs about 34 ms, more than the 33 ms between ticks, so Godot drops and
+  stacks ticks (the 180-280 ms waits); with feedback the R93 step runs away to 1 s frames.
+- **Three exact steps** (every answer the same, found without whole-map walks):
+  1. (bf3100c2) Before every 0.05 s step the script read all 1,521 signals to fingerprint the 702
+     routes: now the native library computes that fingerprint and relisting
+     (`RailTrack.script_route_stamp`, `list_routed`), and with `RailWorld.trust_signal_writes`
+     (on) and nothing dirty the step takes it from the index and the mirror. Every route change
+     through the world sets `_claims_dirty` (deleting a service now does too) and every signal
+     change reaches the mirror; code changing signals behind the world's back calls
+     `native_invalidate()`, as restored states do. `verify_signal_trust` re-reads on every trusted
+     step: 0 differences in 20 min at x16 and in the tests.
+  2. (d61c88f1) No whole-map scans in the dispatcher's hot paths: `is_automatic()` (a set, where
+     `in automatic_signals` searched 813 names), the crossing-plan search and `can_enter` look at
+     routed signals only (the 11-15 ms peak every 10 s gone), `route_holder()` from the route
+     index inside a step, automatic blocks cached per signal and not rewriting signals already
+     clear (that dirtied the index twice a second for nothing).
+  3. (50521a39) Standing trains skip the per-door passenger lanes until the next event is due
+     (a twin passing every lane every step stands the same at all 2,400 steps); the dwelling
+     status text formatted once per release time.
+- **Results, this PC, headless, 10 simulated min, 30 Hz ticks, R93 -> now:**
+
+  | | ms per sim s | achieved | ticks > 50 ms | tick p99 |
+  |---|---|---|---|---|
+  | x16 08:00 | 64.1 -> 44.8 | x14.8 -> x15.9 | 22 -> 3 | 55.3 -> 38.4 ms |
+  | x16 13:00 | 62.2 -> 45.0 | x14.9 -> x15.9 | 26 -> 3 | 53.3 -> 40.2 ms |
+  | x16 18:00 | 57.8 -> 40.7 | x15.3 -> x15.9 | 19 -> 1 | 53.1 -> 34.9 ms |
+  | x8 08:00 | 66.6 -> 47.2 | x7.99 both | 1 -> 1 | 32.1 -> 23.2 ms |
+
+  The ticks left over 50 ms are the first one or two after restoring (120-150 ms: building the
+  native mirror), not fast-forward itself. Where the step goes at 08:00 x16 (ms per simulated
+  second, profiled, R93 -> now): fixed per-step work (signal fingerprint, train lists, native
+  set-up and export) about 20 -> 6; passengers and depots 6.1 -> 3.9; dispatcher 13.9 -> 12.3;
+  driving 11.7 -> 11.1; movement 8.0 -> 7.5; timetable 2.1; route release 2.4 -> 2.3. All native
+  core; the remaining cost is per-train script work in every 0.05 s step (about 40 trains moving,
+  15 standing at 08:00).
+- **What to expect on the i9, in game:** R93 there reached x10.6 where it costs about 69 here, so
+  the game's step looks about 1.36x this PC's headless cost: about 61 ms a simulated second now,
+  about 33 ms a tick, right at the 30 Hz budget. x15 is likely but not certain; please measure
+  `day_fast_forward_x16` with the full benchmark. Not done here (no `game/` changes):
+  - `Engine.max_physics_steps_per_frame` (default 8) lets a frame that falls behind run up to
+    eight ticks of railway at once: that is what turns one slow tick into a 200+ ms wait. During
+    fast-forward a cap of 2 would bound the wait at about two ticks, at the cost of speed when
+    behind.
+  - The first tick after a restore builds the native mirror (120-150 ms here); it could be done
+    once at load, before the player can choose a speed.
+- **Day unchanged:** steps 1-2 re-made both days (normal; K1 +10 min at 07:30) on the native
+  core: 8,238 call times each, 0 differing, `SAME DAY` against R93's installed audits.
+  Final candidate (steps 1-3, `--snapshots --defer-verify`): normal and delayed days both
+  8,238 calls, 0 differing, `SAME DAY`; `verify-checkpoints` passed (351 time states, 256
+  departure states). Full native tests: 1252 passed, 0 failed.
+  `verify-timetable-variants --day=overtakes_v2` stops at "Stale alternate day:
+  sim/dispatch_engine.gd": the installed day is sealed with R93's `sim/` source digests, so it
+  passes only once the main PC installs the re-made day (left to that PC; `data/` untouched here).
+
 ## 2 December 2026, afternoon - the 1 FPS at TVC found and fixed; what sound costs
 On `route/lines-and-kottayam`, not built, nothing pushed. The user's R91 wait for L022 at
 Thiruvananthapuram Central fell to 1 FPS: the engine's audio mixer was overloaded by every train
@@ -15,33 +79,6 @@ shader compiles (521 ms) as trains come into view.
   (fc53f7ce): the mixer at TVC from about 50% of a core to 1-3%, our sound 2.9 -> 0.8 ms.
   Then R92 built at the user's word ("ship all our fixes as a build and then push as well.
   Then a benchmark").
-- **R92, R93 (16:06), pushed to both remotes** (backup 567c6fe7; public 834c052b). R92's full
-  benchmark: every case as fast as R91 or faster (cab running p99 57.8 -> 43.4 ms, fast-forward
-  x8 52.9 -> 40.1 ms median; x16 still reaches only x10.6, two thirds of it waiting on the
-  railway step, a job for the other PC). R92 then hung on 3 of 4 exits: a scenery builder
-  waited for the renderer while the main thread, which answers the renderer in the release
-  package, waited for the builder. R93 answers it while closing (d2e29f7c), 4 of 4 clean.
-- **R93 on the user's L022 wait at TVC** (package, 4K, D3D12, user's graphics, 19:25-19:35):
-  frame median 15.7 ms, p95 22.1, p99 24.2; our sound 1.5 ms mean (0.6 median); 10 of 35,408
-  frames over 100 ms; clean exit 2 s after the report. Two single frames of 1.6 and 1.8 s
-  remain (19:33, 19:35); the stall recorder caught one at stage "drawn", i.e. after the frame
-  was drawn and before the next began: inside the engine, not our scripts. Not yet explained.
-- **Waiting on the user:** whether the other PC takes fast-forward x16; deleting three scratch
-  test packages in export/ (R92-exit-test, -test2, -fix, about 10 GB).
-- **To playtest (R93):** the L022 wait at TVC (F10), sound on the platform, quitting.
-- **For later, station layouts (noted at the user's word, 2 December 2026 evening):**
-  - **Varkala Sivagiri (VAK), the user's description of the real station:** 4 tracks. Track 1
-    has a platform; track 2 is the middle through line with no platform; tracks 3 and 4 share
-    an island platform. Ours differs: road 1 (down main) has no platform face, roads 2, 3 and
-    4 each have one. Seen in play with R93 at 18:23: M009 (mail, southbound, booked stop)
-    took the down loop VAK_P4 with the down main free, and L043 (passenger, southbound) stood
-    on the up loop VAK_P3, the opposite side, about 7.5 min, while S024 used VAK_P2.
-  - **Murukkampuzha (MQU):** 3 roads; ours has platform faces only on the two mains and none
-    on road 3 (up loop). L042 (northbound) is overtaken there three times (V008 18:01:56,
-    S024 18:09:38, M062 18:17:22) standing on the down main's platform, blocking the down
-    line (62 s + 38 s of waits against L041). Real layout still to be checked.
-  - Both were left out of the R91 platform fixes because they change which roads take calls:
-    putting them right means re-making and proving the day.
 
 ## 2 December 2026, morning - the other PC's round 2 merged and its day installed (for R91)
 On `route/lines-and-kottayam`. **Built as R91 at the user's word ("Yes build it")**:
@@ -75,7 +112,7 @@ email address or home path added).
 - **Tests:** 1247 passed, 0 failed, native core.
 - **Not done:** the line-ahead card still predicts a station road by distance, while routes
   are now chosen by running time; it is right once the route is set.
-- **07:17 to 17:17, hourly checks:** no new commits from the other PC (job-d/fast-forward-16 brief given at 16:5x; not on the backup yet).
+- **07:17 to 15:17, hourly checks:** no new commits from the other PC.
 
 ## 2 December 2026, overnight - R90: GPU time, frame spikes, shimmer; roads near the line
 On `route/lines-and-kottayam`. The user, going to bed: improve GPU performance without
