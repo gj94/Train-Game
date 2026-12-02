@@ -2,8 +2,8 @@
 - **Merged:** Job D (fast-forward step about 30% cheaper; re-made here before the feathers merge:
   SAME DAY, 8,238 calls, 0 differing in the normal and delayed runs) and the feathers sim side.
   **The installed day is not yet re-sealed:** `sim/` changed since (feathers, the stop window
-  below), so the day needs a re-make + install before the next build (`.local/remake-jobd.sh`
-  pattern; compare-day against the installed day, then install and `verify-timetable-variants`).
+  below): re-made with all of it (SAME DAY, 8,238 calls, 0 differing, both runs; restore check
+  351/256), installed and verified; 1269 native tests pass.
 - **Feathers drawn** (`game/route_feather_view.gd`): each arm a thick black bar with five flush
   white lamps on a block on the head's top, lit with the set route; the feather row on the
   line-ahead card. **Signals reworked** (approved): brighter, fuller lit lens, smoother
