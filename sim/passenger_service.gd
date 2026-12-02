@@ -34,6 +34,9 @@ static func commit_release(t: Train, release: float) -> void:
 ## ordered commit, so parallel exchange cannot expose a later train's new dwell
 ## to the dispatcher/driver before the original sequential update would do so.
 static func update(w, t: Train, dt: float, defer_release: bool=false) -> float:
+	# A moving train with its doors shut has nothing to exchange; every check below
+	# would return -1 without a change (perf). setup() runs while passengers are empty.
+	if t.speed>.001 and not t.passengers.is_empty() and not t.passengers.phase in DOOR_PHASES:return -1.0
 	setup(t)
 	if t.passengers.is_empty():return -1.0
 	var p:=t.passengers

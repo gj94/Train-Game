@@ -1,3 +1,43 @@
+## 3 December 2026, morning - one branch with everything, and the step 9% cheaper (other PC)
+On `perf/r93-combined`: R93 (567c6fe7) + `job-d/fast-forward-16` + `feathers/route-indicators`
++ `dispatch/run-through-starters`, merged here (conflicts only in `docs/progress.md` and the
+cache declarations in `sim/rail_world.gd`), then three batches of exact optimisations.
+**Status: READY for the main PC to merge** (instead of the three branches separately). Its
+day is the run-through candidate's, call for call (`data/timetables/candidates/run_through`).
+- **Optimisations (exact; the day is unchanged):**
+  - step(): the active trains and the occupancy in one pass, not two lambda filters.
+  - dispatcher order of service: each train's priority once, not twice per comparison.
+  - crossing search (`future_clearance`): each train's approach, committed routes and the
+    roads routed signals hold, kept for the length of one search (nothing moves in it).
+  - no export of the native claim index at the end of every step: every reader indexes
+    first, which outside a step rebuilds the dictionaries anyway (one test now asks
+    `_reservation_directions()` instead of reading the dictionary).
+  - constant status arrays instead of literals built on every check; route release keeps
+    an unchanged route's array instead of a copy every slice.
+  - service entry sorts only the services already within the entry horizon (the walk
+    stopped at the first one beyond it, so it visits the same ones in the same order).
+  - passengers: a moving train with its doors shut returns at once (every check returned
+    -1 without a change).
+- **Speed** (headless here, x16, 10 simulated minutes, mean of two runs; ms of step per
+  simulated second, merged code before -> after): 08:00 47.8 -> 43.4, 13:00 46.8 -> 42.6,
+  18:00 43.4 -> 39.6; achieved x15.5 -> x15.75; one tick over 50 ms per run (the first after a
+  restore: the native mirror is built then; game-side note in the Job D entry).
+  R93 alone measured 58-64 ms on the same runs (Job D entry).
+- **Proofs:** merged + batch 1, merged + batch 2 and the final code each re-made the normal day:
+  8,238 calls, 0 differing, `SAME DAY` against the run-through candidate; the final code's
+  delayed day the same against its `disturbed-audit.json`. Full native tests 1,264 passed,
+  0 failed, at each step.
+- **Dispatcher, investigated:**
+  - M064's 35-minute wait at Cherthala (the run-through trade): a planned crossing with M009,
+    which was stuck behind the slow L071 on the single line south; M064 could not have gone
+    north earlier anyway. No change made.
+  - Overtake holds that end without an overtake there: most long ones are at a service's
+    origin (it waits for an express to leave first; not counted as an overtake, not
+    pointless). One real case: L076 held 11 min at Ezhupunna for S012, which was itself
+    stuck south of Alappuzha. A rule `stale_overtaker` (no hold for an overtaker standing,
+    waiting or held 2 min) was tried: 256/256 both days, over-10-minute calls 22 -> 20,
+    overtakes 250 -> 249, but the L076 case unchanged. Not merged; kept on the local branch
+    `dispatch/stale-overtaker` of the other PC.
 ## 3 December 2026, night - through trains ask for the starter early (other PC)
 On `dispatch/run-through-starters`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93),
 independent of Job D and the feathers branch. **Changes the day** (dispatching).
