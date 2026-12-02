@@ -36,11 +36,13 @@ func test_shipped_sites_are_well_formed():
 	var jobs:=Gates.jobs()
 	if jobs.size()<200:return "Only %d crossings" % jobs.size()
 	var ids:={}
+	var boards:=0
 	for job: Dictionary in jobs:
 		if ids.has(job.id):return "Duplicate "+job.id
 		ids[job.id]=true
+		if job.item=="whistle_board":boards+=1;continue
 		if absf(job.road.length()-1.0)>.01 or job.width<2.0 or job.span<0:return "Bad site %s" % job
-	return true
+	return boards>100 or "Only %d W/L boards" % boards
 
 func test_barriers_close_for_an_approaching_train_and_rise_after_it():
 	var w:=_world();var x:=_crossing(1500.0)
