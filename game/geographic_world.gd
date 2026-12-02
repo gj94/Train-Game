@@ -26,6 +26,8 @@ var geo
 var ohe_layout
 var speed_boards
 var lineside
+## Loaded level crossings: id -> {pivots, point, track} (game/level_crossing_view.gd).
+var level_crossings := {}
 var work_sites # game/work_sites.gd: gangs at the temporary speed restrictions
 var materials := {}
 var assets
@@ -454,7 +456,9 @@ func _remove(id: String) -> void:
 	var chunk: Dictionary=loaded[id]
 	if id.begins_with("signal:"):
 		signal_lamps.erase(id.trim_prefix("signal:"))
+		signal_feathers.erase(id.trim_prefix("signal:"))
 	for label in chunk.get("labels",[]): labels.erase(label)
+	level_crossings.erase(id)
 	chunk.node.queue_free()
 	loaded.erase(id)
 	_warm.erase(id)
@@ -580,8 +584,10 @@ func _signal(job: Dictionary) -> Dictionary:
 	context.world.graph=LocalGraph.new(world.graph,origin,[sig.edge])
 	context.world.signals={job.sid:sig}
 	context.world.automatic_signals=world.automatic_signals
+	context.feather_world=world
 	context._build_signal(job.sid)
 	signal_lamps[job.sid]=context.signal_lamps[job.sid]
+	if context.signal_feathers.has(job.sid):signal_feathers[job.sid]=context.signal_feathers[job.sid]
 	labels.append_array(context.labels)
 	for label in context.labels: label.visible=_labels_on
 	return {node=context.root,origin=origin,labels=context.labels}
@@ -642,6 +648,7 @@ func _stream_step() -> void:
 				result.prefetched=not result.node.visible
 				if result.prefetched:prefetch_completed+=1
 				root.add_child(result.node); loaded[job.id]=result
+				if result.has("crossing"):level_crossings[job.id]=result.crossing
 			else:
 				if job.kind=="station" and not _station_prepared(job):
 					if _asset_worker.job.is_empty():_asset_worker.submit(job)
@@ -689,6 +696,10 @@ func update() -> void:
 			if _warm.has("signal:"+sid):continue
 			var aspect:=world.aspect(sid)
 			preload("res://game/signal_asset.gd").apply(signal_lamps[sid],aspect)
+		for sid in signal_feathers:
+			if _warm.has("signal:"+sid):continue
+			FeatherView.refresh(signal_feathers[sid],world,sid)
+		preload("res://game/level_crossing_view.gd").refresh(level_crossings,world)
 		_refresh_loading()
 	if _joints_on and camera_absolute.distance_squared_to(_joint_focus)>150*150: _make_joint_markers()
 	last_stream_ms=(Time.get_ticks_usec()-began)*.001

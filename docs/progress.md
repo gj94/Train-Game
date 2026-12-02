@@ -1,3 +1,65 @@
+## 3 December 2026, night - main PC: run-through merged, 1024 services, yellow boards, level crossings (R95)
+- **Merged** `dispatch/run-through-starters` (other PC, rule `run_through`): through trains ask
+  for the starter early on double line. The day was re-made here with snapshots (the other PC
+  makes no snapshot runs; the user, 3 December: "we will do it here anyway") and compared with
+  the candidate day call for call; minor longer waits were approved in advance.
+- **1024 services** (`sim/service_pack.gd MAX_SERVICES`): saves, the predictive dispatcher's
+  checkpoint and service files (now up to 8 MiB) take 1024; the shipped day stays at 256.
+  `tests/test_train_capacity.gd`.
+- **Level crossings** (`game/level_crossing_view.gd`, `tools/maps/build_level_crossings.gd`,
+  `data/terrain/level_crossings.json`): 333 mapped crossings matched to the game's tracks
+  (skipped on platforms and inside stations); lifting barriers both sides closing for an
+  approaching train, road deck and ramps, lodge clear of the tracks; 203 W/L boards 600 m
+  before, on the left of the line trains use that way.
+- **Yellow boards** (user: "way too many"): speed boards only for limits between stations on
+  the running line (3,428 masts, 6.2/km, to 888, 1.6/km), numbers only, no road plaques;
+  island platforms no longer double their nameboards; coach route boards (ICF yellow board,
+  LHB stainless name panel) read "<id>  <FROM> – <TO>" (`game/coach_route_boards.gd`).
+- **Tried and left out:** the two Kottayam tunnels (the game's Kottayam yard covers their
+  sites; see `docs/kottayam-line.md`); station buildings for Kottayam, Chengannur, Tiruvalla
+  (no source models in the coastal collection).
+- **Incoming-work checker:** `.local/watch-backup.sh` polls the backup remote every 5 minutes
+  and exits when the other PC pushes; re-arm it after each merge.
+## 3 December 2026 - main PC: Job D and feathers merged, signals reworked, assists, whole-train stops
+- **Merged:** Job D (fast-forward step about 30% cheaper; re-made here before the feathers merge:
+  SAME DAY, 8,238 calls, 0 differing in the normal and delayed runs) and the feathers sim side.
+  **Day re-sealed:** `sim/` changed since (feathers, the stop window
+  below): re-made with all of it (SAME DAY, 8,238 calls, 0 differing, both runs; restore check
+  351/256), installed and verified; 1269 native tests pass.
+- **Feathers drawn** (`game/route_feather_view.gd`): each arm a thick black bar with five flush
+  white lamps on a block on the head's top, lit with the set route; the feather row on the
+  line-ahead card. **Signals reworked** (approved): brighter, fuller lit lens, smoother
+  shallower hoods (`signal_asset.gd`, `signal_lens.gdshader`).
+- **Manual stops count anywhere the whole train is on the platform** (`RailWorld.arrival_window`):
+  for a driven train at a booked platform, any stop with the whole formation inside the usable
+  platform (berth_clearance limits: platform ends less margins, signals, points) counts; short
+  of it is not yet a stop, past it is missed. AI trains and non-platform stops keep the exact
+  +/-1.1 m mark. `sim/` change: the day re-make above covers it (AI behaviour unchanged).
+- **Assists** (`game/assists.gd`, `user://assists.cfg`): every HUD aid can be switched off or on,
+  from Home -> Settings -> Assists or Pause -> Assists (pad: Settings -> Assists). Presets
+  Realistic (default), Everything off, Everything on. Default on: speed, speed limit, distance to
+  the next limit change, next signal's distance, line-ahead card. Default off: next limit
+  value, overspeed alarm, next signal's aspect, feather on the card, gradient, booked platform
+  side, buffer warning, reason for a red signal (and the card's held marks), proceed-signal
+  notification, key hints, whole train on the platform. Old Journey-tools switches the player
+  had turned off carry over once. The strip closes up round hidden sections; with the card off
+  only the clock stays. F6 floating labels stay outside Assists (key press only).
+- **Whole train on the platform** (assist, off by default; `game/platform_fit.gd`): a row on the
+  driver's strip while the head is on the booked platform road: the usable platform as a band,
+  the train as a bar, gold "Not all on" / green "Whole train on" exactly when a stop would count.
+- Tests: `test_assists.gd` (6), `test_manual_stops.gd` (window), card tests take an all-on set.
+- **Playtest:** Settings -> Assists: try each preset and a few single aids, in Home and in a
+  journey (they change at once). Drive a manual stop with "Whole train on the platform" on:
+  bar goes green when the last coach is in; stop short (not counted) and past (missed).
+  The signals and feathers at Kollam/Kayamkulam.
+- **WAP-7 head-out thud: parked by the user (3 December).** `capture_game.gd --headout
+  --speed=100` records the driver's head out of the left cab window, riding along (lockstep
+  capture as in docs/enhanced-audio.md), with stems. Found so far: removing the loco clack body
+  layer (LOCO_BODY) changes the mix by a low layer ~9 dB under the rolling roar and the user
+  heard no difference, so it is not the thud. The rolling roar is the mix's loudest part
+  (-1 dB re master, heavy 20-315 Hz), clacks -7, traction -17. Next time: the user picks
+  the thud from the per-layer clips (`.local/thud/WAP7-headout-layer-*.wav`), wind not yet
+  captured. `platform_audio.gd` has tool-only `experiment_body_db` / `experiment_loco_eq`.
 ## 3 December 2026, morning - one branch with everything, and the step 9% cheaper (other PC)
 On `perf/r93-combined`: R93 (567c6fe7) + `job-d/fast-forward-16` + `feathers/route-indicators`
 + `dispatch/run-through-starters`, merged here (conflicts only in `docs/progress.md` and the
@@ -79,7 +141,6 @@ the day, so merging all three should still give this candidate's day call for ca
   operator red and holds still rule; rule off = R93; not onto a single line).
 - **Next, if wanted:** Cherthala (SRTL) is the weak spot on both R93 and this day; a look at
   why M064 waits behind M009's approach there.
-
 ## 2 December 2026, night - junction route indicators (feathers), sim side (other PC)
 On `feathers/route-indicators`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93),
 independent of Job D. Display only: no point, route or aspect changes, so the operating day is
@@ -116,7 +177,6 @@ untouched. The user chose feathers alone (no double yellow, no yellow-for-turnou
   `sim/` file's digest, so the installed day needs the usual re-make and install when merged.
 - Tests: `tests/test_route_feathers.gd` (straight dark; left 1/2 by distance; mirrored world
   gives right; trailing dark; lit only while off; Kerala well formed and read-only).
-
 ## 2 December 2026, evening - Job D (other PC): the railway step at fast-forward 30% cheaper, same day
 On `job-d/fast-forward-16`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93); only `sim/`,
 `tools/native` (source), tools and tests changed, nothing under `game/`. Native core only.
@@ -198,6 +258,33 @@ shader compiles (521 ms) as trains come into view.
   (fc53f7ce): the mixer at TVC from about 50% of a core to 1-3%, our sound 2.9 -> 0.8 ms.
   Then R92 built at the user's word ("ship all our fixes as a build and then push as well.
   Then a benchmark").
+- **R92, R93 (16:06), pushed to both remotes** (backup 567c6fe7; public 834c052b). R92's full
+  benchmark: every case as fast as R91 or faster (cab running p99 57.8 -> 43.4 ms, fast-forward
+  x8 52.9 -> 40.1 ms median; x16 still reaches only x10.6, two thirds of it waiting on the
+  railway step, a job for the other PC). R92 then hung on 3 of 4 exits: a scenery builder
+  waited for the renderer while the main thread, which answers the renderer in the release
+  package, waited for the builder. R93 answers it while closing (d2e29f7c), 4 of 4 clean.
+- **R93 on the user's L022 wait at TVC** (package, 4K, D3D12, user's graphics, 19:25-19:35):
+  frame median 15.7 ms, p95 22.1, p99 24.2; our sound 1.5 ms mean (0.6 median); 10 of 35,408
+  frames over 100 ms; clean exit 2 s after the report. Two single frames of 1.6 and 1.8 s
+  remain (19:33, 19:35); the stall recorder caught one at stage "drawn", i.e. after the frame
+  was drawn and before the next began: inside the engine, not our scripts. Not yet explained.
+- **Waiting on the user:** whether the other PC takes fast-forward x16; deleting three scratch
+  test packages in export/ (R92-exit-test, -test2, -fix, about 10 GB).
+- **To playtest (R93):** the L022 wait at TVC (F10), sound on the platform, quitting.
+- **For later, station layouts (noted at the user's word, 2 December 2026 evening):**
+  - **Varkala Sivagiri (VAK), the user's description of the real station:** 4 tracks. Track 1
+    has a platform; track 2 is the middle through line with no platform; tracks 3 and 4 share
+    an island platform. Ours differs: road 1 (down main) has no platform face, roads 2, 3 and
+    4 each have one. Seen in play with R93 at 18:23: M009 (mail, southbound, booked stop)
+    took the down loop VAK_P4 with the down main free, and L043 (passenger, southbound) stood
+    on the up loop VAK_P3, the opposite side, about 7.5 min, while S024 used VAK_P2.
+  - **Murukkampuzha (MQU):** 3 roads; ours has platform faces only on the two mains and none
+    on road 3 (up loop). L042 (northbound) is overtaken there three times (V008 18:01:56,
+    S024 18:09:38, M062 18:17:22) standing on the down main's platform, blocking the down
+    line (62 s + 38 s of waits against L041). Real layout still to be checked.
+  - Both were left out of the R91 platform fixes because they change which roads take calls:
+    putting them right means re-making and proving the day.
 
 ## 2 December 2026, morning - the other PC's round 2 merged and its day installed (for R91)
 On `route/lines-and-kottayam`. **Built as R91 at the user's word ("Yes build it")**:
@@ -231,7 +318,7 @@ email address or home path added).
 - **Tests:** 1247 passed, 0 failed, native core.
 - **Not done:** the line-ahead card still predicts a station road by distance, while routes
   are now chosen by running time; it is right once the route is set.
-- **07:17 to 15:17, hourly checks:** no new commits from the other PC.
+- **07:17 to 17:17, hourly checks:** no new commits from the other PC (job-d/fast-forward-16 brief given at 16:5x; not on the backup yet).
 
 ## 2 December 2026, overnight - R90: GPU time, frame spikes, shimmer; roads near the line
 On `route/lines-and-kottayam`. The user, going to bed: improve GPU performance without

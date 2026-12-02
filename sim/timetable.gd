@@ -98,7 +98,9 @@ func skip_missed_stop() -> bool:
 	missed_stop=false
 	return true
 
-func observe(train: Train, now: float, moved: bool, tolerance: float=1.1) -> void:
+## `window`, when given, is where the call counts as the range of `ahead` (see
+## RailWorld.arrival_window); otherwise within `tolerance` either side of the marker.
+func observe(train: Train, now: float, moved: bool, tolerance: float=1.1, window: Vector2=Vector2.INF) -> void:
 	if complete():
 		return
 	if at_stop and moved:
@@ -115,11 +117,12 @@ func observe(train: Train, now: float, moved: bool, tolerance: float=1.1) -> voi
 	if stop.get("boundary","")=="exit" and ahead<=0 and train.path.size()==1:
 		actual_arrivals[index]=now;at_stop=true;missed_stop=false
 		return
-	if absf(ahead) <= tolerance and train.speed <= 0.001:
+	if not window.is_finite(): window = Vector2(-tolerance, tolerance)
+	if ahead >= window.x and ahead <= window.y and train.speed <= 0.001:
 		actual_arrivals[index] = now
 		at_stop = true
 		missed_stop = false
-	elif ahead < -tolerance:
+	elif ahead < window.x:
 		missed_stop = true
 
 func row_status(i: int, now: float) -> String:

@@ -870,7 +870,7 @@ func step(dt: float) -> void:
 				if _native_live:_core.move_train(train_index,t.path,t.head_s)
 			if profile_enabled: stamp = _profile_phase("movement", stamp)
 			if t.timetable != null:
-				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, _arrival_tolerance(t))
+				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, 1.1, arrival_window(t))
 			if t.timetable != null:
 				t.service_complete = t.completed_timetable!=null or t.timetable.complete()
 				if t.service_complete and t.depot.is_empty():
@@ -901,17 +901,32 @@ func _profile_phase(phase: String, start: int) -> int:
 	return now
 
 
-func _arrival_tolerance(t: Train) -> float:
-	if t.automatic or not scenery.get("geographic",false) or t.timetable==null:return 1.1
+## Where the current call counts, as the range of `ahead` (metres from the train's
+## head to the stop marker, positive before it). AI trains: within 1.1 m of the
+## marker. A human driver on the geographic map: anywhere the whole formation stands
+## within the platform's usable length (berth_clearance.gd limits: 5 m clear of each
+## platform end, clear of points and signals), whatever side of the marker.
+func arrival_window(t: Train) -> Vector2:
+	var exact:=Vector2(-1.1,1.1)
+	if t.automatic or not scenery.get("geographic",false) or t.timetable==null or t.timetable.complete():return exact
 	var stop: Dictionary=t.timetable.stops[t.timetable.index]
-	# The full formation must fit the platform, but a human need not hit a
-	# one-metre AI target. Leave five metres at each usable platform end.
+	var platform:=false
 	for st in stations:
-		if stop.block not in st.platform_tracks:continue
-		var bounds:=preload("res://sim/berth_clearance.gd").limits(self,stop.block)
-		var tail: float=stop.s-stop.direction*t.length
-		return maxf(0,minf(minf(stop.s,tail)-bounds.x,bounds.y-maxf(stop.s,tail)))
-	return 1.1
+		if stop.block in st.platform_tracks:platform=true;break
+	if not platform:return exact
+	var bounds:=preload("res://sim/berth_clearance.gd").limits(self,stop.block)
+	var low: float;var high: float
+	if int(stop.direction)==1:
+		low=float(stop.s)-bounds.y;high=float(stop.s)-bounds.x-t.length
+	else:
+		low=bounds.x-float(stop.s);high=bounds.y-t.length-float(stop.s)
+	if low>high:return exact
+	return Vector2(minf(low,exact.x),maxf(high,exact.y))
+
+## The largest distance either side of the marker that is inside the window.
+func _arrival_tolerance(t: Train) -> float:
+	var window:=arrival_window(t)
+	return maxf(0.0,minf(-window.x,window.y))
 
 func _update_automatic_blocks() -> void:
 	if time < _next_auto_update:

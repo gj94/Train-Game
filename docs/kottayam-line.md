@@ -34,7 +34,12 @@ than in reality:
 Ernakulam to Tripunithura is 10.4 km in the game against 9.7 km officially for that reason.
 
 **Kottayam tunnels.** The mapped path uses the two 1957 tunnels south of Kottayam. The game
-draws that stretch as an open cutting: the tunnels are not built.
+draws that stretch as an open cutting: the tunnels are not built. Tried on 3 December 2026 (they are
+in the line's spans, OSM 1016502578 and 1016515775, 84 m and 71 m, at line chainage 59.6 and
+59.9 km): the game's Kottayam yard runs over both sites, with four roads (platform roads and
+ladders, laterals -11.6 to +6.3 m) at the first and three at the second, so any bore leaves a
+track running into a headwall. They need the yard's south throat moved north of 59.6 km first,
+which changes the layout and the day.
 
 ## How two lines fit a railway built around one
 
@@ -110,5 +115,5 @@ The line also has its own intercities and all-stations MEMUs. See `docs/overtake
 - Authored station buildings for Kottayam, Chengannur and Tiruvalla (they use the standard
   coastal station family).
 - The C Cabin chord and a north portal for Kottayam-line trains from beyond Ernakulam.
-- Level-crossing gates and the Western Ghats skyline.
+- (Done: level-crossing gates and W/L boards, 3 December 2026; the Western Ghats skyline is in the horizon terrain, tiles N09E077 and N10E077.)
 - A two-row dispatcher map that draws the junctions.

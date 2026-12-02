@@ -43,7 +43,7 @@ static func build(hud, kind: String) -> void:
 		"sound_controls":
 			hud._heading.text = "SOUND & JOINT DIAGNOSTICS"
 			hud._body.text = "Adjust track sound and second-axle balance, or show the physical contact markers."
-			entries = [["Sound mixer…","audio:open"],["Recovery & local diagnostics…","journey:open"],["Rail-joint markers ON / OFF","padcmd:joints"],["Performance overlay ON / OFF","padcmd:performance"],["Back","controller_actions"]]
+			entries = [["Sound mixer…","audio:open"],["Assists…","assists:open"],["Recovery & local diagnostics…","journey:open"],["Rail-joint markers ON / OFF","padcmd:joints"],["Performance overlay ON / OFF","padcmd:performance"],["Back","controller_actions"]]
 	for entry in entries:
 		var action: String="pad_back" if entry[0]=="Back" else entry[1]
 		var button: Button=hud._button(hud._buttons,entry[0],action)

@@ -6,8 +6,10 @@ const FirstLine := preload("res://sim/layouts/first_line.gd")
 const Traffic := preload("res://sim/layouts/traffic_service.gd")
 const Stock := preload("res://sim/stock/ported_stock.gd")
 const Clock := preload("res://sim/world_clock.gd")
-const MAX_SERVICES := 256
-const MAX_BYTES := 2097152
+## Trains the game supports in one world: saves, the predictive dispatcher and service
+## files all take up to this many (raised from 256, 3 December 2026).
+const MAX_SERVICES := 1024
+const MAX_BYTES := 8388608
 
 static func layout_id(world: RailWorld) -> String:
 	if world.scenery.get("geographic",false): return "kerala_coast"
@@ -76,7 +78,7 @@ static func defaults(layout: String = "southern_corridor", busy: bool = false) -
 		world_start=Clock.format_time(world.clock_start),day=Clock.day(world.clock_start),services=services}
 
 static func decode(text: String, expected_layout: String = "") -> Dictionary:
-	if text.to_utf8_buffer().size() > MAX_BYTES: return _error("Service file exceeds 2 MiB")
+	if text.to_utf8_buffer().size() > MAX_BYTES: return _error("Service file exceeds 8 MiB")
 	var parser := JSON.new()
 	if parser.parse(text) != OK:
 		return _error("JSON line %d: %s" % [parser.get_error_line()+1,parser.get_error_message()])
