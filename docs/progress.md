@@ -15,20 +15,6 @@ shader compiles (521 ms) as trains come into view.
   (fc53f7ce): the mixer at TVC from about 50% of a core to 1-3%, our sound 2.9 -> 0.8 ms.
   Then R92 built at the user's word ("ship all our fixes as a build and then push as well.
   Then a benchmark").
-- **R92, R93 (16:06), pushed to both remotes** (backup 567c6fe7; public 834c052b). R92's full
-  benchmark: every case as fast as R91 or faster (cab running p99 57.8 -> 43.4 ms, fast-forward
-  x8 52.9 -> 40.1 ms median; x16 still reaches only x10.6, two thirds of it waiting on the
-  railway step, a job for the other PC). R92 then hung on 3 of 4 exits: a scenery builder
-  waited for the renderer while the main thread, which answers the renderer in the release
-  package, waited for the builder. R93 answers it while closing (d2e29f7c), 4 of 4 clean.
-- **R93 on the user's L022 wait at TVC** (package, 4K, D3D12, user's graphics, 19:25-19:35):
-  frame median 15.7 ms, p95 22.1, p99 24.2; our sound 1.5 ms mean (0.6 median); 10 of 35,408
-  frames over 100 ms; clean exit 2 s after the report. Two single frames of 1.6 and 1.8 s
-  remain (19:33, 19:35); the stall recorder caught one at stage "drawn", i.e. after the frame
-  was drawn and before the next began: inside the engine, not our scripts. Not yet explained.
-- **Waiting on the user:** whether the other PC takes fast-forward x16; deleting three scratch
-  test packages in export/ (R92-exit-test, -test2, -fix, about 10 GB).
-- **To playtest (R93):** the L022 wait at TVC (F10), sound on the platform, quitting.
 
 ## 2 December 2026, morning - the other PC's round 2 merged and its day installed (for R91)
 On `route/lines-and-kottayam`. **Built as R91 at the user's word ("Yes build it")**:
@@ -62,7 +48,7 @@ email address or home path added).
 - **Tests:** 1247 passed, 0 failed, native core.
 - **Not done:** the line-ahead card still predicts a station road by distance, while routes
   are now chosen by running time; it is right once the route is set.
-- **07:17 to 16:17, hourly checks:** no new commits from the other PC.
+- **07:17 to 15:17, hourly checks:** no new commits from the other PC.
 
 ## 2 December 2026, overnight - R90: GPU time, frame spikes, shimmer; roads near the line
 On `route/lines-and-kottayam`. The user, going to bed: improve GPU performance without

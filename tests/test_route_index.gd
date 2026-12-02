@@ -20,7 +20,20 @@ func test_index_is_kept_while_routes_stand_and_matches_a_fresh_one():
 	if world_script.route_index_rebuilds == 0: return "No route changed in two minutes of traffic"
 	return true
 
+## With RailWorld.trust_signal_writes off, the step reads every signal and so
+## notices any change; with it on (the default since Job D), code that changes
+## signals without the world's methods calls native_invalidate() first.
 func test_a_route_cleared_behind_the_worlds_back_is_noticed():
+	var world_script = load("res://sim/rail_world.gd")
+	world_script.trust_signal_writes = false
+	var result = _cleared_behind_its_back(false)
+	world_script.trust_signal_writes = true
+	return result
+
+func test_with_trusted_writes_a_route_cleared_behind_its_back_is_noticed_after_native_invalidate():
+	return _cleared_behind_its_back(true)
+
+func _cleared_behind_its_back(invalidate: bool):
 	var w := _world()
 	var victim := ""
 	for sig in w.signals.values():
@@ -30,6 +43,7 @@ func test_a_route_cleared_behind_the_worlds_back_is_noticed():
 	if w._reservation_directions().get(edge, 0) == 0: return "Route was not indexed"
 	# As a test or a restored save would: no world method is called.
 	w.signals[victim].route = []
+	if invalidate:w.native_invalidate()
 	w.step(1.0 / 60.0)
 	var world_script = load("res://sim/rail_world.gd")
 	world_script.verify_route_index = true; world_script.route_index_mismatches = 0
@@ -40,6 +54,13 @@ func test_a_route_cleared_behind_the_worlds_back_is_noticed():
 	return world_script.route_index_mismatches == 0
 
 func test_a_route_swapped_for_another_is_noticed():
+	var world_script = load("res://sim/rail_world.gd")
+	world_script.trust_signal_writes = false
+	var result = _swapped()
+	world_script.trust_signal_writes = true
+	return result
+
+func _swapped():
 	var w := _world()
 	var world_script = load("res://sim/rail_world.gd")
 	for sig in w.signals.values():

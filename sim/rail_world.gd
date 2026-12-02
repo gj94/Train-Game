@@ -76,6 +76,18 @@ static var verify_route_index := false
 static var route_index_mismatches := 0
 static var route_index_rebuilds := 0
 static var route_index_kept := 0
+## Job D (fast-forward): every route change made through the world sets
+## `_claims_dirty`, and every signal change it makes is copied to the native
+## mirror. So with nothing dirty the step takes its fingerprints from the index
+## and the mirror instead of reading all 1,521 signals (about 9 ms per simulated
+## second at x16). Code that changes signals without the world's methods calls
+## `native_invalidate()`, as a restored state does, or turns this off.
+static var trust_signal_writes := true
+## Test aid: on every trusted step, read the signals anyway and count the steps
+## where the fingerprints differ from those the step trusted.
+static var verify_signal_trust := false
+static var signal_trust_mismatches := 0
+static var signal_trust_steps := 0
 var _edge_claims := {}
 var _point_claims := {}
 var _direction_claims := {}
@@ -715,28 +727,51 @@ func release_emergency(train_id: String) -> Dictionary:
 func step(dt: float) -> void:
 	# Bound movement even at accelerated time / long frames. Each train sees
 	# the preceding train's updated occupancy before it is allowed to move.
+	var prelude := Time.get_ticks_usec() if profile_enabled else 0
 	_active_trains = active_trains()
 	_cached_occupancy = occupancy()
+	if profile_enabled:prelude = _profile_phase("step_trains", prelude)
 	# Was any route changed since the index was built, by the world or behind
 	# its back (a test, a restored save)? Only then list and index them again.
 	var route_stamp := 0; var routed := 0; var native_stamp := 0
-	for sig in signals.values():
-		if sig.route.is_empty():continue
-		routed += 1
-		route_stamp += _route_stamp(sig)
-		if native_core:native_stamp += (5308455 if sig.cleared else 0) + (39083849 if sig.owner != "" else 0) + (7481 if sig.cancel_pending else 0)
+	var trusted: bool = trust_signal_writes and native_core and _core != null and not verify_native and not _native_resync and not _claims_dirty and _route_order_plain
+	if trusted:signal_trust_steps += 1
+	if trusted and not verify_signal_trust:
+		route_stamp = _claims_stamp; routed = _route_signals.size(); native_stamp = _core.signal_stamp() - _claims_stamp
+	elif native_core and _core != null and not verify_native:
+		# The same sums in the native library: the loop below over every signal,
+		# 20 times a simulated second, was the step's largest cost (Job D).
+		var sums: PackedInt64Array = _core.script_route_stamp(signals)
+		route_stamp = sums[0]; routed = sums[1]; native_stamp = sums[2]
+		if trusted and (route_stamp != _claims_stamp or routed != _route_signals.size() or route_stamp + native_stamp != _core.signal_stamp()):
+			signal_trust_mismatches += 1
+			if signal_trust_mismatches <= 10:push_error("Signals changed without the world's methods at %.2f s (trusted step)" % time)
+	else:
+		for sig in signals.values():
+			if sig.route.is_empty():continue
+			routed += 1
+			route_stamp += _route_stamp(sig)
+			if native_core:native_stamp += (5308455 if sig.cleared else 0) + (39083849 if sig.owner != "" else 0) + (7481 if sig.cancel_pending else 0)
+		if verify_native and native_core and _core != null:
+			var sums: PackedInt64Array = _core.script_route_stamp(signals)
+			if sums[0] != route_stamp or sums[1] != routed or sums[2] != native_stamp:_native_mismatch("route stamp")
 	var relisted:=false
 	if _claims_dirty or not _route_order_plain or route_stamp != _claims_stamp or routed != _route_signals.size():
 		relisted=true
-		_route_signals.clear()
 		_claims_dirty=true
-		for sig in signals.values():
-			if not sig.route.is_empty(): _route_signals[sig.id] = sig
+		if native_core and _core != null and not verify_native:
+			_core.list_routed(signals, _route_signals)
+		else:
+			_route_signals.clear()
+			for sig in signals.values():
+				if not sig.route.is_empty(): _route_signals[sig.id] = sig
 		_route_order_plain=true
 	else:
 		route_index_kept += 1
 	_cache_occupancy = true
+	if profile_enabled:prelude = _profile_phase("step_prelude", prelude)
 	if native_core:_native_begin(route_stamp+native_stamp,relisted)
+	if profile_enabled:prelude = _profile_phase("native_begin", prelude)
 	var remaining := maxf(dt, 0.0)
 	while remaining > 0.000001:
 		var slice := minf(remaining, 0.05)
@@ -807,6 +842,7 @@ func step(dt: float) -> void:
 		_step_route_directions={}
 		if verify_native and _native_live:_native_verify_state("slice end")
 		remaining -= slice
+	if profile_enabled:prelude = Time.get_ticks_usec()
 	# Outside a step the script's own claim dictionaries are complete again.
 	if _script_index_stale:
 		_core.export_index(_edge_claims,_point_claims,_direction_claims,_section_claims,_section_directions)
@@ -815,6 +851,7 @@ func step(dt: float) -> void:
 	_cache_occupancy = false
 	_cached_occupancy.clear()
 	_active_trains.clear()
+	if profile_enabled:_profile_phase("step_end", prelude)
 
 
 func _profile_phase(phase: String, start: int) -> int:
@@ -839,6 +876,7 @@ func _update_automatic_blocks() -> void:
 	if time < _next_auto_update:
 		return
 	_next_auto_update = time + .5
+	var began := Time.get_ticks_usec() if profile_enabled else 0
 	var directions:=single_line_directions()
 	_auto_direction_snapshot=directions
 	_updating_automatic=true
@@ -867,6 +905,7 @@ func _update_automatic_blocks() -> void:
 		set_route(sid, options[0].destination)
 	_updating_automatic=false
 	_auto_direction_snapshot={}
+	if profile_enabled:_profile_phase("s.automatic_blocks", began)
 
 func single_line_directions() -> Dictionary:
 	if single_line_sections.is_empty():return {}
@@ -1170,7 +1209,9 @@ func _step_train(t: Train, dt: float) -> void:
 	var hit_speed := t.speed
 	var res := t.advance(graph, d)
 	for nxt in res.entered:
-		for sig in signals.values():
+		# Only signals with a route can own one: within a step every such signal is
+		# listed in _route_signals (step() relists, set_route adds, releases shrink).
+		for sig in (_route_signals.values() if _cache_occupancy else signals.values()):
 			if sig.owner == t.id:
 				for r in sig.route:
 					if r.edge == nxt.edge:
