@@ -1,3 +1,14 @@
+## 3 December 2026, morning - main PC: perf/r93-combined merged (R96)
+- **Merged** `perf/r93-combined` (other PC, marked READY): exact optimisations to the step,
+  dispatcher order, crossing search, service entry and passengers; the other PC measured the
+  x16 step about 9% cheaper. Only five `sim/` files and a test came in (Job D, the feathers and
+  run-through were already here); `docs/progress.md` conflicted (both entries kept).
+- **Day re-made here with snapshots:** SAME DAY as the run-through candidate, normal and
+  delayed (8,238 calls, 0 differing); restore check 351/256; installed, `verify-timetable-variants`
+  passes. Normal run 54 min, delayed 48 min, both side by side.
+- **Not merged:** the other PC's `dispatch/stale-overtaker` trial (kept local there).
+- **Playtest:** fast-forward at x16 against R95; the R95 list; an R95 save.
+
 ## 3 December 2026, night - main PC: run-through merged, 1024 services, yellow boards, level crossings (R95)
 - **Merged** `dispatch/run-through-starters` (other PC, rule `run_through`): through trains ask
   for the starter early on double line. The day was re-made here with snapshots (the other PC
