@@ -26,6 +26,8 @@ var geo
 var ohe_layout
 var speed_boards
 var lineside
+## Loaded level crossings: id -> {pivots, point, track} (game/level_crossing_view.gd).
+var level_crossings := {}
 var work_sites # game/work_sites.gd: gangs at the temporary speed restrictions
 var materials := {}
 var assets
@@ -456,6 +458,7 @@ func _remove(id: String) -> void:
 		signal_lamps.erase(id.trim_prefix("signal:"))
 		signal_feathers.erase(id.trim_prefix("signal:"))
 	for label in chunk.get("labels",[]): labels.erase(label)
+	level_crossings.erase(id)
 	chunk.node.queue_free()
 	loaded.erase(id)
 	_warm.erase(id)
@@ -645,6 +648,7 @@ func _stream_step() -> void:
 				result.prefetched=not result.node.visible
 				if result.prefetched:prefetch_completed+=1
 				root.add_child(result.node); loaded[job.id]=result
+				if result.has("crossing"):level_crossings[job.id]=result.crossing
 			else:
 				if job.kind=="station" and not _station_prepared(job):
 					if _asset_worker.job.is_empty():_asset_worker.submit(job)
@@ -695,6 +699,7 @@ func update() -> void:
 		for sid in signal_feathers:
 			if _warm.has("signal:"+sid):continue
 			FeatherView.refresh(signal_feathers[sid],world,sid)
+		preload("res://game/level_crossing_view.gd").refresh(level_crossings,world)
 		_refresh_loading()
 	if _joints_on and camera_absolute.distance_squared_to(_joint_focus)>150*150: _make_joint_markers()
 	last_stream_ms=(Time.get_ticks_usec()-began)*.001
