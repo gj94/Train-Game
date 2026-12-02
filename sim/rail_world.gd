@@ -54,6 +54,7 @@ var _automatic_eligible := {}
 var _automatic_sections_cache := {}
 ## Train id -> [release time, at origin, status text] for trains dwelling.
 var _dwell_status := {}
+var _feather_cache := {} # route_feathers.gd: display only, same lifetime as the route options cache
 var profile_enabled := false
 ## AI driver decisions (look-ahead and controller) run every this many 0.05 s
 ## slices for a moving train well clear of its nearest stop point; movement and
@@ -148,7 +149,7 @@ static func requested_simulation_workers() -> int:
 
 ## A signal `offset` metres before the exit end of `edge`, facing trains moving in `dir`.
 func add_signal(id: String, edge: String, dir: int, offset: float = 10.0) -> void:
-	_route_options_cache.clear()
+	_route_options_cache.clear();_feather_cache.clear()
 	var s := graph.exit_s(edge, dir) - dir * offset
 	signals[id] = {id = id, edge = edge, dir = dir, s = s, cleared = false, route = [],
 		destination = "", owner = "", cancel_pending = false}
@@ -578,7 +579,7 @@ func route_options(sig_id: String) -> Array:
 		# One integer, not a formatted string: this runs on every call (Job D).
 		var topology: int = (graph.edges.size() * 1000003 + graph.switches.size()) * 1000003 + signals.size()
 		if topology != _route_topology_size:
-			_route_options_cache.clear()
+			_route_options_cache.clear();_feather_cache.clear()
 			_route_topology_size=topology
 		if _route_options_cache.has(sig_id): return _route_options_cache[sig_id]
 	var sig: Dictionary = signals[sig_id]

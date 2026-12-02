@@ -1,3 +1,40 @@
+## 2 December 2026, night - junction route indicators (feathers), sim side (other PC)
+On `feathers/route-indicators`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93),
+independent of Job D. Display only: no point, route or aspect changes, so the operating day is
+untouched. The user chose feathers alone (no double yellow, no yellow-for-turnout rule).
+**Status: sim side READY; the drawing in `game/` is for the main PC (spec below).**
+- **Rule (Indian Railways practice):** a row of five white lamps above the signal head, lit only
+  while the signal is off and its route takes a facing point to reverse; dark on the straight
+  road and on trailing moves. The feather names the *first* facing reversed point on the route,
+  on the side the train turns to. Several diverging points to the same side under one signal:
+  nearest = position 1 (45 deg), next = 2, then 3 (game convention). Routes that share their
+  first divergence share a feather (telling platform 2 from 3 is a theatre indicator's job; not
+  done).
+- **`sim/route_feathers.gd`:** `lit(w, sig)` = the feather to draw now ({} or {side "left"/"right",
+  position 1-3, switch, distance}); `arms(w, sig)` = the arms to build once ([{side, position}],
+  empty for a signal with no diverging route); `for_route(w, sig, destination)`. Reverse
+  (the turnout's diverging road, by the layout's labels) decides *whether*; the geometry decides
+  *which side*. Cached per signal beside the route-options cache (`_feather_cache` in
+  `rail_world.gd`, the only change there).
+- **Kerala map** (`tools/audit_route_feathers.gd`): 468 signals have a feather; 1,688 diverging
+  routes: left 1 x899, right 1 x752, right 2 x33, left 2 x4. 34 points have a reverse road
+  1-3 deg straighter than the normal within 40 m (crossovers, ladders, platform roads drawn with
+  both roads curving); the labels are right there, so they stay the authority.
+  Two facing points no signal reads over: `CLT_XLD1` and `NCJ_XRU1`, both on depot access
+  leads (trains leave the depot through them unsignalled). Real railways put a shunt signal
+  there; left as is, noted.
+- **For the main PC (`game/`):** in `world_view.gd`, for each signal with `Feathers.arms()`
+  non-empty, build each arm once above the head: five small white lamps in a row from the head's
+  centre line outwards, at 45 deg (position 1), 90 deg (2, horizontal) or 135 deg (3) towards
+  the driver's left or right, seen from the approaching train. Each frame light the arm matching
+  `Feathers.lit(world, sid)` and darken the others. The old hard-coded platform-number
+  indicators (`CPM-H`, `MRT-HE`, `MRT-HW`, `KDP-H`) are from the corridor map and never appear
+  on Kerala. Nice to have: show the feather on the line-ahead card too.
+- **Day re-make on merge:** behaviour is unchanged, but `verify-timetable-variants` seals every
+  `sim/` file's digest, so the installed day needs the usual re-make and install when merged.
+- Tests: `tests/test_route_feathers.gd` (straight dark; left 1/2 by distance; mirrored world
+  gives right; trailing dark; lit only while off; Kerala well formed and read-only).
+
 ## 2 December 2026, evening - Job D (other PC): the railway step at fast-forward 30% cheaper, same day
 On `job-d/fast-forward-16`, cut from `route/lines-and-kottayam` at 567c6fe7 (R93); only `sim/`,
 `tools/native` (source), tools and tests changed, nothing under `game/`. Native core only.
