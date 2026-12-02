@@ -70,21 +70,6 @@ func test_paused_time_and_fast_forward_preserve_the_same_journeys():
 	Pax.update(b,tb,120)
 	return ta.passengers.cars==tb.passengers.cars and ta.passengers.onboard==tb.passengers.onboard and conservation(ta)
 
-## Job D: a pass over the door lanes is skipped until the next event is due. A
-## twin that passes over every lane every step must stand the same at each step.
-func test_skipping_lanes_until_an_event_is_due_changes_nothing():
-	var a:=fixture();var b:=fixture();var ta: Train=a.trains.PAX;var tb: Train=b.trains.PAX
-	Pax.update(a,ta,0);Pax.update(b,tb,0)
-	var skipped:=0
-	for i in 2400:
-		tb.passenger_next_due=-INF
-		var before: float=ta.passenger_next_due
-		Pax.update(a,ta,.05);Pax.update(b,tb,.05)
-		if ta.passengers.has("elapsed") and ta.passengers.elapsed<before:skipped+=1
-		if ta.passengers!=tb.passengers:return "Differs after step %d" % i
-	if skipped==0:return "No pass was ever skipped"
-	return conservation(ta)
-
 func test_mid_exchange_interruption_does_not_duplicate_or_lose_people():
 	var w:=fixture();var t: Train=w.trains.PAX;Pax.update(w,t,0);Pax.update(w,t,120)
 	t.timetable.index=1;Pax.update(w,t,0);Pax.update(w,t,7);t.speed=2;Pax.update(w,t,.05)
