@@ -1,3 +1,10 @@
+## R96 — R95 with the other PC's cheaper step (local, 3 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R96-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R96-Windows` (540 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `29480e8b`, no uncommitted changes. Tests 1286 passed with the native core; `overtakes_v2` re-made here with snapshots (SAME DAY as the run-through candidate: 8,238 calls, 0 differing, normal and delayed; restore check 351/256) and verified. Built at the user's standing word ("When the other agent ships its work, combine everything, build and commit push").
+
+- `perf/r93-combined` merged (other PC): exact optimisations, the x16 step about 9% cheaper on the other PC's measurements; the day is R95's call for call.
+- Release notes: `docs/r96-release-notes.md` (packaged in `guides/`). R95 is kept beside it.
+
 ## R95 — Run-through starters, fewer yellow boards, coach route boards, level crossings, 1024 services (local, 3 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R95-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R95-Windows` (539 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `6ef9ff21`, no uncommitted changes. Tests 1286 passed with the native core; `overtakes_v2` re-made here with snapshots (SAME DAY as the other PC's run-through candidate: 8,238 calls, 0 differing, normal and delayed; restore check 351/256) and verified. Built at the user's word ("When the other agent ships its work, combine everything, build and commit push").
