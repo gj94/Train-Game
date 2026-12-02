@@ -1,3 +1,11 @@
+## R93 — R92 with quitting fixed (local, 2 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R93-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R93-Windows` (537 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `a0fdf229`, no uncommitted changes. Tests 1248 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). R91 and R92 saves load.
+
+- R92 hung on 3 of 4 exits after a benchmark (a scenery builder waiting for the renderer while the main thread waited for the builder); closing a builder now keeps the renderer answering until it has finished. A test package with the fix: 4 of 4 exits clean.
+- R92's full benchmark (all cases as fast as R91 or faster; cab running p99 57.8 -> 43.4 ms) stands for R93: the only change is at shutdown.
+- Release notes: `docs/r93-release-notes.md` (packaged in `guides/`). R92 is kept beside it.
+
 ## R92 — The 1 FPS at Thiruvananthapuram Central fixed; sound only near the listener (local, 2 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R92-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R92-Windows` (536 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `ae0b20be`, no uncommitted changes. Tests 1248 passed with the native core; `overtakes_v2` verified (256 services, 351 time states, 3 distinct K1 overtakers). Operating day and layout are R91's: **R91 saves load**. Built at the user's word ("ship all our fixes as a build and then push as well. Then a benchmark").
