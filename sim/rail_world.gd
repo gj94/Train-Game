@@ -131,8 +131,9 @@ static var native_mismatches := 0
 ## library while the mirror is live (RailTrack.drive_tail / step_train; Kerala
 ## Round the Clock fast-forward, 4 Dec 2026): the same arithmetic in the same
 ## order on the script's own Train and dictionaries, so the day is the same call
-## for call. Not with verify_native or prepared parallel look-ahead.
-static var native_driver := OS.get_environment("TRAIN_GAME_NATIVE_DRIVER") == "1"
+## for call. Not with verify_native or prepared parallel look-ahead. On unless
+## TRAIN_GAME_NATIVE_DRIVER=0 (the script driver, for A/B proofs).
+static var native_driver := OS.get_environment("TRAIN_GAME_NATIVE_DRIVER") != "0"
 static var native_moves := 0 # trains moved by the native step (test aid)
 ## RouteDistances' cache for the native driver, version-checked once a step.
 var _native_distances := {}
