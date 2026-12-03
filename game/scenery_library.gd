@@ -106,6 +106,9 @@ static func tune_foliage(atlas_meshes: Dictionary) -> void:
 		if kind.contains("KL_LS_Coconut"):tint=FROND_TINT
 		elif kind.contains("KL_LS_Jackfruit"):tint=LEAF_TINT
 		elif kind.contains("KL_LS_Banana"):tint=Color(.80,.84,.72)
+		# The older baked broadleaf atlases are much darker than their meshes
+		# and the Kerala species: lift them to the jackfruit's green.
+		elif kind in ["rain_tree","mango_tree","tree_small_02"]:tint=Color(1.3,1.45,1.05)
 		else:continue
 		_tuned_impostors[kind]=true
 		var mesh: Mesh=atlas_meshes[kind]
