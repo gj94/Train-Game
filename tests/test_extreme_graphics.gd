@@ -792,17 +792,18 @@ func test_bounded_float32_detail_retains_millimetres_and_rebase_phase():
 	var old_after := (local_p+millimetre+origin)*frequency
 	return movement>0.03 and movement<0.034 and old_before==old_after
 
-func station_shadow_values(light: OmniLight3D) -> Dictionary:
+func station_shadow_values(light: Light3D) -> Dictionary:
 	return {
 		shadow_enabled=light.shadow_enabled,light_size=light.light_size,
 		shadow_blur=light.shadow_blur,distance_fade_shadow=light.distance_fade_shadow
 	}
 
-func station_lighting_values(light: OmniLight3D) -> Dictionary:
+func station_lighting_values(light: Light3D) -> Dictionary:
 	return {
 		position=light.position,visible=light.visible,light_color=light.light_color,
-		light_energy=light.light_energy,omni_range=light.omni_range,
-		omni_attenuation=light.omni_attenuation,distance_fade_enabled=light.distance_fade_enabled,
+		light_energy=light.light_energy,range=light.get("omni_range") if light is OmniLight3D else light.get("spot_range"),
+		attenuation=light.get("omni_attenuation") if light is OmniLight3D else light.get("spot_attenuation"),
+		distance_fade_enabled=light.distance_fade_enabled,
 		distance_fade_begin=light.distance_fade_begin,distance_fade_length=light.distance_fade_length
 	}
 
@@ -907,7 +908,7 @@ func test_station_shadow_properties_follow_physical_sites_across_rank_three_four
 			ok=ok and light.shadow_enabled and is_equal_approx(light.light_size,.12)
 			ok=ok and is_equal_approx(light.shadow_blur,1.5) and light.distance_fade_shadow==20
 			ok=ok and light.distance_fade_enabled and light.distance_fade_begin==pool.LIGHT_RADIUS-60
-			ok=ok and light.distance_fade_length==55 and light.omni_range==(17.0 if light.visible else 15.0)
+			ok=ok and light.distance_fade_length==55 and light.spot_range==(20.0 if light.visible else 15.0)
 			if not light.visible:continue
 			var properties:=station_shadow_values(light)
 			properties.merge(station_lighting_values(light))

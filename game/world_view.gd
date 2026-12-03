@@ -224,15 +224,16 @@ func _build_environment() -> void:
 	env.fog_depth_begin = preload("res://game/railway_render_budget.gd").FOG_BEGIN
 	env.fog_depth_end = preload("res://game/railway_render_budget.gd").FOG_END
 	env.fog_depth_curve = 1.25
-	env.fog_light_color = Color(0.78, 0.84, 0.85)
+	env.fog_light_color = Color(0.62, 0.72, 0.84)
 	# Depth fog uses maximum opacity, unlike exponential fog's density.
 	env.fog_density = 1.0
 	env.fog_sky_affect = 0.15
-	env.fog_aerial_perspective = 0.6
+	env.fog_aerial_perspective = 0.4
 	env.fog_sun_scatter = 0.25
 	env.adjustment_enabled = true
-	env.adjustment_saturation = 1.04
-	env.adjustment_contrast = 1.06
+	# day_night.gd grades these by time of day (crisper, fuller colour at noon).
+	env.adjustment_saturation = 1.08
+	env.adjustment_contrast = 1.1
 	var we := WorldEnvironment.new()
 	we.environment = env
 	root.add_child(we)

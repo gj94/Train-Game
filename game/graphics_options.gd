@@ -161,7 +161,7 @@ func _apply_tree(node: Node) -> void:
 	elif node is DirectionalLight3D:
 		node.shadow_enabled=values.shadows>0 and not node.get_meta("no_night_shadow",false)
 		node.directional_shadow_max_distance=values.shadow_distance
-	elif node is OmniLight3D and node.has_meta("station_shadow_rank"):
+	elif (node is OmniLight3D or node is SpotLight3D) and node.has_meta("station_shadow_rank"):
 		EpicVisuals.apply_station_shadow(node,values.station_shadows and values.shadows>0)
 	elif node is GeometryInstance3D:
 		apply_geometry(node)

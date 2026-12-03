@@ -13,7 +13,7 @@ const POST_SPACING := 22.0
 const POST_HEIGHT := 6.1 # lamp head above platform surface
 const ARM := .95
 var groups: Array=[]
-var lights: Array[OmniLight3D]=[]
+var lights: Array[SpotLight3D]=[]
 var housings: MultiMeshInstance3D
 var lenses: MultiMeshInstance3D
 var posts: MultiMeshInstance3D
@@ -98,13 +98,20 @@ func _init(w: RailWorld,parent: Node3D) -> void:
 	glows=_instances("StationLampGlows",quad,glow_material,MAX_GLOWS)
 	glows.custom_aabb=AABB(Vector3(-1e5,-1e4,-1e5),Vector3(2e5,2e4,2e5))
 	for i in MAX_LIGHTS:
-		var light:=OmniLight3D.new();light.name="StationLight%d" % i
+		# Downward spots, as the LED fittings are: an omni light hugging the
+		# roof blew out the shed undersides while the platform floor stayed dim
+		# (survey, 3 December 2026). The roof now only takes the bounce.
+		var light:=SpotLight3D.new();light.name="StationLight%d" % i
+		light.rotation=Vector3(-PI*.5,0,0)
 		# Presentation-only rank in the existing nearest-first light pool.
 		# Graphics options may add distance-faded shadows; selection, energy and
 		# station availability remain owned by the unchanged update below.
 		light.set_meta("station_shadow_rank",i)
 		# Pools of light under each fitting, not one even wash along the platform.
-		light.light_color=Color(1.0,.94,.84);light.omni_range=15;light.omni_attenuation=1.7
+		light.light_color=Color(1.0,.94,.84);light.spot_range=15;light.spot_attenuation=1.0
+		# A near-hemisphere downward: the floor between fittings is lit too, but
+		# nothing above the lamp (the roof sheet) takes direct light.
+		light.spot_angle=84;light.spot_angle_attenuation=.9;light.light_specular=.35
 		light.shadow_enabled=false;light.visible=false
 		light.distance_fade_enabled=true;light.distance_fade_begin=LIGHT_RADIUS-60;light.distance_fade_length=55
 		parent.add_child(light);lights.append(light)
@@ -208,15 +215,16 @@ func update(observer: Vector3,origin: Vector3,night: float,available: Callable=C
 			visible_fixtures+=1
 			_glow(pose.origin-Vector3.UP*.05)
 		if active_lights<MAX_LIGHTS and night>.001 and candidates[i].distance<LIGHT_RADIUS*LIGHT_RADIUS:
-			var light: OmniLight3D=lights[active_lights]
+			var light: SpotLight3D=lights[active_lights]
 			light.position=pose.origin-Vector3.UP*(.35 if post else .18)
-			# Posts throw a wider pool from their greater height.
-			# Platforms are evenly bright under LED fittings; a gentler falloff
-			# lights the floor and platform edge, not just the roof above.
+			# A pool on the platform floor under each fitting (about 4.8 m below a
+			# canopy lamp), reaching the platform edge and the track beside it.
+			# Posts throw a wider pool from their greater height; wall floodlights
+			# wash the frontage below them.
 			var facade: bool=site.get("kind","")=="facade"
-			light.omni_range=24.0 if post else (20.0 if facade else 17.0)
-			light.omni_attenuation=1.25
-			light.light_energy=(9.0 if post else (8.0 if facade else 6.0))*night;light.visible=true
+			light.spot_range=26.0 if post else (22.0 if facade else 20.0)
+			light.spot_angle=88.0 if facade else 84.0
+			light.light_energy=(8.0 if post else (7.0 if facade else 6.0))*_lamp_level(night);light.visible=true
 			active_lights+=1
 	for site in far:
 		if visible_glows>=MAX_GLOWS:break
@@ -228,8 +236,13 @@ func update(observer: Vector3,origin: Vector3,night: float,available: Callable=C
 	posts.multimesh.visible_instance_count=visible_posts;post_lenses.multimesh.visible_instance_count=visible_posts
 	glows.multimesh.visible_instance_count=visible_glows if night>.02 else 0
 	glows.visible=night>.02
-	lens_material.emission_energy_multiplier=7.0*night
+	lens_material.emission_energy_multiplier=7.0*_lamp_level(night)
 	glow_material.set_shader_parameter("energy",2.4*night)
+
+## Lamps come on fully by mid-twilight, as station lighting is switched, rather
+## than at half strength through dawn and dusk (survey ALLP 06:15 / 18:30).
+static func _lamp_level(night: float) -> float:
+	return smoothstep(0.0,.5,night)
 
 func _glow(at: Vector3) -> void:
 	if visible_glows>=MAX_GLOWS:return

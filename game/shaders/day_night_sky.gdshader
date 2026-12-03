@@ -14,6 +14,8 @@ uniform float brightness = 1.0;
 uniform float cloud_cover = 0.45;
 uniform float overcast = 0.0; // weather: grey cloud deck, sun hidden
 uniform vec3 ground_colour = vec3(.075,.068,.052);
+uniform vec3 moon_direction = vec3(0.0,-1.0,0.0); // toward the moon (day_night.gd)
+uniform float moon_light = 1.0; // lit fraction of the disc, 0 new .. 1 full
 
 float hash31(vec3 p) {
 	p=fract(p*vec3(.1031,.11369,.13787));
@@ -41,7 +43,8 @@ float fbm(vec2 p) {
 
 // Piecewise palette by solar elevation (degrees).
 void palette(float e, out vec3 zenith, out vec3 horizon, out vec3 toward) {
-	vec3 z_day=vec3(.21,.40,.82), h_day=vec3(.78,.86,.94), t_day=vec3(.95,.97,.98);
+	// Deep tropical blue overhead; a humid but not white horizon.
+	vec3 z_day=vec3(.13,.31,.80), h_day=vec3(.64,.77,.92), t_day=vec3(.92,.95,.98);
 	vec3 z_gold=vec3(.17,.30,.60), h_gold=vec3(.62,.66,.74), t_gold=vec3(1.45,.95,.55);
 	vec3 z_set=vec3(.07,.11,.27), h_set=vec3(.30,.25,.33), t_set=vec3(1.35,.48,.17);
 	vec3 z_civ=vec3(.018,.032,.085), h_civ=vec3(.06,.055,.10), t_civ=vec3(.36,.13,.07);
@@ -108,10 +111,23 @@ void sky() {
 		vec3 cell = floor(dir * 650.0);
 		float stars = step(.9988, hash31(cell)) * pow(max(0.0, 1.0 - length(fract(dir * 650.0) - .5) * 2.0), 3.0);
 		colour += vec3(.40,.46,.60) * stars * night * smoothstep(.04, .3, dir.y);
-		float moon_dot = dot(dir, -sun);
-		float moon = smoothstep(cos(.0060), cos(.0050), moon_dot);
-		colour += vec3(.9,.95,1.05) * moon * night * (.65 + .35 * hash31(floor(dir * 3000.0)));
-		colour += vec3(.02,.03,.05) * pow(max(moon_dot, 0.0), 60.0) * night;
+		// Moon with its phase: a sphere lit from the sun's direction, so the
+		// terminator falls where it should for any elongation.
+		vec3 m = normalize(moon_direction);
+		float moon_dot = dot(dir, m);
+		float radius = .0058;
+		vec3 off = dir - m * moon_dot;
+		vec3 tx = normalize(cross(m, abs(m.y) < .99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+		vec3 ty = cross(tx, m);
+		vec2 uv = vec2(dot(off, tx), dot(off, ty)) / radius;
+		float rr = dot(uv, uv);
+		float disc_m = (1.0 - smoothstep(.82, 1.0, sqrt(rr))) * step(0.0, moon_dot);
+		vec3 normal = tx * uv.x + ty * uv.y - m * sqrt(max(1.0 - rr, 0.0));
+		float lit = smoothstep(-.06, .10, dot(normal, sun));
+		float earthshine = .025;
+		float above = smoothstep(-.01, .02, m.y);
+		colour += vec3(.9,.95,1.05) * disc_m * (lit + earthshine) * night * above * (.65 + .35 * hash31(floor(dir * 3000.0)));
+		colour += vec3(.02,.03,.05) * pow(max(moon_dot, 0.0), 60.0) * night * moon_light * above;
 	}
 	COLOR = max(colour, vec3(0.0));
 }

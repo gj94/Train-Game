@@ -4,8 +4,11 @@ extends RefCounted
 ## Window spill uses projected decals (no per-window lights), registered here
 ## so day_night can fade them with darkness in one pass.
 const BEAM_ENERGY:=[0.0,14.0,42.0]  # OFF, DIM, BRIGHT (R62: was 4 / 11, too weak to see the track)
-## Near flood: a wide, low beam lighting the ballast and rails just ahead.
-const FLOOD_ENERGY:=[0.0,2.5,7.0]
+## Near flood: the bright pool on the track 20-100 m ahead. The ground takes
+## the light at a grazing angle (4.25 m flood: N.L is .085 at 50 m), so this
+## lamp falls off gently with distance; at 2.5 / 7 with a steep falloff it
+## lit only a thin stripe of sleepers (survey, 3 December 2026).
+const FLOOD_ENERGY:=[0.0,5.0,14.0]
 static var spills: Array[Decal]=[]
 static var beams: Array[SpotLight3D]=[]
 static var _night:=0.0
@@ -19,17 +22,20 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	if facing_back:lamp.rotation.y=PI
 	# A long, narrow main beam that picks out the rails far ahead, as on
 	# Indian electric locomotives; a softer edge so the pool is not a disc.
-	lamp.spot_range=320
+	# The range window ended the beam at 280-320 m; it now carries to ~400 m
+	# and fades softly, with a slightly gentler than 1/d falloff.
+	lamp.spot_range=620
 	lamp.spot_angle=17
 	lamp.spot_angle_attenuation=1.6
-	lamp.spot_attenuation=1.0
+	lamp.spot_attenuation=.9
 	lamp.light_color=Color("fff4e0")
 	lamp.set_meta("beam_mode",2)
 	lamp.light_energy=beam_energy(2)
 	# Only a trace of the beam in the haze: at .45 the air just ahead of the
 	# lamp glowed as a white bloom in the middle of the driver's view (R63).
 	lamp.light_volumetric_fog_energy=.04
-	lamp.light_specular=.3
+	# Low specular: OHE mast steel 150-400 m ahead glowed like neon tubes.
+	lamp.light_specular=.12
 	# Real shadows of masts, signals and platforms in the beam, faded with
 	# distance so only nearby trains pay for a shadow map.
 	lamp.shadow_enabled=_night>.3
@@ -50,15 +56,21 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	lamp.add_child(lens)
 	var flood:=SpotLight3D.new()
 	flood.name="HeadlightFlood"
+	# Mounted at the cab roof line, 1.5 m over the lamp (still under the contact
+	# wire): a steeper angle onto the ground lights the track ahead more and
+	# lineside masts and bushes less.
+	flood.position=Vector3(0,1.5,0)
 	flood.rotation.x=-.07                 # dipped onto the track ahead
-	flood.spot_range=85
-	flood.spot_angle=38
-	flood.spot_angle_attenuation=1.4
-	flood.spot_attenuation=1.3
+	flood.spot_range=170
+	# Wide with a long soft edge: spills onto the cess either side without
+	# drawing a hard disc on the grass.
+	flood.spot_angle=55
+	flood.spot_angle_attenuation=1.2
+	flood.spot_attenuation=.45
 	flood.light_color=Color("fff4e0")
 	flood.light_energy=flood_energy(2)
 	flood.light_volumetric_fog_energy=0.0
-	flood.light_specular=.2
+	flood.light_specular=.1
 	flood.shadow_enabled=false
 	flood.distance_fade_enabled=true;flood.distance_fade_begin=250;flood.distance_fade_length=100
 	lamp.add_child(flood)

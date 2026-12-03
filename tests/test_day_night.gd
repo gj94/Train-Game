@@ -110,3 +110,21 @@ func test_direct_shadow_light_moves_between_cached_sky_updates():
 	for i in 20:cycle.update(16*3600+4.0)
 	ok=ok and cycle.light_updates==light_updates
 	s.root.free();return ok
+
+func test_moon_has_phases_and_moonlight_follows_them():
+	const Phase:=preload("res://game/day_night.gd")
+	var lit:=[]
+	for day in 30:lit.append(Phase.moon_illumination(day*86400.0+22*3600))
+	if lit.max()<.97 or lit.min()>.03:return "No full and new moon within a month"
+	var full_clock:=5*86400.0+23*3600 # moon age about 15 days
+	var full_sun: Vector3=Cycle.sample(full_clock).sun
+	if Phase.moon_direction(full_clock).dot(-full_sun)<.99:return "Full moon not opposite the sun"
+	if Phase.moon_direction(22*3600).dot(-Cycle.sample(22*3600).sun)>.9:return "First evening moon is still full"
+	var s:=scene();var cycle=s.view.day_night
+	cycle.update(full_clock,true)
+	var full_light: float=cycle.moon.light_energy
+	cycle.update(20*86400.0+23*3600,true) # a thin moon, or none up
+	var thin_light: float=cycle.moon.light_energy
+	s.root.free()
+	if full_light<.08 or full_light>.12:return "Full moonlight %.3f outside .08-.12" % full_light
+	return true if thin_light<full_light*.5 else "Moonlight ignores the phase"

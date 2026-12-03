@@ -18,7 +18,7 @@ const SKY_STATE := "extreme_sky_original"
 const STATION_SHADOW_STATE := "extreme_station_shadow_original"
 static var surface_detail_enabled := false
 
-static func apply_station_shadow(light: OmniLight3D, enabled: bool) -> void:
+static func apply_station_shadow(light: Light3D, enabled: bool) -> void:
 	if not light.has_meta("station_shadow_rank"):
 		return
 	if not light.has_meta(STATION_SHADOW_STATE):
