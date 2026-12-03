@@ -10,6 +10,7 @@
 #include <limits>
 #include <queue>
 
+
 // The script's results must be reproduced bit for bit: no fused multiply-add,
 // no reordering.
 #pragma fp_contract(off)
@@ -110,7 +111,7 @@ void RailTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("step_train", "train", "index", "dt", "moving", "protection", "geographic", "occupancy"), &RailTrack::step_train);
 	ClassDB::bind_method(D_METHOD("edge_id", "edge"), &RailTrack::edge_id);
 	ClassDB::bind_method(D_METHOD("point_id", "point"), &RailTrack::point_id);
-	ClassDB::bind_method(D_METHOD("run_trains", "trains", "from", "dt", "reuse_slices", "decide_within", "signal_range", "distances", "protection", "geographic", "occupancy", "stats"), &RailTrack::run_trains);
+	ClassDB::bind_method(D_METHOD("run_trains", "trains", "from", "dt", "reuse_slices", "decide_within", "signal_range", "distances", "protection", "geographic", "occupancy", "stats", "now", "dwell_status"), &RailTrack::run_trains);
 }
 
 // --- static hand-over --------------------------------------------------------
@@ -2140,6 +2141,22 @@ PackedFloat64Array RailTrack::step_train(Object *p_train, int p_index, double p_
 
 namespace {
 
+// Train.cancel_departure_horns (DepartureCues.cancel), writing only what changes.
+void cancel_horns(Object *p_train) {
+	const Driver &k = driver();
+	const double pending = p_train->get(k.horn_pending_at);
+	if (pending >= 0) {
+		p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
+		p_train->set(k.horn_emitted_at, -1.0);
+	}
+	if (pending != -1.0) {
+		p_train->set(k.horn_pending_at, -1.0);
+	}
+	if ((double)p_train->get(k.horn_ready_at) != -1.0) {
+		p_train->set(k.horn_ready_at, -1.0);
+	}
+}
+
 // `+= 1` on a lookahead_stats entry, as GDScript adds.
 void count_decision(Dictionary &p_stats, const StringName &p_key) {
 	Variant result;
@@ -2150,26 +2167,27 @@ void count_decision(Dictionary &p_stats, const StringName &p_key) {
 
 } // namespace
 
-void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, PackedFloat64Array &r_out) {
+void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, PackedFloat64Array &r_out) {
 	const Driver &k = driver();
 	r_out.clear();
-	// RailWorld.step's turn, step by step, for a train running between calls;
-	// anything else is the script's (stage -1, nothing changed).
+	// RailWorld.step's turn, step by step, for an automatic train running
+	// between its calls or dwelling before its release; anything else is the
+	// script's (stage -1, nothing changed).
 	if (p_train == nullptr || !(bool)p_train->get(k.automatic) || (bool)p_train->get(k.emergency) || (bool)p_train->get(k.service_complete)) {
 		r_out.push_back(-1.0);
 		return;
 	}
 	const Variant timetable_value = p_train->get(k.timetable);
 	Object *timetable = timetable_value.get_type() == Variant::OBJECT ? (Object *)timetable_value : nullptr;
-	if (timetable == nullptr || p_train->get(k.completed_timetable).get_type() != Variant::NIL || (bool)timetable->get(k.at_stop) || (bool)timetable->get(k.missed_stop)) {
+	if (timetable == nullptr || p_train->get(k.completed_timetable).get_type() != Variant::NIL) {
 		r_out.push_back(-1.0);
 		return;
 	}
-	// Passengers.update returns at once for a moving train with its doors shut;
-	// Depot.update with no depot working and the service not complete.
+	// Depot.update changes nothing with no depot working and the service not
+	// complete; Passengers.update nothing with the doors shut, in the cases below.
 	const Dictionary depot = p_train->get(k.depot);
 	const Dictionary passengers = p_train->get(k.passengers);
-	if (!depot.is_empty() || passengers.is_empty() || !((double)p_train->get(k.speed) > .001)) {
+	if (!depot.is_empty() || passengers.is_empty()) {
 		r_out.push_back(-1.0);
 		return;
 	}
@@ -2189,31 +2207,80 @@ void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse
 		r_out.push_back(-1.0);
 		return;
 	}
-	// Timetable.stop_ahead while running: the call itself.
 	const Dictionary stop = stops[call];
-	// _drive_automatic: not at a stop, so DepartureCues.cancel (Train.cancel_departure_horns).
-	const double pending = p_train->get(k.horn_pending_at);
-	if (pending >= 0) {
-		p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
-		p_train->set(k.horn_emitted_at, -1.0);
-	}
-	if (pending != -1.0) {
-		p_train->set(k.horn_pending_at, -1.0);
-	}
-	if ((double)p_train->get(k.horn_ready_at) != -1.0) {
-		p_train->set(k.horn_ready_at, -1.0);
-	}
-	const int drive = drive_tail(p_train, p_dt, p_reuse_slices, p_decide_within, stop, (int)call, 0, p_signal_range, p_distances);
-	if (drive == 0) {
-		r_out.push_back(-1.0);
-		return;
-	}
-	if (drive == 1) {
-		count_decision(p_stats, k.reused);
-	} else if (drive != 8) {
-		count_decision(p_stats, k.computed);
-		if (drive == 6) {
-			count_decision(p_stats, k.cached);
+	const bool at_stop = timetable->get(k.at_stop);
+	int drive = 0;
+	if (at_stop) {
+		// Dwelling before the release: _drive_automatic's first hold.
+		if (call == stops.size() - 1) {
+			r_out.push_back(-1.0); // Timetable.complete
+			return;
+		}
+		const double speed = p_train->get(k.speed);
+		const double departure = timetable->get(k.departure);
+		// Passengers.update returns at once while moving, on a call whose
+		// exchange is done, or at the origin more than a minute before departure.
+		const Variant visit = passengers.get(k.visit, Variant());
+		const bool visited = (visit.get_type() == Variant::INT || visit.get_type() == Variant::FLOAT) && (double)visit == (double)call;
+		if (!(speed > .001 || visited || (call == 0 && p_now < departure - 60.0))) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		// Timetable.release_time.
+		const double passenger_release = timetable->get(k.passenger_release);
+		double release;
+		if (call == 0) {
+			release = maxf(departure, passenger_release);
+		} else {
+			const Variant minutes = stop.get(k.minutes_from_origin, Variant());
+			const Variant dwell = stop.get(k.dwell_minutes, Variant());
+			const Array arrivals = timetable->get(k.actual_arrivals);
+			const bool numbers = (minutes.get_type() == Variant::INT || minutes.get_type() == Variant::FLOAT) && (dwell.get_type() == Variant::INT || dwell.get_type() == Variant::FLOAT);
+			if (!numbers || call >= arrivals.size() || arrivals[call].get_type() != Variant::FLOAT) {
+				r_out.push_back(-1.0);
+				return;
+			}
+			const double planned_departure = (departure + (double)minutes * 60.0) + (double)dwell * 60.0;
+			release = maxf(passenger_release, maxf(planned_departure, (double)arrivals[call] + (double)dwell * 60.0));
+		}
+		if (!(p_now + 0.000001 < release)) {
+			r_out.push_back(-1.0); // released: the starter, holds and horns are the script's
+			return;
+		}
+		// The status the script keeps for this release time (_dwell_status).
+		const Variant memo_value = p_dwell_status.get(p_train->get(k.id), Variant());
+		if (memo_value.get_type() != Variant::ARRAY) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		const Array memo = memo_value;
+		if (memo.size() < 3 || memo[0].get_type() != Variant::FLOAT || (double)memo[0] != release || memo[1].get_type() != Variant::BOOL || (bool)memo[1] != (call == 0)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		cancel_horns(p_train);
+		p_train->set(k.status, memo[2]);
+		p_train->set(k.controller, -1.0);
+	} else {
+		if ((bool)timetable->get(k.missed_stop)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		// Timetable.stop_ahead while running is the call itself; not at a stop,
+		// so DepartureCues.cancel first.
+		cancel_horns(p_train);
+		drive = drive_tail(p_train, p_dt, p_reuse_slices, p_decide_within, stop, (int)call, 0, p_signal_range, p_distances);
+		if (drive == 0) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		if (drive == 1) {
+			count_decision(p_stats, k.reused);
+		} else if (drive != 8) {
+			count_decision(p_stats, k.computed);
+			if (drive == 6) {
+				count_decision(p_stats, k.cached);
+			}
 		}
 	}
 	// The move: the door hold does not apply (doors shut).
@@ -2226,19 +2293,23 @@ void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse
 		return;
 	}
 	const bool moved = (double)p_train->get(k.odometer) > previous + 0.000001;
-	// Timetable.observe acts only on its call's block in the call's direction.
-	bool observe = true;
-	const Array path = p_train->get(k.path);
-	if (!path.is_empty() && path[0].get_type() == Variant::DICTIONARY) {
-		const Dictionary head_segment = path[0];
-		const Variant head_edge = head_segment.get(k.edge, Variant());
-		const Variant block = stop.get(k.block, Variant());
-		const Variant head_dir = head_segment.get(k.dir, Variant());
-		const Variant stop_dir = stop.get(k.direction, Variant());
-		const bool numbers = (head_dir.get_type() == Variant::INT || head_dir.get_type() == Variant::FLOAT) && (stop_dir.get_type() == Variant::INT || stop_dir.get_type() == Variant::FLOAT);
-		const bool texts = (head_edge.get_type() == Variant::STRING || head_edge.get_type() == Variant::STRING_NAME) && (block.get_type() == Variant::STRING || block.get_type() == Variant::STRING_NAME);
-		if (numbers && texts) {
-			observe = String(head_edge) == String(block) && (double)head_dir == (double)stop_dir;
+	// Timetable.observe acts at a stop only on leaving it; running, only on its
+	// call's block in the call's direction.
+	bool observe = moved;
+	if (!at_stop) {
+		observe = true;
+		const Array path = p_train->get(k.path);
+		if (!path.is_empty() && path[0].get_type() == Variant::DICTIONARY) {
+			const Dictionary head_segment = path[0];
+			const Variant head_edge = head_segment.get(k.edge, Variant());
+			const Variant block = stop.get(k.block, Variant());
+			const Variant head_dir = head_segment.get(k.dir, Variant());
+			const Variant stop_dir = stop.get(k.direction, Variant());
+			const bool numbers = (head_dir.get_type() == Variant::INT || head_dir.get_type() == Variant::FLOAT) && (stop_dir.get_type() == Variant::INT || stop_dir.get_type() == Variant::FLOAT);
+			const bool texts = (head_edge.get_type() == Variant::STRING || head_edge.get_type() == Variant::STRING_NAME) && (block.get_type() == Variant::STRING || block.get_type() == Variant::STRING_NAME);
+			if (numbers && texts) {
+				observe = String(head_edge) == String(block) && (double)head_dir == (double)stop_dir;
+			}
 		}
 	}
 	// step_train's events: flags, or edges entered (routes seen, points run through).
@@ -2252,15 +2323,15 @@ void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse
 	r_out.append_array(step);
 }
 
-PackedFloat64Array RailTrack::run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats) {
+PackedFloat64Array RailTrack::run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats, double p_now, Dictionary p_dwell_status) {
 	PackedFloat64Array one;
 	PackedFloat64Array out;
 	const int64_t count = p_trains.size();
 	int64_t quiet = 0;
 	for (int64_t i = p_from < 0 ? 0 : p_from; i < count; i++) {
 		const Variant train = p_trains[i];
-		run_train(train.get_type() == Variant::OBJECT ? (Object *)train : nullptr, (int)i, p_dt, p_reuse_slices, p_decide_within, p_signal_range, p_distances, p_protection, p_geographic, p_occupancy, p_stats, one);
-		// Done here: driven and moved, nothing for the script.
+		run_train(train.get_type() == Variant::OBJECT ? (Object *)train : nullptr, (int)i, p_dt, p_reuse_slices, p_decide_within, p_signal_range, p_distances, p_protection, p_geographic, p_occupancy, p_stats, p_now, p_dwell_status, one);
+		// Done here: nothing for the script.
 		if (one[0] == 2.0 && one[2] == 0.0 && one[4] == 0.0) {
 			quiet++;
 			continue;

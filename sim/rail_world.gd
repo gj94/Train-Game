@@ -863,13 +863,14 @@ func step(dt: float) -> void:
 		# (RailTrack.run_trains). The script's turn below is the same, step by step.
 		var fused: bool=native_driver and _native_live and not verify_native and prepared.is_empty()
 		var signal_range:=25000.0 if _native_geographic else 5000.0
+		var now:=clock_seconds()
 		var count:=_active_trains.size()
 		var train_index:=0
 		while train_index<count:
 			var stage:=-1
 			var run: PackedFloat64Array
 			if fused:
-				run=_core.run_trains(_active_trains,train_index,slice,lookahead_reuse_slices,DECIDE_EVERY_SLICE_WITHIN,signal_range,_native_distances,protection,_native_geographic,_cached_occupancy,lookahead_stats)
+				run=_core.run_trains(_active_trains,train_index,slice,lookahead_reuse_slices,DECIDE_EVERY_SLICE_WITHIN,signal_range,_native_distances,protection,_native_geographic,_cached_occupancy,lookahead_stats,now,_dwell_status)
 				native_moves+=int(run[1])
 				if profile_enabled: stamp = _profile_phase("fused_trains", stamp)
 				train_index=int(run[0])
@@ -877,7 +878,7 @@ func step(dt: float) -> void:
 				stage=int(run[2])
 			var t: Train=_active_trains[train_index]
 			if stage==2:
-				# Driven and moved natively: the step's events, then the timetable.
+				# Driven (or held at its stop) and moved natively: the step's events, then the timetable.
 				native_moves+=1
 				if run[6]>0.0:_native_step_events(t,run,7)
 				if run[4]>0.0:_timetable_turn(t,run[5]>0.0)
