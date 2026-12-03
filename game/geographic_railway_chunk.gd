@@ -131,9 +131,9 @@ func build_station(index: int) -> Dictionary:
 		preload("res://game/station_precinct_view.gd").halt_boundary(batch,geo,station,origin)
 		batch.finish(root,materials,"Railway")
 		return {node=root,origin=origin}
-	preload("res://game/station_furniture.gd").footbridge_roof(batch,world,station,origin)
 	_add_authored_annexes(station,p,f,right,right_extent)
 	preload("res://game/station_platform_civil.gd").bridge(batch,world,station,origin)
+	preload("res://game/station_furniture.gd").footbridge_roof(batch,world,station,origin)
 
 	var context:=Context.new(); context.root=root
 	var props:=Library.new(context); props.meshes=assets.meshes; props.finishes=assets.finishes;props.impostors=assets.impostors
