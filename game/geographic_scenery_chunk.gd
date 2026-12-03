@@ -69,7 +69,7 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 				origin=base+Vector3(x*512,0,z*512)
 				var patch:=Node3D.new();patch.name="TerrainPatch_%d_%d" % [tile.x,tile.y]
 				patch.position=origin-base
-				mask=_tile_mask(tile)
+				mask=_tile_mask(tile);_relief=PackedFloat32Array()
 				_terrain(512,4,true);batch.finish(patch,materials,"Terrain")
 				_far_canopy(tile,patch)
 				root.add_child(patch);patches[tile]=patch
@@ -179,6 +179,8 @@ func _shade_garden_floor(tints: PackedColorArray,weights: Array) -> PackedColorA
 			var rail: float=geo.nearest_rail(origin.x+vx*8.0,origin.z+vz*8.0).distance
 			var w:=garden*smoothstep(22.0,55.0,rail)
 			if w<=0.0:continue
+			# Unmapped open flats (the local floor) read as paddy, not garden.
+			if mask[clampi(vz,0,63)*64+clampi(vx,0,63)]==0:w*=1.0-.8*open_flat(_relief_at(vx*8.0,vz*8.0))
 			var t:=tints[vz*65+vx]
 			var shaded:=Color(GARDEN_FLOOR.r,GARDEN_FLOOR.g,GARDEN_FLOOR.b,lerpf(t.a,GARDEN_FLOOR.a,.6))
 			tints[vz*65+vx]=t.lerp(shaded,w*.85)
@@ -190,7 +192,8 @@ func _far_tint(p: Vector2) -> Color:
 	var kind:=_class_at(p.x,p.y)
 	var tint:=land_tint(kind)
 	if GARDEN_WEIGHT.has(kind) and geo.nearest_rail(origin.x+p.x,origin.z+p.y).distance>55:
-		tint=tint.lerp(GARDEN_FLOOR,.85*GARDEN_WEIGHT[kind])
+		var open:=open_flat(_relief_at(p.x,p.y)) if kind==0 else 0.0
+		tint=tint.lerp(GARDEN_FLOOR,.85*GARDEN_WEIGHT[kind]*(1.0-.8*open))
 	return tint
 
 func _class_at(x: float,z: float) -> int:
@@ -675,9 +678,10 @@ func _outer_canopy(attempts: int,inner: float=IMPOSTOR_RAIL) -> void:
 		# trees go between them (a little sparser than in the open gardens).
 		if kind in [6,7] and i%3==0:continue
 		var absolute:=Vector2(p.x+origin.x,p.z+origin.z)
-		# Cultivated land stays open; palms stand on its bunds only.
-		if kind==2 and (Kerala.parcel_edge(absolute)>3.0 or i%4!=0):continue
+		# Paddy tracts stay open: palms only in lines on the main bunds.
+		if kind==2 and not _main_bund(absolute,i):continue
 		if canopy_openness(absolute)>rng.randf():continue
+		if kind==0 and open_flat(_relief_at(p.x,p.z))>rng.randf():continue
 		var rail: Dictionary=geo.nearest_rail(absolute.x,absolute.y)
 		if rail.distance<inner:continue
 		if StationSites.contains(geo.station_sites,absolute.x,absolute.y,12):continue
@@ -729,8 +733,10 @@ func _far_canopy(tile: Vector2i,patch: Node3D) -> void:
 		if kind in [4,5,8]:continue
 		# No footprints here: town cells get a thinner canopy (see _outer_canopy).
 		if kind in [6,7] and i%3!=0:continue
+		# Keep the crowns' feet out of lakes and backwaters (8 m cover cells).
+		if _class_at(p.x+8,p.z)==4 or _class_at(p.x-8,p.z)==4 or _class_at(p.x,p.z+8)==4 or _class_at(p.x,p.z-8)==4:continue
 		var absolute:=Vector2(p.x+origin.x,p.z+origin.z)
-		if kind==2 and (Kerala.parcel_edge(absolute)>3.0 or i%4!=0):continue
+		if kind==2 and not _main_bund(absolute,i):continue
 		var openness:=canopy_openness(absolute)
 		p.y=_far_height(corners,p.x,p.z)
 		if mask.size()!=4096:
@@ -738,6 +744,7 @@ func _far_canopy(tile: Vector2i,patch: Node3D) -> void:
 			if p.y<1.2:continue
 			openness+=.15
 		if openness>rng.randf():continue
+		if kind==0 and open_flat(_relief_at(p.x,p.z))>rng.randf():continue
 		if StationSites.contains(geo.station_sites,absolute.x,absolute.y,20):continue
 		if geo.nearest_rail(absolute.x,absolute.y).distance<IMPOSTOR_RAIL:continue
 		var pick:=canopy_tree(rng,kind==3,kind==2)
@@ -769,6 +776,33 @@ func _tile_mask(key: Vector2i) -> PackedByteArray:
 	var end:=text.find("\"",start+1)
 	if start<0 or end<0:return PackedByteArray()
 	return Marshalls.base64_to_raw(text.substr(start+1,end-start-1))
+
+## Open flats: SRTM is a surface model, so groves and gardens stand a few metres
+## above the paddy tracts and backwater flats around them. Relief of the raw
+## ground over the lowest land within about 100 m, on a 32 m grid over this
+## tile; unmapped land (class 0) that is the local floor stays open.
+var _relief:=PackedFloat32Array()
+func _relief_at(x: float,z: float) -> float:
+	const N:=23 # 17 samples over the tile plus 3 each side
+	if _relief.is_empty():
+		var raw:=PackedFloat32Array();raw.resize(N*N)
+		for j in N:
+			for i in N:raw[j*N+i]=geo.height_at(origin.x+(i-3)*32.0,origin.z+(j-3)*32.0)
+		_relief.resize(17*17)
+		for j in 17:
+			for i in 17:
+				var floor_h:=INF
+				for dj in 7:
+					for di in 7:floor_h=minf(floor_h,raw[(j+dj)*N+i+di])
+				_relief[j*17+i]=raw[(j+3)*N+i+3]-floor_h
+	return _relief[clampi(roundi(z/32.0),0,16)*17+clampi(roundi(x/32.0),0,16)]
+static func open_flat(relief: float) -> float:
+	return 1.0-smoothstep(.6,2.5,relief)
+
+static func _main_bund(p: Vector2,i: int) -> bool:
+	if i%2!=0:return false
+	var plot: Dictionary=Kerala.parcel(p)
+	return plot.main and plot.edge<2.0
 
 ## 0 where gardens are thick, towards 1 where land opens into compounds and
 ## scrub. Absolute route metres, so tiles and far patches agree.

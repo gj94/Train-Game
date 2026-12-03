@@ -79,7 +79,7 @@ func _flush_far() -> void:
 ## Kerala foliage is a deep, glossy green: the baked coconut fronds and
 ## jackfruit leaves read pale and sky-blue ("feather dusters"). Darken the
 ## shared leaf materials of the meshes and the matching impostor atlases once.
-const FROND_TINT := Color(.58,.68,.44)
+const FROND_TINT := Color(.52,.63,.38)
 const LEAF_TINT := Color(.74,.80,.66)
 static var _tuned_meshes:={}
 static var _tuned_impostors:={}
@@ -94,7 +94,7 @@ static func tune_mesh(kind: String,mesh: Mesh) -> void:
 			if not mat is StandardMaterial3D:continue
 			var name: String=mat.resource_name
 			if name.ends_with("Coconut_Frond"):
-				mat.albedo_color=FROND_TINT;mat.roughness=.66;mat.metallic_specular=.26
+				mat.albedo_color=FROND_TINT;mat.roughness=.72;mat.metallic_specular=.2
 			elif name.ends_with("Elliptic_Leaf"):
 				mat.albedo_color=LEAF_TINT;mat.roughness=.6;mat.metallic_specular=.3
 	_tune_lock.unlock()
