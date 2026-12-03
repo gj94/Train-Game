@@ -3,7 +3,6 @@ extends SceneTree
 const KINDS:=["tiled_house","tiled_cottage","kerala_bungalow","townhouse","shop_house","apartments_3","apartments_4","warehouse","balcony_villa"]
 const TILE:=256
 const OUT:="res://assets/models/scenery/impostors/"
-var current_kind:=""
 func _initialize() -> void:call_deferred("bake")
 
 func material(source: Material,normal: bool,palette: int) -> Material:
@@ -23,8 +22,6 @@ func material(source: Material,normal: bool,palette: int) -> Material:
 	var shader:=Shader.new();shader.code=code;result.shader=shader
 	for parameter in source.shader.get_shader_uniform_list():
 		result.set_shader_parameter(parameter.name,source.get_shader_parameter(parameter.name))
-	# The game draws dwellings with the Kerala house palette (building_impostors.gd).
-	result.set_shader_parameter("house_palette",not current_kind in preload("res://game/building_impostors.gd").PLAIN)
 	return result
 
 func bake() -> void:
@@ -45,7 +42,6 @@ func bake() -> void:
 	camera.near=.05;camera.far=150;stage.add_child(camera)
 	var catalog:={}
 	for kind in KINDS:
-		current_kind=kind
 		var model:=Node3D.new();stage.add_child(model)
 		var parts: Array=library.asset(kind)
 		var bounds:=AABB();var first:=true;var nodes:=[]

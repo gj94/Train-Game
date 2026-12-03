@@ -24,12 +24,16 @@
 #include <godot_cpp/variant/string.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <mutex>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 namespace godot {
+
+class TrainView; // rail_track.cpp: one train's properties during its turn
 
 class RailTrack : public RefCounted {
 	GDCLASS(RailTrack, RefCounted);
@@ -66,6 +70,8 @@ class RailTrack : public RefCounted {
 	std::vector<int32_t> on_offsets, on_signals; // signals on (edge, dir), in script order
 	HashMap<String, int32_t> edge_index, signal_index, point_index;
 	PackedStringArray edge_ids, signal_ids, point_ids;
+	std::vector<Variant> edge_keys; // edge_ids[i] as a Variant, for dictionary keys and values
+	std::vector<Variant> signal_keys; // signal_ids[i] as a Variant, for dictionary keys
 
 	// --- dynamic ---
 	std::vector<uint8_t> signal_cleared, signal_owned, signal_cancel;
@@ -117,6 +123,7 @@ class RailTrack : public RefCounted {
 	double walk_obstruction(int32_t p_edge, int32_t p_dir, double p_head_s, double p_horizon, int32_t p_train) const;
 	void convert_path(const Array &p_path, std::vector<int32_t> &r_edges, std::vector<int8_t> &r_dirs) const;
 	bool near_point(int32_t p_train, int32_t p_point) const;
+	bool release_quiet(int32_t p_signal, const Dictionary &p_signals, const Dictionary &p_occupancy) const;
 
 protected:
 	static void _bind_methods();
@@ -133,6 +140,9 @@ public:
 	void set_signal(const String &p_id, bool p_cleared, bool p_owned, bool p_cancel, const Array &p_route);
 	// Listed signals RailWorld._release_routes has anything to do for, in order.
 	PackedInt32Array release_candidates() const;
+	// Those of them its loop would change, from the script's own signals and
+	// occupancy (see release_quiet), in the same order.
+	PackedInt32Array release_changes(const Dictionary &p_signals, const Dictionary &p_occupancy) const;
 	void set_signal_flags(const String &p_id, bool p_cleared, bool p_owned);
 	void set_signal_link(const String &p_id, const String &p_owner, const String &p_destination);
 	// dispatch_planner.approach_signals: the chain of signals ahead of a train
@@ -145,6 +155,18 @@ public:
 	// RailWorld.step's relisting: `p_target` is cleared and given every signal
 	// with a route, id -> the signal's own dictionary, in the order of `p_signals`.
 	void list_routed(const Dictionary &p_signals, Dictionary p_target) const;
+	// script_route_stamp and then list_routed, in one pass over the signals (for
+	// a step that lists the routes again whatever the fingerprint).
+	PackedInt64Array stamp_and_list(const Dictionary &p_signals, Dictionary p_target) const;
+	// RailWorld.step's first pass (also active_trains() then occupancy() outside a
+	// step): the trains whose lifecycle is "active", in the order of `p_trains`,
+	// and in `p_occupancy` (empty) each edge of their paths -> the train's id.
+	Array list_active(const Dictionary &p_trains, Dictionary p_occupancy) const;
+	// list_active, and sync_trains of its list in the same pass.
+	Array list_active_sync(const Dictionary &p_trains, Dictionary p_occupancy);
+	// ServiceLifecycle.update's walk, read only: the scheduled trains, and the
+	// active ones the walk might change (see rail_track.cpp), each in order.
+	bool lifecycle_scan(const Dictionary &p_trains, Array p_scheduled, Array p_attention) const;
 	void rebuild_claims();
 	void set_sections(const PackedStringArray &p_names, const PackedInt32Array &p_edge_sections, const PackedInt32Array &p_automatic);
 	void list_routes(const PackedStringArray &p_signals);
@@ -239,9 +261,11 @@ public:
 	// (Timetable.release_time against `p_now`, the clock, with the status the
 	// script keeps in `p_dwell_status`), its doors shut or in a passenger
 	// exchange in which no door event begins or ends; at a call after its
-	// release, doors shut, with no dispatcher hold (`p_holds`) and a signal on
-	// its head's road, waiting for its starter or sounding the departure horns
-	// (the slice they finish in is the script's). After the service
+	// release, doors shut, and a signal on its head's road: held by the
+	// dispatcher (`p_holds`; its status is `p_hold_status`, the script's
+	// PriorityDispatch.hold_reason, asked at the same point of the turn), or
+	// waiting for its starter or sounding the departure horns (the slice they
+	// finish in is the script's). After the service
 	// (`p_depots`: the world has depots): unloading at its terminus before the
 	// release of its depot working, at a call of that working before its
 	// release or waiting for its starter, running empty to its stabling road, or
@@ -257,16 +281,34 @@ public:
 	// act (running on its call's block, or leaving its stop), [5] 1 when the
 	// train moved, [6] 1 when step_train has events for the script, [7...]
 	// step_train's result.
-	PackedFloat64Array run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats, double p_now, Dictionary p_dwell_status, bool p_depots, Dictionary p_holds);
+	PackedFloat64Array run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats, double p_now, Dictionary p_dwell_status, bool p_depots, Dictionary p_holds, Callable p_hold_status);
 
 private:
 	// One train of run_trains; writes the stage and what follows it.
-	void run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, bool p_depots, const Dictionary &p_holds, PackedFloat64Array &r_out);
+	void run_train(TrainView &p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, bool p_depots, const Dictionary &p_holds, const Callable &p_hold_status, std::vector<double> &r_out);
 	// run_train's wait at a call after its release (see run_trains).
-	bool released_wait(Object *p_train, double p_now, double p_signal_range, const Dictionary &p_holds, bool p_horns);
+	bool released_wait(TrainView &p_train, double p_now, double p_signal_range, const Dictionary &p_holds, const Callable &p_hold_status, bool p_horns);
+	// drive_tail and step_train (its result into `r_out`) on a train's view.
+	int drive_view(TrainView &p_train, double p_dt, int p_reuse_slices, double p_decide_within, const Dictionary &p_stop, int p_call, int p_timetable, double p_signal_range, Dictionary p_distances);
+	void step_view(TrainView &p_train, int p_index, double p_dt, bool p_moving, bool p_protection, bool p_geographic, Dictionary p_occupancy, std::vector<double> &r_out);
+	int32_t mirror_index(TrainView &p_train) const;
+	void view_head(TrainView &p_train) const;
+	std::vector<double> step_scratch; // run_train's step_view result
 	// RouteDistances.distance for drive_tail, in the script's own cache.
 	double stop_distance(Dictionary &p_cache, int32_t p_edge, int32_t p_dir, double p_from_s, const Dictionary &p_stop, int32_t p_block, int32_t p_stop_dir, double p_stop_s, Variant &r_target, bool &r_known) const;
 	mutable std::vector<uint8_t> edge_platform; // 0 unknown, 1 no, 2 a platform road
+	// RouteDistances' cache key of a stop ("%s|%d|%.6f" of its block, direction
+	// and marker), by block index, direction and the marker's bits.
+	struct StopKey {
+		int32_t block = -1;
+		int64_t dir = 0;
+		uint64_t s_bits = 0;
+		bool operator==(const StopKey &p_other) const { return block == p_other.block && dir == p_other.dir && s_bits == p_other.s_bits; }
+	};
+	struct StopKeyHash {
+		size_t operator()(const StopKey &p_key) const { return std::hash<uint64_t>()(p_key.s_bits ^ ((uint64_t)(uint32_t)p_key.block << 32) ^ (uint64_t)p_key.dir * 0x9E3779B97F4A7C15ull); }
+	};
+	mutable std::unordered_map<StopKey, Variant, StopKeyHash> stop_keys;
 	PackedFloat64Array arrival_rows, arrival_places, arrival_adds, arrival_frame;
 	PackedInt32Array arrival_offsets;
 	double frame_seen(double p_x, double p_from) const;
