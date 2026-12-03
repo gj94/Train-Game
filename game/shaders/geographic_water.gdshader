@@ -95,7 +95,7 @@ void fragment(){
 	NORMAL_MAP=vec3(.5,.5,1.0);
 	NORMAL_MAP_DEPTH=0.0;
 	// A mirror for the sky above the treeline; the bank itself is matte in the reflection.
-	ROUGHNESS=mix(mix(.09,.14,patch),.75,mats);
+	ROUGHNESS=mix(mix(.25,.30,patch),.75,mats);
 	METALLIC=0.0;
 	SPECULAR=mix(mix(.36,.0,bank),.1,mats);
 	if(extreme_detail>0.0) {
