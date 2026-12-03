@@ -21,7 +21,7 @@ class Listener extends Node3D:
 	var pivot := Vector3.ZERO
 func _initialize() -> void: call_deferred("run")
 func run() -> void:
-	var directory := "res://data/timetables/overtakes_v2/times"
+	var directory := "res://data/timetables/round_the_clock/times"
 	var clock := Clock.parse_time("08:00")
 	var id := "T%06d" % roundi(clock)
 	var restored: Dictionary = Times.load_state({id=id, file=id + ".bin", clock=clock, sha256=FileAccess.get_sha256(directory.path_join(id + ".bin"))}, directory)

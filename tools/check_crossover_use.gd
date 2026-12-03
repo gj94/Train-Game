@@ -9,7 +9,7 @@ func _initialize() -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--from="):from=arg.trim_prefix("--from=")
 		elif arg.begins_with("--hours="):hours=float(arg.trim_prefix("--hours="))
-	var file:=FileAccess.open_compressed("res://data/timetables/overtakes_v2/times/%s.bin"%from,FileAccess.READ,FileAccess.COMPRESSION_ZSTD)
+	var file:=FileAccess.open_compressed("res://data/timetables/round_the_clock/times/%s.bin"%from,FileAccess.READ,FileAccess.COMPRESSION_ZSTD)
 	var restored:=Snapshot.restore(file.get_var());file.close()
 	if not restored.ok:printerr(restored.reason);quit(1);return
 	var w: RailWorld=restored.world

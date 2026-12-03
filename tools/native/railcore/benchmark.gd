@@ -9,7 +9,7 @@ func run() -> void:
 	if status != GDExtensionManager.LOAD_STATUS_OK and status != GDExtensionManager.LOAD_STATUS_ALREADY_LOADED:
 		print("NATIVE load failed: ", status); quit(); return
 	var core = ClassDB.instantiate("RailCore")
-	var directory := "res://data/timetables/overtakes_v2/times"
+	var directory := "res://data/timetables/round_the_clock/times"
 	var clock := Clock.parse_time("13:00")
 	var id := "T%06d" % roundi(clock)
 	var restored: Dictionary = Times.load_state({id=id, file=id + ".bin", clock=clock, sha256=FileAccess.get_sha256(directory.path_join(id + ".bin"))}, directory)

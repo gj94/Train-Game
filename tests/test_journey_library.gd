@@ -26,12 +26,12 @@ func test_favourites_keep_operating_days_separate_and_combine_filters():
 
 func test_preferences_preserve_per_day_selection_and_legacy_values():
 	DirAccess.make_dir_recursive_absolute("res://.local/r45")
-	var library:=Library.new();library.toggle("intensive","B042");library.selections={standard="K3",intensive="B042"};library.timetable="overtakes_v2";library.stock="vb16";library.through_only=true
+	var library:=Library.new();library.toggle("intensive","B042");library.selections={standard="K3",intensive="B042"};library.timetable="round_the_clock";library.stock="vb16";library.through_only=true
 	var config:=ConfigFile.new();config.set_value("browser","search","Night");library.write(config)
 	if config.save(PATH)!=OK:return "Could not create isolated fixture preferences"
 	var restored:=Library.new();restored.restore(PATH)
 	var verify:=ConfigFile.new();verify.load(PATH);DirAccess.remove_absolute(PATH)
-	return restored.timetable=="overtakes_v2" and restored.stock=="vb16" and restored.through_only and restored.favourite("intensive","B042") and not restored.selections.has("standard") and verify.get_value("browser","search")=="Night"
+	return restored.timetable=="round_the_clock" and restored.stock=="vb16" and restored.through_only and restored.favourite("intensive","B042") and not restored.selections.has("standard") and verify.get_value("browser","search")=="Night"
 
 func test_invalid_preferences_do_not_activate_unknown_filters():
 	DirAccess.make_dir_recursive_absolute("res://.local/r45")
@@ -39,7 +39,7 @@ func test_invalid_preferences_do_not_activate_unknown_filters():
 	config.set_value("library","favourites",[2,"standard:K1","standard:K1",{}]);config.set_value("library","selections",{standard=4,intensive="B002"})
 	if config.save(PATH)!=OK:return "Could not create isolated fixture preferences"
 	var library:=Library.new();library.restore(PATH);DirAccess.remove_absolute(PATH)
-	return library.stock.is_empty() and library.timetable=="overtakes_v2" and library.favourites==["standard:K1"] and not library.selections.has("standard") and not library.selections.has("intensive") and library.selections.get("overtakes_v2","")=="K1"
+	return library.stock.is_empty() and library.timetable=="round_the_clock" and library.favourites==["standard:K1"] and not library.selections.has("standard") and not library.selections.has("intensive") and library.selections.get("round_the_clock","")=="K1"
 
 func test_preferences_keep_all_registered_operating_days_separate():
 	DirAccess.make_dir_recursive_absolute("res://.local/r45")
@@ -47,11 +47,11 @@ func test_preferences_keep_all_registered_operating_days_separate():
 	for i in days.size():
 		library.selections[days[i].id]="SERVICE"+str(i)
 		library.toggle(days[i].id,"SHARED")
-	library.timetable="overtakes_v2"
+	library.timetable="round_the_clock"
 	var config:=ConfigFile.new();library.write(config)
 	if config.save(PATH)!=OK:return "Could not save isolated preferences"
 	var restored:=Library.new();restored.restore(PATH);DirAccess.remove_absolute(PATH)
-	if restored.timetable!="overtakes_v2":return "Shipped operating day was reset"
+	if restored.timetable!="round_the_clock":return "Shipped operating day was reset"
 	for i in days.size():
 		if restored.selections.get(days[i].id,"")!="SERVICE"+str(i) or not restored.favourite(days[i].id,"SHARED"):return "Operating-day selection lost: "+days[i].id
 	return true

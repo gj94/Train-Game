@@ -1,10 +1,10 @@
 extends SceneTree
 ## Lists recorded time states in which K1 is moving and another train on a
 ## nearby track, behind it and faster, will overtake it within ~3 minutes.
-##   <godot> --headless --path . --script res://tools/find_overtakes.gd -- [--timetable=overtakes_v2]
+##   <godot> --headless --path . --script res://tools/find_overtakes.gd -- [--timetable=round_the_clock]
 const Snapshot:=preload("res://sim/world_snapshot.gd")
 func _initialize() -> void:
-	var tt:="overtakes_v2"
+	var tt:="round_the_clock"
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--timetable="):tt=arg.trim_prefix("--timetable=")
 	var folder:="res://data/timetables/%s/times/"%tt

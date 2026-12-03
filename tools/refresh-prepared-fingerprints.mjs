@@ -9,7 +9,7 @@
 import {readFile,writeFile,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {PACK} from './install_overtake_day.mjs';
+import {ROUND_THE_CLOCK_PACK as PACK} from './install_overtake_day.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 // A file just written is sometimes refused for a moment on this workspace's drive
 // (open fails with UNKNOWN or EPERM, then succeeds a second later; seen 1 Dec 2026).
@@ -24,7 +24,7 @@ async function put(path,data){
     }
   }
 }
-const folder='data/timetables/overtakes_v2';
+const folder='data/timetables/round_the_clock';
 const arg=name=>process.argv.find(a=>a.startsWith(`--${name}=`))?.slice(name.length+3);
 const allow=(arg('allow')??'').split(',').filter(Boolean);
 const added=(arg('added')??'').split(',').filter(Boolean);

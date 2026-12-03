@@ -56,7 +56,7 @@ try {
     # Standard-day verifiers (service starts, railway times, traffic) retired
     # with that day; the variant check covers the shipped day's starts, times
     # and traffic preview.
-    & node.exe (Join-Path $PSScriptRoot 'verify-timetable-variants.mjs') '--day=overtakes_v2'
+    & node.exe (Join-Path $PSScriptRoot 'verify-timetable-variants.mjs') '--day=round_the_clock'
     if ($LASTEXITCODE -ne 0) { throw 'Coastal Overtakes timetable is missing, stale or not fully validated.' }
     if (-not $SkipTests) {
         # Unit tests in parallel processes (about 1 minute instead of 8).

@@ -2,7 +2,7 @@ import {assertInstalledRelease,RELEASE_POLICY,RELEASE_OBSERVERS} from './lib/net
 import {loadNetworkPopulation,assertSelectedNetworkReport,NETWORK_OBSERVERS} from './lib/network-population.mjs';
 import {assertWaitQuality} from './lib/wait-quality.mjs';
 import {ceilFiveMinute} from './lib/time-grid.mjs';
-import {assertCompleteDay,OBSERVERS as OVERTAKE_OBSERVERS,PACK as OVERTAKE_PACK,MIN_OVERTAKES} from './install_overtake_day.mjs';
+import {assertCompleteDay,OBSERVERS as OVERTAKE_OBSERVERS,PACK as OVERTAKE_PACK,ROUND_THE_CLOCK_PACK,MIN_OVERTAKES} from './install_overtake_day.mjs';
 import {readFile,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ const sha=b=>createHash('sha256').update(b).digest('hex');
 const variants=[
   // Only the latest day ships (Nov 2026, station crossovers): lively overtake-led
   // day, complete and safe, waits recorded not gated. Older days are retired.
-  {id:'overtakes_v2',folder:'data/timetables/overtakes_v2',count:256,mode:'predictive',pack:OVERTAKE_PACK,lively:true},
+  {id:'round_the_clock',folder:'data/timetables/round_the_clock',count:356,mode:'predictive',pack:ROUND_THE_CLOCK_PACK,lively:true},
   // Candidate days (Job C, 1 Dec 2026): installed locally for checking only, never
   // listed in persistence/operating_days.gd. Checked when asked for by --day=.
   {id:'job_c_stage1',folder:'data/timetables/candidates/job_c_stage1',count:256,mode:'predictive',pack:OVERTAKE_PACK,lively:true,candidate:true},

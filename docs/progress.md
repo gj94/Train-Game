@@ -1,3 +1,44 @@
+## 3 December 2026, night - main PC: Round the Clock installed, world graphics pass, bridges merged
+**Installed:** Kerala Round the Clock replaces Coastal Overtakes as the only shipped day (id
+`round_the_clock`, `data/timetables/round_the_clock`; the old folder is retired, in git history;
+`overtakes_v2` in old settings falls back to the new day). Re-made here (native core,
+`--snapshots`): normal and delayed days 356/356, no safety events, 506 overtakes at 48 places,
+longest wait 52 / 60 min (the 45-min wait target is not met by one call each; accepted by the
+user, who asked for the day). Restore check 382 time + 356 departure states. All saves were
+cleared at the user's request (sent to the Recycle Bin).
+- **Save size limit 64 -> 160 MB** (`persistence/save_store.gd`): this day's busiest state is
+  83 MB unpacked; at 64 MB every prepared state failed to load and busy-hour saves would fail.
+  Saves and autosaves are larger now (more trains): watch for autosave stutter.
+- `tools/install_overtake_day.mjs` takes `--pack=`; verify/refresh tools point at the new pack.
+**World survey and fixes.** `tools/look.gd` (new): a quick viewer that builds only the railway
+and the scenery around one place (crossings, stations, boards, track points), about 30 s to
+pictures. Five reviewers surveyed the world (report artifact "Kerala World Survey"); the user
+chose items 2, 3, 4, 7, 8, 9, done by five agents in parallel and committed separately:
+- Track bed to the IR section: dark granite, cribs filled, heaped shoulder, 1.5:1 slope, cess;
+  continuous ballast between tracks and through turnouts (rail top unchanged).
+- Overhead line: spans by curve radius (worst wire offset 5.97 -> 0.54 m), stagger, 215 overlaps
+  with anchor masts and weight stacks, IR cantilevers, grey H-beam masts, porcelain insulators,
+  supports clear of road overbridges.
+- Lighting: clearer tropical daylight, warm bounce, moon phases and darker nights, headlight to
+  ~600 m with a near pool, station lamps as downward spots on the platform floor.
+- Level crossings: roads join the deck, RCC panels with check rails and flangeways, ramps, STOP
+  lines, speed breakers, warning signs, 4.67 m height gauges, flashing lamps and lamp posts, a
+  gate lodge; gates fitted to the real tracks (84 had a boom in the track); W/L boards 205 -> 531;
+  34 phantom crossings under bridges dropped (299 remain).
+- Speed boards retro-reflective (read at 600-800 m at night); main-road restrictions through
+  stations boarded (351 -> 560); the next-limit readout shares the boards' rule, names points /
+  loop / depot limits and counts rises to where the train's own limit rises.
+**Merged** `graphics/real-bridges` (other PC). Fix on merge: `bridge_types.json` moved from
+`data/routes/kerala_coast/` (every file there seals the prepared day) to `data/terrain/`.
+**Open / for the user:** rail joints every 39 m vs welded rail (tied to the approved sound);
+1,346 speed-board masts (was 888) and 46 view-placed T/P boards; a board glows at night even with
+no train near; sleepers a little white in full sun; mast number plates still count chainage/55.
+Survey items not yet done: 1 (Kerala canopy, the biggest), 5-6 (stations), 10 (towns, roads,
+traffic, water), 11 (polish).
+**Playtest:** start K1 on the new day (06:55 Ernakulam local); drive at night: speed boards,
+headlight, crossings with flashing lamps; stop at a station at dusk (lamp pools); look at the
+overhead line on curves (Kollam) and at overlaps; quick-save and load at a busy hour (larger
+saves); bridges at Kadalundi, Feroke, Shoranur, Aroor-Kumbalam.
 ## 3 December 2026, evening - real bridges: every span from 15 m researched (other PC)
 On `graphics/real-bridges`, from d236f904 (R96 + generated files). **Rendering only (`game/`,
 data, one CC0 texture): no sim change, the day needs no re-make.** See `docs/real-bridges.md`.

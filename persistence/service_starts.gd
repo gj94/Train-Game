@@ -1,6 +1,6 @@
 extends RefCounted
 ## Prepared NEW journeys. Never substitutes a baseline for a running game.
-const DIRECTORY := "res://data/timetables/overtakes_v2/starts"
+const DIRECTORY := "res://data/timetables/round_the_clock/starts"
 const VERSION := 1
 const Snapshot := preload("res://sim/world_snapshot.gd")
 

@@ -1,11 +1,11 @@
 extends RefCounted
 ## Separate immutable baselines. Selecting one never edits another timetable or save.
-## Only the latest timetable ships (Nov 2026): Coastal Overtakes on the
+## Only the latest timetable ships (Dec 2026): Kerala Round the Clock on the
 ## Predictive V2 dispatcher. Older days were retired with the station crossovers;
 ## their data and authoring tools remain in git history.
 const DAYS := [
-	{id="overtakes_v2",name="Kerala Overtakes 256",description="A busy day from Kozhikode to Nagercoil and through Kottayam, built around passing: locals, MEMUs and mails are booked into loops while expresses and Vande Bharats go by. Sixty-five trains use the Kottayam line: expresses from Ernakulam through Kottayam to Kayamkulam and on south, four Amrit Bharat expresses between Ernakulam and Kayamkulam, and the line's own MEMUs and DEMUs. Tejas, Humsafar, Garib Rath, Antyodaya and Double Decker rakes run among the expresses, behind seven classes of electric and diesel locomotive. Six Vande Bharat pairs run the whole main line, from beyond Kozhikode to beyond Nagercoil, on a clear road. North of Ernakulam the line to Thrissur, Shoranur and Kozhikode has its own MEMUs and intercities. Long booked waits are part of the timetable; your driving changes the outcome.",
-		starts="res://data/timetables/overtakes_v2/starts",times="res://data/timetables/overtakes_v2/times",count=256,dispatcher="predictive"}]
+	{id="round_the_clock",name="Kerala Round the Clock 356",description="A day that never stops, from beyond Kozhikode to beyond Nagercoil and through Kottayam: 356 services, with long-distance mails, superfasts and via-Kottayam expresses running through the night in both directions, and the first locals out before five in the morning. Locals, MEMUs and mails are booked into loops while expresses and seven Vande Bharat pairs go by on the whole main line. The busiest stretches carry about eighty trains at once; the two single lines, Ernakulam to Ambalappuzha and Thiruvananthapuram to Eraniel, decide much of the day. Long booked waits are part of the timetable; your driving changes the outcome.",
+		starts="res://data/timetables/round_the_clock/starts",times="res://data/timetables/round_the_clock/times",count=356,dispatcher="predictive"}]
 
 static func index_of(id: String) -> int:
 	for i in DAYS.size():
@@ -24,7 +24,7 @@ static func available(id: String) -> bool:
 static func stage_start(tree: SceneTree,choice: Dictionary) -> void:
 	# Capture the selected day before clearing the previous journey's metadata.
 	# Departure loaders carry an explicit ID; time-browser entries inherit it.
-	choice.timetable_id=definition(str(choice.get("timetable_id",tree.get_meta("timetable_id","overtakes_v2")))).id
+	choice.timetable_id=definition(str(choice.get("timetable_id",tree.get_meta("timetable_id","round_the_clock")))).id
 	for key in preload("res://game/save_load.gd").META:
 		if tree.has_meta(key):tree.remove_meta(key)
 	tree.set_meta("prepared_start",choice)

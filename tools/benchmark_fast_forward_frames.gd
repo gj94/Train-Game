@@ -7,14 +7,14 @@ extends SceneTree
 ## game's own (asynchronous predictive planning, no simulation workers).
 ##
 ##   --clock=08:00 --speed=16 --fps=60 --minutes=10 [--draw-ms=16.7] [--profile]
-##   [--times=res://data/timetables/overtakes_v2/times] [--follow=<train id>]
+##   [--times=res://data/timetables/round_the_clock/times] [--follow=<train id>]
 ## Prints FFF lines: achieved speed, step per frame (median, p95, p99, max), frames
 ## over 50 ms, and with --profile the step's phases in ms per simulated second.
 const Times := preload("res://persistence/railway_times.gd")
 const Clock := preload("res://sim/world_clock.gd")
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
-	var directory := "res://data/timetables/overtakes_v2/times"
+	var directory := "res://data/timetables/round_the_clock/times"
 	var text := "08:00"; var speed := 16.0; var fps := 60.0; var minutes := 10.0; var draw_ms := -1.0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--times="):directory = arg.trim_prefix("--times=")

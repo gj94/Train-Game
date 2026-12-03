@@ -11,7 +11,7 @@ const Times := preload("res://persistence/railway_times.gd")
 const Clock := preload("res://sim/world_clock.gd")
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
-	var directory := "res://data/timetables/overtakes_v2/times"
+	var directory := "res://data/timetables/round_the_clock/times"
 	var text := "12:00"; var label := "?"; var minutes := 30; var fine := false; var hz := 0
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--clock="):text = arg.trim_prefix("--clock=")

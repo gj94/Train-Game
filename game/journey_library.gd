@@ -6,7 +6,7 @@ const Stock:=preload("res://sim/stock/ported_stock.gd")
 const Days:=preload("res://persistence/operating_days.gd")
 var favourites: Array[String]=[]
 var selections: Dictionary={}
-var timetable:="overtakes_v2"
+var timetable:="round_the_clock"
 var stock:=""
 var favourites_only:=false
 var through_only:=false
@@ -14,8 +14,8 @@ var through_only:=false
 func restore(path: String) -> void:
 	var config:=ConfigFile.new()
 	if config.load(path)!=OK:return
-	timetable=str(config.get_value("library","timetable","overtakes_v2"))
-	if not Days.DAYS.any(func(day):return day.id==timetable):timetable="overtakes_v2"
+	timetable=str(config.get_value("library","timetable","round_the_clock"))
+	if not Days.DAYS.any(func(day):return day.id==timetable):timetable="round_the_clock"
 	stock=str(config.get_value("library","stock",""))
 	if stock not in STOCK_KEYS:stock=""
 	favourites_only=config.get_value("library","favourites_only",false)==true

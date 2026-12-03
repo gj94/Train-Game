@@ -59,7 +59,7 @@ static func prepared_day_start() -> Dictionary:
 				var result:=Starts.load_start(row)
 				if not result.ok:push_error("Benchmark service: "+str(result.reason));return {}
 				Starts.select(result.world,id)
-				return {world=result.world,service=id,mode="ride",timetable_id="overtakes_v2",passenger_start=false}
+				return {world=result.world,service=id,mode="ride",timetable_id="round_the_clock",passenger_start=false}
 			push_error("Benchmark service: no prepared start for "+id);return {}
 	var text:=day_clock()
 	const Times:=preload("res://persistence/railway_times.gd")
@@ -80,7 +80,7 @@ static func prepared_day_start() -> Dictionary:
 				fastest=t.speed;chosen=t.id
 		if chosen.is_empty():
 			push_error("Benchmark day: no running service at "+text);return {}
-		return {world=w,service=chosen,mode="ride",timetable_id="overtakes_v2",passenger_start=false}
+		return {world=w,service=chosen,mode="ride",timetable_id="round_the_clock",passenger_start=false}
 	push_error("Benchmark day: no prepared state at "+text)
 	return {}
 

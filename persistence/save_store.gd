@@ -2,7 +2,9 @@ extends RefCounted
 ## Data-only files with a checksum, verified temporary write and previous backup.
 const Snapshot := preload("res://sim/world_snapshot.gd")
 # A completed 100-service day retains passenger exchange records for every rake.
-const MAX_BYTES := 64*1024*1024
+# Kerala Round the Clock (356 services, up to 80 trains at once) reaches 83 MB
+# unpacked at its busiest; 160 MB leaves room for a longer day or a busier save.
+const MAX_BYTES := 160*1024*1024
 const MAGIC := "TRAINGAME-SAVE-1\n"
 const MANUAL := ["quick","1","2","3","4","5"]
 const AUTO := ["auto1","auto2","auto3"]

@@ -1,6 +1,6 @@
 extends RefCounted
 ## Immutable five-minute baseline states. Loading never changes railway authority.
-const DIRECTORY:="res://data/timetables/overtakes_v2/times"
+const DIRECTORY:="res://data/timetables/round_the_clock/times"
 const Snapshot:=preload("res://sim/world_snapshot.gd")
 
 static func catalogue(directory: String=DIRECTORY) -> Dictionary:

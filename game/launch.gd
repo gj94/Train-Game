@@ -14,7 +14,7 @@ const STOCK:={icf="WAP-7 + ICF",lhb="WAP-7 + LHB",vb8="Vande Bharat · 8 cars",v
 	lhb_wdp4d="WDP-4D + LHB",lhb_vista="WDP-4D + LHB + Vistadome",icf_wdm3a="WDM-3A + ICF",icf_wdm3d="WDM-3D + ICF"}
 const FILTERS:=["All departures","Morning","Afternoon","Evening","Night"]
 var directory:=Starts.DIRECTORY
-var timetable_id:="overtakes_v2"
+var timetable_id:="round_the_clock"
 var timetable_picker: OptionButton
 var timetable_description: Label
 var store:=Store.new()

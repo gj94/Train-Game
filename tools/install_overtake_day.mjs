@@ -1,6 +1,7 @@
 // Install the Coastal Overtakes day (predictive V2 only) from one completed
 // normal run (with --snapshots) and one completed K1 +10 min run.
-// Usage: node tools/install_overtake_day.mjs <normal run> <delayed run> <destination>
+// Usage: node tools/install_overtake_day.mjs [--pack=<pack json>] <normal run> <delayed run> <destination>
+// (--pack defaults to the Coastal Overtakes pack; Kerala Round the Clock: art/timetables/kerala-round-the-clock.json)
 // Acceptance (26 Nov 2026, lively policy): every service completes with zero
 // safety events in both runs, every Vande Bharat runs boundary to boundary,
 // and the normal day shows plenty of real overtakes. Long waits are allowed
@@ -13,6 +14,8 @@ import {join} from 'node:path';
 import assert from 'node:assert/strict';
 import {TrafficEncounters,locationAt,inService} from './lib/traffic-encounters.mjs';
 export const PACK='art/timetables/kerala-coast-overtakes-v2.json';
+// The shipped day since 3 Dec 2026 (data/timetables/round_the_clock).
+export const ROUND_THE_CLOCK_PACK='art/timetables/kerala-round-the-clock.json';
 export const MIN_OVERTAKES=80, MIN_LOCATIONS=12;
 export const OBSERVERS=['tools/prepare_timetable_variant.gd','tools/wait_quality.gd','tools/lib/wait-quality.mjs','tools/record_service_traffic.gd','tools/lib/traffic-encounters.mjs','tools/install_overtake_day.mjs'];
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -64,11 +67,12 @@ async function traffic(folder,stations,services){
 }
 
 if(process.argv[1]?.endsWith('install_overtake_day.mjs')){
-  const [folder,delayedFolder,destination]=process.argv.slice(2);
+  const packPath=process.argv.find(a=>a.startsWith('--pack='))?.slice(7)??PACK;
+  const [folder,delayedFolder,destination]=process.argv.slice(2).filter(a=>!a.startsWith('--'));
   assert.ok(folder&&delayedFolder&&destination,'Usage: install_overtake_day.mjs <normal run> <delayed run> <destination>');
   // A run made with --defer-verify has not yet proved that its saved states restore.
   assert.ok(!await readFile(folder+'/verify-pending.json').then(()=>true,()=>false),'Saved states are unverified: run node tools/verify-checkpoints.mjs '+folder);
-  const packBytes=await readFile(PACK),pack=JSON.parse(packBytes),packSha=sha(packBytes);
+  const packBytes=await readFile(packPath),pack=JSON.parse(packBytes),packSha=sha(packBytes);
   assert.equal(pack.dispatcher,'predictive');
   const auditBytes=await readFile(folder+'/audit.json'),audit=JSON.parse(auditBytes);
   const delayedBytes=await readFile(delayedFolder+'/audit.json'),delayed=JSON.parse(delayedBytes);
@@ -93,7 +97,7 @@ if(process.argv[1]?.endsWith('install_overtake_day.mjs')){
   // The prepared states must come from the current railway and this pack.
   const inputs=[];
   async function walk(dir){for(const e of await readdir(dir,{withFileTypes:true})){const p=dir+'/'+e.name;if(e.isDirectory())await walk(p);else if(/\.(gd|json|bin|csv)$/.test(p))inputs.push(p);}}
-  await walk('sim');await walk('data/routes/kerala_coast');inputs.push(PACK);
+  await walk('sim');await walk('data/routes/kerala_coast');inputs.push(packPath);
   assert.deepEqual(Object.keys(starts.sources).sort(),inputs.sort(),'Incomplete railway fingerprint inventory');
   for(const [path,digest] of Object.entries(starts.sources)){
     const bytes=await readFile(path);

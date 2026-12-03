@@ -19,7 +19,7 @@ func run() -> void:
 		if arg.begins_with("--clock="):text=arg.trim_prefix("--clock=")
 		if arg.begins_with("--service="):service=arg.trim_prefix("--service=")
 		if arg.begins_with("--minutes="):minutes=int(arg.trim_prefix("--minutes="))
-	var directory:="res://data/timetables/overtakes_v2/times"
+	var directory:="res://data/timetables/round_the_clock/times"
 	var clock:=Clock.parse_time(text)
 	var id:="T%06d"%roundi(clock)
 	var restored: Dictionary=Times.load_state({id=id,file=id+".bin",clock=clock,sha256=FileAccess.get_sha256(directory.path_join(id+".bin"))},directory)

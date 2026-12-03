@@ -3,9 +3,9 @@ extends SceneTree
 ## station stop and logs the brake-release events with speed, plus the TrainBrakeAir
 ## bus peak. (Clanks, brake-apply air and grind were removed on 2 December 2026.)
 ## Usage (windowed): <godot> --path . --script res://tools/check_stopping_audio.gd -- [--seconds=420] [--view=cab] [--scale=8 fast-forward]
-##   [--snapshot=res://data/timetables/overtakes_v2/times/T041400.bin]
+##   [--snapshot=res://data/timetables/round_the_clock/times/T041400.bin]
 const Snapshot:=preload("res://sim/world_snapshot.gd")
-var source:="res://data/timetables/overtakes_v2/times/T041400.bin"
+var source:="res://data/timetables/round_the_clock/times/T041400.bin"
 var duration:=420.0
 var view_mode:="passenger"
 var scale:=1
@@ -21,7 +21,7 @@ func run() -> void:
 	if not restored.ok:printerr(restored.reason);quit(1);return
 	var w: RailWorld=restored.world
 	set_meta("benchmark",true)
-	set_meta("prepared_start",{world=w,service="K1",mode="ride",timetable_id="overtakes_v2",passenger_start=view_mode!="cab"})
+	set_meta("prepared_start",{world=w,service="K1",mode="ride",timetable_id="round_the_clock",passenger_start=view_mode!="cab"})
 	root.size=Vector2i(1280,720);Engine.max_fps=60
 	change_scene_to_file("res://game/main.tscn")
 	for i in 5:await process_frame

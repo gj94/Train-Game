@@ -5,11 +5,11 @@ extends SceneTree
 ## simulated seconds per wall second. Rendering-free; run nothing else heavy.
 ##
 ##   <godot> --headless --path . --script res://tools/benchmark_map_growth.gd -- \
-##     --times=res://data/timetables/overtakes_v2/times --label=two-lines [--coast-only] \
+##     --times=res://data/timetables/round_the_clock/times --label=two-lines [--coast-only] \
 ##     --clocks=08:00,13:00,18:00 --output=res://.local/map-growth-two-lines.json
 const Times := preload("res://persistence/railway_times.gd")
 const Clock := preload("res://sim/world_clock.gd")
-var directory := "res://data/timetables/overtakes_v2/times"
+var directory := "res://data/timetables/round_the_clock/times"
 var label := "railway"
 var clocks := ["03:00", "08:00", "13:00", "18:00"]
 var output := "res://.local/map-growth.json"
