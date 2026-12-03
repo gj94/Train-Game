@@ -51,7 +51,7 @@ func test_road_target_is_in_front_and_rejects_elevated_roads():
 	var c:=Plot.new()
 	c.tile_features=[{id="back",kind="road",tags={highway="residential"},geometry={coordinates=[[60,0],[60,90]]}},{id="front",kind="road",tags={highway="residential"},geometry={coordinates=[[30,0],[30,90]]}}]
 	var target:=Access.road_end(c,Vector2(50,40),Vector2.LEFT)
-	if target.is_empty() or target.id!="front" or absf(target.point.x-32.15)>.001:return "Wrong road edge or facade side"
+	if target.is_empty() or target.id!="front" or absf(target.point.x-(30.0+preload("res://game/geographic_road_surface.gd").width_of({highway="residential"})*.5-.10))>.001:return "Wrong road edge or facade side"
 	c.tile_features[1].tags.bridge="yes"
 	return Access.road_end(c,Vector2(50,40),Vector2.LEFT).is_empty()
 

@@ -159,7 +159,7 @@ static func requested_simulation_workers() -> int:
 
 ## A signal `offset` metres before the exit end of `edge`, facing trains moving in `dir`.
 func add_signal(id: String, edge: String, dir: int, offset: float = 10.0) -> void:
-	_route_options_cache.clear();_feather_cache.clear();_automatic_dicts_key=-1
+	_route_options_cache.clear();_feather_cache.clear()
 	var s := graph.exit_s(edge, dir) - dir * offset
 	signals[id] = {id = id, edge = edge, dir = dir, s = s, cleared = false, route = [],
 		destination = "", owner = "", cancel_pending = false}
@@ -403,19 +403,7 @@ func is_red(sig_id: String) -> bool:
 
 
 ## The next signal ahead of a train's head: {id, distance} or {} if none within `max_dist`.
-## Inside a dispatcher slice (dispatch_memo) a train's answer at the usual range
-## is kept until a signal is written (set_route moves points); no caller changes
-## the Dictionary it is given.
 func next_signal(train: Train, max_dist: float = 5000.0) -> Dictionary:
-	if not _memo_on or max_dist!=5000.0:return _next_signal(train,max_dist)
-	var kept=_signal_memo.get(train)
-	if kept!=null:return kept
-	var ahead:=_next_signal(train,max_dist)
-	_signal_memo[train]=ahead
-	return ahead
-
-
-func _next_signal(train: Train, max_dist: float) -> Dictionary:
 	if scenery.get("geographic",false) and max_dist==5000.0: max_dist=25000.0
 	if _native_live:
 		var head: Dictionary=train.path[0]
@@ -664,53 +652,9 @@ func _walk_routes(edge_id: String, dir: int, path: Array, visited: Array, option
 			_walk_routes(e, travel, extended, visited + [e], options)
 
 
-## Perf (exact): the dispatcher's repeated questions answered once per dispatcher
-## slice. DispatchEngine._continue_cycle turns this on for its own work inside a
-## step (mirror live) and off when it returns. There no train moves and the
-## layout is fixed; the only writes are routes with their points (set_route), and
-## every signal write passes _native_signal() or _on_pass_signal(), which drop the
-## kept route answers and next signals. Berth limits (berth_clearance.gd) read
-## only the layout. Off in the verify modes, which check every answer.
-var _memo_on := false
-var _reason_memo := {}
-var _signal_memo := {}
-var _limits_memo := {}
-var _limits_memo_plain := {}
-## Signal writes while the memos are on: answers the dispatcher keeps itself
-## are valid while this is unchanged.
-var _memo_writes := 0
-## Set by the dispatcher (only while the memos are on) around a decision whose
-## state it reads only for the status: no blocker list made then is ever read,
-## so DispatchResources.blockers makes none (perf).
-var _blockers_unused := false
-
-func dispatch_memo(on: bool) -> void:
-	_reason_memo.clear();_signal_memo.clear();_limits_memo.clear();_limits_memo_plain.clear()
-	_memo_on = on and _native_live and not verify_native and not verify_route_index
-	_blockers_unused = false
-
-## A signal (route, points, owner) was written: the kept answers that read it go.
-func _memo_signal_written() -> void:
-	_reason_memo.clear();_signal_memo.clear()
-	_memo_writes += 1
-
-
 ## Validate every resource before making any change. Point conflicts matter
 ## even when two routes protect different track blocks.
 func route_reason(sig_id: String, destination: String) -> String:
-	if not _memo_on:return _route_reason(sig_id, destination)
-	var row = _reason_memo.get(sig_id)
-	if row == null:
-		row = {}
-		_reason_memo[sig_id] = row
-	var kept = row.get(destination)
-	if kept != null:return kept
-	var reason := _route_reason(sig_id, destination)
-	row[destination] = reason
-	return reason
-
-
-func _route_reason(sig_id: String, destination: String) -> String:
 	if not signals.has(sig_id):
 		return "Unknown entrance signal"
 	var sig: Dictionary = signals[sig_id]
@@ -722,12 +666,7 @@ func _route_reason(sig_id: String, destination: String) -> String:
 			candidate = option
 	if candidate.is_empty():
 		return "No route to " + destination
-	# A plain loop, not a lambda (perf; the same answer).
-	var has_single := false
-	for e in candidate.edges:
-		if single_line_sections.has(e.edge):
-			has_single = true
-			break
+	var has_single: bool=candidate.edges.any(func(e):return single_line_sections.has(e.edge))
 	var direction_locks:=(_auto_direction_snapshot if _updating_automatic else single_line_directions()) if has_single else {}
 	for entry in candidate.edges:
 		var section: String=single_line_sections.get(entry.edge,"")
@@ -836,27 +775,18 @@ func step(dt: float) -> void:
 	var prelude := Time.get_ticks_usec() if profile_enabled else 0
 	# One pass in trains' order, as active_trains() then occupancy() would give, but
 	# without filtering every train twice through a lambda (perf).
-	var active: Array
+	var active: Array = []
 	var occ := {}
-	# Native: the same loop (RailTrack.list_active), the same list and dictionary;
-	# and the mirror's trains from that list as _native_begin's sync_trains would
-	# copy them (list_active_sync: nothing reads or writes them in between).
-	var synced: RefCounted = null
-	if native_core and _core != null and not verify_native:
-		active = _core.list_active_sync(trains, occ)
-		synced = _core
-	else:
-		active = []
-		for t: Train in trains.values():
-			if t.lifecycle != "active":continue
-			active.append(t)
-			for seg in t.path:occ[seg.edge] = t.id
+	for t: Train in trains.values():
+		if t.lifecycle != "active":continue
+		active.append(t)
+		for seg in t.path:occ[seg.edge] = t.id
 	_active_trains = active
 	_cached_occupancy = occ
 	if profile_enabled:prelude = _profile_phase("step_trains", prelude)
 	# Was any route changed since the index was built, by the world or behind
 	# its back (a test, a restored save)? Only then list and index them again.
-	var route_stamp := 0; var routed := 0; var native_stamp := 0; var listed := false
+	var route_stamp := 0; var routed := 0; var native_stamp := 0
 	var trusted: bool = trust_signal_writes and native_core and _core != null and not verify_native and not _native_resync and not _claims_dirty and _route_order_plain
 	if trusted:signal_trust_steps += 1
 	if trusted and not verify_signal_trust:
@@ -864,10 +794,7 @@ func step(dt: float) -> void:
 	elif native_core and _core != null and not verify_native:
 		# The same sums in the native library: the loop below over every signal,
 		# 20 times a simulated second, was the step's largest cost (Job D).
-		# A dirty or reordered index is listed again below whatever the sums: then
-		# the same pass lists it (RailTrack.stamp_and_list), _route_signals unread till then.
-		listed = _claims_dirty or not _route_order_plain
-		var sums: PackedInt64Array = _core.stamp_and_list(signals, _route_signals) if listed else _core.script_route_stamp(signals)
+		var sums: PackedInt64Array = _core.script_route_stamp(signals)
 		route_stamp = sums[0]; routed = sums[1]; native_stamp = sums[2]
 		if trusted and (route_stamp != _claims_stamp or routed != _route_signals.size() or route_stamp + native_stamp != _core.signal_stamp()):
 			signal_trust_mismatches += 1
@@ -886,7 +813,7 @@ func step(dt: float) -> void:
 		relisted=true
 		_claims_dirty=true
 		if native_core and _core != null and not verify_native:
-			if not listed:_core.list_routed(signals, _route_signals)
+			_core.list_routed(signals, _route_signals)
 		else:
 			_route_signals.clear()
 			for sig in signals.values():
@@ -896,7 +823,7 @@ func step(dt: float) -> void:
 		route_index_kept += 1
 	_cache_occupancy = true
 	if profile_enabled:prelude = _profile_phase("step_prelude", prelude)
-	if native_core:_native_begin(route_stamp+native_stamp,relisted,synced)
+	if native_core:_native_begin(route_stamp+native_stamp,relisted)
 	if profile_enabled:prelude = _profile_phase("native_begin", prelude)
 	var remaining := maxf(dt, 0.0)
 	while remaining > 0.000001:
@@ -910,20 +837,11 @@ func step(dt: float) -> void:
 			_native_live=false
 			preload("res://sim/service_lifecycle.gd").update(self)
 			if profile_enabled: stamp = _profile_phase("service_entry", stamp)
-			var entry_synced := false
-			if native_running and not verify_native:
-				# active_trains() then occupancy(), uncached: the step's first pass,
-				# and sync_trains of that list in the same pass.
-				var entered := {}
-				_active_trains = _core.list_active_sync(trains, entered)
-				_cached_occupancy = entered
-				entry_synced = true
-			else:
-				_active_trains = active_trains()
-				_cached_occupancy = occupancy()
+			_active_trains = active_trains()
+			_cached_occupancy = occupancy()
 			_cache_occupancy = true
 			if native_running:
-				if not entry_synced:_core.sync_trains(_active_trains)
+				_core.sync_trains(_active_trains)
 				_native_live=true
 		if _dispatcher != null: _dispatcher.advance()
 		_update_automatic_blocks()
@@ -956,7 +874,7 @@ func step(dt: float) -> void:
 			var stage:=-1
 			var run: PackedFloat64Array
 			if fused:
-				run=_core.run_trains(_active_trains,train_index,slice,lookahead_reuse_slices,DECIDE_EVERY_SLICE_WITHIN,signal_range,_native_distances,protection,_native_geographic,_cached_occupancy,lookahead_stats,now,_dwell_status,with_depots,dispatch_holds,_hold_status)
+				run=_core.run_trains(_active_trains,train_index,slice,lookahead_reuse_slices,DECIDE_EVERY_SLICE_WITHIN,signal_range,_native_distances,protection,_native_geographic,_cached_occupancy,lookahead_stats,now,_dwell_status,with_depots,dispatch_holds)
 				native_moves+=int(run[1])
 				if profile_enabled: stamp = _profile_phase("fused_trains", stamp)
 				train_index=int(run[0])
@@ -1071,19 +989,12 @@ func _update_automatic_blocks() -> void:
 			if sig.route.is_empty() and not sig.cleared:continue
 			sig.route=[];sig.cleared=false;_claims_dirty=true
 			_native_signal(sig)
-	# Perf (exact): each signal is taken by its index (_automatic_dicts), not looked
-	# up by name, and its route, which most have, is asked first (both tests only
-	# read; either one passes the signal over).
-	var of: Array[String]=sections.of
-	var occ := occupancy()
-	var autos: Array=_automatic_dicts()
 	for i: int in automatic_signals.size():
-		var auto: Dictionary=autos[i]
-		if not auto.route.is_empty():
-			continue
 		var sid: String=automatic_signals[i]
-		var section: String=of[i]
-		if not section.is_empty() and directions.get(section,0)!=auto.dir:continue
+		var section: String=sections.of[i]
+		if not section.is_empty() and directions.get(section,0)!=signals[sid].dir:continue
+		if not signals[sid].route.is_empty():
+			continue
 		var options := route_options(sid)
 		var judged: Array = _automatic_eligible.get(sid, [])
 		if judged.is_empty() or not is_same(judged[0], options):
@@ -1091,36 +1002,10 @@ func _update_automatic_blocks() -> void:
 			_automatic_eligible[sid] = judged
 		if not judged[1]:
 			continue # automatic block control is never allowed to move a point
-		# A block with a train in it is refused (route_reason: no train moves in
-		# this pass), so it is not asked (perf, exact: a refusal changes nothing; the
-		# route index it would have brought up to date is brought up to date by the
-		# next to ask, at the latest by the step's reservation index after this
-		# pass, from the same routes).
-		var occupied:=false
-		for part: Dictionary in options[0].edges:
-			if occ.has(part.edge):occupied=true;break
-		if occupied:continue
 		set_route(sid, options[0].destination)
 	_updating_automatic=false
 	_auto_direction_snapshot={}
 	if profile_enabled:_profile_phase("s.automatic_blocks", began)
-
-## The automatic signals themselves, by their index in `automatic_signals`
-## (perf: the pass looked each up by name): the very dictionaries `signals` holds.
-## Kept while `signals` is the same dictionary (a restore replaces it whole), no
-## signal has been added (add_signal starts the list again) and neither list has
-## changed size; nothing else puts a new dictionary in `signals`.
-var _automatic_dicts_cache: Array = []
-var _automatic_dicts_of: Dictionary = {}
-var _automatic_dicts_key := -1
-func _automatic_dicts() -> Array:
-	var key: int = automatic_signals.size() * 1000003 + signals.size()
-	if key != _automatic_dicts_key or not is_same(_automatic_dicts_of, signals):
-		_automatic_dicts_cache = []
-		for sid: String in automatic_signals:_automatic_dicts_cache.append(signals[sid])
-		_automatic_dicts_of = signals
-		_automatic_dicts_key = key
-	return _automatic_dicts_cache
 
 ## Each automatic signal's single-line section ("" if none), by its index in
 ## `automatic_signals`, and the indices of those on a single line, in order.
@@ -1516,12 +1401,6 @@ func _native_step_events(t: Train, out: PackedFloat64Array, base: int) -> void:
 	if flags&16:_event("warning", "Train %s hit the buffer stop at %d km/h" % [t.id, roundi(out[base+2] * 3.6)], t.id)
 
 
-## PriorityDispatch.hold_reason(self, t), as _drive_automatic asks it at a call
-## after its release: RailTrack.run_trains asks it there too, for a held train.
-func _hold_status(t: Train) -> String:
-	return preload("res://sim/priority_dispatch.gd").hold_reason(self,t)
-
-
 ## The end of a train's turn in step(): its timetable notes an arrival or a
 ## departure (`moved`: it travelled this slice), and the service may complete.
 func _timetable_turn(t: Train, moved: bool) -> void:
@@ -1545,7 +1424,6 @@ func _on_pass_signal(t: Train, sig_id: String, was_red: int = -1) -> void:
 		if protection:
 			t.emergency = true
 	sig.cleared = false  # the route stays locked until the train has cleared it
-	if _memo_on:_memo_signal_written()
 	if not sig.route.is_empty():
 		sig.owner = t.id
 	if _core!=null:
@@ -1556,14 +1434,11 @@ func _on_pass_signal(t: Train, sig_id: String, was_red: int = -1) -> void:
 func _release_routes() -> void:
 	var occ := occupancy()
 	# Most locked routes need nothing here. Native: only the listed signals with
-	# an owner, a pending cancellation or an emptied route, in the same order;
-	# and of those only the ones this loop would change (RailTrack.release_quiet:
-	# read from these dictionaries and this occupancy, the rest would be left
-	# exactly as they are, and none reads another's state here).
+	# an owner, a pending cancellation or an emptied route, in the same order.
 	var pending: Array
 	if _native_live:
 		pending=[]
-		for index in (_core.release_candidates() if verify_native else _core.release_changes(signals,occ)):pending.append(signals[_native_signal_ids[index]])
+		for index in _core.release_candidates():pending.append(signals[_native_signal_ids[index]])
 		if verify_native and pending!=routed_signals().filter(func(s):return s.route.is_empty() or s.owner!="" or s.cancel_pending):_native_mismatch("release candidates")
 	else:pending=routed_signals()
 	for sig in pending:
@@ -1624,7 +1499,6 @@ func native_invalidate() -> void:
 
 ## One signal's state changed in script: copy it to the mirror.
 func _native_signal(sig: Dictionary) -> void:
-	if _memo_on:_memo_signal_written()
 	if _core!=null:
 		_core.set_signal(sig.id,sig.cleared,sig.owner!="",sig.cancel_pending,sig.route)
 		_core.set_signal_link(sig.id,sig.owner,sig.destination)
@@ -1632,8 +1506,7 @@ func _native_signal(sig: Dictionary) -> void:
 
 ## Start of step(): build the mirror if the track changed, copy the signals if
 ## their fingerprint differs from the mirror's, and copy the occupancy.
-## `synced`: the core whose trains the step's first pass copied (list_active_sync).
-func _native_begin(stamp: int, relisted: bool, synced: RefCounted = null) -> void:
+func _native_begin(stamp: int, relisted: bool) -> void:
 	_native_live=false
 	if not NativeCore.available():
 		native_core=false
@@ -1658,7 +1531,7 @@ func _native_begin(stamp: int, relisted: bool, synced: RefCounted = null) -> voi
 	# A kept script index equals one built now from the same routes.
 	if copied and not _claims_dirty:_core.rebuild_index(false)
 	_native_index=simulation_workers==0 and not verify_route_index and not verify_native
-	if synced == null or synced != _core:_core.sync_trains(_active_trains)
+	_core.sync_trains(_active_trains)
 	_native_geographic=scenery.get("geographic",false)
 	if native_driver:
 		if _route_distances == null: _route_distances = preload("res://sim/route_distances.gd").new(graph)

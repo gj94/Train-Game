@@ -40,6 +40,13 @@ void fragment(){
  float litter=smoothstep(.45,.75,detail*.55+patches*.45);
  vegetation=mix(vegetation,vec3(dot(vegetation,vec3(.299,.587,.114))),.24)*.86;
  vegetation=mix(vegetation,vegetation*vec3(1.18,.96,.66),litter*.45);
+ // Home-garden floor (dark green tint from geographic_scenery_chunk.gd
+ // GARDEN_FLOOR): shaded understorey and litter under the canopy, not sunlit
+ // lawn or straw. Open land, the railway strip and earthworks keep the above.
+ float floor_shade=clamp(dot(COLOR.rgb,vec3(.299,.587,.114))/.40,.58,1.0);
+ float under_canopy=(1.0-floor_shade)/.42*(1.0-earth);
+ vec3 understorey=grass*COLOR.rgb*vec3(.9,1.0,.72)*mix(.72,1.08,broad)*mix(.85,1.05,detail);
+ vegetation=mix(vegetation,understorey,under_canopy*.85);
  // Kerala coastal lowland soil is grey-beige sand under the home gardens; red
  // laterite shows only in occasional broad patches (and on cut faces below).
  // Using the laterite texture's luminance keeps its grain without red blotches.
@@ -47,9 +54,13 @@ void fragment(){
  vec3 sand=vec3(.155,.140,.110)*mix(.8,1.15,clamp(soil_grain*2.2,0.0,1.0));
  float laterite_patch=smoothstep(.62,.80,broad);
  vec3 ground_soil=mix(sand,soil*vec3(.39,.35,.27)*1.15,laterite_patch);
+ // Bare garden ground is shaded leaf litter, not sunlit sand.
+ ground_soil*=mix(vec3(1.0),floor_shade*vec3(.78,.74,.6),under_canopy);
+ // Fewer sunlit bald patches in the shade: litter and moss instead.
+ bare=mix(bare,base_bare+smoothstep(.54,.76,patches*.78+detail*.22)*.22,under_canopy);
  // Shaded garden floor: dark leaf litter and moss in irregular clumps.
  float garden=smoothstep(.42,.70,texture(macro_noise,uv/21.0+vec2(.57,.13)).r);
- vegetation=mix(vegetation,mix(vec3(.050,.046,.028),vec3(.085,.070,.042),detail),garden*.45);
+ vegetation=mix(vegetation,mix(vec3(.050,.046,.028),vec3(.085,.070,.042),detail),garden*mix(.45,.7,under_canopy));
  ALBEDO=mix(vegetation,ground_soil,bare);
  NORMAL_MAP=mix(texture(grass_normal,uv).rgb,texture(soil_normal,uv*.7).rgb,bare);
  // Laterite cut faces (vertex alpha >= .98): project the soil texture side-on
