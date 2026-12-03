@@ -36,6 +36,7 @@ const WALL := 1.0/15.0
 const GLASS := 4.0/15.0
 const METAL := 3.0/15.0
 const PLAIN := 8.0/15.0
+const DISTEMPER := 10.0/15.0 # scenery_architecture.gdshader: painted plaster, weathered
 
 
 static func _h(a: float,b: float,salt: int) -> float:
@@ -69,6 +70,12 @@ static func intensity(towns: Array,p: Vector2) -> float:
 static var DISABLED:=OS.has_environment("TOWNS_OFF") # measuring aid: build without shop rows
 static func add(c) -> int:
 	if DISABLED:return 0
+	var began:=Time.get_ticks_usec()
+	var placed:=_rows(c)
+	if DEBUG:print("TOWNS tile %s: %d units in %.1f ms" % [c.origin,placed,(Time.get_ticks_usec()-began)/1000.0])
+	return placed
+
+static func _rows(c) -> int:
 	var towns:=towns_near(c)
 	if towns.is_empty():return 0
 	var origin:=Vector2(c.origin.x,c.origin.z)
@@ -124,41 +131,62 @@ static func _unit(c,at: Vector2,along: Vector2,out: Vector2,half: float,town: fl
 	var width:=SLOT-.04
 	var front:=half+FRONT_GAP
 	if c._class_at(at.x+out.x*(front+5),at.y+out.y*(front+5)) in [4,5,8]:return {}
-	var rail: Dictionary=c.geo.nearest_rail(abs_at.x+out.x*(front+5),abs_at.y+out.y*(front+5))
-	if rail.distance>Budget.CORRIDOR_WIDTH-4:return {}
-	for depth in [12.0,9.0,6.5]:
+	# A house or road just behind the frontage rules the plot out at once.
+	if not c.occupancy.clear(at+out*(front+2.0),1.2):return {}
+	# Cheap occupancy tests pick the deepest plot that fits; the costlier
+	# railway, station, water and clearance tests then run once.
+	for depth in [11.0,7.0]:
 		var centre: Vector2=at+out*(front+depth*.5)
 		var ring:=PackedVector2Array()
+		var inset:=PackedVector2Array() # neighbours share party walls
 		for corner in [Vector2(-.5,-.5),Vector2(.5,-.5),Vector2(.5,.5),Vector2(-.5,.5)]:
 			ring.append(centre+along*corner.x*width+out*corner.y*depth)
-		# Neighbouring shop-houses share party walls: test an inset footprint.
-		var inset:=PackedVector2Array()
-		for corner in [Vector2(-.5,-.5),Vector2(.5,-.5),Vector2(.5,.5),Vector2(-.5,.5)]:
 			inset.append(centre+along*corner.x*(width-1.0)+out*corner.y*depth)
-		if not _clear(c,ring,inset,centre,depth):continue
+		if not _fits(c,ring,inset):continue
+		if not _sited(c,ring,centre,depth):return {}
 		var heights:=[]
 		for p in ring:heights.append(c._ground(p.x,p.y))
 		if not heights.all(func(h):return is_finite(h)) or heights.max()-heights.min()>1.8:return {}
 		c.occupancy.add_polygon(ring,0.0,"shop_%d_%d" % [roundi(abs_at.x),roundi(abs_at.y)])
-		_strip(c,at,along,out,half,width)
+		_strip(c,at,along,out,half,width,heights[0],heights[1])
 		var storeys:=clampi(roundi(1.2+town*2.3+(seed-.5)*1.5),1,4)
 		if town>.85 and seed>.93:storeys=5
 		return {centre=centre,along=along,out=out,width=width,depth=depth,low=heights.min(),high=heights.max(),storeys=storeys,seed=seed}
 	return {}
 
-static func _clear(c,ring: PackedVector2Array,inset: PackedVector2Array,centre: Vector2,depth: float) -> bool:
+static func _fits(c,ring: PackedVector2Array,inset: PackedVector2Array) -> bool:
 	for p in ring:
 		if p.x<2 or p.y<2 or p.x>510 or p.y>510:return false
 		if c._class_at(p.x,p.y) in [4,5,8]:return false
-	for water in c.water_levels:
-		if c._inside(centre,water.geometry):return false
+	if not c.occupancy.clear_polygon(inset,.35):return false
+	if not c.mapped_road_clearance.clear_polygon(ring,.25):return false
+	return c.mapped_rail_clearance.clear_polygon(ring,6.0)
+
+## Railway distance on a 16 m lattice, cached per tile (thousands of plots ask).
+static func _rail(c,p: Vector2) -> float:
+	if not c.has_meta("towns_rail"):c.set_meta("towns_rail",{})
+	var cache: Dictionary=c.get_meta("towns_rail")
+	var key:=Vector2i(floori(p.x/16),floori(p.y/16))
+	if not cache.has(key):
+		var q:=(Vector2(key)+Vector2(.5,.5))*16+Vector2(c.origin.x,c.origin.z)
+		cache[key]=c.geo.nearest_rail(q.x,q.y).distance
+	return cache[key]
+
+static func _sited(c,ring: PackedVector2Array,centre: Vector2,depth: float) -> bool:
+	var rail:=_rail(c,centre)
+	if rail<20+depth*.5+12 or rail>Budget.CORRIDOR_WIDTH-4:
+		# Near the line or the corridor edge the lattice is too coarse: measure.
+		var absolute:=centre+Vector2(c.origin.x,c.origin.z)
+		rail=c.geo.nearest_rail(absolute.x,absolute.y).distance
+		if rail<20+depth*.5 or rail>Budget.CORRIDOR_WIDTH:return false
 	var absolute:=centre+Vector2(c.origin.x,c.origin.z)
-	if c.geo.nearest_rail(absolute.x,absolute.y).distance<20+depth*.5:return false
 	if StationSites.contains(c.geo.station_sites,absolute.x,absolute.y,depth*.5+6):return false
 	if StationSites.intersect(c.geo.station_sites,ring,c.origin):return false
-	if not c.mapped_rail_clearance.clear_polygon(ring,6.0):return false
-	if not c.mapped_road_clearance.clear_polygon(ring,.25):return false
-	if not c.occupancy.clear_polygon(inset,.35):return false
+	if c.get("road_water")!=null:
+		if c.road_water.wet(centre):return false
+	else:
+		for water in c.water_levels:
+			if c._inside(centre,water.geometry):return false
 	if c.geo.vegetation_clearance!=null:
 		var envelope:=PackedVector2Array()
 		for p in ring:envelope.append(p+Vector2(c.origin.x,c.origin.z))
@@ -166,11 +194,14 @@ static func _clear(c,ring: PackedVector2Array,inset: PackedVector2Array,centre: 
 	return true
 
 ## Paved strip between the road's edge and the shop fronts.
-static func _strip(c,at: Vector2,along: Vector2,out: Vector2,half: float,width: float) -> void:
+static func _strip(c,at: Vector2,along: Vector2,out: Vector2,half: float,width: float,front_a: float,front_b: float) -> void:
 	var points:=[]
-	for corner in [Vector2(-.5,half+.5),Vector2(.5,half+.5),Vector2(.5,half+FRONT_GAP+.15),Vector2(-.5,half+FRONT_GAP+.15)]:
+	for corner in [Vector2(-.5,half+.5),Vector2(.5,half+.5)]:
 		var p: Vector2=at+along*corner.x*width+out*corner.y
 		points.append(Vector3(p.x,c._ground(p.x,p.y)+.06,p.y))
+	for corner in [Vector2(.5,half+FRONT_GAP+.15),Vector2(-.5,half+FRONT_GAP+.15)]:
+		var p: Vector2=at+along*corner.x*width+out*corner.y
+		points.append(Vector3(p.x,(front_b if corner.x>0 else front_a)+.06,p.y))
 	c.batch.quad("forecourt",points[0],points[1],points[2],points[3],Vector3.UP)
 
 static func _draw(c,unit: Dictionary) -> void:
@@ -184,7 +215,7 @@ static func _draw(c,unit: Dictionary) -> void:
 	var top:=floor_y+3.4+3.1*(storeys-1)+.85
 	var p3:=Vector3(centre.x,0,centre.y)
 	var paint: Color=WALLS[int(seed*997)%WALLS.size()]
-	var wall:=Color(paint.r*.64,paint.g*.64,paint.b*.64,PLAIN)
+	var wall:=Color(paint.r*.70,paint.g*.70,paint.b*.70,DISTEMPER)
 	var at:=func(lx: float,y: float,lz: float) -> Vector3:return p3+x*lx+z*lz+Vector3.UP*y
 	# Body down to the lowest corner: a plinth on sloping ground.
 	c.batch.box("architecture",at.call(0,(low-.5+top)*.5,0),Vector3(width,top-low+.5,depth),wall,basis)
@@ -206,8 +237,9 @@ static func _draw(c,unit: Dictionary) -> void:
 	# Lettering: a word or two of blocks across the board (reads as text from the street).
 	var ink: Color=[Color(.75,.08,.06),Color(.06,.10,.30),Color(.05,.05,.05)][int(seed*31)%3] if light else [Color(.97,.96,.90),Color(.98,.84,.20)][int(seed*37)%2]
 	ink.a=0
-	var cursor:=-(width-.25)*.5+.35
-	var stop:=(width-.25)*.5-.35
+	var span:=lerpf(.45,.75,_h(centre.y,seed*13.0,43))*(width-.25)*.5
+	var cursor:=-span
+	var stop:=span
 	var k:=0
 	while cursor<stop-.15:
 		var glyph:=lerpf(.07,.17,_h(centre.x+k,centre.y,11))

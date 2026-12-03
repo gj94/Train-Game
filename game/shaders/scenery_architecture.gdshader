@@ -104,6 +104,11 @@ void fragment() {
   paint=mix(paint,vec3(.21,.18,.12)*(.75+.25*sin(uv.x*68.0)),blind*.66);
  } else if(category==8) {
   rough=.66; weather=.10;
+ } else if(category==10) {
+  // Town shop-houses (game/kerala_towns.gd): clean distemper colour with a
+  // little plaster grain; the weathering below adds damp and monsoon streaks.
+  paint*=mix(.88,1.04,noise(uv*.35))*mix(.92,1.04,texture(wall_albedo,uv/2.0).r);
+  rough=.86; weather=.40;
  } else if(category==9) {
   paint*=mix(.72,1.12,noise(uv*vec2(24,.6)));
   rough=.89; weather=.23;
