@@ -203,7 +203,39 @@ public:
 	// (index) whose route holds it.
 	Dictionary platform_claims() const;
 
+	// The automatic driver and the move of a train, natively (Kerala Round the
+	// Clock fast-forward job, 4 Dec 2026). Both read and write the script's own
+	// Train (properties, its path Array, lookahead_cache and station_approach
+	// Dictionaries) with the script's arithmetic in the script's order, so the
+	// railway is the same to the bit; see sim/rail_world.gd.
+	//
+	// RailWorld._drive_automatic after its early checks (timetable, dwell, holds,
+	// horns): the look-ahead reuse, the track scan, the stop distance, the status
+	// and AutomaticControl.drive. `p_stop` is the scheduled stop ({} without a
+	// timetable), `p_call` the timetable index (-1 without), `p_timetable` -1 no
+	// timetable, 0 running, 1 at a stop, `p_distances` RouteDistances' own cache
+	// (after its version check). Returns 1 decision reused, 2 computed, 6
+	// computed and kept for reuse, 8 next call unreachable, 0 when the train, its
+	// head edge or its stop is unknown here (the caller then runs the script;
+	// nothing was changed but the look-ahead the script would clear anyway).
+	int drive_tail(Object *p_train, double p_dt, int p_reuse_slices, double p_decide_within, const Dictionary &p_stop, int p_call, int p_timetable, double p_signal_range, Dictionary p_distances);
+	// RailWorld._step_train after its departure-blocked check, with the occupancy
+	// update RailWorld.step makes after it when `p_moving` (speed or handle above
+	// zero before the step), to the mirror and to the script's own occupancy
+	// `p_occupancy`. Returns what only the script can do, in its order:
+	// [0] flags (-1: unknown train, nothing changed): 1 a safety stop event, 2 a
+	// protection stop at a red signal (signal in [1]), 4 the train passed the
+	// signal in [1] (8: it was red), 16 it hit a buffer above 1.5 m/s (speed in
+	// [2]); [3] the number of edges the tail left, then their indices; then the
+	// number of edges entered, then for each: edge, direction, point (-1 none),
+	// 1 if run through against the point.
+	PackedFloat64Array step_train(Object *p_train, int p_index, double p_dt, bool p_moving, bool p_protection, bool p_geographic, Dictionary p_occupancy);
+	String edge_id(int p_edge) const;
+	String point_id(int p_point) const;
+
 private:
+	// RouteDistances.distance for drive_tail, in the script's own cache.
+	double stop_distance(Dictionary &p_cache, int32_t p_edge, int32_t p_dir, double p_from_s, const Dictionary &p_stop, int32_t p_block, int32_t p_stop_dir, double p_stop_s, Variant &r_target, bool &r_known) const;
 	mutable std::vector<uint8_t> edge_platform; // 0 unknown, 1 no, 2 a platform road
 	PackedFloat64Array arrival_rows, arrival_places, arrival_adds, arrival_frame;
 	PackedInt32Array arrival_offsets;
