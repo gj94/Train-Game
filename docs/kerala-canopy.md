@@ -10,8 +10,8 @@ ground. All of this is rendering only (`game/`): no sim, route data or road chan
 
 | Band | What draws it | Where |
 |---|---|---|
-| 14-110 m from the line | full-mesh trees with LODs (as before, palms now 18-25 m) | `geographic_scenery_chunk.gd` `_planting` |
-| 60-110 m | sparse billboard broadleaf/banana understorey | `_outer_canopy(..., UNDERSTOREY_RAIL)` |
+| 14-110 m from the line | full-mesh trees with LODs (palms 15-17 m within 45 m, 18-23 m beyond) | `geographic_scenery_chunk.gd` `_planting` |
+| 85-110 m | sparse billboard broadleaf/banana understorey | `_outer_canopy(..., UNDERSTOREY_RAIL)` |
 | 110 m to the tile edge | dense billboard canopy (groves of 3-8 trees) | `_outer_canopy`, also on landscape tiles |
 | far 512 m patches (about 1.2-3 km) | billboard canopy, two species per patch | `_far_canopy` |
 | beyond (distant hills) | SRTM horizon lifted by the canopy height on the plains | `geographic_horizon.gd` `canopy_lift` |
@@ -32,6 +32,12 @@ ground. All of this is rendering only (`game/`): no sim, route data or road chan
   patches read the tile mask straight out of the tile JSON (`_tile_mask`, no
   feature parse); beyond the mapped tiles, ground below 1.2 m stays open.
 - `canopy_openness` (absolute metres) thins some land into open compounds.
+- Paddy (class 2): palms only in lines on the main bunds. Unmapped open flats:
+  SRTM is a surface model, so groves stand above the paddy/backwater floor;
+  land at the lowest level within about 100 m (`_relief_at`, `open_flat`) stays
+  open with a paddy-green tint. Far trees keep off cells next to water.
+- The distant hills lift only land standing above its local floor
+  (`canopy_lift(height, relief)`); open lowland flats are coloured paddy green.
 
 ## Colour
 
@@ -45,9 +51,20 @@ ground. All of this is rendering only (`game/`): no sim, route data or road chan
 
 ## Cost
 
-Measured with `tools/look.gd --gpu` back to back against the pre-canopy files
-(`.local/night/canopy/ab.sh`); see the night notes for the numbers. The
-`vegetation_density` setting thins billboards too (they are vegetation MultiMeshes).
+Measured with `tools/look.gd --gpu` interleaved against the pre-canopy files
+(`.local/night/canopy/abq.sh`, 2 rounds, 5th-percentile GPU frame time because
+other GPU users inflate medians). Cab: CLT -1%, ERS -3%, KTYM -6%, KYJ-OCR -8%,
+xz:20999,82756 0%, lc#150 +23%. Draw calls fall 15-23% everywhere (one batch per
+species per tile), primitives 13-31%. Wide/aerial mostly faster (-17 to -44%),
+with lc#150 wide and KYJ-OCR aerial up (+13 to +65%: many layered cards cover
+the screen from above).
+
+- Far canopy (landscape tiles, far patches) uses its own impostor material with
+  one atlas view per pixel (`single_view_canopy`): no cross-fade fetches.
+- Palms beside the line (under 45 m, LOD0) are lifted only 1.0-1.15: tall LOD0
+  crowns filling the cab view measured about +2.4 ms. Farther palms 1.2-1.55
+  (18-23 m).
+- The `vegetation_density` setting thins billboards too (vegetation MultiMeshes).
 
 ## Not done
 
