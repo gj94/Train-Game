@@ -15,7 +15,7 @@ const LANES := {"residential":2.25,"unclassified":2.25,"tertiary":2.75,"secondar
 const SINGLE := ["kerala_veranda","laterite_cottage","tiled_house","tiled_cottage","kerala_bungalow","tf3_BLD_Home_Concrete_01"]
 const DOUBLE := ["balcony_villa","townhouse"]
 const SPACING := 27.0   # mean frontage per plot along a lane
-const BILLBOARD_RAIL := 110.0 # = geographic_scenery_chunk.gd IMPOSTOR_RAIL
+const BILLBOARD_RAIL := 70.0 # = geographic_scenery_chunk.gd IMPOSTOR_RAIL
 const MIN_RAIL := 30.0  # keep the railway boundary and cess open
 const BLOCKED := [2,4,5,8] # farmland/meadow, water, beach, platform (roads and buildings use exact occupancy)
 
@@ -155,6 +155,7 @@ static func gardens(c) -> int:
 			var abs_p:=p+Vector2(c.origin.x,c.origin.z)
 			var r: Dictionary=c.geo.nearest_rail(abs_p.x,abs_p.y)
 			if r.distance<16 or c._near_mapped_rail(p,9):continue
+			var near_line: bool=r.distance<22.0 # no tall crowns at the railway boundary
 			if c.geo.vegetation_clearance!=null and not c.geo.vegetation_clearance.clear(abs_p,4.0):continue
 			var y: float=preload("res://game/geographic_planting_site.gd").height(c,p,.6)
 			if not is_finite(y):continue
@@ -164,6 +165,7 @@ static func gardens(c) -> int:
 			elif pick>.62:kind="banana_clump"
 			elif pick>.52:kind="young_palm"
 			elif pick<.18:kind="tf3_KL_LS_Coconut_Leaning_B"
+			if near_line and kind not in ["banana_clump","young_palm"]:kind="banana_clump" if pick>.5 else "young_palm"
 			var size:=lerpf(.8,1.2,_hash01(abs_p.y,abs_p.x,43))
 			var scale:=Vector3.ONE*size
 			# Garden coconuts stand well above the roofs (18-25 m).
