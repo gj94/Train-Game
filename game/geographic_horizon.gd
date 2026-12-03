@@ -108,7 +108,7 @@ static func mesh(raw: PackedInt32Array, n: int, spacing: float, stride: int) -> 
 	var sea := PackedByteArray(); sea.resize(n * n)
 	for i in n * n:
 		sea[i] = 1 if raw[i] == SEA else 0
-		h[i] = -SINK if sea[i] else raw[i] * .1 - SINK
+		h[i] = -SINK if sea[i] else raw[i] * .1 - SINK + canopy_lift(raw[i] * .1)
 	for zi in m:
 		for xi in m:
 			var x := mini(xi * stride, n - 1); var z := mini(zi * stride, n - 1)
@@ -120,7 +120,7 @@ static func mesh(raw: PackedInt32Array, n: int, spacing: float, stride: int) -> 
 			var j := zi * m + xi
 			verts[j] = Vector3(x * spacing, y, z * spacing)
 			normals[j] = normal
-			colours[j] = colour(y + SINK, normal.y, sea[i] == 1)
+			colours[j] = colour(raw[i] * .1, normal.y, sea[i] == 1)
 	var indices := PackedInt32Array()
 	for zi in m - 1:
 		for xi in m - 1:
@@ -132,6 +132,14 @@ static func mesh(raw: PackedInt32Array, n: int, spacing: float, stride: int) -> 
 	var out := ArrayMesh.new()
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return out
+
+## Seen from kilometres away the land's skyline is its tree canopy, not the
+## ground: lift land by the height of the home-garden crowns (coconut 18-25 m,
+## jackfruit and mango 10-15 m) so the horizon reads as a continuous tree line
+## behind the billboard canopy. The wettest flats (paddy, backwater edges,
+## below about 1.5 m) stay open.
+static func canopy_lift(height: float) -> float:
+	return 13.0 * smoothstep(.8, 3.0, height) * (1.0 - smoothstep(600.0, 1400.0, height) * .4)
 
 ## Kerala from a distance: paddy/coconut plains, dense canopy on the hills,
 ## darker evergreen forest high in the Ghats, laterite showing on steep faces.

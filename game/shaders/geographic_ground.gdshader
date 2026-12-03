@@ -47,6 +47,11 @@ void fragment(){
  vec3 sand=vec3(.155,.140,.110)*mix(.8,1.15,clamp(soil_grain*2.2,0.0,1.0));
  float laterite_patch=smoothstep(.62,.80,broad);
  vec3 ground_soil=mix(sand,soil*vec3(.39,.35,.27)*1.15,laterite_patch);
+ // Home-garden floor (darker tint from geographic_scenery_chunk.gd GARDEN_FLOOR):
+ // its bare ground is shaded leaf litter, not sunlit sand.
+ float floor_shade=clamp(dot(COLOR.rgb,vec3(.299,.587,.114))/.40,.58,1.0);
+ float under_canopy=(1.0-floor_shade)/.42*(1.0-earth);
+ ground_soil*=mix(vec3(1.0),floor_shade*vec3(.92,.9,.8),under_canopy);
  // Shaded garden floor: dark leaf litter and moss in irregular clumps.
  float garden=smoothstep(.42,.70,texture(macro_noise,uv/21.0+vec2(.57,.13)).r);
  vegetation=mix(vegetation,mix(vec3(.050,.046,.028),vec3(.085,.070,.042),detail),garden*.45);
