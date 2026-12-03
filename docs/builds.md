@@ -1,3 +1,13 @@
+## R97 — Kerala Round the Clock (356 services), world graphics pass, real bridges (local, 3 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R97-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R97-Windows` (544 files, all 164 checksums verified; headless start clean; pack audit: 356 service starts and 382 time states load from the package). Source `1bb88840` plus the pack-audit tool fix, no other uncommitted changes. Tests 1318 passed with the native core; `round_the_clock` made here with snapshots, restore check 382 + 356 states, variants verified.
+
+- New only day: Kerala Round the Clock (other PC's candidate, re-made and installed here); saves cleared; save size limit 64 -> 160 MB.
+- Graphics: track bed, overhead line, lighting, level crossings, speed boards and readout (survey items 2, 3, 4, 7, 8, 9); `graphics/real-bridges` merged (other PC).
+- First R97 package left the new day and the bridge types out (export filter still named the old day). Fixed; the build now refuses a day its export filter does not package, and `tools/check_prepared_pack.gd` audits the registered days in the package.
+- Release notes: `docs/r97-release-notes.md` (packaged in `guides/`). R96 is kept beside it.
+- Benchmark, packages back to back, 1440p, one pass, scratch user folders (Documents/TrainGame-Benchmark-20261203-192618 R97, -193235 R96). Not the same scene: R97 measures the new day at 08:00 (70 trains, observer M067 at Ernakulam), R96 the old day (55 trains, V001). Frame medians R97 / R96 (ms): cab standing 13.9 / 9.2 (different place), cab running 15.6 / 14.5 (p99 22.2 / 32.0), stations ERS 7.9 / 8.3, SRR 8.8 / 9.2, CLT 9.2 / 9.0, KTYM 9.7 / 9.1 (live within 1 ms). Fast-forward x8 achieved 7.5 / 8.0 (median 19.6 / 25.1, p99 132 / 49); x16 achieved 14.0 / 10.6 but at a 209 ms median frame (about 5 fps; R96 29 ms): the step of the busier day (162 ms a frame at x16) is now the limit. Engine errors in both: only the WASAPI audio-device message.
+
 ## R96 — R95 with the other PC's cheaper step (local, 3 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R96-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R96-Windows` (540 files, all 164 checksums verified; headless start clean, no errors; native library included). Source `29480e8b`, no uncommitted changes. Tests 1286 passed with the native core; `overtakes_v2` re-made here with snapshots (SAME DAY as the run-through candidate: 8,238 calls, 0 differing, normal and delayed; restore check 351/256) and verified. Built at the user's standing word ("When the other agent ships its work, combine everything, build and commit push").

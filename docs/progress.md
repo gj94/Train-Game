@@ -35,6 +35,14 @@ chose items 2, 3, 4, 7, 8, 9, done by five agents in parallel and committed sepa
 no train near; sleepers a little white in full sun; mast number plates still count chainage/55.
 Survey items not yet done: 1 (Kerala canopy, the biggest), 5-6 (stations), 10 (towns, roads,
 traffic, water), 11 (polish).
+**R97 built** (local, `D:/Games/TrainGame-Kerala-Coast-R97-Windows`). The first package left the
+day out (export filter still named `overtakes_v2`); the build now refuses that, and
+`tools/check_prepared_pack.gd` audits the package's days. Road surfaces regenerated for the new
+bed; the road context now takes OHE supports laid out without road bridges (they fed each other).
+**Benchmark R97 vs R96** (1440p, packages): views within about 1 ms except cab standing (different
+place); cab running p99 better (22 vs 32 ms). **Fast-forward is the problem:** x16 reaches x14.0
+(R96 x10.6) but at about 5 fps (209 ms frames; the busier day's step takes 162 ms a frame); x8
+reaches x7.5 with p99 132 ms frames (R96 49). A job for the other PC (step cost on 70 trains).
 **Playtest:** start K1 on the new day (06:55 Ernakulam local); drive at night: speed boards,
 headlight, crossings with flashing lamps; stop at a station at dusk (lamp pools); look at the
 overhead line on curves (Kollam) and at overlaps; quick-save and load at a busy hour (larger
