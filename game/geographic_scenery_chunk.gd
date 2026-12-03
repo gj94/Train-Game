@@ -97,6 +97,7 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 		library=Library.new(far_context)
 		library.impostors=assets.impostors
 		library.catalog=assets.catalog
+		library.single_view_canopy=true
 		_register_occupied(tile_features)
 		_outer_canopy(LANDSCAPE_CANOPY_ATTEMPTS,0.0)
 		library.flush()
@@ -657,7 +658,7 @@ func _corridor(x: float,z: float) -> bool:
 ## compounds so the cover is not a uniform carpet. No outer limit: the canopy
 ## runs to the edge of every detailed tile and the far patches continue it.
 const IMPOSTOR_RAIL := 110.0 # trees farther than this from the line are billboards only
-const UNDERSTOREY_RAIL := 60.0 # billboard broadleaf/banana understorey from here
+const UNDERSTOREY_RAIL := 85.0 # billboard broadleaf/banana understorey from here (60 m cost +GPU in the cab)
 func _outer_canopy(attempts: int,inner: float=IMPOSTOR_RAIL) -> void:
 	var centre:=Vector2(-1,-1)
 	var members:=0
@@ -716,6 +717,7 @@ func _far_canopy(tile: Vector2i,patch: Node3D) -> void:
 	library=Library.new(context)
 	library.impostors=assets.impostors
 	library.catalog=assets.catalog
+	library.single_view_canopy=true
 	var taken:={}
 	var centre:=Vector2.ZERO
 	var members:=0
@@ -870,9 +872,11 @@ func _planting() -> void:
 		var scale:=Vector3.ONE*rng.randf_range(.72,1.28)
 		# Kerala coconut palms are 18-25 m and stand above the roofs; the
 		# model is 15 m. Lift the trunk (y) more than the crown spread (x/z).
+		# Beside the line (LOD0, under 45 m) the lift is small: tall LOD0
+		# crowns filling the cab view cost about 2.4 ms GPU (measured).
 		if choice in ["coconut_palm","tf3_KL_LS_Coconut_Leaning_B"]:
-			var w:=rng.randf_range(.92,1.12)
-			scale=Vector3(w,rng.randf_range(1.15,1.6),w)
+			var w:=rng.randf_range(.9,1.08)
+			scale=Vector3(w,rng.randf_range(1.0,1.15) if rail.distance<45.0 else rng.randf_range(1.2,1.55),w)
 		elif choice=="mango_tree":scale*=1.1
 		library.place(choice,p,rng.randf()*TAU,scale)
 	_outer_canopy(CORRIDOR_CANOPY_ATTEMPTS,UNDERSTOREY_RAIL)

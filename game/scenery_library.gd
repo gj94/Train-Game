@@ -56,6 +56,7 @@ func far_kind(kind: String) -> String:
 ## keeps the draw count flat however dense the canopy is (vertex work of a
 ## quad per tree is negligible; covered pixels are what cost).
 const FAR_CELL := 512.0
+var single_view_canopy:=false # set for tiles away from the line (see _far_mesh)
 const FAR_RANGE := 2700.0
 func _flush_far() -> void:
 	var Lod:=preload("res://game/scenery_lod.gd")
@@ -65,7 +66,7 @@ func _flush_far() -> void:
 		if kind.begins_with("tf3_"):
 			var atlas: Dictionary=preload("res://game/trackside_assets.gd").atlases.get(kind,{})
 			if atlas.has("centre"):offset=Vector3(float(atlas.centre[0]),0,float(atlas.centre[2]))
-		var part:={mesh=impostors[kind] if impostors.has(kind) else _impostor_mesh(kind),transform=Transform3D(Basis.IDENTITY,offset),impostor=true}
+		var part:={mesh=_far_mesh(kind) if single_view_canopy else (impostors[kind] if impostors.has(kind) else _impostor_mesh(kind)),transform=Transform3D(Basis.IDENTITY,offset),impostor=true}
 		for group in Lod.groups(far_placements[kind],[part],FAR_CELL):
 			var node:=Lod.instance(group,part)
 			node.name="FarCanopy_"+kind
@@ -75,6 +76,27 @@ func _flush_far() -> void:
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			view.root.add_child(node)
 	far_placements.clear()
+
+## The canopy billboards' own copy of a species' impostor: one atlas view per
+## pixel (no cross-fade between neighbouring views). Thousands of small,
+## layered cards near the horizon made the cross-fade's second albedo and
+## normal fetch the dearest part of the canopy in the cab view; at their size
+## the 5.6 degree view step of the 64-view atlases does not show.
+static var _far_meshes:={}
+func _far_mesh(kind: String) -> Mesh:
+	if not impostors.has(kind):return _impostor_mesh(kind)
+	_tune_lock.lock()
+	if not _far_meshes.has(kind):
+		var mesh: Mesh=impostors[kind].duplicate()
+		var source: Material=impostors[kind].material if impostors[kind] is PrimitiveMesh else null
+		if source is ShaderMaterial and mesh is PrimitiveMesh:
+			var mat: ShaderMaterial=source.duplicate()
+			mat.set_shader_parameter("blend_views",false)
+			mesh.material=mat
+		_far_meshes[kind]=mesh
+	var result: Mesh=_far_meshes[kind]
+	_tune_lock.unlock()
+	return result
 
 ## Kerala foliage is a deep, glossy green: the baked coconut fronds and
 ## jackfruit leaves read pale and sky-blue ("feather dusters"). Darken the

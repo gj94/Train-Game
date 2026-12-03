@@ -139,7 +139,8 @@ static func gardens(c) -> int:
 		if rail.distance>Budget.CORRIDOR_WIDTH:continue
 		var radius:=0.0
 		for p in residence.ring:radius=maxf(radius,p.distance_to(centre))
-		var count:=4+posmod(hash(residence.id),5)
+		# Full-mesh gardens beside the line keep 3-6 trees; billboard gardens 4-8.
+		var count:=(3+posmod(hash(residence.id),4)) if rail.distance<BILLBOARD_RAIL+10.0 else (4+posmod(hash(residence.id),5))
 		for k in count:
 			var angle:=_hash01(absolute.x+k,absolute.y,31)*TAU
 			var reach:=radius+lerpf(3.0,10.0,_hash01(absolute.x,absolute.y+k,37))
@@ -162,7 +163,9 @@ static func gardens(c) -> int:
 			var size:=lerpf(.8,1.2,_hash01(abs_p.y,abs_p.x,43))
 			var scale:=Vector3.ONE*size
 			# Garden coconuts stand well above the roofs (18-25 m).
-			if kind in ["coconut_palm","tf3_KL_LS_Coconut_Leaning_B"]:scale=Vector3(size,lerpf(1.2,1.6,_hash01(abs_p.x+3,abs_p.y,47)),size)
+			# Gardens beside the line (under 45 m) are lifted little: see the
+			# GPU note in geographic_scenery_chunk.gd _planting.
+			if kind in ["coconut_palm","tf3_KL_LS_Coconut_Leaning_B"]:scale=Vector3(size,lerpf(1.0,1.15,_hash01(abs_p.x+3,abs_p.y,47)) if r.distance<45.0 else lerpf(1.2,1.55,_hash01(abs_p.x+3,abs_p.y,47)),size)
 			# Beyond the full-mesh band the garden is drawn by billboards only.
 			if r.distance>=BILLBOARD_RAIL:c.library.place_far(kind,Vector3(p.x,y,p.y),pick*TAU*7.0,scale)
 			else:c.library.place(kind,Vector3(p.x,y,p.y),pick*TAU*7.0,scale)
