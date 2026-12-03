@@ -16,10 +16,20 @@ void fragment() {
 		macro = sin(UV.x*.075+sin(UV.y*.33))*sin(UV.y*.11+UV.x*.024);
 	}
 	float grey = dot(gravel,vec3(.3,.59,.11));
-	gravel = mix(vec3(grey),gravel,.32)*vec3(.43,.425,.41);
-	float rust = exp(-pow((abs(UV.x)-.874)/.24,2.0));
-	float oil = exp(-pow(UV.x/.46,2.0))*(.6+.4*sin(UV.y*.15));
-	ALBEDO = mix(gravel,gravel*vec3(.76,.58,.44),rust*.26)*(1.0-oil*.16)*(1.0+macro*.13);
+	// Weathered Indian granite ballast: dark grey-brown, well below the pale
+	// PSC sleepers. The photographed aggregate keeps its stone-to-stone range.
+	gravel = mix(vec3(grey),gravel,.25)*vec3(.20,.188,.172);
+	float across = abs(UV.x);
+	// Brake/wheel rust settles under the rails and fastenings ...
+	float rust = exp(-pow((across-.874)/.30,2.0))*(.75+.25*sin(UV.y*.9+sin(UV.y*.23)*3.0));
+	// ... the four-foot is dirtier (droppings, brake dust) ...
+	float oil = smoothstep(.95,.55,across)*(.65+.35*sin(UV.y*.15));
+	// ... and the shoulders and slopes carry laterite dust from the cess.
+	float dust = smoothstep(1.75,2.6,across)*(.55+.45*sin(world_pos.x*.21+sin(world_pos.z*.17)*2.0));
+	vec3 col = mix(gravel,gravel*vec3(.95,.60,.38),rust*.70);
+	col *= 1.0-oil*.22;
+	col = mix(col,vec3(.17,.135,.105)*(.8+grey*.6),dust*.30);
+	ALBEDO = col*(1.0+macro*.10);
 	NORMAL_MAP = texture(normal_tex,p).rgb;
 	NORMAL_MAP_DEPTH = 1.2;
 	ROUGHNESS = max(.88,texture(rough_tex,p).r);

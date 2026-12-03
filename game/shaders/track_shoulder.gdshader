@@ -1,8 +1,9 @@
 shader_type spatial;
 global uniform float extreme_detail;
 #include "extreme_surface_detail.gdshaderinc"
-// Strip of laterite soil / spilled ballast beside the track. UV.x runs across
-// the strip (0..1), UV.y along it in metres. Edges are broken up with noise.
+// Cess path and formation edge beside the ballast. UV.x is metres outward of
+// the bed's outer track centre (2.3 under the ballast toe, 3.55 at the cess
+// edge, 4.45 at the buried foot of the formation slope); UV.y metres along.
 
 render_mode cull_disabled;
 
@@ -17,48 +18,49 @@ void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 }
 
+// Trodden murram: laterite, browned and dulled by dust and rain, not the raw
+// pink-red of a fresh cut.
+vec3 cess_soil(vec3 soil, float n) {
+	float g = dot(soil, vec3(.3,.59,.11));
+	return mix(vec3(g), soil, .30) * vec3(.62,.53,.44) * (.85 + n * .3);
+}
+
+// Spilled granite from the ballast toe, the same mineral and tone as the bed.
+vec3 spilled_ballast(vec3 gravel) {
+	float g = dot(gravel, vec3(.3,.59,.11));
+	return mix(vec3(g), gravel, .25) * vec3(.20,.188,.172);
+}
+
 void fragment() {
-	float across = abs(UV.x - 0.5) * 2.0;           // 0 at track centre, 1 at strip edge
+	float lateral = UV.x;
 	float n = texture(noise_tex, wpos.xz / 9.0).r;
-	if (across > 0.62 + n * 0.45) {
+	// The outer cess is broken by the field's grass, which grows in to the path.
+	if (lateral > 3.0 + n * .9) {
 		discard;
 	}
 	vec2 p = wpos.xz / 3.0;
-	float gravel_w = smoothstep(0.55, 0.35, across + n * 0.2);
-	// Spilled aggregate matches the adjacent ballast's tone (the bare texture
-	// read as a bright white apron beside every track).
-	vec3 spilled = texture(gravel_albedo, p).rgb;
-	spilled = mix(vec3(dot(spilled, vec3(.3,.59,.11))), spilled, .4) * vec3(.62,.61,.59);
-	ALBEDO = mix(texture(soil_albedo, p).rgb * vec3(1.0, 0.92, 0.86), spilled, gravel_w);
+	float spill = 1.0 - smoothstep(2.5, 2.95, lateral + (n - .5) * .5);
+	vec3 soil = cess_soil(texture(soil_albedo, p).rgb, n);
+	ALBEDO = mix(soil, spilled_ballast(texture(gravel_albedo, wpos.xz / 6.0).rgb), spill);
 	NORMAL_MAP = texture(soil_normal, p).rgb;
 	ROUGHNESS = 0.95;
 	if(extreme_detail>0.0) {
 		float strength = clamp(extreme_detail,0.0,1.0);
-		// The centre face covers 6.7 m and each outer slope .6 m on ordinary
-		// track. Keep the longitudinal metre UV continuous across 64 m chunks.
-		// Wider turnout shoulders stretch only this lateral material mapping.
-		float lateral = (UV.x-.5)*20.1;
-		if(UV.x<1.0/3.0) lateral = -3.95+UV.x*1.8;
-		else if(UV.x>2.0/3.0) lateral = 3.35+(UV.x-2.0/3.0)*1.8;
+		// Metre UVs stay continuous across 64 m chunks and floating origins.
 		vec2 metres = vec2(lateral,UV.y);
 		vec2 soil_p = metres/3.0;
 		vec2 spill_p = metres/6.0;
 		float stable_noise = texture(noise_tex,metres/9.0).r;
-		float spill = 1.0-smoothstep(.35,.55,across+stable_noise*.2);
-		vec3 soil = texture(soil_albedo,soil_p).rgb*vec3(1.0,.92,.86);
-		vec3 gravel = texture(gravel_albedo,spill_p).rgb;
-		float grey = dot(gravel,vec3(.3,.59,.11));
-		// Spilled aggregate is the same mineral and scale as the adjacent
-		// ballast, not the old twice-as-bright white apron. No edge/discard,
-		// terrain coverage or geometry is changed by this material branch.
-		gravel = mix(vec3(grey),gravel,.32)*vec3(.43,.425,.41);
-		ALBEDO = mix(ALBEDO,mix(soil,gravel,spill),strength);
+		float spill_m = 1.0-smoothstep(2.5,2.95,lateral+(stable_noise-.5)*.5);
+		vec3 soil_m = cess_soil(texture(soil_albedo,soil_p).rgb,stable_noise);
+		vec3 gravel = spilled_ballast(texture(gravel_albedo,spill_p).rgb);
+		ALBEDO = mix(ALBEDO,mix(soil_m,gravel,spill_m),strength);
 		float resolved = extreme_detail_filter(metres*24.0);
 		vec3 soil_bump = texture(soil_normal,soil_p).rgb;
 		// No gravel normal is bound to this shader. Do not stamp laterite
 		// stone relief onto exposed granite or invent a replacement map.
-		soil_bump = mix(soil_bump,vec3(.5,.5,1.0),spill*.82+(1.0-spill)*(1.0-resolved)*.8);
+		soil_bump = mix(soil_bump,vec3(.5,.5,1.0),spill_m*.82+(1.0-spill_m)*(1.0-resolved)*.8);
 		NORMAL_MAP = mix(NORMAL_MAP,soil_bump,strength);
-		ROUGHNESS = mix(ROUGHNESS,mix(.96,.89,spill),strength);
+		ROUGHNESS = mix(ROUGHNESS,mix(.96,.89,spill_m),strength);
 	}
 }

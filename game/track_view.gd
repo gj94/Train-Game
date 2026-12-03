@@ -71,7 +71,7 @@ func _materials() -> void:
 	materials.hardware = hardware
 	var stones := StandardMaterial3D.new()
 	stones.vertex_color_use_as_albedo = true
-	stones.albedo_color = Color("88857e")
+	stones.albedo_color = Color("5f5851") # weathered granite, darker than the PSC sleepers
 	stones.roughness = .96
 	materials.stone = stones
 	var shoulder := ShaderMaterial.new()
@@ -136,6 +136,7 @@ func _build_chunk(eid: String, start: float, end: float) -> void:
 	for s in distances:
 		if not pts.is_empty() and absf(pts[-1].s-s)<.00001: continue
 		pts.append(_sample(eid,s))
+	for p in pts: p.fill = _fill_at(eid,p)
 	var count := pts.size()-1
 	var bed := SurfaceTool.new()
 	var soil := SurfaceTool.new()
@@ -226,7 +227,7 @@ func _build_chunk(eid: String, start: float, end: float) -> void:
 		var offset := rng.randf_range(-2.45,2.45)
 		# Granite in cribs and shoulders, never floating on sleeper crowns.
 		if absf(offset)<1.40 and absf(fposmod(s,SLEEPER_PITCH)-SLEEPER_PITCH*.5)<.17: continue
-		var y := lerpf(.238,.012,clampf((absf(offset)-1.875)/.6,0,1))
+		var y := bed_height(offset)
 		var size := rng.randf_range(.035,.072)
 		var basis := Basis.from_euler(Vector3(rng.randf()*2,rng.randf()*TAU,rng.randf()*2)).scaled(Vector3(size,size*.62,size*.85))
 		stones.append(Transform3D(basis,p.pos+p.right*offset+Vector3.UP*(y+.009)-node.position))
@@ -239,34 +240,143 @@ func _build_chunk(eid: String, start: float, end: float) -> void:
 		stats["buffer_stops"] = stats.get("buffer_stops",0)+stops.size()
 	stats.chunks += 1
 
+## Indian Railways ballast section, in metres over the track reference (rail
+## top is RAIL_TOP; the graded formation/terrain lies at -.15). The crib is
+## filled to the sleeper top, the shoulder is heaped ~.5 m beyond the sleeper
+## end and falls at 1.5:1 to a toe buried below the cess. About 300 mm of
+## cushion lies under the sleeper soffit (.12). The rails, sleepers and every
+## position along the track are unchanged: the bed grows downward and outward.
+const CRIB := .282
+const HEAP := .300
+const EDGE := .285
+const TOE := -.21
+const CESS := -.11
+const FILL_MAX := 10.5  # beds of tracks closer than this are filled between
+const FILL_FULL := 9.0  # ... and fully joined within this
+
+## Height at which the ballast of two neighbouring tracks meets, half way
+## between them: just under sleeper level at 5.3 m track centres, lower in yards.
+static func fill_height(spacing: float) -> float:
+	return clampf(.265-(spacing-4.6)*.028,.10,.265)
+
+## Plain-line cross-section (no neighbour, no turnout) at a lateral offset.
+static func bed_height(offset: float) -> float:
+	var x := absf(offset)
+	var xs := [0.0,1.30,1.62,1.90,2.48,2.66]
+	var ys := [CRIB,CRIB,HEAP,EDGE,-.10,TOE]
+	for k in xs.size()-1:
+		if x<=xs[k+1]:return lerpf(ys[k],ys[k+1],(x-xs[k])/(xs[k+1]-xs[k]))
+	return TOE
+
+## One side of the bed from the crib edge outward: heap, shoulder, slope, toe.
+## A neighbouring track `fill` metres beyond the bed edge joins it with
+## continuous ballast; both tracks meet at the same point and height.
+static func _bed_side(edge: float, side: float, fill: float) -> Array:
+	var plain := [Vector2(edge+side*1.62,HEAP),Vector2(edge+side*1.90,EDGE),
+		Vector2(edge+side*2.48,-.10),Vector2(edge+side*2.66,TOE)]
+	if fill<=0.0 or fill>=FILL_MAX:return plain
+	var half := maxf(fill*.5,2.0)
+	var h := fill_height(fill)
+	var joined := [Vector2(edge+side*1.62,HEAP),Vector2(edge+side*half,h),
+		Vector2(edge+side*(half+.35),h-.25),Vector2(edge+side*(half+.55),TOE)]
+	var w := smoothstep(FILL_MAX,FILL_FULL,fill)
+	var result := []
+	for k in 4: result.append((plain[k] as Vector2).lerp(joined[k],w))
+	return result
+
+static func bed_profile(gap: float, fill_left: float, fill_right: float, soil: bool) -> Array:
+	var left := minf(0,gap)
+	var right := maxf(0,gap)
+	if soil:
+		# Laterite cess path beside the ballast toe, closing into the terrain.
+		# A single floating plane exposed a slit below the ballast on grades.
+		return [Vector2(left-4.45,-.70),Vector2(left-3.55,CESS),Vector2(left-2.30,CESS-.005),
+			Vector2(right+2.30,CESS-.005),Vector2(right+3.55,CESS),Vector2(right+4.45,-.70)]
+	var c0 := left-1.30
+	var c4 := right+1.30
+	# Diverging roads with their own sleepers keep ballast between them.
+	var middle := lerpf(CRIB,minf(CRIB,fill_height(absf(gap))),smoothstep(2.6,3.6,absf(gap)))
+	var profile := _bed_side(left,-1.0,fill_left)
+	profile.reverse()
+	profile.append_array([Vector2(c0,CRIB),Vector2(lerpf(c0,c4,.25),CRIB),Vector2((c0+c4)*.5,middle),
+		Vector2(lerpf(c0,c4,.75),CRIB),Vector2(c4,CRIB)])
+	profile.append_array(_bed_side(right,1.0,fill_right))
+	return profile
+
 func _bed_segment(st: SurfaceTool, a: Dictionary, b: Dictionary, origin: Vector3, soil: bool) -> void:
 	var rows := []
 	for p in [a,b]:
 		var gap: float = p.gap if p.shared and p.primary and absf(p.gap)<4.95 else 0.0
-		var left := minf(0,gap)
-		var right := maxf(0,gap)
-		var profile := [Vector2(left-2.475,.012),Vector2(left-1.875,.238),Vector2(left-1.40,.238),
-			Vector2(0,.235),Vector2(right+1.40,.238),Vector2(right+1.875,.238),Vector2(right+2.475,.012)]
-		if absf(gap)>3.75:
-			var valley := .238-(absf(gap)*.5-1.875)*(.226/.6)
-			profile = [Vector2(left-2.475,.012),Vector2(left-1.875,.238),Vector2(left+1.875,.238),
-				Vector2((left+right)*.5,valley),Vector2(right-1.875,.238),Vector2(right+1.875,.238),Vector2(right+2.475,.012)]
-		# Close the earth shoulder into the terrain. A single floating plane
-		# exposed a slit below the ballast on grades and reconstructed yards.
-		if soil: profile = [Vector2(left-3.95,-.65),Vector2(left-3.35,.006),Vector2(right+3.35,.006),Vector2(right+3.95,-.65)]
+		var fills: Vector2 = p.get("fill",Vector2.ZERO)
+		var profile := bed_profile(gap,fills.x,fills.y,soil)
 		var row := []
 		for k in profile.size():
 			var v: Vector2 = profile[k]
-			var edge := k==0 or k==profile.size()-1
-			if not soil:
-				v.x += (sin(p.s*1.7)+sin(p.s*.31)*.7)*(.055 if edge else .016)
-				v.y += sin(p.s*2.15+k*1.8)*(.003 if edge else .006)
-			row.append([p.pos+p.right*v.x+Vector3.UP*v.y-origin,
-				Vector2(k/float(profile.size()-1) if soil else v.x,p.s)])
+			var u := v.x
+			if soil:
+				u = (minf(0,gap)-v.x) if k<3 else (v.x-maxf(0,gap)) # metres outward of the bed
+			else:
+				# Hand-laid irregularity, except where two beds must meet exactly.
+				var joined := (k<4 and fills.x>0.0) or (k>8 and fills.y>0.0)
+				if not joined:
+					var outer := k<2 or k>10
+					v.x += (sin(p.s*1.7)+sin(p.s*.31)*.7)*(.04 if outer else .012)*signf(v.x-gap*.5)
+					v.y += sin(p.s*2.15+k*1.8)*(.003 if outer else .004)
+			row.append([p.pos+p.right*v.x+Vector3.UP*v.y-origin,Vector2(u,p.s)])
 		rows.append(row)
 	for k in rows[0].size()-1:
 		_quad(st,[rows[0][k][0],rows[1][k][0],rows[0][k+1][0],rows[1][k+1][0]],
 			[rows[0][k][1],rows[1][k][1],rows[0][k+1][1],rows[1][k+1][1]])
+
+## Neighbouring running roads, found by chainage. Shared per source graph and
+## safe for the worker threads that build geographic chunks.
+const FILL_BIN := 100.0
+static var _neighbour_lock := Mutex.new()
+static var _neighbour_index := {}
+
+static func _neighbour_bins(full: TrackGraph) -> Dictionary:
+	var key := full.get_instance_id()
+	_neighbour_lock.lock()
+	if _neighbour_index.get("graph",0)!=key:
+		var bins := {}
+		for eid in full.edges:
+			var e: Dictionary = full.edges[eid]
+			if not e.has("chainage_start") or not e.has("chainage_end"):continue
+			var lo := minf(e.chainage_start,e.chainage_end)
+			var hi := maxf(e.chainage_start,e.chainage_end)
+			# Only roads running along the chainage axis (not depot fans or cross links).
+			if hi-lo<1.0 or e.length>(hi-lo)*1.25+5.0:continue
+			for bin in range(floori(lo/FILL_BIN),floori(hi/FILL_BIN)+1):
+				if not bins.has(bin):bins[bin]=[]
+				bins[bin].append(eid)
+		_neighbour_index = {graph=key,bins=bins}
+	var result: Dictionary = _neighbour_index.bins
+	_neighbour_lock.unlock()
+	return result
+
+## Distance beyond each side of this bed (left, right) to the nearest other
+## track centre, or 0 when none lies within FILL_MAX.
+func _fill_at(eid: String, p: Dictionary) -> Vector2:
+	var e: Dictionary = graph.edges[eid]
+	if not e.has("chainage_start") or e.length<=0.0:return Vector2.ZERO
+	var full = graph.get("source")
+	if full==null:full = graph
+	var c: float = lerpf(e.chainage_start,e.chainage_end,p.s/e.length)
+	var gap: float = p.gap if p.shared and p.primary and absf(p.gap)<4.95 else 0.0
+	var left := minf(0,gap)
+	var right := maxf(0,gap)
+	var best := Vector2(INF,INF)
+	for other in _neighbour_bins(full).get(floori(c/FILL_BIN),[]):
+		if other==eid:continue
+		var f: Dictionary = full.edges[other]
+		var t: float = (c-f.chainage_start)/(f.chainage_end-f.chainage_start)
+		if t<0.0 or t>1.0:continue
+		var rel: Vector3 = graph.position(other,t*f.length)-p.pos
+		if absf(rel.y)>1.2 or absf(rel.dot(p.fwd))>2.5:continue
+		var o := rel.dot(p.right)
+		if o<left-1.5:best.x = minf(best.x,left-o)
+		elif o>right+1.5:best.y = minf(best.y,o-right)
+	return Vector2(best.x if best.x<FILL_MAX else 0.0,best.y if best.y<FILL_MAX else 0.0)
 
 func _build_check_rails() -> void:
 	for eid in junctions:
