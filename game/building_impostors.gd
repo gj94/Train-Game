@@ -5,8 +5,13 @@ const Cells:=preload("res://game/spatial_batches.gd")
 const NEAR:=220.0
 static var catalog:={}
 static var hulls:={}
+## Dwellings and shops take the Kerala house palette; sheds stay plain.
+const PLAIN:=["warehouse","workshop"]
 static func prepare(library) -> void:
 	catalog=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"buildings_catalog.json"))
+	var house: ShaderMaterial=library.material("architecture").duplicate()
+	house.set_shader_parameter("house_palette",true)
+	library.finishes["house_architecture"]=house
 	for kind in catalog:
 		var data: Dictionary=catalog[kind]
 		var quad:=QuadMesh.new();quad.size=Vector2.ONE*float(data.width)
@@ -31,11 +36,19 @@ static func flush(library,kind: String) -> void:
 	parts.append({mesh=hulls[kind],transform=shadow_offset})
 	for group in preload("res://game/scenery_lod.gd").groups(library.placements[kind],parts):
 		for part in library.asset(kind):
-			_batch(library,kind,group,part.mesh,part.transform,0,NEAR,0)
+			var node:=_batch(library,kind,group,part.mesh,part.transform,0,NEAR,0)
+			if not kind in PLAIN and library.finishes.has("house_architecture") and _single_architecture(part.mesh):
+				node.material_override=library.finishes.house_architecture
 		_batch(library,kind,group,library.impostors[kind],offset,NEAR,1800,1)
 		_batch(library,kind,group,hulls[kind],shadow_offset,NEAR,700,2)
 
-static func _batch(library,kind: String,group: Dictionary,mesh: Mesh,offset: Transform3D,start: float,finish: float,role: int) -> void:
+static func _single_architecture(mesh: Mesh) -> bool:
+	for surface in mesh.get_surface_count():
+		var material:=mesh.surface_get_material(surface)
+		if not (material is ShaderMaterial and material.shader!=null and material.shader.resource_path.ends_with("scenery_architecture.gdshader")):return false
+	return mesh.get_surface_count()>0
+
+static func _batch(library,kind: String,group: Dictionary,mesh: Mesh,offset: Transform3D,start: float,finish: float,role: int) -> MultiMeshInstance3D:
 	var node:=preload("res://game/scenery_lod.gd").instance(group,{mesh=mesh,transform=offset})
 	node.name="HouseLOD_"+str(role)+"_"+kind
 	node.set_meta("house_lod_role",role);node.set_meta("scenery_kind",kind)
@@ -47,6 +60,7 @@ static func _batch(library,kind: String,group: Dictionary,mesh: Mesh,offset: Tra
 		node.set_meta("impostor",true)
 	elif role==2:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	library.view.root.add_child(node)
+	return node
 
 static func set_reference(root: Node,enabled: bool) -> void:
 	for node in root.find_children("HouseLOD_*","MultiMeshInstance3D",true,false):

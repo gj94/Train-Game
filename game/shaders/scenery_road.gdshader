@@ -42,8 +42,8 @@ void fragment() {
   // creeping in. Not a painted orange strip.
   float trodden=sin(p.x*.37+sin(p.y*.23)*2.0)*sin(p.y*.41+sin(p.x*.19)*2.0)*.5+.5;
   float creep=smoothstep(.58,.82,sin(p.x*1.3+p.y*.7)*sin(p.y*1.1-p.x*.5)*.5+.5+(trodden-.5)*.5);
-  vec3 earth=mix(ALBEDO,vec3(dot(ALBEDO,vec3(.299,.587,.114))),.38)*mix(.72,.95,trodden);
-  ALBEDO=mix(earth,vec3(.10,.13,.055)*mix(.8,1.2,base.g*2.0),creep*.55);
+  vec3 earth=mix(ALBEDO,vec3(dot(ALBEDO,vec3(.299,.587,.114))),.55)*mix(.70,.92,trodden);
+  ALBEDO=mix(earth,vec3(.10,.12,.06)*mix(.8,1.2,base.g*2.0),creep*.30);
  }
  NORMAL_MAP=texture(surface_normal,p/metres).rgb;
  NORMAL_MAP_DEPTH=.45;
