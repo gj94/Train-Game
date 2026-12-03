@@ -2320,6 +2320,73 @@ void door_hold(Object *p_train, const Dictionary &p_passengers, const DoorSlice 
 
 } // namespace
 
+// _drive_automatic at a call after its release, doors shut: no dispatcher hold
+// on the train (PriorityDispatch.hold_reason then says nothing) and a signal on
+// its head's road in its direction (else the script looks for a route it holds
+// there). The starter (next_signal) at danger or none: the train waits. Clear,
+// in service (`p_horns`): the departure horns sound (DepartureCues.update) until
+// both calls have finished. The slice they finish in, and after the service the
+// departure itself, are the script's: false, nothing changed, as for anything else.
+bool RailTrack::released_wait(Object *p_train, double p_now, double p_signal_range, const Dictionary &p_holds, bool p_horns) {
+	const Driver &k = driver();
+	if (p_holds.has(p_train->get(k.id))) {
+		return false;
+	}
+	const Array path = p_train->get(k.path);
+	if (path.is_empty() || path[0].get_type() != Variant::DICTIONARY) {
+		return false;
+	}
+	const Dictionary head = path[0];
+	const Variant head_edge = head.get(k.edge, Variant());
+	const Variant head_dir = head.get(k.dir, Variant());
+	if (!is_text(head_edge) || !is_number(head_dir)) {
+		return false;
+	}
+	const int32_t edge = edge_of(String(head_edge));
+	const int64_t dir = head_dir;
+	if (edge < 0 || (dir != 1 && dir != -1) || (double)head_dir != (double)dir) {
+		return false;
+	}
+	const int32_t key = on_key(edge, (int32_t)dir);
+	if (on_offsets[key] == on_offsets[key + 1]) {
+		return false;
+	}
+	// RailWorld.next_signal, natively (it leaves the same last signal).
+	tl_signal = walk_signal(edge, (int32_t)dir, (double)p_train->get(k.head_s), p_signal_range, tl_distance);
+	const int32_t starter = tl_signal;
+	if (starter < 0 || red(starter)) {
+		cancel_horns(p_train);
+		p_train->set(k.status, starter < 0 ? k.awaiting_route : Variant(k.waiting_for + signal_ids[starter]));
+		p_train->set(k.controller, -1.0);
+		return true;
+	}
+	if (!p_horns) {
+		return false;
+	}
+	// The doors are shut and the service not complete: DepartureCues.update(t, now, true).
+	const double ready_at = p_train->get(k.horn_ready_at);
+	const bool begin = ready_at < 0;
+	if (p_now >= (begin ? (p_now + 3.5) + 1.15 : ready_at)) {
+		return false;
+	}
+	if (begin) {
+		p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
+		p_train->set(k.horn_emitted_at, p_now);
+		p_train->set(k.horn_pending_at, p_now + 3.5);
+		p_train->set(k.horn_ready_at, (p_now + 3.5) + 1.15);
+	} else {
+		const double pending = p_train->get(k.horn_pending_at);
+		if (pending >= 0 && p_now >= pending) {
+			p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
+			p_train->set(k.horn_emitted_at, pending);
+			p_train->set(k.horn_pending_at, -1.0);
+		}
+	}
+	p_train->set(k.status, k.horns_status);
+	p_train->set(k.controller, -1.0);
+	return true;
+}
+
 void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, bool p_depots, const Dictionary &p_holds, PackedFloat64Array &r_out) {
 	const Driver &k = driver();
 	r_out.clear();
@@ -2368,6 +2435,7 @@ void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse
 		EXCHANGING, // at a call before its release, doors open
 		STABLED, // in its stabling road
 		UNLOADING, // at its terminus before the empty-stock working
+		STARTING, // at a call of its empty-stock working, before its release or waiting for its starter
 	} kind;
 	if (!completed) {
 		// Depot.update changes nothing with no depot working and the service not
@@ -2399,6 +2467,8 @@ void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse
 			kind = STABLED;
 		} else if (depot_phase == "unloading" && complete) {
 			kind = UNLOADING;
+		} else if (depot_phase == "working" && at_stop && !complete && !doors) {
+			kind = STARTING;
 		} else {
 			r_out.push_back(-1.0);
 			return;
@@ -2446,71 +2516,31 @@ void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse
 			cancel_horns(p_train);
 			p_train->set(k.status, status);
 			p_train->set(k.controller, -1.0);
-		} else {
-			// Released, and no dispatcher hold on it (PriorityDispatch.hold_reason
-			// then says nothing), with a signal on its head's road in its direction
-			// (else the script looks for a route it holds there): the starter
-			// (next_signal) at danger or none, the train waits; clear, the
-			// departure horns sound (DepartureCues.update) until both calls have
-			// finished. The slice in which they finish, the departure, is the script's.
-			if (p_holds.has(p_train->get(k.id))) {
+		} else if (!released_wait(p_train, p_now, p_signal_range, p_holds, true)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+	} else if (kind == STARTING) {
+		// _drive_automatic after the service (the horns cancelled first) at a
+		// call of the depot working: its dwell before the release, or waiting
+		// for its starter (its departure is the script's).
+		double release;
+		if (!release_time(timetable, stop, call, release)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		if (p_now + 0.000001 < release) {
+			Variant status;
+			if (!dwell_memo(p_train, release, call, p_dwell_status, status)) {
 				r_out.push_back(-1.0);
 				return;
 			}
-			const Array path = p_train->get(k.path);
-			if (path.is_empty() || path[0].get_type() != Variant::DICTIONARY) {
-				r_out.push_back(-1.0);
-				return;
-			}
-			const Dictionary head = path[0];
-			const Variant head_edge = head.get(k.edge, Variant());
-			const Variant head_dir = head.get(k.dir, Variant());
-			if (!is_text(head_edge) || !is_number(head_dir)) {
-				r_out.push_back(-1.0);
-				return;
-			}
-			const int32_t edge = edge_of(String(head_edge));
-			const int64_t dir = head_dir;
-			if (edge < 0 || (dir != 1 && dir != -1) || (double)head_dir != (double)dir) {
-				r_out.push_back(-1.0);
-				return;
-			}
-			const int32_t key = on_key(edge, (int32_t)dir);
-			if (on_offsets[key] == on_offsets[key + 1]) {
-				r_out.push_back(-1.0);
-				return;
-			}
-			// RailWorld.next_signal, natively (it leaves the same last signal).
-			tl_signal = walk_signal(edge, (int32_t)dir, (double)p_train->get(k.head_s), p_signal_range, tl_distance);
-			const int32_t starter = tl_signal;
-			if (starter < 0 || red(starter)) {
-				cancel_horns(p_train);
-				p_train->set(k.status, starter < 0 ? k.awaiting_route : Variant(k.waiting_for + signal_ids[starter]));
-				p_train->set(k.controller, -1.0);
-			} else {
-				// The doors are shut and the service not complete: DepartureCues.update(t, now, true).
-				const double ready_at = p_train->get(k.horn_ready_at);
-				const bool begin = ready_at < 0;
-				if (p_now >= (begin ? (p_now + 3.5) + 1.15 : ready_at)) {
-					r_out.push_back(-1.0);
-					return;
-				}
-				if (begin) {
-					p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
-					p_train->set(k.horn_emitted_at, p_now);
-					p_train->set(k.horn_pending_at, p_now + 3.5);
-					p_train->set(k.horn_ready_at, (p_now + 3.5) + 1.15);
-				} else {
-					const double pending = p_train->get(k.horn_pending_at);
-					if (pending >= 0 && p_now >= pending) {
-						p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
-						p_train->set(k.horn_emitted_at, pending);
-						p_train->set(k.horn_pending_at, -1.0);
-					}
-				}
-				p_train->set(k.status, k.horns_status);
-				p_train->set(k.controller, -1.0);
-			}
+			cancel_horns(p_train);
+			p_train->set(k.status, status);
+			p_train->set(k.controller, -1.0);
+		} else if (!released_wait(p_train, p_now, p_signal_range, p_holds, false)) {
+			r_out.push_back(-1.0);
+			return;
 		}
 	} else if (kind == EXCHANGING) {
 		// Passengers.update's door slice, _drive_automatic's dwell, then the
@@ -2592,7 +2622,7 @@ void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse
 	// Timetable.observe: nothing on a complete timetable; at a call, only on
 	// leaving it; running, only on its call's block in the call's direction.
 	bool observe = false;
-	if (kind == DWELLING || kind == EXCHANGING) {
+	if (kind == DWELLING || kind == EXCHANGING || kind == STARTING) {
 		observe = moved;
 	} else if (kind == RUNNING) {
 		observe = true;

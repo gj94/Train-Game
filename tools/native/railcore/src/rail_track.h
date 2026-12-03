@@ -243,7 +243,8 @@ public:
 	// its head's road, waiting for its starter or sounding the departure horns
 	// (the slice they finish in is the script's). After the service
 	// (`p_depots`: the world has depots): unloading at its terminus before the
-	// release of its depot working, running empty to its stabling road, or
+	// release of its depot working, at a call of that working before its
+	// release or waiting for its starter, running empty to its stabling road, or
 	// stabled. For such a train Passengers.update and Depot.update change only
 	// the door slice and the status; this does that, cancels or sounds its
 	// departure horns and drives it (drive_tail, the decision counted in
@@ -261,6 +262,8 @@ public:
 private:
 	// One train of run_trains; writes the stage and what follows it.
 	void run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, bool p_depots, const Dictionary &p_holds, PackedFloat64Array &r_out);
+	// run_train's wait at a call after its release (see run_trains).
+	bool released_wait(Object *p_train, double p_now, double p_signal_range, const Dictionary &p_holds, bool p_horns);
 	// RouteDistances.distance for drive_tail, in the script's own cache.
 	double stop_distance(Dictionary &p_cache, int32_t p_edge, int32_t p_dir, double p_from_s, const Dictionary &p_stop, int32_t p_block, int32_t p_stop_dir, double p_stop_s, Variant &r_target, bool &r_known) const;
 	mutable std::vector<uint8_t> edge_platform; // 0 unknown, 1 no, 2 a platform road
