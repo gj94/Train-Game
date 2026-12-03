@@ -283,6 +283,19 @@ func _make_materials() -> void:
 	materials.road_shoulder=pbr("gravel_floor_02",2.0,Color(.68,.61,.52)) # dusty laterite gravel; the saturated red strip read as a painted kerb
 	materials.ballast=pbr("gravel_floor_02",2.0,Color(.40,.39,.35))
 	materials.metal=steel()
+	# Researched bridge types (geographic_bridge_styles.gd): girder steel in Indian Railways'
+	# aluminium-grey bridge paint, a blue-painted variant (Piravom Road), dark floor steel,
+	# and dressed stone for the old masonry piers.
+	materials.bridge_steel=mat(Color(.60,.62,.62))
+	materials.bridge_steel.metallic=.45
+	materials.bridge_steel.roughness=.55
+	materials.bridge_steel_blue=mat(Color(.17,.33,.55))
+	materials.bridge_steel_blue.metallic=.35
+	materials.bridge_steel_blue.roughness=.5
+	materials.bridge_steel_dark=mat(Color(.24,.23,.22))
+	materials.bridge_steel_dark.metallic=.4
+	materials.bridge_steel_dark.roughness=.7
+	materials.bridge_masonry=pbr("stone_block_wall",2.4,Color(.92,.88,.82))
 	materials.siding_steel=mat(Color(.27,.22,.18))
 	materials.siding_steel.metallic=.55
 	materials.siding_steel.roughness=.72

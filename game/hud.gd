@@ -50,7 +50,6 @@ Recovery saves rotate automatically. Service definition files start a fresh time
 [ / ] current train's track-group boost (rolling + joints + squeal, 2 dB)
 Pause → Audio settings: independent hiss, clacks, squeal, wind, motors and interior mix
 , / . clang quieter / louder · J rail-joint markers
-Ctrl+R record what you hear (WAV + log of the train, in the user folder's recordings) · Ctrl+M mark a moment
 Electric engine hum/traction and horn are active alongside the approved track sounds."""
 var scenario_brief := ""
 var controller_active := false

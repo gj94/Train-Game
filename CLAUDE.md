@@ -113,11 +113,6 @@ a new random assignment or a solo fleet drive.
   saves the game's own picture after each (`tools/ui_tour.gd` has the step names;
   `tools/capture_plan_map.gd` does the same for the dispatcher's map alone). Run at
   `--resolution 1600x900`, the size the UI is laid out for.
-- To look at one place on the map without starting a journey (scenery checks, about 30 s):
-  `tools/look.gd` builds only the railway and the scenery around it and saves pictures
-  (crossings `lc#n`, stations by code, `between:A-B`, `board#n`, `edge:E:s`, `xz:x,z`;
-  views aerial/wide/top/low/side/road/cab/cab@m; `--time=HH:MM`). Windowed; its header
-  has the full usage. Several can run at once (about 5 GB RAM each).
 - A run from source shares the packaged game's user folder (saves, preferences,
   benchmark reports). Some `tools/check_*.gd` board a journey or return to the menu, and
   the game then writes a recovery checkpoint: point `APPDATA` at a scratch folder for

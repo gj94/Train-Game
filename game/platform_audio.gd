@@ -618,8 +618,7 @@ func _start_event(event: Dictionary) -> void:
 		if event.get("heavy",false) and _source_voice():
 			var body:=_loco_body()
 			event.body_ids=[]
-			# Its player may not be playing yet (not in the tree): no body layer this once.
-			for side in (2 if body!=null else 0):event.body_ids.append(body.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side]))+(LOCO_BODY.gain_db if experiment_body_db==INF else experiment_body_db),1.0))
+			for side in 2:event.body_ids.append(body.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side]))+(LOCO_BODY.gain_db if experiment_body_db==INF else experiment_body_db),1.0))
 
 		route.until=maxf(route.until,event.end); route.priority=event.priority
 		if -1 in event.ids:

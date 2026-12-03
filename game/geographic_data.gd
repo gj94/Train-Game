@@ -55,6 +55,13 @@ func _init(data: Dictionary = {}) -> void:
 		for key in range(floori((s-850)/500),ceili((s+850)/500)+1):
 			station_bins[key]=maxf(station_bins.get(key,32),width)
 	bridges=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"structures.json")).bridges+extra_bridges
+	# Researched types of the real bridges (bridge_types.json), keyed by OSM way id.
+	if FileAccess.file_exists(ROOT+"bridge_types.json"):
+		var styles:={}
+		for entry in JSON.parse_string(FileAccess.get_file_as_string(ROOT+"bridge_types.json")).bridges:styles[str(entry.source)]=entry
+		for span in bridges:
+			for source in span.get("sources",[]):
+				if styles.has(str(source)):span.style=styles[str(source)];break
 	for span in bridges:
 		for key in range(floori(span.start/500),floori(span.end/500)+1):
 			if not bridge_bins.has(key):bridge_bins[key]=[]
