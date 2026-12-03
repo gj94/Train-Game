@@ -17,19 +17,12 @@ func _init(g: TrackGraph) -> void:
 func _key(edge: String, direction: int) -> String:
 	return edge + "|" + str(direction)
 
-## The cache as distance() finds it, after its version check. RailWorld's
-## native driver (RailTrack.drive_tail) looks stops up and adds them there with
-## the same keys and eviction, so both keep one history.
-func current_cache() -> Dictionary:
+func distance(edge: String, direction: int, from_s: float, stop: Dictionary) -> float:
 	var version := "%d:%d:%d" % [graph.nodes.size(),graph.edges.size(),graph.switches.size()]
 	if version != revision:
 		revision = version
 		_index()
 		cache.clear()
-	return cache
-
-func distance(edge: String, direction: int, from_s: float, stop: Dictionary) -> float:
-	current_cache()
 	if edge == stop.block and direction == stop.direction:
 		var ahead: float = (stop.s-from_s)*direction
 		return maxf(0.0,ahead) if ahead >= -1.1 else INF

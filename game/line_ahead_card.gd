@@ -22,7 +22,6 @@ var _items: Array = []
 var _clock := ""
 var _day := 1
 var _rate := 1
-var _reached := 0
 var _seen: Dictionary
 var _shown := ""          # what the rows said when last drawn
 
@@ -45,11 +44,6 @@ static func far(metres: float) -> String:
 static func minutes(seconds: float) -> String:
 	if not is_finite(seconds): return ""
 	return "<1 min" if seconds < 60.0 else "%d min" % ceili(seconds / 60.0)
-
-## The speed chip: the speed asked for, and the one reached when a busy railway holds
-## the clock below it.
-static func rate_text(rate: int, reached: int = 0) -> String:
-	return "×%d (×%d)" % [rate, reached] if reached > 0 and reached < rate else "×%d" % rate
 
 static func countdown(seconds: float) -> String:
 	var whole := maxi(0, ceili(seconds))
@@ -126,12 +120,10 @@ static func plan(journey: Dictionary, line: Dictionary, show: Callable = Callabl
 
 # --- Keeping it current ---------------------------------------------------------
 
-## `reached`: the speed fast-forward really reaches when a busy railway holds it below
-## `rate` (game/step_pacer.gd), else 0.
-func show_state(journey: Dictionary, line: Dictionary, clock: String, day: int, rate: int, reached: int = 0) -> void:
+func show_state(journey: Dictionary, line: Dictionary, clock: String, day: int, rate: int) -> void:
 	# Handed the same facts every frame; they are replaced four times a second, and
-	# only then is anything worked out. A frame with nothing new costs four comparisons.
-	var changed := clock != _clock or day != _day or rate != _rate or reached != _reached
+	# only then is anything worked out. A frame with nothing new costs three comparisons.
+	var changed := clock != _clock or day != _day or rate != _rate
 	if not is_same(journey, _seen):
 		_seen = journey
 		var items := plan(journey, line)
@@ -141,7 +133,7 @@ func show_state(journey: Dictionary, line: Dictionary, clock: String, day: int, 
 			_items = items
 			changed = true
 	if not changed: return
-	_clock = clock; _day = day; _rate = rate; _reached = reached
+	_clock = clock; _day = day; _rate = rate
 	var tall := PAD - 2.0
 	for item: Dictionary in _items: tall += HEIGHTS[item.kind]
 	tall += FOOT
@@ -287,7 +279,7 @@ func _draw_foot(foot: float) -> void:
 	var clock_wide := _left(Vector2(PAD + 2.0, foot + 31), _clock, figures, 21, Look.TEXT)
 	_left(Vector2(PAD + 2.0 + clock_wide + 10.0, foot + 31), "Day %d" % _day, plain, 13, Look.MUTED)
 	if _rate != 1:
-		var text := rate_text(_rate, _reached)
+		var text := "×%d" % _rate
 		var chip_font := Look.font(600, 100, false, 1)
 		var chip_wide := chip_font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 16.0
 		var chip := Rect2(right - chip_wide, foot + 15, chip_wide, 20)

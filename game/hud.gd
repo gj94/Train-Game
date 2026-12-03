@@ -340,7 +340,7 @@ func show_modal(kind: String, labels_on: bool = false, description: String = "")
 	match kind:
 		"game_speed":
 			_heading.text="TIME SPEED"
-			_body.text="Fast-forward the entire railway, including all services. Your train still follows its normal physics and speed limits in simulation time.\n\nWhen the railway is too busy for the speed asked, the clock runs slower so that the picture stays smooth; the clock card then shows the speed reached, as ×16 (×11).\n\nReturn to Journey to resume."
+			_body.text="Fast-forward the entire railway, including all services. Your train still follows its normal physics and speed limits in simulation time.\n\nReturn to Journey to resume."
 			for rate in [1,2,4,8,16,32]:
 				var active: bool=rate==int(_menu_context.get("time_scale",1))
 				_button(_buttons,("✓  " if active else "")+"×%d  ·  %s" % [rate,"Normal speed" if rate==1 else "Fast forward"],"time:"+str(rate))
@@ -540,11 +540,9 @@ func refresh(s: Dictionary) -> void:
 	_dispatch_notice.text=s.get("dispatch_expectation","") if preload("res://game/assists.gd").on("hold_reason") else ""
 	_show_notice(not clean_view and not desk_open and modal.is_empty() and not _dispatch_notice.text.is_empty())
 	_info.text+="\n"+s.get("route_ahead","") if not s.get("route_ahead","").is_empty() else ""
-	# A busy railway can run slower than the speed asked for (game/step_pacer.gd): ×16 (×11).
-	var reached: int=int(s.get("reached_scale",0))
-	_mode.text = preload("res://game/journey_hud.gd").text(s.get("journey",{}))+"\nD%d  %s  ·  ×%d" % [s.world_day, s.world_clock, s.time_scale]+(" (×%d)" % reached if reached>0 else "")
+	_mode.text = preload("res://game/journey_hud.gd").text(s.get("journey",{}))+"\nD%d  %s  ·  ×%d" % [s.world_day, s.world_clock, s.time_scale]
 	var journey: Dictionary=s.get("journey",{})
-	_journey.show_state(journey,journey.get("line",{}),str(s.world_clock),int(s.world_day),int(s.time_scale),reached)
+	_journey.show_state(journey,journey.get("line",{}),str(s.world_clock),int(s.world_day),int(s.time_scale))
 	# Emergency feedback survives clean view; other diagnostics stay optional.
 	if clean_view and s.emergency and modal == "":
 		_info.text = "[color=#ff7868][b]EMERGENCY BRAKE[/b][/color]  ·  %d km/h\nSpace to release once stopped" % kmh

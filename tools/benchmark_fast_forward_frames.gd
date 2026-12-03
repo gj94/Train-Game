@@ -1,27 +1,22 @@
 extends SceneTree
 ## Fast-forward as the game runs it (Job D, 2 Dec 2026): restore a prepared time of the
 ## shipped day, then for every frame advance the railway by frame time x speed in
-## world.step calls of at most 0.25 s (world.step slices them at 0.05 s), as
-## game/main.gd's _run_steps does, and time each frame's steps.
+## 0.05 s steps, as game/main.gd's _run_steps does, and time each frame's steps.
 ## The step runs beside the draw, so a frame lasts max(draw, step): the achieved
 ## speed is the simulated time over the sum of those. Dispatcher settings are the
 ## game's own (asynchronous predictive planning, no simulation workers).
 ##
 ##   --clock=08:00 --speed=16 --fps=60 --minutes=10 [--draw-ms=16.7] [--profile]
 ##   [--times=res://data/timetables/round_the_clock/times] [--follow=<train id>]
-##   [--chunk=0.25] (0.05: a call a slice, as the game called it before 4 Dec 2026)
 ## Prints FFF lines: achieved speed, step per frame (median, p95, p99, max), frames
 ## over 50 ms, and with --profile the step's phases in ms per simulated second.
 const Times := preload("res://persistence/railway_times.gd")
 const Clock := preload("res://sim/world_clock.gd")
-const StepPacer := preload("res://game/step_pacer.gd")
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
 	var directory := "res://data/timetables/round_the_clock/times"
 	var text := "08:00"; var speed := 16.0; var fps := 60.0; var minutes := 10.0; var draw_ms := -1.0
-	var most := StepPacer.STEP_CHUNK
 	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--chunk="):most = float(arg.trim_prefix("--chunk="))
 		if arg.begins_with("--times="):directory = arg.trim_prefix("--times=")
 		if arg.begins_with("--clock="):text = arg.trim_prefix("--clock=")
 		if arg.begins_with("--speed="):speed = float(arg.trim_prefix("--speed="))
@@ -60,9 +55,9 @@ func run() -> void:
 		var began := Time.get_ticks_usec()
 		var remaining := frame_sim
 		while remaining > .000001:
-			var chunk := minf(remaining, most)
-			remaining -= chunk
-			w.step(chunk)
+			var slice := minf(remaining, .05)
+			remaining -= slice
+			w.step(slice)
 		var ms := (Time.get_ticks_usec() - began) * .001
 		costs.append(ms)
 		if w.profile_enabled and ms > 30.0 and f > 0:
@@ -86,7 +81,7 @@ func run() -> void:
 	var kinds := {}
 	for e in w.events.slice(events_before):kinds[e.kind] = int(kinds.get(e.kind, 0)) + 1
 	frames = costs.size()
-	print("FFF clock=%s feedback=%s speed=x%.0f fps=%.0f draw_ms=%.1f sim_min=%.1f frames=%d achieved=x%.2f step_cpu=%.1f ms/sim_s median=%.2f p95=%.2f p99=%.2f max=%.1f over50=%d over100=%d active=%d events=%s chunk=%.2f" % [text, str(feedback), speed, fps, draw_ms, minutes, frames, simulated / (wall_total / 1000.0), cpu_s * 1000.0 / simulated, pick.call(.5), pick.call(.95), pick.call(.99), sorted[-1], over, over100, w.active_trains().size(), str(kinds), most])
+	print("FFF clock=%s feedback=%s speed=x%.0f fps=%.0f draw_ms=%.1f sim_min=%.1f frames=%d achieved=x%.2f step_cpu=%.1f ms/sim_s median=%.2f p95=%.2f p99=%.2f max=%.1f over50=%d over100=%d active=%d events=%s" % [text, str(feedback), speed, fps, draw_ms, minutes, frames, simulated / (wall_total / 1000.0), cpu_s * 1000.0 / simulated, pick.call(.5), pick.call(.95), pick.call(.99), sorted[-1], over, over100, w.active_trains().size(), str(kinds)])
 	# The slowest frames, with the clock, to find what made them slow.
 	var order := range(costs.size())
 	order.sort_custom(func(a, b):return costs[a] > costs[b])

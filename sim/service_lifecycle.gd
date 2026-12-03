@@ -4,67 +4,26 @@ extends RefCounted
 const PREPARATION := 120.0
 const STORAGE_SECONDS := 600.0
 
-## What service entry reads of the railway, kept while nothing changes it (perf:
-## each service near its departure asked for the routed signals, the occupancy
-## and the active trains afresh, several times over, and walked every locked
-## route each time). One `seen` serves one update(), which empties it whenever a
-## service starts: that is the only change made to the railway in between, so
-## each answer is the one a fresh look would give. Without one, a call looks
-## afresh as before.
-static func seen_occupancy(w, seen: Dictionary) -> Dictionary:
-	if not seen.has("occupancy"): seen.occupancy = w.occupancy()
-	return seen.occupancy
-
-static func seen_active(w, seen: Dictionary) -> Array:
-	if not seen.has("active"): seen.active = w.active_trains()
-	return seen.active
-
-## Every road in a locked route (and seen.origins: every road a locked route
-## starts from). The routed signals are the ones with a route, so the signals are
-## walked directly (no list of them is made first).
-static func seen_reserved(w, seen: Dictionary) -> Dictionary:
-	if not seen.has("reserved"):
-		var roads := {}
-		var origins := {}
-		for sig in w.signals.values():
-			var route: Array = sig.route
-			if route.is_empty(): continue
-			origins[sig.edge] = true
-			for r in route: roads[r.edge] = true
-		seen.reserved = roads
-		seen.origins = origins
-	return seen.reserved
-
-## Where each active service calls next: block -> the trains calling there.
-static func seen_calling(w, seen: Dictionary) -> Dictionary:
-	if not seen.has("calling"):
-		var by_block := {}
-		for other: Train in seen_active(w, seen):
-			if other.timetable == null or other.service_complete: continue
-			var block = other.timetable.stop_ahead().block
-			if not by_block.has(block): by_block[block] = []
-			by_block[block].append(other)
-		seen.calling = by_block
-	return seen.calling
-
-static func can_enter(w, t: Train, seen = null) -> bool:
-	if seen == null: seen = {}
+static func can_enter(w, t: Train) -> bool:
 	var road: String = t.path[0].edge
-	if seen_occupancy(w, seen).has(road): return false
+	if w.occupancy().has(road): return false
 	if not preload("res://sim/berth_clearance.gd").fits(w,t,road,t.head_s,t.path[0].dir): return false
-	# Both tests need a route: only signals with one are looked at (Job D). A
-	# route through this berth, or one departing it (which also needs the origin
-	# clear): every routed signal has a route, so these are its roads and its edge.
-	var reserved: Dictionary = seen_reserved(w, seen)
-	if reserved.has(road) or seen.origins.has(road): return false
+	# Both tests need a route: only signals with one are looked at (Job D).
+	for sig in w.routed_signals():
+		if sig.route.any(func(r): return r.edge == road): return false
+		# A route departing this berth also needs the origin clear.
+		if sig.edge == road and not sig.route.is_empty(): return false
 	if not w.dispatcher().future_clearances.owner(road).is_empty(): return false
 	var station: Dictionary=preload("res://sim/priority_dispatch.gd").station(w,road)
 	if station.is_empty():return true
-	var occupied: Dictionary=seen_occupancy(w, seen)
+	var occupied: Dictionary=w.occupancy()
+	var reserved:={}
+	for sig in w.routed_signals():
+		for r in sig.route:reserved[r.edge]=true
 	var free: Array=station.platform_tracks.filter(func(r):return r!=road and not occupied.has(r) and not reserved.has(r))
 	var claims:=[]
 	var planner=w.dispatcher()._planner
-	for other: Train in seen_active(w, seen):
+	for other: Train in w.active_trains():
 		if other.path[0].edge in station.platform_tracks:continue
 		var ns: Dictionary=w.next_signal(other)
 		var route: Array=w.signals[ns.id].route if not ns.is_empty() else []
@@ -97,17 +56,12 @@ static func update(w) -> void:
 	var now: float = w.clock_seconds()
 	scheduled = scheduled.filter(func(t): return now >= t.timetable.departure - horizon)
 	scheduled.sort_custom(func(a,b): return a.timetable.departure < b.timetable.departure if a.timetable.departure != b.timetable.departure else a.id.naturalnocasecmp_to(b.id) < 0)
-	# What these services read of the railway, kept until one of them starts (perf).
-	var seen := {}
 	for t: Train in scheduled:
 		# From a depot when it can (Job C Stage 2); else on its platform, as before.
-		if DepotStarts.try_start(w,t,seen):
-			seen.clear()
-			continue
+		if DepotStarts.try_start(w,t): continue
 		if w.clock_seconds() < t.timetable.departure - PREPARATION: continue
-		if not can_enter(w,t,seen):
+		if not can_enter(w,t):
 			t.status = "Awaiting a clear origin berth · " + t.path[0].edge
 			continue
 		t.lifecycle = "active"
 		t.status = "Preparing for booked departure"
-		seen.clear()

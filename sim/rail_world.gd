@@ -127,16 +127,6 @@ const ROUTE_REFERENCE_SPEED := 100.0 / 3.6
 ## Test aid: compute every native answer in script too and count differences.
 static var verify_native := NativeCore.verify_requested()
 static var native_mismatches := 0
-## The automatic driver's decision and the move of every train in the native
-## library while the mirror is live (RailTrack.drive_tail / step_train; Kerala
-## Round the Clock fast-forward, 4 Dec 2026): the same arithmetic in the same
-## order on the script's own Train and dictionaries, so the day is the same call
-## for call. Not with verify_native or prepared parallel look-ahead. On unless
-## TRAIN_GAME_NATIVE_DRIVER=0 (the script driver, for A/B proofs).
-static var native_driver := OS.get_environment("TRAIN_GAME_NATIVE_DRIVER") != "0"
-static var native_moves := 0 # trains moved by the native step (test aid)
-## RouteDistances' cache for the native driver, version-checked once a step.
-var _native_distances := {}
 var _core: RefCounted
 var _native_live := false
 var _native_topology := -1
@@ -859,60 +849,36 @@ func step(dt: float) -> void:
 				for result in prepared:
 					if not result.is_empty():parallel_threads[result.thread]=true
 		if profile_enabled:stamp=_profile_phase("parallel_lookahead",stamp)
-		# Native: the whole turn of every train in a common state (running, also
-		# from its depot to its origin, dwelling, exchanging passengers, waiting
-		# for its starter or sounding its horns, unloading, empty stock, stabled), in
-		# the trains' order, up to the next train the script must finish
-		# (RailTrack.run_trains). The script's turn below is the same, step by step.
-		var fused: bool=native_driver and _native_live and not verify_native and prepared.is_empty()
-		var signal_range:=25000.0 if _native_geographic else 5000.0
-		var now:=clock_seconds()
-		var with_depots:=not depots.is_empty()
-		var count:=_active_trains.size()
-		var train_index:=0
-		while train_index<count:
-			var stage:=-1
-			var run: PackedFloat64Array
-			if fused:
-				run=_core.run_trains(_active_trains,train_index,slice,lookahead_reuse_slices,DECIDE_EVERY_SLICE_WITHIN,signal_range,_native_distances,protection,_native_geographic,_cached_occupancy,lookahead_stats,now,_dwell_status,with_depots,dispatch_holds)
-				native_moves+=int(run[1])
-				if profile_enabled: stamp = _profile_phase("fused_trains", stamp)
-				train_index=int(run[0])
-				if train_index>=count:break
-				stage=int(run[2])
+		for train_index in _active_trains.size():
 			var t: Train=_active_trains[train_index]
-			if stage==2:
-				# Driven (or held at its stop) and moved natively: the step's events, then the timetable.
-				native_moves+=1
-				if run[6]>0.0:_native_step_events(t,run,7)
-				if run[4]>0.0:_timetable_turn(t,run[5]>0.0)
-				if profile_enabled: stamp = _profile_phase("fused_trains", stamp)
-				train_index+=1
-				continue
-			if stage<0:
-				if prepared.is_empty() or prepared[train_index].is_empty():Passengers.update(self,t,slice)
-				else:Passengers.commit_release(t,prepared[train_index].passenger_release)
-				Depot.update(self,t)
-				if profile_enabled: stamp = _profile_phase("passengers_and_depots", stamp)
-				if t.automatic:
-					_drive_automatic(t, slice,prepared[train_index] if not prepared.is_empty() and prepared[train_index].has("envelope") and point_revision==_point_revision else {})
-				else:
-					preload("res://sim/departure_cues.gd").cancel(t)
-				if profile_enabled: stamp = _profile_phase("driving", stamp)
+			if prepared.is_empty() or prepared[train_index].is_empty():Passengers.update(self,t,slice)
+			else:Passengers.commit_release(t,prepared[train_index].passenger_release)
+			Depot.update(self,t)
+			if profile_enabled: stamp = _profile_phase("passengers_and_depots", stamp)
+			if t.automatic:
+				_drive_automatic(t, slice,prepared[train_index] if not prepared.is_empty() and prepared[train_index].has("envelope") and point_revision==_point_revision else {})
+			else:
+				preload("res://sim/departure_cues.gd").cancel(t)
+			if profile_enabled: stamp = _profile_phase("driving", stamp)
 			var previous_distance: float = t.odometer
-			var moving: bool = t.speed > 0 or t.controller > 0
-			if not (native_driver and _native_live and not verify_native and _native_step_train(t,train_index,slice,moving)):
-				var previous_path: Array = t.path.duplicate() if moving else []
-				_step_train(t, slice)
-				if not previous_path.is_empty():
-					for seg in previous_path:
-						if _cached_occupancy.get(seg.edge, "") == t.id: _cached_occupancy.erase(seg.edge)
-					for seg in t.path: _cached_occupancy[seg.edge] = t.id
-					if _native_live:_core.move_train(train_index,t.path,t.head_s)
+			var previous_path: Array = t.path.duplicate() if t.speed > 0 or t.controller > 0 else []
+			_step_train(t, slice)
+			if not previous_path.is_empty():
+				for seg in previous_path:
+					if _cached_occupancy.get(seg.edge, "") == t.id: _cached_occupancy.erase(seg.edge)
+				for seg in t.path: _cached_occupancy[seg.edge] = t.id
+				if _native_live:_core.move_train(train_index,t.path,t.head_s)
 			if profile_enabled: stamp = _profile_phase("movement", stamp)
-			_timetable_turn(t,t.odometer > previous_distance + 0.000001)
+			if t.timetable != null:
+				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, 1.1, arrival_window(t))
+			if t.timetable != null:
+				t.service_complete = t.completed_timetable!=null or t.timetable.complete()
+				if t.service_complete and t.depot.is_empty():
+					t.status = "Arrived at " + t.destination
+			elif t.destination != "" and t.speed < 0.01 and distance_to_buffer(t, 15.0) < 12.0:
+				t.service_complete = true
+				t.status = "Arrived at " + t.destination
 			if profile_enabled: stamp = _profile_phase("timetable", stamp)
-			train_index+=1
 		_release_routes()
 		if profile_enabled: stamp = _profile_phase("route_release", stamp)
 		_within_step=false
@@ -1104,20 +1070,6 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 			t.controller = -1.0
 			return
 	var pstamp: int=Time.get_ticks_usec() if profile_enabled else 0
-	# Native: the rest of this function and AutomaticControl.drive in one call
-	# (RailTrack.drive_tail); 0 when the mirror cannot answer, then the script.
-	if native_driver and _native_live and prepared.is_empty() and not verify_native:
-		if not _within_step:_index_route_claims()
-		var tt=t.timetable
-		var native: int=_core.drive_tail(t,dt,lookahead_reuse_slices,DECIDE_EVERY_SLICE_WITHIN,scheduled_stop,tt.index if tt!=null else -1,
-			-1 if tt==null else (1 if tt.at_stop else 0),25000.0 if _native_geographic else 5000.0,_native_distances)
-		if native!=0:
-			if native==1:lookahead_stats.reused+=1
-			elif native!=8:
-				lookahead_stats.computed+=1
-				if native==6:lookahead_stats.cached+=1
-			if profile_enabled:_profile_phase("drv.native",pstamp)
-			return
 	# Reuse: a moving train well clear of its nearest stop point keeps the last
 	# look-ahead (shifted by the distance travelled) and its controller setting
 	# for a few slices. Anything close, slow, on a new edge or call recomputes.
@@ -1360,66 +1312,9 @@ func _step_train(t: Train, dt: float) -> void:
 		_event("warning", "Train %s hit the buffer stop at %d km/h" % [t.id, roundi(hit_speed * 3.6)], t.id)
 
 
-## _step_train and the occupancy update after it in step(), natively (see
-## RailTrack.step_train): the script keeps the events, passing signals, marking
-## routes seen and running through points. False when the mirror does not know
-## the train; nothing was changed but the passenger-door hold, which the script
-## path repeats.
-func _native_step_train(t: Train, index: int, dt: float, moving: bool) -> bool:
-	if Passengers.departure_blocked(t):
-		t.controller=-1.0
-		t.status="Passenger exchange · %.0f s · %d aboard" % [maxf(0,t.passengers.duration-t.passengers.elapsed),t.passengers.onboard]
-	var out: PackedFloat64Array=_core.step_train(t,index,dt,moving,protection,_native_geographic,_cached_occupancy)
-	if out[0]<0.0:return false
-	native_moves+=1
-	_native_step_events(t,out,0)
-	return true
-
-
-## What only the script does after RailTrack.step_train, from its result at
-## `base` in `out`: the events, passing a signal, routes seen, points run through.
-func _native_step_events(t: Train, out: PackedFloat64Array, base: int) -> void:
-	var flags:=int(out[base])
-	if flags&1:_event("safety", "Train %s stopped at occupied or conflicting block boundary" % t.id, t.id)
-	if flags&2:_event("spad", "Train %s attempted signal %s at danger — protection stop" % [t.id, _native_signal_ids[int(out[base+1])]], t.id)
-	if flags&4:_on_pass_signal(t,_native_signal_ids[int(out[base+1])],1 if flags&8 else 0)
-	var at:=base+4+int(out[base+3])
-	var entered:=int(out[at]);at+=1
-	for i in entered:
-		var edge: String=_core.edge_id(int(out[at]))
-		for sig in (_route_signals.values() if _cache_occupancy else signals.values()):
-			if sig.owner == t.id:
-				for r in sig.route:
-					if r.edge == edge:
-						r.seen = true
-		if out[at+3]>0.0:
-			var switch_id: String=_core.point_id(int(out[at+2]))
-			graph.switches[switch_id].reversed = not graph.switches[switch_id].reversed
-			_point_revision+=1 # Later trains must discard precomputed geometry.
-			_event("warning", "Train %s ran through switch %s set against it" % [t.id, switch_id], t.id)
-		at+=4
-	if flags&16:_event("warning", "Train %s hit the buffer stop at %d km/h" % [t.id, roundi(out[base+2] * 3.6)], t.id)
-
-
-## The end of a train's turn in step(): its timetable notes an arrival or a
-## departure (`moved`: it travelled this slice), and the service may complete.
-func _timetable_turn(t: Train, moved: bool) -> void:
-	if t.timetable != null:
-		t.timetable.observe(t, clock_seconds(), moved, 1.1, arrival_window(t))
-	if t.timetable != null:
-		t.service_complete = t.completed_timetable!=null or t.timetable.complete()
-		if t.service_complete and t.depot.is_empty():
-			t.status = "Arrived at " + t.destination
-	elif t.destination != "" and t.speed < 0.01 and distance_to_buffer(t, 15.0) < 12.0:
-		t.service_complete = true
-		t.status = "Arrived at " + t.destination
-
-
-## `was_red`: the signal's colour as the train reached it (1 red, 0 not), when
-## the caller already knows it; -1 asks now.
-func _on_pass_signal(t: Train, sig_id: String, was_red: int = -1) -> void:
+func _on_pass_signal(t: Train, sig_id: String) -> void:
 	var sig: Dictionary = signals[sig_id]
-	if (is_red(sig_id) if was_red<0 else was_red==1):
+	if is_red(sig_id):
 		_event("spad", "Train %s passed signal %s at danger" % [t.id, sig_id], t.id)
 		if protection:
 			t.emergency = true
@@ -1533,9 +1428,6 @@ func _native_begin(stamp: int, relisted: bool) -> void:
 	_native_index=simulation_workers==0 and not verify_route_index and not verify_native
 	_core.sync_trains(_active_trains)
 	_native_geographic=scenery.get("geographic",false)
-	if native_driver:
-		if _route_distances == null: _route_distances = preload("res://sim/route_distances.gd").new(graph)
-		_native_distances=_route_distances.current_cache()
 	_native_live=true
 	if verify_native:_native_verify_state("step start")
 

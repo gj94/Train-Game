@@ -2,7 +2,6 @@ extends Node3D
 ## Southern corridor: rendering and controls consume the independent sim.
 
 const SIMULATION_HZ := 30
-const StepPacer := preload("res://game/step_pacer.gd")
 const StartupTrace := preload("res://game/startup_trace.gd")
 const FirstLine := preload("res://sim/layouts/first_line.gd")
 const Corridor := preload("res://sim/layouts/southern_corridor.gd")
@@ -106,15 +105,6 @@ var _step_due: Array = []
 var _step_due_frame := -1
 var _step_work: Array = []
 var _step_ticking: Array = []
-## Fast-forward keeps the picture smooth: a frame advances the railway only as far as
-## its step budget allows, and on a busy railway the clock runs slower than asked
-## (game/step_pacer.gd). `achieved()` / `shown_rate()` give the speed reached.
-var step_pacer := StepPacer.new()
-var _step_budget_ms := INF   # how long the step on its thread may run (step_pacer)
-var _step_advanced := 0.0    # railway seconds that step advanced
-var _simulation_frame := -1
-## The project's catch-up limit (engine default 8), which paced fast-forward lowers.
-var _project_ticks := int(ProjectSettings.get_setting("physics/common/max_physics_steps_per_frame",8))
 const RIDE_RANGE := 120.0
 var _standing_state := {}
 var _standing_time := {}
@@ -179,9 +169,6 @@ func _ready() -> void:
 	Engine.physics_ticks_per_second=SIMULATION_HZ
 	for argument in OS.get_cmdline_user_args():
 		if argument.begins_with("--simulation-hz="):Engine.physics_ticks_per_second=clampi(int(argument.trim_prefix("--simulation-hz=")),20,120)
-	# Fast-forward is paced whenever frames are drawn (game/step_pacer.gd). `--step-pacing`
-	# paces without a display too (tools), `--no-step-pacing` steps as before, for comparison.
-	step_pacer.enabled="--no-step-pacing" not in OS.get_cmdline_user_args() and (DisplayServer.get_name()!="headless" or "--step-pacing" in OS.get_cmdline_user_args())
 	AudioServer.playback_speed_scale=1.0
 	_resume=get_tree().get_meta("resume_session",{})
 	_prepared=get_tree().get_meta("prepared_start",{})
@@ -441,7 +428,6 @@ func _ready() -> void:
 
 func _exit_tree() -> void:
 	_step_stop()
-	Engine.max_physics_steps_per_frame=_project_ticks
 	if journey_tools!=null:journey_tools.close()
 	journey_diagnostics.close()
 	hang_watch.close()
@@ -491,14 +477,8 @@ func _ticking_motions() -> Array:
 
 func _physics_process(delta: float) -> void:
 	hang_watch.at("physics")
-	# On the main thread a frame's step is the sum of its ticks' steps.
-	if not step_in_draw and _simulation_frame!=Engine.get_process_frames():
-		simulation_ms=0.0;_simulation_frame=Engine.get_process_frames()
+	if not step_in_draw:simulation_ms=0.0
 	_settle_step()
-	# While fast-forward is paced a slow frame is not followed by a pile of catch-up
-	# ticks, whose time would be cut anyway (game/step_pacer.gd MAX_TICKS).
-	var ticks: int=step_pacer.ticks_per_frame(time_scale,_project_ticks)
-	if Engine.max_physics_steps_per_frame!=ticks:Engine.max_physics_steps_per_frame=ticks
 	if paused or (geographic_drive and wv.loading):
 		return
 	var began:=Time.get_ticks_usec() if profiling else 0
@@ -522,49 +502,31 @@ func _physics_process(delta: float) -> void:
 		# The strongest brake request wins across keyboard and controller.
 		train.controller=minf(key_target,pad_target) if dir<0 or pad_target<train.controller else maxf(key_target,pad_target)
 	if traffic_drive and not train.automatic:world.dispatcher().manual_service=train.id
-	# delta x speed, less what this frame can no longer afford when fast-forwarding.
-	var amount: float=step_pacer.grant(delta*time_scale,time_scale,Engine.get_process_frames())
-	var left: float=step_pacer.step_ms_left()
-	var spent: bool=time_scale>1 and (amount<=0.0 or left<=0.0) # the frame has stepped all it can afford
 	if step_in_draw:
 		# Run while this frame is drawn (_step_before_draw), not here.
-		if not spent:
-			_step_due.append(amount);_step_due_frame=Engine.get_process_frames()
+		_step_due.append(delta*time_scale);_step_due_frame=Engine.get_process_frames()
 		return
-	if spent:return
 	var ticking:=_ticking_motions()
 	for motion in ticking: motion.begin_tick()
-	var stepping:=Time.get_ticks_usec()
-	var advanced:=_run_steps([amount],StepPacer.stop_usec(stepping,left))
-	step_pacer.measured((Time.get_ticks_usec()-stepping)*.001,advanced)
+	_run_steps([delta*time_scale])
 	for motion in ticking: motion.end_tick()
 	_boundary_check()
-	if profiling:simulation_ms+=(Time.get_ticks_usec()-began)*.001
+	if profiling:simulation_ms=(Time.get_ticks_usec()-began)*.001
 
 func _boundary_check() -> void:
 	if train.lifecycle=="exited" and _boundary_notice_for!=train.id:
 		_boundary_notice_for=train.id
 		preload("res://game/boundary_arrival.gd").show(self)
 
-## The railway advanced by each amount in turn. world.step steps what it is given in
-## 0.05 s slices; a call is given at most StepPacer.STEP_CHUNK (5 slices), since each
-## call has a setup of its own. Paced fast-forward stops at `deadline_usec` (0: never;
-## the rest is not simulated, game/step_pacer.gd): near it a call is given only the
-## slices the time left pays for, and the step stops after the call that reaches it.
-## Returns the railway seconds advanced.
-func _run_steps(amounts: Array, deadline_usec: int = 0) -> float:
-	var advanced:=0.0
-	var began:=Time.get_ticks_usec()
+## The railway advanced by each amount in turn, in slices of at most 0.05 s.
+func _run_steps(amounts: Array) -> void:
 	for amount: float in amounts:
 		var remaining:=amount
 		while remaining>.000001:
-			var chunk:=StepPacer.next_chunk(remaining,deadline_usec,began,Time.get_ticks_usec(),advanced)
-			remaining-=chunk
-			world.step(chunk) # The simulation owns dispatch timing, even with the desk closed.
-			advanced+=chunk
-			if train.lifecycle=="exited":return advanced
-			if deadline_usec>0 and Time.get_ticks_usec()>=deadline_usec:return advanced
-	return advanced
+			var slice:=minf(remaining,.05)
+			remaining-=slice
+			world.step(slice) # The simulation owns dispatch timing, even with the desk closed.
+			if train.lifecycle=="exited":return
 
 ## --- Stepping the railway while the frame is drawn ---------------------------
 ## A step costs about 3 ms and the dispatcher's once-a-second step about 17 ms,
@@ -586,7 +548,7 @@ func _step_loop() -> void:
 		_step_wake.wait()
 		if _step_quit:return
 		var began:=Time.get_ticks_usec()
-		_step_advanced=_run_steps(_step_work,StepPacer.stop_usec(began,_step_budget_ms))
+		_run_steps(_step_work)
 		step_ms=(Time.get_ticks_usec()-began)*.001
 		_step_done.post()
 
@@ -618,7 +580,6 @@ func _step_before_draw() -> void:
 	_step_ticking=_ticking_motions()
 	for motion in _step_ticking: motion.begin_tick()
 	_step_work=_step_due;_step_due=[]
-	_step_budget_ms=step_pacer.step_ms_left()
 	_step_running=true
 	_step_wake.post()
 
@@ -637,7 +598,6 @@ func _step_after_draw() -> void:
 	step_wait_ms=(Time.get_ticks_usec()-began)*.001
 	preload("res://game/hang_watchdog.gd").slow("step: waiting for the railway",step_wait_ms)
 	hang_watch.at("drawn")
-	step_pacer.measured(step_ms,_step_advanced)
 	step_count+=1;step_ms_total+=step_ms;step_wait_ms_total+=step_wait_ms
 	# What the frame paid for the step: only the wait.
 	simulation_ms=step_wait_ms
@@ -738,8 +698,6 @@ func _process(delta: float) -> void:
 	var began:=Time.get_ticks_usec() if profiling else 0
 	var stamp:=began
 	if geographic_drive: _geographic_frame()
-	# The speed fast-forward reaches, averaged while the railway runs.
-	step_pacer.observe(Time.get_ticks_usec(),0 if paused or _geographic_loading else time_scale)
 	hang_watch.at("traffic")
 	traffic_presentation.update(delta)
 	hang_watch.at("trains")
@@ -804,7 +762,6 @@ func _process(delta: float) -> void:
 		cab = cam.mode == CameraRig.Mode.CAB,
 		on_foot = walker!=null and walker.active,
 		time_scale = time_scale,
-		reached_scale = step_pacer.shown_rate(),
 		automatic = train.automatic,
 		paused = paused,
 		world_clock = world.clock_text(),
