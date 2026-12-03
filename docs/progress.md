@@ -1,3 +1,17 @@
+## 3 December 2026, afternoon - a new day: Kerala Round the Clock, 356 services (other PC)
+On `timetable/round-the-clock`, from R96 (d236f904). **Candidate; not installed or
+registered.** A new authored day (all departures new, none from Coastal Overtakes), planned
+from scratch by the path planner in free mode: 356 services, 83 departures 22:00-05:00
+(28 in Coastal Overtakes). See `docs/round-the-clock-timetable.md`.
+- Made day (native core): 356/356, no events, complete-day check passes; 490 overtakes at
+  50 places (105 overnight); longest wait 35.8 min; 58 calls over 10 min (22 today), mostly
+  overtake holds on locals; peak 78 trains.
+- The delayed day (K1 held 10 min at 07:30) came out identical: K1 stood at Punnapra on a
+  booked wait 07:22-07:42. Being fixed (K1 later) before this is ready.
+- Cost: headless day run +48% to 19:50 (+90% overnight). The main PC's re-make with
+  snapshots should time x16 on its saved states (`tools/benchmark_fast_forward_frames.gd`).
+- Installing it (beside or instead of Coastal Overtakes, `persistence/operating_days.gd`) is
+  for the main PC and the user.
 ## 3 December 2026, morning - main PC: perf/r93-combined merged (R96)
 - **Merged** `perf/r93-combined` (other PC, marked READY): exact optimisations to the step,
   dispatcher order, crossing search, service entry and passengers; the other PC measured the
