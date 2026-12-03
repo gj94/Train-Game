@@ -232,8 +232,25 @@ public:
 	PackedFloat64Array step_train(Object *p_train, int p_index, double p_dt, bool p_moving, bool p_protection, bool p_geographic, Dictionary p_occupancy);
 	String edge_id(int p_edge) const;
 	String point_id(int p_point) const;
+	// RailWorld.step's turn of each train in `p_trains` (its active trains),
+	// from `p_from`, for every automatic train running between its calls: doors
+	// shut, moving, no depot working, no emergency, timetable not at a stop or
+	// missed one. For such a train Passengers.update and Depot.update change
+	// nothing; this cancels its departure horns, drives (drive_tail), moves
+	// (step_train) and counts the decision in `p_stats` (lookahead_stats), as the
+	// script does. It stops at the first train the script must finish:
+	// [0] its index (the count when none), [1] trains finished here before it,
+	// [2] stage: -1 nothing done (the script's whole turn; at most the horns
+	// were cancelled and the look-ahead cleared, which its turn repeats), 1
+	// driven only (the script moves it), 2 driven and moved; then for stage 2:
+	// [3] the drive code, [4] 1 when Timetable.observe may act (the train is on
+	// its call's block), [5] 1 when the train moved, [6] 1 when step_train has
+	// events for the script, [7...] step_train's result.
+	PackedFloat64Array run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats);
 
 private:
+	// One train of run_trains; writes the stage and what follows it.
+	void run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, PackedFloat64Array &r_out);
 	// RouteDistances.distance for drive_tail, in the script's own cache.
 	double stop_distance(Dictionary &p_cache, int32_t p_edge, int32_t p_dir, double p_from_s, const Dictionary &p_stop, int32_t p_block, int32_t p_stop_dir, double p_stop_s, Variant &r_target, bool &r_known) const;
 	mutable std::vector<uint8_t> edge_platform; // 0 unknown, 1 no, 2 a platform road

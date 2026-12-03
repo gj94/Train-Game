@@ -110,6 +110,7 @@ void RailTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("step_train", "train", "index", "dt", "moving", "protection", "geographic", "occupancy"), &RailTrack::step_train);
 	ClassDB::bind_method(D_METHOD("edge_id", "edge"), &RailTrack::edge_id);
 	ClassDB::bind_method(D_METHOD("point_id", "point"), &RailTrack::point_id);
+	ClassDB::bind_method(D_METHOD("run_trains", "trains", "from", "dt", "reuse_slices", "decide_within", "signal_range", "distances", "protection", "geographic", "occupancy", "stats"), &RailTrack::run_trains);
 }
 
 // --- static hand-over --------------------------------------------------------
@@ -1527,6 +1528,29 @@ struct Driver {
 	StringName service_complete = StringName("service_complete");
 	StringName depot = StringName("depot");
 	StringName destination = StringName("destination");
+	StringName automatic = StringName("automatic");
+	StringName timetable = StringName("timetable");
+	StringName completed_timetable = StringName("completed_timetable");
+	StringName passengers = StringName("passengers");
+	StringName horn_sequence = StringName("horn_sequence");
+	StringName horn_pending_at = StringName("horn_pending_at");
+	StringName horn_emitted_at = StringName("horn_emitted_at");
+	StringName horn_ready_at = StringName("horn_ready_at");
+	// Timetable properties.
+	StringName at_stop = StringName("at_stop");
+	StringName missed_stop = StringName("missed_stop");
+	StringName index = StringName("index");
+	StringName stops = StringName("stops");
+	StringName departure = StringName("departure");
+	StringName passenger_release = StringName("passenger_release");
+	StringName actual_arrivals = StringName("actual_arrivals");
+	StringName dwell_minutes = StringName("dwell_minutes");
+	StringName minutes_from_origin = StringName("minutes_from_origin");
+	StringName visit = StringName("visit");
+	// RailWorld.lookahead_stats keys.
+	StringName reused = StringName("reused");
+	StringName computed = StringName("computed");
+	StringName cached = StringName("cached");
 	// Dictionary keys, as GDScript's literal and dot syntax make them.
 	StringName edge = StringName("edge");
 	StringName dir = StringName("dir");
@@ -2111,5 +2135,142 @@ PackedFloat64Array RailTrack::step_train(Object *p_train, int p_index, double p_
 		out.push_back(e.point);
 		out.push_back(e.against ? 1.0 : 0.0);
 	}
+	return out;
+}
+
+namespace {
+
+// `+= 1` on a lookahead_stats entry, as GDScript adds.
+void count_decision(Dictionary &p_stats, const StringName &p_key) {
+	Variant result;
+	bool valid = false;
+	Variant::evaluate(Variant::OP_ADD, p_stats.get(p_key, 0), Variant((int64_t)1), result, valid);
+	p_stats[p_key] = result;
+}
+
+} // namespace
+
+void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, PackedFloat64Array &r_out) {
+	const Driver &k = driver();
+	r_out.clear();
+	// RailWorld.step's turn, step by step, for a train running between calls;
+	// anything else is the script's (stage -1, nothing changed).
+	if (p_train == nullptr || !(bool)p_train->get(k.automatic) || (bool)p_train->get(k.emergency) || (bool)p_train->get(k.service_complete)) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	const Variant timetable_value = p_train->get(k.timetable);
+	Object *timetable = timetable_value.get_type() == Variant::OBJECT ? (Object *)timetable_value : nullptr;
+	if (timetable == nullptr || p_train->get(k.completed_timetable).get_type() != Variant::NIL || (bool)timetable->get(k.at_stop) || (bool)timetable->get(k.missed_stop)) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	// Passengers.update returns at once for a moving train with its doors shut;
+	// Depot.update with no depot working and the service not complete.
+	const Dictionary depot = p_train->get(k.depot);
+	const Dictionary passengers = p_train->get(k.passengers);
+	if (!depot.is_empty() || passengers.is_empty() || !((double)p_train->get(k.speed) > .001)) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	const Variant phase_value = passengers.get(k.phase, Variant());
+	if (phase_value.get_type() != Variant::STRING && phase_value.get_type() != Variant::STRING_NAME) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	const String phase = phase_value;
+	if (phase == "opening" || phase == "exchange" || phase == "closing") {
+		r_out.push_back(-1.0);
+		return;
+	}
+	const Array stops = timetable->get(k.stops);
+	const int64_t call = timetable->get(k.index);
+	if (call < 0 || call >= stops.size() || stops[call].get_type() != Variant::DICTIONARY) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	// Timetable.stop_ahead while running: the call itself.
+	const Dictionary stop = stops[call];
+	// _drive_automatic: not at a stop, so DepartureCues.cancel (Train.cancel_departure_horns).
+	const double pending = p_train->get(k.horn_pending_at);
+	if (pending >= 0) {
+		p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
+		p_train->set(k.horn_emitted_at, -1.0);
+	}
+	if (pending != -1.0) {
+		p_train->set(k.horn_pending_at, -1.0);
+	}
+	if ((double)p_train->get(k.horn_ready_at) != -1.0) {
+		p_train->set(k.horn_ready_at, -1.0);
+	}
+	const int drive = drive_tail(p_train, p_dt, p_reuse_slices, p_decide_within, stop, (int)call, 0, p_signal_range, p_distances);
+	if (drive == 0) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	if (drive == 1) {
+		count_decision(p_stats, k.reused);
+	} else if (drive != 8) {
+		count_decision(p_stats, k.computed);
+		if (drive == 6) {
+			count_decision(p_stats, k.cached);
+		}
+	}
+	// The move: the door hold does not apply (doors shut).
+	const double previous = p_train->get(k.odometer);
+	const bool moving = (double)p_train->get(k.speed) > 0 || (double)p_train->get(k.controller) > 0;
+	const PackedFloat64Array step = step_train(p_train, p_index, p_dt, moving, p_protection, p_geographic, p_occupancy);
+	if (step[0] < 0.0) {
+		r_out.push_back(1.0);
+		r_out.push_back(drive);
+		return;
+	}
+	const bool moved = (double)p_train->get(k.odometer) > previous + 0.000001;
+	// Timetable.observe acts only on its call's block in the call's direction.
+	bool observe = true;
+	const Array path = p_train->get(k.path);
+	if (!path.is_empty() && path[0].get_type() == Variant::DICTIONARY) {
+		const Dictionary head_segment = path[0];
+		const Variant head_edge = head_segment.get(k.edge, Variant());
+		const Variant block = stop.get(k.block, Variant());
+		const Variant head_dir = head_segment.get(k.dir, Variant());
+		const Variant stop_dir = stop.get(k.direction, Variant());
+		const bool numbers = (head_dir.get_type() == Variant::INT || head_dir.get_type() == Variant::FLOAT) && (stop_dir.get_type() == Variant::INT || stop_dir.get_type() == Variant::FLOAT);
+		const bool texts = (head_edge.get_type() == Variant::STRING || head_edge.get_type() == Variant::STRING_NAME) && (block.get_type() == Variant::STRING || block.get_type() == Variant::STRING_NAME);
+		if (numbers && texts) {
+			observe = String(head_edge) == String(block) && (double)head_dir == (double)stop_dir;
+		}
+	}
+	// step_train's events: flags, or edges entered (routes seen, points run through).
+	const int64_t removed = (int64_t)step[3];
+	const bool events = step[0] != 0.0 || step[4 + removed] != 0.0;
+	r_out.push_back(2.0);
+	r_out.push_back(drive);
+	r_out.push_back(observe ? 1.0 : 0.0);
+	r_out.push_back(moved ? 1.0 : 0.0);
+	r_out.push_back(events ? 1.0 : 0.0);
+	r_out.append_array(step);
+}
+
+PackedFloat64Array RailTrack::run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats) {
+	PackedFloat64Array one;
+	PackedFloat64Array out;
+	const int64_t count = p_trains.size();
+	int64_t quiet = 0;
+	for (int64_t i = p_from < 0 ? 0 : p_from; i < count; i++) {
+		const Variant train = p_trains[i];
+		run_train(train.get_type() == Variant::OBJECT ? (Object *)train : nullptr, (int)i, p_dt, p_reuse_slices, p_decide_within, p_signal_range, p_distances, p_protection, p_geographic, p_occupancy, p_stats, one);
+		// Done here: driven and moved, nothing for the script.
+		if (one[0] == 2.0 && one[2] == 0.0 && one[4] == 0.0) {
+			quiet++;
+			continue;
+		}
+		out.push_back((double)i);
+		out.push_back((double)quiet);
+		out.append_array(one);
+		return out;
+	}
+	out.push_back((double)count);
+	out.push_back((double)quiet);
 	return out;
 }

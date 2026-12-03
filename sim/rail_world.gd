@@ -858,17 +858,42 @@ func step(dt: float) -> void:
 				for result in prepared:
 					if not result.is_empty():parallel_threads[result.thread]=true
 		if profile_enabled:stamp=_profile_phase("parallel_lookahead",stamp)
-		for train_index in _active_trains.size():
+		# Native: the whole turn of every train running between its calls, in
+		# the trains' order, up to the next train the script must finish
+		# (RailTrack.run_trains). The script's turn below is the same, step by step.
+		var fused: bool=native_driver and _native_live and not verify_native and prepared.is_empty()
+		var signal_range:=25000.0 if _native_geographic else 5000.0
+		var count:=_active_trains.size()
+		var train_index:=0
+		while train_index<count:
+			var stage:=-1
+			var run: PackedFloat64Array
+			if fused:
+				run=_core.run_trains(_active_trains,train_index,slice,lookahead_reuse_slices,DECIDE_EVERY_SLICE_WITHIN,signal_range,_native_distances,protection,_native_geographic,_cached_occupancy,lookahead_stats)
+				native_moves+=int(run[1])
+				if profile_enabled: stamp = _profile_phase("fused_trains", stamp)
+				train_index=int(run[0])
+				if train_index>=count:break
+				stage=int(run[2])
 			var t: Train=_active_trains[train_index]
-			if prepared.is_empty() or prepared[train_index].is_empty():Passengers.update(self,t,slice)
-			else:Passengers.commit_release(t,prepared[train_index].passenger_release)
-			Depot.update(self,t)
-			if profile_enabled: stamp = _profile_phase("passengers_and_depots", stamp)
-			if t.automatic:
-				_drive_automatic(t, slice,prepared[train_index] if not prepared.is_empty() and prepared[train_index].has("envelope") and point_revision==_point_revision else {})
-			else:
-				preload("res://sim/departure_cues.gd").cancel(t)
-			if profile_enabled: stamp = _profile_phase("driving", stamp)
+			if stage==2:
+				# Driven and moved natively: the step's events, then the timetable.
+				native_moves+=1
+				if run[6]>0.0:_native_step_events(t,run,7)
+				if run[4]>0.0:_timetable_turn(t,run[5]>0.0)
+				if profile_enabled: stamp = _profile_phase("fused_trains", stamp)
+				train_index+=1
+				continue
+			if stage<0:
+				if prepared.is_empty() or prepared[train_index].is_empty():Passengers.update(self,t,slice)
+				else:Passengers.commit_release(t,prepared[train_index].passenger_release)
+				Depot.update(self,t)
+				if profile_enabled: stamp = _profile_phase("passengers_and_depots", stamp)
+				if t.automatic:
+					_drive_automatic(t, slice,prepared[train_index] if not prepared.is_empty() and prepared[train_index].has("envelope") and point_revision==_point_revision else {})
+				else:
+					preload("res://sim/departure_cues.gd").cancel(t)
+				if profile_enabled: stamp = _profile_phase("driving", stamp)
 			var previous_distance: float = t.odometer
 			var moving: bool = t.speed > 0 or t.controller > 0
 			if not (native_driver and _native_live and not verify_native and _native_step_train(t,train_index,slice,moving)):
@@ -880,16 +905,9 @@ func step(dt: float) -> void:
 					for seg in t.path: _cached_occupancy[seg.edge] = t.id
 					if _native_live:_core.move_train(train_index,t.path,t.head_s)
 			if profile_enabled: stamp = _profile_phase("movement", stamp)
-			if t.timetable != null:
-				t.timetable.observe(t, clock_seconds(), t.odometer > previous_distance + 0.000001, 1.1, arrival_window(t))
-			if t.timetable != null:
-				t.service_complete = t.completed_timetable!=null or t.timetable.complete()
-				if t.service_complete and t.depot.is_empty():
-					t.status = "Arrived at " + t.destination
-			elif t.destination != "" and t.speed < 0.01 and distance_to_buffer(t, 15.0) < 12.0:
-				t.service_complete = true
-				t.status = "Arrived at " + t.destination
+			_timetable_turn(t,t.odometer > previous_distance + 0.000001)
 			if profile_enabled: stamp = _profile_phase("timetable", stamp)
+			train_index+=1
 		_release_routes()
 		if profile_enabled: stamp = _profile_phase("route_release", stamp)
 		_within_step=false
@@ -1347,13 +1365,20 @@ func _native_step_train(t: Train, index: int, dt: float, moving: bool) -> bool:
 		t.controller=-1.0
 		t.status="Passenger exchange · %.0f s · %d aboard" % [maxf(0,t.passengers.duration-t.passengers.elapsed),t.passengers.onboard]
 	var out: PackedFloat64Array=_core.step_train(t,index,dt,moving,protection,_native_geographic,_cached_occupancy)
-	var flags:=int(out[0])
-	if flags<0:return false
+	if out[0]<0.0:return false
 	native_moves+=1
+	_native_step_events(t,out,0)
+	return true
+
+
+## What only the script does after RailTrack.step_train, from its result at
+## `base` in `out`: the events, passing a signal, routes seen, points run through.
+func _native_step_events(t: Train, out: PackedFloat64Array, base: int) -> void:
+	var flags:=int(out[base])
 	if flags&1:_event("safety", "Train %s stopped at occupied or conflicting block boundary" % t.id, t.id)
-	if flags&2:_event("spad", "Train %s attempted signal %s at danger — protection stop" % [t.id, _native_signal_ids[int(out[1])]], t.id)
-	if flags&4:_on_pass_signal(t,_native_signal_ids[int(out[1])],1 if flags&8 else 0)
-	var at:=4+int(out[3])
+	if flags&2:_event("spad", "Train %s attempted signal %s at danger — protection stop" % [t.id, _native_signal_ids[int(out[base+1])]], t.id)
+	if flags&4:_on_pass_signal(t,_native_signal_ids[int(out[base+1])],1 if flags&8 else 0)
+	var at:=base+4+int(out[base+3])
 	var entered:=int(out[at]);at+=1
 	for i in entered:
 		var edge: String=_core.edge_id(int(out[at]))
@@ -1368,8 +1393,21 @@ func _native_step_train(t: Train, index: int, dt: float, moving: bool) -> bool:
 			_point_revision+=1 # Later trains must discard precomputed geometry.
 			_event("warning", "Train %s ran through switch %s set against it" % [t.id, switch_id], t.id)
 		at+=4
-	if flags&16:_event("warning", "Train %s hit the buffer stop at %d km/h" % [t.id, roundi(out[2] * 3.6)], t.id)
-	return true
+	if flags&16:_event("warning", "Train %s hit the buffer stop at %d km/h" % [t.id, roundi(out[base+2] * 3.6)], t.id)
+
+
+## The end of a train's turn in step(): its timetable notes an arrival or a
+## departure (`moved`: it travelled this slice), and the service may complete.
+func _timetable_turn(t: Train, moved: bool) -> void:
+	if t.timetable != null:
+		t.timetable.observe(t, clock_seconds(), moved, 1.1, arrival_window(t))
+	if t.timetable != null:
+		t.service_complete = t.completed_timetable!=null or t.timetable.complete()
+		if t.service_complete and t.depot.is_empty():
+			t.status = "Arrived at " + t.destination
+	elif t.destination != "" and t.speed < 0.01 and distance_to_buffer(t, 15.0) < 12.0:
+		t.service_complete = true
+		t.status = "Arrived at " + t.destination
 
 
 ## `was_red`: the signal's colour as the train reached it (1 red, 0 not), when
