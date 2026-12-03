@@ -83,8 +83,12 @@ void fragment() {
 		vec2 f = vec2(fract(along) * .95, fract(uv.y / .45) * .45);
 		float joint = 1.0 - smoothstep(.0, .025, min(min(f.x, .95 - f.x), min(f.y, .45 - f.y)));
 		vec3 t = texture(wall_albedo, uv / 1.3 + shade * 3.0).rgb;
-		albedo = paint * mix(.78, 1.1, shade) * mix(.85, 1.1, luminance(t) / .55);
-		albedo = mix(albedo, paint * .55, joint);
+		// Each block its own warmth and tone; broad weathering patches so the
+		// coursing never reads as a repeated tile.
+		vec3 hue = mix(vec3(1.04, .97, .88), vec3(.93, .95, 1.0), hash(block * 1.9 + 5.0));
+		float stain = noise(world_pos.xz * .06 + world_pos.y * .09) * .6 + noise(world_pos.xz * .23 + world_pos.y * .3) * .4;
+		albedo = paint * hue * mix(.80, 1.08, shade) * mix(.90, 1.02, luminance(t) / .75) * mix(.74, 1.06, stain);
+		albedo = mix(albedo, paint * vec3(.62, .58, .52), joint);
 		bump = mix(texture(wall_normal, uv / 1.3).rgb, vec3(.5, .5, 1), .3); bump_depth = .9;
 		dirt = noise(world_pos.xz * .4 + uv.y * .2) * .25;
 		rough = .86;

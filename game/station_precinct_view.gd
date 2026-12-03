@@ -61,11 +61,6 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,
 			# Coconut palms (10 600 triangles; a rain or mango tree is 63 000).
 			if lively:props.place("coconut_palm",p+basis*Vector3(x,.33,z),side*1.3,Vector3.ONE*.9)
 		# A tea shop by the boundary, facing the station, with its regulars.
-		if lively:
-			tea_shop(batch,p+basis*Vector3(half*.45,.1,outer+2.6),basis)
-			for k in 2:
-				# Standing at the counter's ends, glass in hand.
-				props.place(["villager_mundu","villager_checked"][k],p+basis*Vector3(half*.45+(k*2-1)*2.3,.1,outer+3.4),atan2(basis.z.x,basis.z.z)+PI+(k-.5)*1.6)
 		# Open railing keeps the facade visible; gates align with accepted roads.
 		var gates:=[0.0];var left_gates:=[];var right_gates:=[]
 		for connection in plan.access:
@@ -73,9 +68,21 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,
 			if absf(local.x+half)<.1:left_gates.append(local.z)
 			elif absf(local.x-half)<.1:right_gates.append(local.z)
 			else:gates.append(local.x)
-		_fence(batch,p,basis,Vector2(-half,outer),Vector2(half,outer),gates)
+		_fence(batch,p,basis,Vector2(-half,outer),Vector2(half,outer),gates,plan.major)
 		for side in [-1,1]:
-			_fence(batch,p,basis,Vector2(side*half,outer),Vector2(side*half,plan.back),left_gates if side<0 else right_gates)
+			_fence(batch,p,basis,Vector2(side*half,outer),Vector2(side*half,plan.back),left_gates if side<0 else right_gates,plan.major)
+		# A tea shop inside the wall, its back 1.2 m off it, clear of the gates,
+		# the corner lamps and the planting pocket, facing the station.
+		if lively:
+			var shop_x:=INF
+			for candidate: float in [half*.45,half*.3,half*.6,half-9.0]:
+				if candidate<5.0 or candidate>half-7.0:continue
+				if gates.all(func(g):return absf(float(g)-candidate)>6.5):shop_x=candidate;break
+			if shop_x<INF:
+				tea_shop(batch,p+basis*Vector3(shop_x,.1,outer+2.3),basis)
+				for k in 2:
+					# Standing at the counter's ends, glass in hand.
+					props.place(["villager_mundu","villager_checked"][k],p+basis*Vector3(shop_x+(k*2-1)*2.2,.1,outer+3.3),atan2(basis.z.x,basis.z.z)+PI+(k-.5)*1.6)
 		for x in [-half+2,half-2]:
 			for z in [front-4,outer+1]:
 				var at: Vector3=p+basis*Vector3(x,0,z)
@@ -130,39 +137,81 @@ static func standin_forecourt(batch,geo,world: RailWorld,station: Dictionary,ori
 static func tea_shop(batch,at: Vector3,basis: Basis) -> void:
 	var paint:=Color(.13,.40,.44)
 	var lit:=Color(1.0,.78,.48,0.0)
-	batch.box("furniture",at+Vector3.UP*1.15,Vector3(3.0,2.3,2.2),paint,basis)
-	batch.box("furniture",at+basis*Vector3(0,1.55,1.111),Vector3(2.4,.95,.01),lit,basis)
-	batch.box("furniture",at+basis*Vector3(0,1.02,1.25),Vector3(2.8,.08,.5),Color(.42,.30,.18),basis)
-	for k in 5:batch.box("furniture",at+basis*Vector3(-1.0+k*.5,1.18,1.3),Vector3(.2,.24,.2),Color(.78,.80,.74),basis)
-	for k in 2:batch.box("furniture",at+basis*Vector3(-.6+k*1.2,1.82,1.42),Vector3(.24,.42,.2),Color(.80,.66,.16),basis)
+	batch.box("furniture",at+Vector3.UP*1.05,Vector3(2.4,2.1,1.8),paint,basis)
+	batch.box("furniture",at+basis*Vector3(0,1.45,.911),Vector3(1.9,.85,.01),lit,basis)
+	batch.box("furniture",at+basis*Vector3(0,.98,1.05),Vector3(2.2,.08,.45),Color(.42,.30,.18),basis)
+	for k in 4:batch.box("furniture",at+basis*Vector3(-.75+k*.5,1.14,1.1),Vector3(.2,.24,.2),Color(.78,.80,.74),basis)
+	for k in 2:batch.box("furniture",at+basis*Vector3(-.5+k*1.0,1.7,1.2),Vector3(.22,.38,.18),Color(.80,.66,.16),basis)
 	# Sheet roof sloping to the front, rust-red, on two poles.
-	batch.box("furniture",at+basis*Vector3(0,2.5,1.0),Vector3(3.4,.05,2.7),Color(.45,.20,.12),basis*Basis(Vector3.RIGHT,.18))
-	for x in [-1.55,1.55]:batch.box("furniture",at+basis*Vector3(x,1.15,2.05),Vector3(.06,2.3,.06),Color(.10,.10,.10),basis)
-	batch.box("furniture",at+basis*Vector3(0,2.95,-.3),Vector3(2.6,.5,.06),Color(.62,.10,.08),basis)
-	batch.box("furniture",at+basis*Vector3(0,.42,2.6),Vector3(2.4,.06,.38),Color(.42,.30,.18),basis)
-	for x in [-1.0,1.0]:batch.box("furniture",at+basis*Vector3(x,.2,2.6),Vector3(.06,.4,.32),Color(.30,.22,.14),basis)
+	batch.box("furniture",at+basis*Vector3(0,2.3,.7),Vector3(2.8,.05,2.3),Color(.45,.20,.12),basis*Basis(Vector3.RIGHT,.18))
+	for x in [-1.3,1.3]:batch.box("furniture",at+basis*Vector3(x,1.05,1.7),Vector3(.06,2.1,.06),Color(.10,.10,.10),basis)
+	# A small name board along the roof's front edge.
+	batch.box("furniture",at+basis*Vector3(0,2.0,1.84),Vector3(1.8,.3,.04),Color(.62,.10,.08),basis)
+	batch.box("furniture",at+basis*Vector3(0,.42,2.3),Vector3(2.0,.06,.36),Color(.42,.30,.18),basis)
+	for x in [-.8,.8]:batch.box("furniture",at+basis*Vector3(x,.2,2.3),Vector3(.06,.4,.3),Color(.30,.22,.14),basis)
 
 static func halt_boundary(batch,geo,station: Dictionary,origin: Vector3) -> void:
 	for plan: Dictionary in Plans.entries(geo.station_sites,station):
 		var p: Vector3=plan.building-origin
-		_fence(batch,p,plan.basis,Vector2(-plan.half,plan.front-.25),Vector2(plan.half,plan.front-.25),[0.0])
+		_fence(batch,p,plan.basis,Vector2(-plan.half,plan.front-.25),Vector2(plan.half,plan.front-.25),[0.0],false)
 
 static func _slab(batch,p: Vector3,basis: Basis,x: float,z: float,width: float,depth: float,top: float,kind: String) -> void:
 	batch.box(kind,p+basis*Vector3(x,top-.035,z),Vector3(width,.07,depth),Color.WHITE,basis)
 
-static func _fence(batch,p: Vector3,basis: Basis,a: Vector2,b: Vector2,gates: Array) -> void:
+## The compound wall of a Kerala station: a low lime-plastered cream wall on
+## a maroon plinth with a maroon coping and piers every bay; at a major station
+## a lower wall carries steel railings. Open where roads and the entrance enter.
+## Runs along the plan's local x or z axis, from a to b (local x, z).
+static func _fence(batch,p: Vector3,basis: Basis,a: Vector2,b: Vector2,gates: Array,railing: bool=false) -> void:
+	if OS.get_environment("TRAIN_GAME_IMPORTED_STATIONS")=="1":return _old_fence(batch,p,basis,a,b,gates) # GPU comparisons only
+	var Building:=preload("res://game/kerala_station_building.gd")
+	var d=Building.Drawer.new(batch,Transform3D(basis,p))
 	var span:=a.distance_to(b)
-	var count:=maxi(1,ceili(span/2.6))
+	var count:=maxi(1,ceili(span/3.0))
+	var along_x: bool=absf(b.x-a.x)>absf(b.y-a.y)
+	var cream:=Color(.87,.75,.50);var maroon:=Color(.42,.12,.08)
+	var top:=.75 if railing else 1.15
+	var open:=[]
 	for i in count:
 		var start:=a.lerp(b,float(i)/count);var end:=a.lerp(b,float(i+1)/count)
 		var centre: Vector2=(start+end)*.5
 		var gap:=false
 		for gate: float in gates:
-			if absf((centre.x if absf(b.x-a.x)>absf(b.y-a.y) else centre.y)-gate)<4.5:gap=true
-		if gap:continue
-		var pa: Vector3=p+basis*Vector3(start.x,0,start.y)
-		var pb: Vector3=p+basis*Vector3(end.x,0,end.y)
-		preload("res://game/station_boundary_mesh.gd").section(batch,pa,pb)
+			if absf((centre.x if along_x else centre.y)-gate)<4.5:gap=true
+		open.append(gap)
+	for i in count:
+		var start:=a.lerp(b,float(i)/count);var end:=a.lerp(b,float(i+1)/count)
+		var c: Vector2=(start+end)*.5
+		var length: float=start.distance_to(end)
+		var size:=func(l: float,t: float,h: float)->Vector3:return Vector3(l,h,t) if along_x else Vector3(t,h,l)
+		if not open[i]:
+			d.box(Vector3(c.x,.03,c.y),size.call(length,.34,.66),maroon,Building.TRIM)
+			d.box(Vector3(c.x,(.36+top)*.5,c.y),size.call(length,.22,top-.36),cream,Building.WALL)
+			d.box(Vector3(c.x,top+.05,c.y),size.call(length,.32,.1),maroon,Building.TRIM)
+			if railing:
+				var w: Vector3=basis*(Vector3.RIGHT if along_x else Vector3.BACK)
+				var q: Vector3=p+basis*Vector3(c.x,0,c.y)
+				batch.box("station_fence",q+Vector3.UP*(top+.95),size.call(length,.05,.05),Color.WHITE,basis)
+				batch.box("station_fence",q+Vector3.UP*(top+.2),size.call(length,.05,.05),Color.WHITE,basis)
+				for k in range(1,floori(length/.28)):
+					batch.box("station_fence",q+w*(k*.28-length*.5)+Vector3.UP*(top+.55),Vector3(.025,.8,.025),Color.WHITE,basis)
+		# A pier wherever a wall run starts or ends.
+		for end_index in [i,i+1]:
+			var walled: bool=(end_index<count and not open[end_index]) or (end_index>0 and not open[end_index-1])
+			if not walled:continue
+			if end_index>0 and end_index<count and end_index!=i:continue
+			var e: Vector2=a.lerp(b,float(end_index)/count)
+			var pier: float=top+(1.05 if railing else .3)
+			d.box(Vector3(e.x,(-.3+pier)*.5,e.y),Vector3(.44,pier+.3,.44),cream,Building.WALL)
+			d.box(Vector3(e.x,pier+.06,e.y),Vector3(.54,.12,.54),maroon,Building.TRIM)
+
+static func _old_fence(batch,p: Vector3,basis: Basis,a: Vector2,b: Vector2,gates: Array) -> void:
+	var count:=maxi(1,ceili(a.distance_to(b)/2.6))
+	for i in count:
+		var start:=a.lerp(b,float(i)/count);var end:=a.lerp(b,float(i+1)/count)
+		var centre: Vector2=(start+end)*.5
+		if gates.any(func(g):return absf((centre.x if absf(b.x-a.x)>absf(b.y-a.y) else centre.y)-float(g))<4.5):continue
+		preload("res://game/station_boundary_mesh.gd").section(batch,p+basis*Vector3(start.x,0,start.y),p+basis*Vector3(end.x,0,end.y))
 
 static func _road_link(batch,geo,connection: Array,origin: Vector3) -> void:
 	var a: Vector3=connection[0]-origin;var b: Vector3=connection[1]-origin

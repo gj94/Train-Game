@@ -26,7 +26,8 @@ const WHITE := Color(.91,.89,.83)
 const DARK := Color(.09,.11,.12)
 const TEAK := Color(.33,.19,.10)
 const SOFFIT := Color(.26,.16,.10)
-const GRANITE := Color(.47,.43,.37)
+const GRANITE := Color(.64,.53,.38) # warm buff dressed stone (TVC)
+const COURSE := Color(.47,.38,.28) # darker string courses and cornices
 const FLOOR_GREY := Color(.60,.58,.53)
 const YELLOW := Color(.96,.78,.10)
 const TILE_PAINT := Color(1,1,1)
@@ -177,8 +178,11 @@ static func _heritage(d: Drawer,root: Node3D,station: Dictionary,length: float,b
 	_plinth(d,x0,x1,front,zb,f,GRANITE.darkened(.25))
 	d.box(Vector3(0,(f+top)*.5,(zf+zb)*.5),Vector3(length,top-f,zb-zf),GRANITE,STONE,true)
 	_parapet(d,x0,x1,zf,zb,top)
+	# Low tiled roofs behind the parapets.
+	for side in [-1.0,1.0]:
+		_hip_roof(d,minf(side*10.6,side*(length*.5-10.6)),maxf(side*10.6,side*(length*.5-10.6)),zf+.5,zb-.5,top+.05,.32)
 	for y in [f+h1]:
-		for z in [zf,zb]:d.box(Vector3(0,y,z),Vector3(length+.3,.32,.36),PALE,TRIM)
+		for z in [zf,zb]:d.box(Vector3(0,y,z),Vector3(length+.3,.32,.36),COURSE,STONE)
 	# Arcade on the forecourt side, arched windows above and to the platform.
 	for x in _bays(length-4.0,4.2):
 		if absf(x)<11.0:continue
@@ -309,7 +313,7 @@ static func _parapet(d: Drawer,x0: float,x1: float,z0: float,z1: float,top: floa
 			[Vector3(x0,0,(z0+z1)*.5),Vector3(.35,0,z1-z0)],[Vector3(x1,0,(z0+z1)*.5),Vector3(.35,0,z1-z0)]]:
 		var c: Vector3=pair[0];var s: Vector3=pair[1]
 		d.box(Vector3(c.x,top+.55,c.z),Vector3(s.x,1.1,s.z),GRANITE,STONE,true)
-		d.box(Vector3(c.x,top+1.15,c.z),Vector3(s.x+.12,.14,s.z+.12),PALE,TRIM,true)
+		d.box(Vector3(c.x,top+1.15,c.z),Vector3(s.x+.12,.14,s.z+.12),COURSE,STONE,true)
 
 ## Hipped roof over the eave rectangle, Mangalore tiles, teak fascia, soffit.
 static func _hip_roof(d: Drawer,x0: float,x1: float,z0: float,z1: float,y: float,pitch: float) -> void:
