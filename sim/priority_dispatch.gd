@@ -354,35 +354,42 @@ static func overtaker_has_road(w: RailWorld,other: Train,st: Dictionary,held_edg
 	var locked:={}
 	var approached:={}
 	for ahead: Dictionary in w.dispatcher()._planner.approach_signals(w,other):approached[ahead.id]=true
-	# Only this station's roads are ever looked up in `locked`, so the track
-	# mirror's list of the platform roads in locked routes answers for them when it
-	# can (perf, exact; see _locked_from_mirror). Otherwise the routes are walked.
-	if not _locked_from_mirror(w,other,st,approached,locked):
-		locked.clear()
-		for sig: Dictionary in w.routed_signals():
-			if sig.owner==other.id or (sig.owner.is_empty() and approached.has(sig.id)):continue
-			for part: Dictionary in sig.route:
-				if part.edge in st.platform_tracks:locked[part.edge]=true
+	# Only this station's roads are ever looked up in `locked`, so only the routes
+	# that can hold them are looked at (perf, exact; see _locked_roads).
+	locked=_locked_roads(w,other,st,approached)
 	var free: Array=st.platform_tracks.filter(func(r):return r!=held_edge and not locked.has(r) and occ.get(r,other.id)==other.id and future.owner(r) in ["",other.id] and (both or str(st.platform_details[r].get("lane",own_lane))==own_lane))
 	return not preload("res://sim/receiving_berths.gd").roads(w,other,st,other.path[0].edge,direction,free).is_empty()
 
-## overtaker_has_road's locked roads of st, from the track mirror (native core,
-## during a step): platform_claims() names, for every platform road in a locked
-## route, the last listed route that holds it, as a walk over routed_signals()
-## would. A road it does not name is in no locked route, and one held by a route
-## that is not passed over is locked. Returns false, to have the routes walked,
-## when a road is held by a route that is passed over (another might hold it too)
-## or is one the mirror does not name.
-static func _locked_from_mirror(w: RailWorld,other: Train,st: Dictionary,approached: Dictionary,locked: Dictionary) -> bool:
-	if not w.native_live():return false
-	var held: Dictionary=w._core.platform_claims()
+## overtaker_has_road's locked roads of st: those in a locked route that is not
+## passed over, as the walk over routed_signals() finds them, looking only at the
+## signals whose routes can hold them (Planner.road_signals), each as the walk
+## sees it: listed in the step's route list (in a step) or with a route (outside
+## one). `locked` is only asked has(), so the order it is filled in does not matter.
+static func _locked_roads(w: RailWorld,other: Train,st: Dictionary,approached: Dictionary) -> Dictionary:
+	var locked:={}
+	var planner=w.dispatcher()._planner
+	var in_step: bool=w._cache_occupancy
 	for road: String in st.platform_tracks:
-		if not road.get_slice("_P",1).is_valid_int():return false
-		if not held.has(road):continue
-		var sig: Dictionary=w.signals[w._native_signal_ids[held[road]]]
-		if sig.owner==other.id or (sig.owner.is_empty() and approached.has(sig.id)):return false
-		locked[road]=true
-	return true
+		for sid: String in planner.road_signals(w,road):
+			var sig: Dictionary=w._route_signals.get(sid,{}) if in_step else w.signals.get(sid,{})
+			if sig.is_empty() or sig.route.is_empty():continue
+			if sig.owner==other.id or (sig.owner.is_empty() and approached.has(sig.id)):continue
+			var holds:=false
+			for part: Dictionary in sig.route:
+				if part.edge==road:holds=true;break
+			if holds:
+				locked[road]=true
+				break
+	if RailWorld.verify_native:
+		var walked:={}
+		for sig: Dictionary in w.routed_signals():
+			if sig.owner==other.id or (sig.owner.is_empty() and approached.has(sig.id)):continue
+			for part: Dictionary in sig.route:
+				if part.edge in st.platform_tracks:walked[part.edge]=true
+		var same: bool=walked.size()==locked.size()
+		for road in walked:same=same and locked.has(road)
+		if not same:w._native_mismatch("locked platform roads at "+str(st.code))
+	return locked
 
 static func _passing_road_available(w: RailWorld,other: Train,st: Dictionary,held_edge: String) -> bool:
 	var occ:=w.occupancy()

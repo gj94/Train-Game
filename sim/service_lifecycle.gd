@@ -12,12 +12,24 @@ const STORAGE_SECONDS := 600.0
 ## each answer is the one a fresh look would give. Without one, a call looks
 ## afresh as before.
 static func seen_occupancy(w, seen: Dictionary) -> Dictionary:
-	if not seen.has("occupancy"): seen.occupancy = w.occupancy()
+	if not seen.has("occupancy") and not _seen_trains(w, seen): seen.occupancy = w.occupancy()
 	return seen.occupancy
 
 static func seen_active(w, seen: Dictionary) -> Array:
-	if not seen.has("active"): seen.active = w.active_trains()
+	if not seen.has("active") and not _seen_trains(w, seen): seen.active = w.active_trains()
 	return seen.active
+
+## Both of the above in one pass over the trains (RailTrack.list_active), when
+## the world would look afresh (no step's lists kept): the list active_trains()
+## makes and the dictionary occupancy() makes, in the same order. What `seen`
+## holds already stays (it is the same railway until `seen` is emptied).
+static func _seen_trains(w, seen: Dictionary) -> bool:
+	if w._cache_occupancy or not w.native_core or w._core == null or w.verify_native: return false
+	var occupancy := {}
+	var active: Array = w._core.list_active(w.trains, occupancy)
+	if not seen.has("active"): seen.active = active
+	if not seen.has("occupancy"): seen.occupancy = occupancy
+	return true
 
 ## Every road in a locked route (and seen.origins: every road a locked route
 ## starts from). The routed signals are the ones with a route, so the signals are
@@ -78,7 +90,14 @@ static func can_enter(w, t: Train, seen = null) -> bool:
 
 static func update(w) -> void:
 	var scheduled := []
-	for t: Train in w.trains.values():
+	# Native (RailTrack.lifecycle_scan): the scheduled services in order, and only
+	# the active trains this walk could change, in order: it visits just those.
+	var visit = null
+	if not w.verify_native and w.native_core and w._core != null:
+		var attention := []
+		if w._core.lifecycle_scan(w.trains, scheduled, attention):visit = attention
+	if visit == null:visit = w.trains.values()
+	for t: Train in visit:
 		if t.lifecycle=="active" and preload("res://sim/boundary_services.gd").retire(w,t):continue
 		if t.lifecycle == "scheduled": scheduled.append(t)
 		elif t.lifecycle == "active" and t.depot.get("phase", "") == "stabled":

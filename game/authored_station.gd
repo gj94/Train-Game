@@ -5,19 +5,11 @@ static var _cache:=preload("res://game/immutable_asset_cache.gd").new(8)
 static func available(code: String) -> bool:
 	return code in ["ERS","TVC","NCJ"] or preload("res://game/coastal_station_placement.gd").available(code)
 
-## Kerala station buildings (kerala_station_building.gd) replace most imported
-## assemblies; those models are neither loaded nor mounted. `available` still says
-## which stations have a surveyed footprint (station_precinct_plan.gd).
-static func instanced(code: String) -> bool:
-	return not preload("res://game/kerala_station_building.gd").replaces(code)
-
 static func is_prepared(code: String) -> bool:
-	if not instanced(code):return true
 	var key: String="station_"+preload("res://game/coastal_station_placement.gd").asset_code(code).to_lower()
 	return _cache.contains(key)
 
 static func prepare(code: String) -> Dictionary:
-	if not instanced(code):return {}
 	var key: String="station_"+preload("res://game/coastal_station_placement.gd").asset_code(code).to_lower()
 	var cached: Dictionary=_cache.fetch(key)
 	if not cached.is_empty():return cached

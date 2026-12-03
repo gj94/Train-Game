@@ -17,23 +17,55 @@ func _init(g: TrackGraph) -> void:
 func _key(edge: String, direction: int) -> String:
 	return edge + "|" + str(direction)
 
+## Perf (exact): the graph sizes `revision` was last made from. Only
+## current_cache() writes `revision`, so the same sizes give the same text and
+## formatting it again on every call is skipped.
+var _nodes := -1
+var _edges := -1
+var _switches := -1
+## Perf (exact): cache keys already formatted, by block, direction and marker (a
+## pure function of the three). A zero or non-finite marker is formatted every
+## time: as a float key 0.0 and -0.0 are the same, as text they are not.
+var _targets := {}
+
 ## The cache as distance() finds it, after its version check. RailWorld's
 ## native driver (RailTrack.drive_tail) looks stops up and adds them there with
 ## the same keys and eviction, so both keep one history.
 func current_cache() -> Dictionary:
-	var version := "%d:%d:%d" % [graph.nodes.size(),graph.edges.size(),graph.switches.size()]
+	var nodes := graph.nodes.size(); var edges := graph.edges.size(); var switches := graph.switches.size()
+	if nodes == _nodes and edges == _edges and switches == _switches:return cache
+	_nodes = nodes; _edges = edges; _switches = switches
+	var version := "%d:%d:%d" % [nodes,edges,switches]
 	if version != revision:
 		revision = version
 		_index()
 		cache.clear()
 	return cache
 
+## "%s|%d|%.6f" % [stop.block, stop.direction, stop.s].
+func _target(stop: Dictionary) -> String:
+	var s = stop.s
+	if s == 0.0 or not is_finite(s):return "%s|%d|%.6f" % [stop.block,stop.direction,s]
+	var by_block = _targets.get(stop.block)
+	if by_block == null:
+		by_block = {}
+		_targets[stop.block] = by_block
+	var by_direction = by_block.get(stop.direction)
+	if by_direction == null:
+		by_direction = {}
+		by_block[stop.direction] = by_direction
+	var target = by_direction.get(s)
+	if target == null:
+		target = "%s|%d|%.6f" % [stop.block,stop.direction,s]
+		by_direction[s] = target
+	return target
+
 func distance(edge: String, direction: int, from_s: float, stop: Dictionary) -> float:
 	current_cache()
 	if edge == stop.block and direction == stop.direction:
 		var ahead: float = (stop.s-from_s)*direction
 		return maxf(0.0,ahead) if ahead >= -1.1 else INF
-	var target := "%s|%d|%.6f" % [stop.block,stop.direction,stop.s]
+	var target := _target(stop)
 	if not cache.has(target):
 		if cache.size() >= 96: cache.clear()
 		var solved=_solve_native(stop) if mirror_live and mirror!=null else null
