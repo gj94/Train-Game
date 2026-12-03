@@ -85,3 +85,16 @@ func test_unresearched_spans_keep_the_generic_deck():
 			if kind.begins_with("bridge_"):return "Generic span drew %s" % kind
 		return true
 	return "No unstyled span found"
+
+func test_spans_from_15_m_take_their_section_and_short_ones_stay_generic():
+	setup()
+	var sections: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/routes/kerala_coast/bridge_types.json")).sections
+	var styled_count := 0
+	for span in geo.bridges:
+		var length: float = span.end - span.start
+		var mid: float = (span.start + span.end) * .5
+		var covered := sections.any(func(s):return mid >= s.from and mid < s.to)
+		if span.has("style"):styled_count += 1
+		if length >= 15.0 and covered and not span.has("style"):return "Unstyled %.0f m span at %.0f" % [length, mid]
+		if length < 15.0 and span.has("style") and str(span.style.source).begins_with("section:"):return "Culvert styled at %.0f" % mid
+	return true if styled_count > 80 else "Only %d styled" % styled_count

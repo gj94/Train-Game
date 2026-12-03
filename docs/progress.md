@@ -1,4 +1,4 @@
-## 3 December 2026, evening - real bridges: researched types for the 13 largest spans (other PC)
+## 3 December 2026, evening - real bridges: every span from 15 m researched (other PC)
 On `graphics/real-bridges`, from d236f904 (R96 + generated files). **Rendering only (`game/`,
 data, one CC0 texture): no sim change, the day needs no re-make.** See `docs/real-bridges.md`.
 **Status: READY for the main PC to merge and look at in the game.** This PC cannot render the
@@ -20,8 +20,10 @@ game (weak GPU); the shapes were checked with a CPU preview of the generated geo
 - To look at: Kadalundi (two bridges side by side), Feroke (trusses), Shoranur (masonry
   piers), Aroor-Kumbalam (928 m on twin columns), Piravom Road (blue girders). Check that
   girders do not sink into terrain or water, and the railings and piers sit right.
-- Next, if wanted: the other spans over 100 m, then a rule by line and age for the 185
-  short ones.
+- Then every other span of 15 m and more (140) by its line section's pattern, from a photo
+  sample per section (Chalakudy, Kottayam, Munroturuttu, Karuvatta, Kuzhithurai and the above),
+  in `sections` of the same file. The 44 spans under 15 m (culverts) keep the generic slab.
+  Doubling-era steel girders are blue, older ones aluminium-grey. Table in the doc.
 ## 3 December 2026, morning - main PC: perf/r93-combined merged (R96)
 - **Merged** `perf/r93-combined` (other PC, marked READY): exact optimisations to the step,
   dispatcher order, crossing search, service entry and passengers; the other PC measured the

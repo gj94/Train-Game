@@ -1,8 +1,9 @@
 # Real bridges (researched bridge types)
 
 The map's 198 rail bridges were all drawn by one generic builder: a 1.35 m concrete
-slab on wall piers. Since 3 December 2026 the larger crossings are drawn as what the
-real bridges are built as, from research per bridge. Display only: track, speed
+slab on wall piers. Since 3 December 2026 every span of 15 m and more is drawn as what the real bridges
+are built as: 14 researched one by one, 140 by their line section's researched pattern.
+The 44 spans under 15 m (culverts) keep the generic slab. Display only: track, speed
 limits and the operating day are unchanged.
 
 - **Data:** `data/routes/kerala_coast/bridge_types.json`, keyed by the bridge's first
@@ -44,10 +45,30 @@ Span lengths not on a bridge board are estimated from photos against coach lengt
 verified. Photos were reference only (Google Images: Trainspo, Flickr, YouTube and
 Facebook stills, Alamy and Dreamstime previews; Wikimedia Commons); no pixels are used.
 
-## Next
+## The other spans: by line section (140 spans)
 
-The remaining 185 spans are shorter (most under 100 m). Next candidates: the other
-spans over 100 m, then a rule by line and age for the small ones (19th-century lines:
-plate girders on masonry; the 1989 coastal line: PSC on twin columns) if approved.
-To look at them in the game, ride or fly over Kadalundi, Feroke, Shoranur or
-Aroor-Kumbalam.
+Each section was built, and later doubled, in one era. A photo sample per section shows
+its pattern; on a double line the older bridge is drawn on U and the doubling-era bridge
+on D (not verified per crossing).
+
+| Section | Spans | Older bridge | Doubling-era bridge | Sampled at |
+|---|---:|---|---|---|
+| Kozhikode-Shoranur (1861) | 8 | grey plate girders, masonry | PSC box, wall piers | Kadalundi, Feroke, Kuttippuram |
+| Shoranur-Ernakulam (1902) | 32 | grey plate girders, masonry | grey plate girders, portal piers | Shoranur, Aluva, Chalakudy river |
+| Ernakulam-Ambalappuzha (1989, single) | 16 | PSC girders, twin columns | - | Aroor-Kumbalam |
+| Ambalappuzha-Kayamkulam (1992) | 11 | grey plate girders, round columns | PSC girders | Karuvatta |
+| Kayamkulam-Kollam (1958) | 8 | PSC girders | blue plate girders, hammerheads | Munroturuttu (Kallada), Perumon |
+| Kollam-Thiruvananthapuram (1918) | 12 | grey plate girders, laterite masonry | PSC box | Kappil, Paravur |
+| Thiruvananthapuram-Nagercoil (1979, single) | 17 | grey plate girders, tall masonry | (doubling not on the map) | Kuzhithurai (Thamirabarani) |
+| Ernakulam-Kottayam-Kayamkulam (MG 1956, BG 1976, doubled 2021) | 36 | grey plate girders, masonry | PSC girders, hammerheads | Kottayam (Meenachil, Kodoor), Piravom Road |
+
+Doubling-era steel girders are painted blue (Piravom Road, Munroturuttu); older ones
+aluminium-grey. Section spans use the standard 18.3 m (steel) or 20 m (PSC) span.
+OpenStreetMap had a structure tag on only two of the map's bridges.
+
+## Still open
+
+- Which line of a pair is the older bridge, per crossing (one look at each in satellite
+  imagery would settle it).
+- A real span arrangement where a bridge board was not found (most spans are estimated).
+- In-game look: checked here only with a CPU preview of the generated geometry.
