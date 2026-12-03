@@ -18,15 +18,15 @@ extends RefCounted
 const KIND := "station_building"
 const PH := "res://assets/polyhaven/%s/%s_%s_2k.jpg"
 enum {PLAIN, WALL, TILE, METAL, GLASS, TRIM, STONE, WOOD, FLOOR, SIGN}
-const CREAM := Color(.87,.79,.58)
-const OCHRE := Color(.86,.67,.38)
+const CREAM := Color(.88,.77,.52)
+const OCHRE := Color(.86,.63,.31)
 const PALE := Color(.90,.86,.72)
 const MAROON := Color(.42,.11,.08)
 const WHITE := Color(.91,.89,.83)
 const DARK := Color(.09,.11,.12)
 const TEAK := Color(.33,.19,.10)
 const SOFFIT := Color(.26,.16,.10)
-const GRANITE := Color(.47,.46,.42)
+const GRANITE := Color(.47,.43,.37)
 const FLOOR_GREY := Color(.60,.58,.53)
 const YELLOW := Color(.96,.78,.10)
 const TILE_PAINT := Color(1,1,1)
@@ -448,15 +448,16 @@ static func _board(d: Drawer,root: Node3D,station: Dictionary,centre: Vector3,al
 	var Nameboard:=preload("res://game/station_nameboard.gd")
 	var rows: Array=Nameboard.lines(station)
 	var font: Font=Nameboard.font()
-	var basis:=Basis(along,Vector3.UP,out)
-	var row_height: float=height*(.27 if rows.size()==3 else .38)
+	# Label3D reads towards its +Z: a right-handed frame with +Z out of the board.
+	var basis:=Basis(Vector3.UP.cross(out).normalized(),Vector3.UP,out)
+	var row_height: float=height*(.37 if rows.size()==3 else .5)
 	var step: float=height*(.31 if rows.size()==3 else .42)
 	for index in rows.size():
 		var label:=Label3D.new()
 		label.name="BuildingName_"+str(index)
 		label.font=font;label.font_size=96;label.text=rows[index]
 		var measured:=maxf(1,font.get_string_size(rows[index],HORIZONTAL_ALIGNMENT_LEFT,-1,96).x)
-		label.pixel_size=minf(row_height/font.get_height(96),(width-.5)/measured)
+		label.pixel_size=minf(row_height/font.get_height(96),(width-.6)/measured)
 		label.modulate=Color(.035,.035,.025);label.outline_size=0
 		label.double_sided=false
 		label.position=d.xf*(centre+out*.11+Vector3.UP*((rows.size()-1)*step*.5-index*step))

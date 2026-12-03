@@ -62,9 +62,10 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,
 			if lively:props.place("coconut_palm",p+basis*Vector3(x,.33,z),side*1.3,Vector3.ONE*.9)
 		# A tea shop by the boundary, facing the station, with its regulars.
 		if lively:
-			tea_shop(batch,p+basis*Vector3(half*.45,.1,outer+1.75),basis)
+			tea_shop(batch,p+basis*Vector3(half*.45,.1,outer+2.6),basis)
 			for k in 2:
-				props.place(["villager_mundu","villager_checked"][k],p+basis*Vector3(half*.45-.8+k*1.6,.1,outer+3.6+k*.4),atan2(basis.z.x,basis.z.z)+PI+(k-.5)*.8)
+				# Standing at the counter's ends, glass in hand.
+				props.place(["villager_mundu","villager_checked"][k],p+basis*Vector3(half*.45+(k*2-1)*2.3,.1,outer+3.4),atan2(basis.z.x,basis.z.z)+PI+(k-.5)*1.6)
 		# Open railing keeps the facade visible; gates align with accepted roads.
 		var gates:=[0.0];var left_gates:=[];var right_gates:=[]
 		for connection in plan.access:
@@ -135,7 +136,7 @@ static func tea_shop(batch,at: Vector3,basis: Basis) -> void:
 	for k in 5:batch.box("furniture",at+basis*Vector3(-1.0+k*.5,1.18,1.3),Vector3(.2,.24,.2),Color(.78,.80,.74),basis)
 	for k in 2:batch.box("furniture",at+basis*Vector3(-.6+k*1.2,1.82,1.42),Vector3(.24,.42,.2),Color(.80,.66,.16),basis)
 	# Sheet roof sloping to the front, rust-red, on two poles.
-	batch.box("furniture",at+basis*Vector3(0,2.55,.55),Vector3(3.4,.05,3.4),Color(.45,.20,.12),basis*Basis(Vector3.RIGHT,.18))
+	batch.box("furniture",at+basis*Vector3(0,2.5,1.0),Vector3(3.4,.05,2.7),Color(.45,.20,.12),basis*Basis(Vector3.RIGHT,.18))
 	for x in [-1.55,1.55]:batch.box("furniture",at+basis*Vector3(x,1.15,2.05),Vector3(.06,2.3,.06),Color(.10,.10,.10),basis)
 	batch.box("furniture",at+basis*Vector3(0,2.95,-.3),Vector3(2.6,.5,.06),Color(.62,.10,.08),basis)
 	batch.box("furniture",at+basis*Vector3(0,.42,2.6),Vector3(2.4,.06,.38),Color(.42,.30,.18),basis)

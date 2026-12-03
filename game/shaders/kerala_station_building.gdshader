@@ -67,8 +67,8 @@ void fragment() {
 		float room = hash(floor(world_pos.xz / 3.1) + floor(world_pos.y / 3.0) * 17.0);
 		albedo = paint * mix(.55, 1.0, room);
 		rough = .22; metal = .1;
-		float lit = smoothstep(.2, 1.2, train_night_glow) * step(.3, room);
-		emission = vec3(1.0, .72, .40) * lit * (1.4 + room);
+		float lit = smoothstep(.2, 1.2, train_night_glow) * step(.4, room);
+		emission = vec3(1.0, .64, .32) * lit * (.45 + room * .65);
 	} else if (category == 5) {
 		vec3 t = texture(wall_albedo, uv / 1.6).rgb;
 		albedo = paint * mix(.9, 1.05, luminance(t) / .55);
