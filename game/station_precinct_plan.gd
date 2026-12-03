@@ -1,7 +1,6 @@
 extends RefCounted
 ## Shared station civil footprint. Absolute coordinates; no rendering dependency.
 const Placement:=preload("res://game/coastal_station_placement.gd")
-const Building:=preload("res://game/kerala_station_building.gd")
 static func plans(world: RailWorld,station: Dictionary) -> Array:
 	var road: String=station.platform_tracks[0]
 	var mid: float=world.graph.edges[road].length*.5
@@ -29,23 +28,12 @@ static func plans(world: RailWorld,station: Dictionary) -> Array:
 		var source_centre:=Vector3((bounds[0][0]+bounds[1][0])*.5,0,-(bounds[0][1]+bounds[1][1])*.5)
 		var basis:=Basis(-f,Vector3.UP,-r)
 		assembly={position=anchor+basis*source_centre+Vector3.UP*float(bounds[0][2]),footprint=Vector2(bounds[1][0]-bounds[0][0]+2,bounds[1][1]-bounds[0][1]+2)}
-	if Building.replaces(code):assembly=_rebuilt(station,code,assembly.position,r,assembly.footprint)
 	var result:=[_plan(code,code,assembly.position,Basis(f,Vector3.UP,r),assembly.footprint,station.major,station.get("through_halt",false))]
 	if code=="ERS":
 		var east: Dictionary=JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/ported/station_ers_east_detail/provenance.json"))
 		var b: Array=east.source_bounds
-		var annex:={position=p+r*(right+24)+Vector3.UP*float(b[0][2]),footprint=Vector2(b[1][0]-b[0][0]+2,b[1][1]-b[0][1]+2)}
-		if Building.replaces("ERS_EAST"):annex=_rebuilt(station,"ERS_EAST",annex.position,-r,annex.footprint)
-		result.append(_plan("ERS_EAST",code,annex.position,Basis(-f,Vector3.UP,-r),annex.footprint,true,false))
+		result.append(_plan("ERS_EAST",code,p+r*(right+24)+Vector3.UP*float(b[0][2]),Basis(-f,Vector3.UP,-r),Vector2(b[1][0]-b[0][0]+2,b[1][1]-b[0][1]+2),true,false))
 	return result
-
-## A Kerala station building (kerala_station_building.gd) in place of an imported
-## assembly: its own envelope, the back kept where the assembly's back stood (on
-## the outer platform's rear edge), so the forecourt follows the new front.
-static func _rebuilt(station: Dictionary,id: String,position: Vector3,toward_tracks: Vector3,source: Vector2) -> Dictionary:
-	var size:=Building.envelope(station,id,source)
-	var back: Vector3=position+toward_tracks*source.y*.5
-	return {position=back-toward_tracks*size.y*.5,footprint=size}
 
 static func _plan(id: String,station: String,p: Vector3,basis: Basis,size: Vector2,major: bool,halt: bool) -> Dictionary:
 	var forecourt_depth:=0.0 if halt else (31.0 if major else 23.0)
@@ -59,45 +47,29 @@ static func _plan(id: String,station: String,p: Vector3,basis: Basis,size: Vecto
 		solid_centre=p,solid_extent=size,height=p.y-.09,building=p,footprint=size,
 		half=half,front=front,outer=outer,back=back,major=major,halt=halt,access=[]}
 
-## The site of the Kerala station building drawn where no surveyed assembly
-## exists (kerala_station_building.gd, sized by its envelope). Like the imported
-## assemblies it stands on the rear edge of the outer platform on the left of the
-## line, its entrance porch facing away from the tracks; a station with no such
-## platform keeps it 26 m out from its outermost road. The site runs from a paved
-## apron in front of the porch (4 m at a halt, 10 m elsewhere: autos, two-wheelers,
-## a tea shop) to the platform. It clears mapped buildings, sidings and roads (the
-## road reservation reads it like any site) but is not graded and has no access
-## links, so entries() and ground() pass it by.
+## The site of the generic building drawn where no surveyed assembly exists:
+## the same position, size and frame as geographic_railway_chunk.build_station,
+## from a 4 m entrance apron out to the nearest platform or ballast on the
+## building side. It clears mapped buildings, sidings and roads (the road
+## reservation reads it like any site) but is not graded, has no drawn
+## forecourt and no access links, so entries() and ground() pass it by.
 static func _standin(world: RailWorld,station: Dictionary,p: Vector3,f: Vector3,r: Vector3,left: float) -> Dictionary:
-	var size:=Building.envelope(station,station.code,Vector2.ZERO)
-	var halt: bool=station.get("through_halt",false)
+	var large: bool=station.major or station.code in ["SRTL","VAK","NYY","KZT","ERL"]
+	var size:=Vector2(66,17) if large else Vector2(18,8)
 	var building: Vector3=p+r*(left-26)
-	var basis:=Basis(f,Vector3.UP,r)
-	var face:=_outer_left_face(station)
-	if not face.is_empty():
-		var edge: String=face.edge
-		var s: float=world.graph.edges[edge].length*.5
-		var ff:=world.graph.tangent(edge,s,1);ff=Vector3(ff.x,0,ff.z).normalized()
-		var rr:=ff.cross(Vector3.UP)
-		var rear: Vector3=world.graph.position(edge,s)+rr*float(face.platform_side)*(2.02+float(face.platform_width))
-		building=rear-rr*(size.y*.5+.35)
-		basis=Basis(ff,Vector3.UP,rr)
-	var back: float=size.y*.5+.35
-	var front: float=-size.y*.5-(4.0 if halt else 10.0)
+	var reach:=INF
+	for face in preload("res://sim/platform_faces.gd").entries(station):
+		var c:=world.graph.position(face.edge,world.graph.edges[face.edge].length*.5)
+		var across: float=(c-building).dot(r)
+		for edge_across: float in [across-3.15,across+face.platform_side*(2.02+face.platform_width)]:
+			if edge_across>size.y*.5:reach=minf(reach,edge_across)
+	var back: float=clampf(reach-.5,size.y*.5+2,size.y*.5+30) if reach<INF else size.y*.5+2
+	var front: float=-size.y*.5-4
 	var half: float=size.x*.5+2
-	return {id=station.code+"_STANDIN",code=station.code,centre=building+basis.z*(back+front)*.5,basis=basis,
+	return {id=station.code+"_STANDIN",code=station.code,centre=building+r*(back+front)*.5,basis=Basis(f,Vector3.UP,r),
 		extent=Vector2(half*2,back-front),solid_centre=building,solid_extent=size,height=building.y-.09,
 		building=building,footprint=size,half=half,front=front,outer=front,back=back,major=station.major,
-		halt=halt,access=[],standin=true,apron=-size.y*.5-front}
-
-## The outer platform face on the left of the line (the side the generic
-## building has always stood), or {}.
-static func _outer_left_face(station: Dictionary) -> Dictionary:
-	var minimum:=INF
-	for road in station.operating_roads:minimum=minf(minimum,road.offset)
-	for face in preload("res://sim/platform_faces.gd").entries(station):
-		if face.platform_side<0 and face.offset<=minimum+.01 and face.platform_width>=2.0:return face
-	return {}
+		halt=station.get("through_halt",false),access=[],standin=true}
 
 static func build(world: RailWorld,data=null) -> Dictionary:
 	var bins:={}

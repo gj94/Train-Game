@@ -128,14 +128,21 @@ func _continue_cycle(w, whole: bool = false) -> void:
 			if w.time<_advisory_release_until.get(id,-1):w.dispatch_holds.erase(id)
 		for id in _advisory_release_until.keys():
 			if w.time>=_advisory_release_until[id]:_advisory_release_until.erase(id)
-		var services: Array = w.active_trains().duplicate()
-		# Each train's priority once, not twice per comparison (perf; same order).
-		var key := {}
-		for s: Train in services:key[s] = _effective_priority(w, s)
-		services.sort_custom(func(a,b):
-			var sa: float = key[a]; var sb: float = key[b]
-			return sa > sb if sa != sb else a.id < b.id)
-		_cycle.ids = services.map(func(t):return t.id)
+		var services: Array = w.active_trains()
+		# Each train's priority once, in a row [-priority, id] that the engine's own
+		# sort puts in order (perf, exact): rows compare by their first entry, then
+		# their second, so the order is by priority, highest first, then by id, as
+		# the comparison used to ask, and ids are unique, so no sort can order the
+		# rows any other way.
+		var rows: Array = []
+		for s: Train in services:
+			var priority: float = _effective_priority(w, s)
+			rows.append([-priority, s.id])
+		rows.sort()
+		var ids: Array = []
+		ids.resize(rows.size())
+		for i: int in rows.size():ids[i] = rows[i][1]
+		_cycle.ids = ids
 		_cycle.per = maxi(1,ceili(float(services.size())/maxi(1,spread)))
 		if w.profile_enabled:stamp=w._profile_phase("d.holds_and_sort",stamp)
 		_cycle.stage = 2

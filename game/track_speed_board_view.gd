@@ -13,10 +13,22 @@ var materials := {}
 func _init(world: RailWorld, exclusion=null) -> void:
 	var clearance := Clearance.new(world.graph)
 	var groups := {}
-	# Every board by the one rule shared with the driver's readout (posted(), unposted()):
-	# the running line's own restrictions and the main road through stations. Points,
-	# loops and depots are governed by the signals and the rules, as on Indian Railways.
-	var boards: Array=posted(world).values()
+	var drawn := posted(world)
+	var boards := []
+	for board: Dictionary in Plan.build(world):
+		# Only the boards of posted() (see unposted(): the running line's own
+		# restrictions and the main road through stations). Points, loops and depots
+		# are governed by the signals and the rules, as on Indian Railways.
+		var k := _key(board.kind,board.edge,board.dir,board.s,board.limit)
+		if not drawn.has(k):continue
+		# The plan keeps one of several identical plates; name the posted restriction.
+		board=board.duplicate();board.source=drawn[k].source
+		boards.append(board);drawn.erase(k)
+	# A T/P the plan withheld because a crossover or loop joins within the clearance
+	# (its tail check runs back over every road): such a train is held by the rule for
+	# points, not the board, so the release stands where it clears the running roads.
+	for k: String in drawn:
+		if drawn[k].kind=="termination":boards.append(drawn[k])
 	for board: Dictionary in boards:
 		var key := "%s:%d:%d" % [board.edge,board.dir,roundi(board.s)]
 		if not groups.has(key):groups[key]=[]
@@ -168,36 +180,32 @@ static func road_walk(g: TrackGraph,codes: Dictionary,edge: String,s: float,dir:
 			pending.append({edge=next.edge,dir=next.dir,s=g.entry_s(next.edge,next.dir) if forward else g.exit_s(next.edge,next.dir),left=p.left-available,seen=visited})
 	return result
 
-## Boards this close share one mast, as on Indian Railways, where every plate may
-## stand at the shared place: a speed or caution board may move earlier, never later
-## (it must stand at or before what it warns of), a T/P only later (never before the
-## tail clears). Plain caution boards (no number) for different restrictions are one
-## board within CAUTION_ALONG. Opposite directions never share: each board stands on
-## its driver's left, across the track from the other direction's.
-const SHARE_ALONG := 15.0
-const SHARE_ACROSS := 8.0
-const CAUTION_ALONG := 60.0
-
-## Shared verge positions must produce shared signs, not a forest of overlapping
-## masts. Start/caution anchors move earlier; release anchors move later, never earlier.
+## Shared verge positions must produce shared, road-qualified signs, not a
+## forest of overlapping masts. Release masts stay separate from starts/cautions.
+## Start/caution anchors move earlier; release anchors move later, never earlier.
 static func consolidate(source: Array) -> Array:
 	var result:=[]
 	for item: Dictionary in source:
 		var job: Dictionary=item.duplicate(true)
-		var releasing: bool=job.plates.any(func(p):return p.kind=="termination")
-		var warning: bool=job.plates.any(func(p):return p.kind!="termination")
-		job.members=[{point=job.point,id=job.id,rail_y=job.rail_y,forward=job.forward,later=releasing,earlier=warning,
-			caution=job.plates.all(func(p):return p.kind=="caution")}]
+		job.members=[{point=job.point,id=job.id}]
 		for plate: Dictionary in job.plates:
 			plate.roads=[plate.route if not plate.route.is_empty() else Plan.label(plate.edge)]
 		var target: Dictionary={}
-		var at: Dictionary={}
 		for candidate: Dictionary in result:
 			if job.forward.dot(candidate.forward)<.995:continue
-			at=_shared_place(candidate.members+job.members,candidate.forward)
-			if not at.is_empty():target=candidate;break
+			# A caution may share a mast with a nearby start. A release cannot:
+			# it must remain after tail clearance, rather than moving upstream.
+			var releasing: bool=job.plates.any(func(p):return p.kind=="termination")
+			if releasing!=candidate.plates.any(func(p):return p.kind=="termination"):continue
+			# A pre-existing mixed boundary has incompatible movement bounds:
+			# leave it exactly where it is instead of moving either plate unsafely.
+			if releasing and (not job.plates.all(func(p):return p.kind=="termination") or not candidate.plates.all(func(p):return p.kind=="termination")):continue
+			if not candidate.members.all(func(m):return m.point.distance_to(job.point)<=8.0):continue
+			target=candidate;break
 		if target.is_empty():result.append(job);continue
-		target.point=at.point;target.rail_y=at.rail_y;target.forward=at.forward
+		var along: float=(job.point-target.point).dot(target.forward)
+		if (job.plates[0].kind=="termination" and along>0) or (job.plates[0].kind!="termination" and along<0):
+			target.point=job.point;target.rail_y=job.rail_y;target.forward=job.forward
 		target.members.append_array(job.members)
 		for plate: Dictionary in job.plates:
 			var existing: Array=target.plates.filter(func(p):return p.kind==plate.kind and is_equal_approx(p.limit,plate.limit))
@@ -220,27 +228,6 @@ static func consolidate(source: Array) -> Array:
 			# Numbers only: shared masts no longer carry road plaques.
 			plate.route=""
 	return result
-
-## The member place where every member's plates may stand, or {}: no later than
-## any warning member, no earlier than any releasing member, all within reach.
-static func _shared_place(members: Array,forward: Vector3) -> Dictionary:
-	var lo:=-INF;var hi:=INF
-	var cautions: bool=members.all(func(m):return m.caution)
-	var reach:=CAUTION_ALONG if cautions else SHARE_ALONG
-	for m: Dictionary in members:
-		var along: float=m.point.dot(forward)
-		if m.later:lo=maxf(lo,along)
-		if m.earlier:hi=minf(hi,along)
-		for other: Dictionary in members:
-			var d: Vector3=other.point-m.point
-			if absf(d.dot(forward))>reach or Vector2(d.x,d.z).length_squared()-pow(d.dot(forward),2)>SHARE_ACROSS*SHARE_ACROSS:return {}
-	if lo>hi+.01:return {}
-	var best: Dictionary={}
-	for m: Dictionary in members:
-		var along: float=m.point.dot(forward)
-		if along<lo-.01 or along>hi+.01:continue
-		if best.is_empty() or along<best.point.dot(forward):best=m
-	return best
 
 static func road_label(roads: Array) -> String:
 	var station: String=roads[0].get_slice(" ",0)+" "
