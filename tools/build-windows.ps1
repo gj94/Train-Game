@@ -52,12 +52,23 @@ Push-Location $projectRoot
 try {
     & node.exe (Join-Path $PSScriptRoot 'verify-road-surfaces.mjs')
     if ($LASTEXITCODE -ne 0) { throw 'Road elevations are stale or invalid. Regenerate render-only road surfaces before exporting.' }
-    # Only the latest timetable ships (Coastal Overtakes, Predictive V2). The
+    # Every operating day the game offers must be in the package: its prepared starts and
+    # time states are data files the export only takes when export_presets.cfg names them
+    # (R97's first build left the new day out while the source checks all passed).
+    $presets = [IO.File]::ReadAllText((Join-Path $projectRoot 'export_presets.cfg'))
+    $days = [IO.File]::ReadAllText((Join-Path $projectRoot 'persistence/operating_days.gd'))
+    foreach ($match in [regex]::Matches($days, 'res://(data/timetables/[A-Za-z0-9_]+)/(starts|times)')) {
+        $folder = $match.Groups[1].Value + '/' + $match.Groups[2].Value
+        foreach ($kind in @('*.json', '*.bin')) {
+            if (-not $presets.Contains("$folder/$kind")) { throw "export_presets.cfg does not package $folder/$kind (an operating day in persistence/operating_days.gd)." }
+        }
+    }
+    # Only the latest timetable ships (Kerala Round the Clock, Predictive V2). The
     # Standard-day verifiers (service starts, railway times, traffic) retired
     # with that day; the variant check covers the shipped day's starts, times
     # and traffic preview.
     & node.exe (Join-Path $PSScriptRoot 'verify-timetable-variants.mjs') '--day=round_the_clock'
-    if ($LASTEXITCODE -ne 0) { throw 'Coastal Overtakes timetable is missing, stale or not fully validated.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Round the Clock timetable is missing, stale or not fully validated.' }
     if (-not $SkipTests) {
         # Unit tests in parallel processes (about 1 minute instead of 8).
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-tests-parallel.ps1')
