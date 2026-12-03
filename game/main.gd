@@ -44,6 +44,7 @@ var walker
 var station_boards
 var _drive_keys_armed := true
 var performance_overlay
+var sound_recorder
 var train_views := {}
 var train_motions := {}
 var train_audio := {}
@@ -378,6 +379,9 @@ func _ready() -> void:
 	performance_overlay=preload("res://game/performance_overlay.gd").new()
 	performance_overlay.game=self
 	add_child(performance_overlay)
+	sound_recorder=preload("res://game/sound_recorder.gd").new()
+	sound_recorder.game=self
+	add_child(sound_recorder)
 	StartupTrace.mark("walker, boards, controller")
 	passenger_crowd=preload("res://game/passenger_crowd.gd").new()
 	add_child(passenger_crowd)
@@ -784,6 +788,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.ctrl_pressed and event.physical_keycode in [KEY_S,KEY_L] and hud.modal in ["","pause"]:
 			if event.physical_keycode==KEY_S:save_load.save("quick")
 			else:save_load.open("load")
+			get_viewport().set_input_as_handled()
+			return
+		# Recording what the player hears works anywhere: driving, menus, the dispatcher.
+		if event.ctrl_pressed and event.physical_keycode in [KEY_R,KEY_M] and sound_recorder!=null:
+			if event.physical_keycode==KEY_R:sound_recorder.toggle()
+			else:sound_recorder.mark()
 			get_viewport().set_input_as_handled()
 			return
 		if dispatcher._root.visible and hud.modal.is_empty():
