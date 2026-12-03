@@ -293,7 +293,17 @@ func _make_materials() -> void:
 	materials.furniture.shader=load("res://game/shaders/station_furniture.gdshader")
 	materials.furniture.set_shader_parameter("grain",ph_tex("brushed_concrete","rough"))
 	materials.merge(preload("res://game/station_board_screens.gd").make_materials())
-	materials.insulator=mat(Color(.19,.095,.055))
+	# 25 kV overhead line: brown glazed porcelain, weathered galvanised masts and
+	# fittings (vertex colour darkens the balance weights), dull copper wire.
+	materials.insulator=StandardMaterial3D.new()
+	materials.insulator.albedo_color=Color(.30,.13,.06)
+	materials.insulator.roughness=.22
+	materials.insulator.metallic_specular=.6
+	materials.ohe_steel=StandardMaterial3D.new()
+	materials.ohe_steel.albedo_color=Color(.60,.62,.61)
+	materials.ohe_steel.metallic=.55
+	materials.ohe_steel.roughness=.55
+	materials.ohe_steel.vertex_color_use_as_albedo=true
 	materials.wire=mat(Color(.11,.12,.11))
 	materials.water=ShaderMaterial.new()
 	materials.water.shader=load("res://game/shaders/geographic_water.gdshader")

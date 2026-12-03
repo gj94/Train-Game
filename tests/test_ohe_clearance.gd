@@ -51,7 +51,10 @@ func test_chunk_and_parallel_road_boundaries_do_not_duplicate_supports():
 			for plan in layout.plans(eid,limits[0],limits[1],Vector3.ZERO):
 				if plan.chainage in chains:return "Duplicate mast row"
 				chains.append(plan.chainage)
-	return chains==[0.0,55.0,110.0,165.0]
+	var expected:=[]
+	for row in layout.rows:
+		if row<220.0:expected.append(row)
+	return chains==expected and expected.size()>=4
 
 func test_yard_support_row_avoids_the_passenger_footbridge():
 	var w:=tracks([0.0,5.3,11.0])
@@ -63,9 +66,13 @@ func test_shifted_support_belongs_to_its_actual_chunk():
 	var w:=tracks([0.0,5.3,11.0])
 	w.stations=[{s=50.0,through_halt=false,platform_tracks=[]}]
 	var layout:=Layout.new(w)
-	var before: Array=layout.plans("R0",0,115,Vector3.ZERO)
-	var after: Array=layout.plans("R0",115,220,Vector3.ZERO)
-	return before.map(func(p):return p.chainage)==[0.0,55.0] and after.map(func(p):return p.chainage)==[120.0,165.0]
+	var before: Array=layout.plans("R0",0,115,Vector3.ZERO).map(func(p):return p.chainage)
+	var after: Array=layout.plans("R0",115,220,Vector3.ZERO).map(func(p):return p.chainage)
+	if before.any(func(c):return c>=115) or after.any(func(c):return c<115):return "Support drawn by the wrong chunk"
+	var expected:=[]
+	for row in layout.rows:
+		if row<220.0:expected.append(row)
+	return before+after==expected
 
 func test_every_registration_touches_its_contact_and_messenger():
 	var w:=tracks([0.0,5.3,11.0],true)
@@ -125,4 +132,99 @@ func test_wide_platforms_use_supported_portals_instead_of_oversized_arms():
 		w.stations=[{s=110.0,platform_tracks=[last],platform_details={last:{platform_width=12.0,platform_side=1}}}]
 		var plan: Dictionary=Layout.new(w).plans("R0",0,220,Vector3.ZERO)[1]
 		if not plan.portal or plan.posts.size()!=2 or not clear_of_segments(w,plan):return "Wide platform has an unsupported cantilever"
+	return true
+
+func arc(radius: float,length: float,offsets: Array=[0.0]) -> RailWorld:
+	var w:=RailWorld.new()
+	for i in offsets.size():
+		var r: float=radius-offsets[i]
+		var eid:="C"+str(i)
+		var pts:=[]
+		var s:=0.0
+		while s<=length+.01:
+			var angle:=s/radius
+			pts.append(Vector3(r*sin(angle),0,radius-r*cos(angle)))
+			s+=5.0
+		w.graph.add_node(eid+"A",pts[0]);w.graph.add_node(eid+"B",pts[-1])
+		w.graph.add_edge(eid,eid+"A",eid+"B",pts.slice(1,pts.size()-1))
+		w.graph.edges[eid].merge({chainage_start=0.0,chainage_end=length})
+	return w
+
+func _contact_offsets(w: RailWorld,layout) -> float:
+	var worst:=0.0
+	for eid in w.graph.edges:
+		for span in layout.wire_spans(eid,0,w.graph.edges[eid].length,Vector3.ZERO):
+			if span.kind!="run":continue
+			for j in span.contacts.size():
+				var track: Vector3=layout.at_chainage(eid,span.chains[j],Vector3.ZERO)
+				worst=maxf(worst,Vector2(track.x-span.contacts[j].x,track.z-span.contacts[j].z).length())
+	return worst
+
+func test_contact_wire_stays_over_a_sharp_curve():
+	for radius in [250.0,600.0,1500.0]:
+		var w:=arc(radius,900.0,[0.0,5.3])
+		var layout:=Layout.new(w)
+		var worst:=_contact_offsets(w,layout)
+		if worst>.42:return "R%d m: contact wire %.2f m off the track" % [radius,worst]
+	return true
+
+func test_spans_shorten_on_curves_in_ir_steps():
+	var straight:=Layout.new(tracks([0.0]))
+	if straight.rows[1]-straight.rows[0]!=72.0:return "Straight span %s, not 72 m" % (straight.rows[1]-straight.rows[0])
+	var curve:=Layout.new(arc(250.0,900.0))
+	var span: float=curve.rows[3]-curve.rows[2]
+	if span>40.5 or span<27.0 or fmod(span,4.5)>.001:return "R250 span %s m" % span
+	return true
+
+func test_stagger_zigzags_on_straight_track():
+	var w:=tracks([0.0],false)
+	w.graph.add_node("LA",Vector3(220,0,0));w.graph.add_node("LB",Vector3(1000,0,0))
+	w.graph.add_edge("long","LA","LB");w.graph.edges.long.merge({chainage_start=220.0,chainage_end=1000.0})
+	var layout:=Layout.new(w)
+	var last:=0.0
+	for k in range(5,9):
+		var side: float=layout.attachment("long",layout.rows[k],k,Vector3.ZERO).z
+		if absf(absf(side)-.2)>.01 or side*last>0:return "Stagger %s after %s" % [side,last]
+		last=side
+	return true
+
+func test_tension_lengths_end_in_overlaps_with_weight_anchors():
+	var w:=RailWorld.new()
+	for i in 2:
+		var z:=i*5.3
+		w.graph.add_node("A"+str(i),Vector3(0,0,z));w.graph.add_node("B"+str(i),Vector3(4000,0,z))
+		w.graph.add_edge("L"+str(i),"A"+str(i),"B"+str(i))
+		w.graph.edges["L"+str(i)].merge({chainage_start=0.0,chainage_end=4000.0})
+	var layout:=Layout.new(w)
+	if layout.overlaps.size()<4:return "No overlap in 4 km"
+	var first: int=layout.overlaps.keys().min()
+	var terminations:=0;var doubles:=0
+	for i in 4:
+		var plan: Dictionary=layout._support("L0",layout.rows[first+i],Vector3.ZERO,false)
+		for anchor in plan.anchors:
+			if anchor.has("terminate"):terminations+=1
+			if anchor.has("extra"):doubles+=1
+	if terminations!=4 or doubles!=4:return "Overlap fittings %d anchors, %d double registrations" % [terminations,doubles]
+	var spans: Array=layout.wire_spans("L0",layout.rows[first]+1,layout.rows[first+3]-1,Vector3.ZERO)
+	var out:=spans.filter(func(s):return s.kind=="out")
+	var middle:=spans.filter(func(s):return s.kind=="run" and s.start>layout.rows[first+1]-.01 and s.end<layout.rows[first+2]+.01)
+	if out.size()!=2 or middle.size()!=2:return "Overlap wires: %d out of running, %d in the middle span" % [out.size(),middle.size()]
+	var gap: float=middle[0].contacts[4].distance_to(middle[1].contacts[4])
+	return true if gap>.3 and gap<.6 else "Overlap wires %.2f m apart" % gap
+
+func test_supports_keep_out_of_a_road_overbridge():
+	var w:=tracks([0.0,5.3])
+	w.graph.edges.R0.chainage_end=600.0;w.graph.edges.R1.chainage_end=600.0
+	for eid in ["R0","R1"]:
+		w.graph.nodes[eid+"B"].pos.x=600.0
+		w.graph.edges[eid].points[-1].x=600.0
+		w.graph.edges[eid].cum[-1]=600.0;w.graph.edges[eid].length=600.0
+	var layout:=Layout.new(w)
+	# A 30 degree skewed deck 10 m over the rails, crossing at x=150.
+	var a:=Vector2(150-60*cos(PI/6),-60*sin(PI/6));var b:=Vector2(150+60*cos(PI/6),60*sin(PI/6))
+	layout._index_deck(a,b,10.0,10.0)
+	layout.rows=PackedFloat64Array();layout.soffit={};layout._build_rows()
+	for plan in layout.plans("R0",0,600,Vector3.ZERO):
+		if plan.get("soffit",false):continue
+		if not layout._clear_of_decks(plan,Vector3.ZERO):return "Support at %s enters the deck" % plan.chainage
 	return true

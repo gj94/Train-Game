@@ -1,92 +1,459 @@
 extends RefCounted
-## Immutable support layout shared by scenery workers. Wires remain per track;
-## supports use one route-wide 55 m grid and the full cross-section of the yard.
-const SPACING := 55.0
+## Immutable 25 kV overhead-line layout shared by scenery workers. Wires remain
+## per track; supports stand on one route-wide row grid, shared by every road in
+## the cross-section of a yard.
+##
+## Span lengths follow Indian Railways practice: multiples of 4.5 m, 72 m on
+## straight track and progressively shorter on curves, chosen so the track
+## centre never strays more than MAX_SAG from the straight chord of a span. The
+## contact wire is staggered at each support (+-200 mm zigzag on straight track,
+## pulled towards the outside of a curve up to 300 mm), so it stays over the
+## pantograph everywhere. About every 1.5 km a three-span overlap ends one
+## tension length and starts the next: the two wires run side by side for one
+## span and each rises to an anchor mast carrying a balance-weight stack.
+## Supports never stand under a road overbridge or a station footbridge.
+const SPACING := 55.0 # nominal span; mast numbers (geographic_railway_chunk.gd) count with it
+const SPANS := [72.0,67.5,63.0,58.5,54.0,49.5,45.0,40.5,36.0,31.5,27.0]
+const MAX_SAG := .45 # track centre from the chord of a span
+const MIN_SPAN := 13.5 # a support moved off a structure never leaves a shorter span
 const CLEARANCE := 3.1 # includes the concrete footing, beyond the train envelope
 const MAX_CANTILEVER_REACH := 6.5 # beyond this visual span, use a supported portal
+const CONTACT := 6.1 # contact wire over the track
+const SYSTEM := 1.0 # catenary over the contact wire at a support
+const STAGGER := .2
+const MAX_STAGGER := .3
+const LIFT := .3 # out-of-running wire at an overlap support
+const TENSION_LENGTH := 1500.0
+const MAST := 8.0 # cantilever mast height
+const ANCHOR_MAST := 8.9
+const ROADS := "res://assets/models/scenery/road-surfaces.json"
+const REACH := 14.0 # a raised road this close to a track has its deck checked against supports
+const DECK_HALF := 4.5 # half a deck with its parapets; supports keep outside
+const UNDER := 3.5 # a track this close to a deck centreline runs under the carriageway
 const Clearance := preload("res://game/scenery_clearance.gd")
+const Tunnels := preload("res://game/geographic_tunnels.gd")
 var graph: TrackGraph
 var stations: Array
 var bins := {}
 var clearance
-var shifted_rows := {}
+var rows := PackedFloat64Array() # support chainages, ascending
+var blocks: Array[Vector2] = [] # chainage intervals where no support may stand (footbridges)
+var overlaps := {} # row -> first row of its overlap (four rows, three spans)
+var soffit := {} # rows under a wide or skewed overbridge: wire hung from the deck
+var decks := {} # 64 m cell -> overbridge deck centrelines [a, b, ya, yb] near the railway
 
 func _init(world: RailWorld) -> void:
 	graph=world.graph
 	stations=world.stations
 	clearance=Clearance.new(graph)
-	for st in stations:
-		if st.get("through_halt",true):continue
-		var k:=roundi((st.s+60.0)/SPACING)
-		if absf(k*SPACING-st.s-60.0)<5.0:shifted_rows[k]=k*SPACING+10.0
 	for eid in graph.edges:
 		var e: Dictionary=graph.edges[eid]
 		for k in range(floori(e.chainage_start/250),floori(e.chainage_end/250)+1):
 			if not bins.has(k):bins[k]=[]
 			bins[k].append(eid)
+	for st in stations:
+		# The passenger footbridge of a station with platforms.
+		if st.get("through_halt",true):continue
+		blocks.append(Vector2(st.s+54.5,st.s+65.5))
+	if world.scenery.get("geographic",false):_structure_zones()
+	blocks=_merged(blocks)
+	_build_rows()
+	_choose_overlaps()
+
+# --- Row grid ---------------------------------------------------------------
+
+func _build_rows() -> void:
+	var lo:=INF;var hi:=-INF
+	for e: Dictionary in graph.edges.values():
+		lo=minf(lo,e.chainage_start);hi=maxf(hi,e.chainage_end)
+	if lo>hi:return
+	var c:=lo
+	var bi:=0
+	rows.append(c)
+	while c<hi:
+		var span:=_span_from(c)
+		var next:=c+span
+		# Inside a bore the wire hangs from crown hangers on the 55 m grid
+		# (geographic_tunnels.gd); keep the rows there.
+		var bore: Dictionary=Tunnels.at(next,SPACING)
+		if not bore.is_empty():
+			next=(floorf(c/SPACING)+1.0)*SPACING
+			if next-c<MIN_SPAN:next+=SPACING
+		while bi<blocks.size() and blocks[bi].y<=c:bi+=1
+		if bi<blocks.size() and blocks[bi].x<next:
+			# Stop short of a footbridge, or step clean across it.
+			if blocks[bi].x-c>=MIN_SPAN:next=blocks[bi].x
+			else:next=maxf(next,blocks[bi].y)
+		elif _near_deck(next) and not _row_clear(next):
+			# Near a road overbridge: the nearest place, shorter span first, where
+			# no mast, cantilever or portal girder enters the deck or its piers.
+			# Failing that, the wire hangs from the soffit where a deck is over
+			# the track, with masts only where they stand clear.
+			var found:=-1.0
+			var x:=next-4.5
+			while x>=maxf(c+MIN_SPAN,next-18.0) and found<0:
+				if not _near_deck(x) or _row_clear(x):found=x
+				x-=4.5
+			x=next+4.5
+			while found<0 and x-next<=9.0 and x-c<=SPANS[0]+.01 and _sag(_edges_between(c,x),c,x)<=MAX_SAG+.1:
+				if not _near_deck(x) or _row_clear(x):found=x
+				x+=4.5
+			if found>=0:next=found
+			else:soffit[rows.size()]=true
+		rows.append(next)
+		c=next
+
+func _merged(list: Array[Vector2]) -> Array[Vector2]:
+	list.sort_custom(func(a,b):return a.x<b.x)
+	var merged: Array[Vector2]=[]
+	for z in list:
+		if not merged.is_empty() and z.x<=merged[-1].y:merged[-1].y=maxf(merged[-1].y,z.y)
+		else:merged.append(z)
+	return merged
+
+## Whether a raised road passes within REACH of a track at this chainage.
+func _near_deck(chain: float) -> bool:
+	if decks.is_empty():return false
+	for eid: String in _edges_between(chain-.01,chain+.01):
+		var p:=at_chainage(eid,chain,Vector3.ZERO)
+		if not is_nan(deck_over(Vector2(p.x,p.z),p.y,REACH)):return true
+	return false
+
+## Whether every support at this chainage stays out of the road decks.
+func _row_clear(chain: float) -> bool:
+	var done:={}
+	for eid: String in _edges_between(chain-.01,chain+.01):
+		if done.has(eid):continue
+		var plan:=_support(eid,chain,Vector3.ZERO,false)
+		if plan.is_empty():continue
+		for anchor in plan.anchors:done[anchor.road]=true
+		if not _clear_of_decks(plan,Vector3.ZERO):return false
+	return true
+
+func _edges_between(a: float,b: float) -> Array:
+	var found:=[]
+	for k in range(floori(a/250),floori(b/250)+1):
+		for eid: String in bins.get(k,[]):
+			var e: Dictionary=graph.edges[eid]
+			if e.chainage_end<=a or e.chainage_start>=b or found.has(eid):continue
+			found.append(eid)
+	return found
+
+func _span_from(c: float) -> float:
+	var edges:=_edges_between(c,c+SPANS[0])
+	if edges.is_empty():return SPANS[0]
+	var sag:=_sag(edges,c,c+SPANS[0])
+	if sag<=MAX_SAG:return SPANS[0]
+	# A curve's chord offset grows with the square of the span: start near the answer.
+	var estimate:=SPANS[0]*sqrt(MAX_SAG/sag)+4.5
+	for length: float in SPANS:
+		if length>estimate:continue
+		if _sag(edges,c,c+length)<=MAX_SAG:return length
+	return SPANS[-1]
+
+## Largest offset of any track centre from the chord of its part of [a, b].
+func _sag(edges: Array,a: float,b: float) -> float:
+	var worst:=0.0
+	for eid: String in edges:
+		var e: Dictionary=graph.edges[eid]
+		var lo:=maxf(a,e.chainage_start);var hi:=minf(b,e.chainage_end)
+		if hi-lo<2.0:continue
+		var pa:=_local(e,lo);var pb:=_local(e,hi)
+		var chord:=Vector2(pb.x-pa.x,pb.z-pa.z)
+		if chord.length()<1.0:continue
+		var normal:=Vector2(-chord.y,chord.x).normalized()
+		for f in [.25,.5,.75]:
+			var p:=_local(e,lerpf(lo,hi,f))
+			worst=maxf(worst,absf(Vector2(p.x-pa.x,p.z-pa.z).dot(normal)))
+	return worst
+
+## Edge-local position at a chainage (double-precision origin removed).
+func _local(e: Dictionary,chain: float) -> Vector3:
+	var along: float=(chain-e.chainage_start)/(e.chainage_end-e.chainage_start)*e.length
+	var points: PackedVector3Array=e.get("local_points",e.points)
+	var cum: PackedFloat32Array=e.cum
+	var i:=clampi(cum.bsearch(clampf(along,0,e.length))-1,0,cum.size()-2)
+	var span: float=cum[i+1]-cum[i]
+	return points[i].lerp(points[i+1],clampf((along-cum[i])/span,0,1) if span>0 else 0.0)
+
+func row_chain(k: int) -> float:
+	return rows[clampi(k,0,rows.size()-1)]
+
+## Index of the row nearest a chainage.
+func row_at(chain: float) -> int:
+	var i:=clampi(rows.bsearch(chain),0,rows.size()-1)
+	if i>0 and absf(rows[i-1]-chain)<absf(rows[i]-chain):i-=1
+	return i
+
+# --- Structures -------------------------------------------------------------
+
+## Road overbridges (any raised road within REACH of a track): their decks are
+## indexed and the chainages nearby marked, where a support is only placed if
+## no mast, cantilever or portal girder enters the deck or stands under it with
+## its piers. The wire passes underneath on a longer span.
+func _structure_zones() -> void:
+	if not FileAccess.file_exists(ROADS):return
+	var data=JSON.parse_string(FileAccess.get_file_as_string(ROADS))
+	if not data is Dictionary:return
+	var owners:=PackedInt32Array();var names:=[]
+	var count:=0
+	for eid in graph.edges:
+		owners.append(count);names.append(eid)
+		count+=graph.edges[eid].points.size()-1
+	for row: Array in data.get("segments",[]):
+		var a:=Vector2(row[1],row[2]);var b:=Vector2(row[4],row[5])
+		var area:=Rect2(a,Vector2.ZERO).expand(b).grow(REACH)
+		var sample:=-1
+		for x in range(floori(area.position.x/Clearance.CELL),floori(area.end.x/Clearance.CELL)+1):
+			for z in range(floori(area.position.y/Clearance.CELL),floori(area.end.y/Clearance.CELL)+1):
+				var cell: Array=clearance.bins.get(Vector2i(x,z),[])
+				if not cell.is_empty():sample=cell[0]
+		if sample<0:continue
+		# Roads at grade beside the railway (nearly all of them) are no overbridge.
+		var owner_of:=owners.bsearch(sample,false)-1
+		var level: float=graph.edges[names[owner_of]].points[sample-owners[owner_of]].y
+		if maxf(row[3],row[6])-level<1.5 or minf(row[3],row[6])-level>16.0:continue
+		for index: int in clearance.candidates(area):
+			var s: Array=clearance.segments[index]
+			var pair:=Geometry2D.get_closest_points_between_segments(a,b,s[0],s[1])
+			if pair[0].distance_to(pair[1])>REACH:continue
+			var owner:=owners.bsearch(index,false)-1
+			var e: Dictionary=graph.edges[names[owner]]
+			var i: int=index-owners[owner]
+			var t: float=clampf(s[0].distance_to(pair[1])/maxf(.001,s[0].distance_to(s[1])),0,1)
+			var deck: float=lerpf(row[3],row[6],clampf(a.distance_to(pair[0])/maxf(.001,a.distance_to(b)),0,1))
+			var rail: float=lerpf(e.points[i].y,e.points[i+1].y,t)
+			if deck-rail>=2.5 and deck-rail<=14.0:_index_deck(a,b,row[3],row[6])
+			break
+
+func _index_deck(a: Vector2,b: Vector2,ya: float,yb: float) -> void:
+	var item:=[a,b,ya,yb]
+	var bounds:=Rect2(a,Vector2.ZERO).expand(b).grow(8.0)
+	for x in range(floori(bounds.position.x/64),floori(bounds.end.x/64)+1):
+		for z in range(floori(bounds.position.y/64),floori(bounds.end.y/64)+1):
+			var key:=Vector2i(x,z)
+			if not decks.has(key):decks[key]=[]
+			if not decks[key].has(item):decks[key].append(item)
+
+## Height of an overbridge deck over an absolute point, or NAN.
+func deck_over(p: Vector2,rail: float,reach: float=UNDER) -> float:
+	var best:=NAN;var nearest:=reach
+	for item: Array in decks.get(Vector2i(floori(p.x/64),floori(p.y/64)),[]):
+		var a: Vector2=item[0];var b: Vector2=item[1]
+		var closest:=Geometry2D.get_closest_point_to_segment(p,a,b)
+		var d:=p.distance_to(closest)
+		if d>=nearest:continue
+		var y: float=lerpf(item[2],item[3],clampf(a.distance_to(closest)/maxf(.001,a.distance_to(b)),0,1))
+		if y-rail<2.5 or y-rail>14.0:continue
+		nearest=d;best=y
+	return best
+
+# --- Tension lengths ----------------------------------------------------------
+
+## Overlaps on plain line only: every road through the four rows is continuous,
+## nearly straight, away from stations and bores, on cantilever masts.
+func _choose_overlaps() -> void:
+	var since:=-INF
+	var k:=0
+	while k<rows.size()-4:
+		var edges:=_edges_between(rows[k],rows[k+1])
+		if edges.is_empty():
+			since=-INF;k+=1;continue
+		if since==-INF:since=rows[k]
+		if rows[k]-since>=TENSION_LENGTH and _plain(k):
+			for i in 4:overlaps[k+i]=k
+			since=rows[k+3]
+			k+=4;continue
+		k+=1
+
+func _plain(k: int) -> bool:
+	var a:=rows[k]-2.0;var b:=rows[k+3]+2.0
+	var edges:=_edges_between(a,b)
+	if edges.is_empty() or edges.size()>3:return false
+	for eid: String in edges:
+		var e: Dictionary=graph.edges[eid]
+		if e.chainage_start>a or e.chainage_end<b:return false
+	for i in 3:
+		if _sag(edges,rows[k+i],rows[k+i+1])>.15:return false
+	for st in stations:
+		if st.s>a-500 and st.s<b+500:return false
+	if not Tunnels.at(a,80).is_empty() or not Tunnels.at(b,80).is_empty():return false
+	for i in 4:
+		if soffit.has(k+i):return false
+		var done:={}
+		for eid: String in edges:
+			if done.has(eid):continue
+			var plan:=_support(eid,rows[k+i],Vector3.ZERO,false)
+			if plan.is_empty() or plan.portal or plan.posts.is_empty():return false
+			for anchor in plan.anchors:done[anchor.road]=true
+	return true
+
+# --- Wires ------------------------------------------------------------------
+
+## Signed stagger at row k: alternating zigzag, shifted towards the outside of a curve.
+func _stagger(eid: String,k: int) -> float:
+	var e: Dictionary=graph.edges[eid]
+	var chain:=rows[k]
+	var p:=_local(e,chain)
+	var right:=_right(e,chain)
+	var sum:=0.0;var n:=0
+	for other in [k-1,k+1]:
+		if other<0 or other>=rows.size():continue
+		var o:=clampf(rows[other],e.chainage_start,e.chainage_end)
+		if absf(o-chain)<8.0:continue
+		var q:=_local(e,o);var mid:=_local(e,(chain+o)*.5)
+		sum+=(mid-(p+q)*.5).dot(right);n+=1
+	var curve:=sum/n if n>0 else 0.0
+	return clampf((STAGGER if k%2==0 else -STAGGER)+curve,-MAX_STAGGER,MAX_STAGGER)
+
+func _right(e: Dictionary,chain: float) -> Vector3:
+	var along: float=(chain-e.chainage_start)/(e.chainage_end-e.chainage_start)*e.length
+	return graph.tangent(e.id,along,1).cross(Vector3.UP).normalized()
 
 func at_chainage(eid: String,chain: float,origin: Vector3) -> Vector3:
 	var e: Dictionary=graph.edges[eid]
 	return graph.position_relative(eid,(chain-e.chainage_start)/(e.chainage_end-e.chainage_start)*e.length,origin)
 
-func row_chain(k: int) -> float:
-	return shifted_rows.get(k,k*SPACING)
-
-func attachment(eid: String,chain: float,k: int,origin: Vector3) -> Vector3:
+## Contact wire registration at a support. `mirror` gives the second wire of an
+## overlap, on the other side of the track, lifted by `lift`.
+func attachment(eid: String,chain: float,k: int,origin: Vector3,mirror: bool=false,lift: float=0.0) -> Vector3:
 	var e: Dictionary=graph.edges[eid]
-	var along: float=(chain-e.chainage_start)/(e.chainage_end-e.chainage_start)*e.length
-	var right:=graph.tangent(eid,along,1).cross(Vector3.UP).normalized()
 	# All diverging/converging wires meet exactly over the shared rail node.
-	# Otherwise alternate registration sides on the same route-wide row grid.
-	var stagger:=0.0 if absf(chain-e.chainage_start)<.001 or absf(chain-e.chainage_end)<.001 else (.15 if k%2==0 else -.15)
-	return at_chainage(eid,chain,origin)+Vector3.UP*6.1+right*stagger
+	var stagger:=0.0
+	if absf(chain-e.chainage_start)>=.001 and absf(chain-e.chainage_end)>=.001:
+		stagger=_stagger(eid,clampi(k,0,rows.size()-1))
+	if mirror:stagger=-stagger
+	return at_chainage(eid,chain,origin)+Vector3.UP*(CONTACT+lift)+_right(e,chain)*stagger
+
+## The first row of the overlap holding span (k, k+1) on this edge, or -1.
+func _overlap(e: Dictionary,k: int) -> int:
+	var first: int=overlaps.get(k,-1)
+	if first<0 or k==first+3:return -1
+	if e.chainage_start>rows[first]-1.0 or e.chainage_end<rows[first+3]+1.0:return -1
+	return first
 
 func wire_spans(eid: String,start: float,end: float,origin: Vector3) -> Array:
 	var e: Dictionary=graph.edges[eid]
 	var lo: float=lerpf(e.chainage_start,e.chainage_end,start/e.length)
 	var hi: float=lerpf(e.chainage_start,e.chainage_end,end/e.length)
 	var result:=[]
-	for k in range(floori(lo/SPACING)-1,ceili(hi/SPACING)+1):
-		var row_a:=row_chain(k);var row_b:=row_chain(k+1)
+	var k0:=maxi(0,rows.bsearch(lo)-1)
+	if k0>0 and _skipped(eid,k0):k0-=1
+	for k in range(k0,rows.size()-1):
+		if k>k0 and _skipped(eid,k):continue
+		var row_a:=rows[k];var row_b:=rows[k+1]
+		if row_a>=hi:break
+		# A road beside an overbridge with no support at the next row spans on.
+		var m:=k+1
+		if m<rows.size()-1 and _skipped(eid,m):m+=1
+		row_b=rows[m]
 		var a: float=maxf(row_a,e.chainage_start);var b: float=minf(row_b,e.chainage_end)
 		if b<=a or hi<=a or lo>=b:continue
-		var left:=attachment(eid,a,k,origin);var right:=attachment(eid,b,k+1,origin)
-		# Clip the continuous span at chunk boundaries, retaining its original
-		# phase. Chunk size must never alter the wire, sag or dropper positions.
-		var cuts: Array[float]=[maxf(a,lo)]
-		for j in range(1,8):
-			var c:=lerpf(row_a,row_b,j/8.0)
-			if c>cuts[0] and c<minf(b,hi):cuts.append(c)
-		cuts.append(minf(b,hi))
-		var contacts:=[];var messengers:=[];var droppers:=[]
-		for c in cuts:
-			var t: float=(c-a)/(b-a)
-			var contact:=left.lerp(right,t)
-			var upper:=contact+Vector3.UP*(1.0-.55*sin(PI*(c-row_a)/(row_b-row_a)))
-			contacts.append(contact);messengers.append(upper)
-		for j in [0,2,4,6]:
-			var c:=lerpf(row_a,row_b,j/8.0)
-			if c<maxf(a,lo) or c>=minf(b,hi):continue
-			var contact:=left.lerp(right,(c-a)/(b-a))
-			droppers.append([contact,contact+Vector3.UP*(1.0-.55*sin(PI*j/8.0))])
-		result.append({start=cuts[0],end=cuts[-1],contacts=contacts,messengers=messengers,droppers=droppers})
+		var left:=attachment(eid,a,k,origin);var right:=attachment(eid,b,m,origin)
+		var up:=Vector3.UP*SYSTEM
+		var first:=_overlap(e,k)
+		if first<0 or k==first:
+			result.append(_wire(row_a,row_b,a,b,lo,hi,left,left+up,right,right+up,"run"))
+		if first<0:continue
+		# Overlap: wire A runs in to its anchor at the fourth row, wire B starts
+		# from its anchor at the first row. One span carries both.
+		var lifted_b:=attachment(eid,b,k+1,origin,true,LIFT)
+		if k==first:
+			var anchor: Dictionary=_termination(eid,row_a,origin)
+			if not anchor.is_empty():
+				result.append(_wire(row_a,row_b,a,b,lo,hi,anchor.contact,anchor.messenger,lifted_b,lifted_b+up,"out"))
+		elif k==first+1:
+			var lifted_a:=attachment(eid,a,k,origin,true,LIFT)
+			result.append(_wire(row_a,row_b,a,b,lo,hi,left,left+up,lifted_b,lifted_b+up,"run"))
+			result.append(_wire(row_a,row_b,a,b,lo,hi,lifted_a,lifted_a+up,right,right+up,"run"))
+		else:
+			result.append(_wire(row_a,row_b,a,b,lo,hi,left,left+up,right,right+up,"run"))
+			var lifted_a:=attachment(eid,a,k,origin,true,LIFT)
+			var anchor: Dictionary=_termination(eid,row_b,origin)
+			if not anchor.is_empty():
+				result.append(_wire(row_a,row_b,a,b,lo,hi,lifted_a,lifted_a+up,anchor.contact,anchor.messenger,"out"))
 	return result
+
+## Whether this road has no registration at a soffit row (beside the deck, no clear mast).
+func _bare(eid: String,k: int) -> bool:
+	if not soffit.has(k):return false
+	var plan:=_support(eid,rows[k],Vector3.ZERO,false)
+	if not plan.get("soffit",false):return false
+	for i in plan.anchors.size():
+		var anchor: Dictionary=plan.anchors[i]
+		if anchor.road!=eid:continue
+		if anchor.has("deck"):return false
+		for j in plan.masts:
+			if (j==0 and i==0) or (j==1 and i==plan.anchors.size()-1):return false
+		return true
+	return false
+
+## A lone unsupported soffit row that the wire spans across, where the
+## longer span still keeps the wire over this road.
+func _skipped(eid: String,k: int) -> bool:
+	if k<=0 or k>=rows.size()-1 or not _bare(eid,k):return false
+	if _bare(eid,k-1) or _bare(eid,k+1) or rows[k+1]-rows[k-1]>90.0:return false
+	return _sag([eid],rows[k-1],rows[k+1])<=MAX_SAG+.1
+
+## One wire over [a, b] of the span between rows row_a and row_b, clipped to a
+## chunk [lo, hi]. Cuts and droppers keep the span's phase, so chunk size never
+## alters the wire, its sag or its dropper positions.
+func _wire(row_a: float,row_b: float,a: float,b: float,lo: float,hi: float,lc: Vector3,lm: Vector3,rc: Vector3,rm: Vector3,kind: String) -> Dictionary:
+	var first:=maxf(a,lo);var last:=minf(b,hi)
+	var length:=row_b-row_a
+	var sag:=.3+.3*clampf((length-27.0)/45.0,0,1)
+	# Shorter spans on curves need fewer pieces for the same smooth sag.
+	var pieces:=clampi(roundi(length/9.0),4,8)
+	var cuts: Array[float]=[first]
+	for j in range(1,pieces):
+		var c:=lerpf(row_a,row_b,float(j)/pieces)
+		if c>first and c<last:cuts.append(c)
+	cuts.append(last)
+	var contacts:=[];var messengers:=[];var droppers:=[]
+	for c in cuts:
+		var t: float=(c-a)/(b-a)
+		contacts.append(lc.lerp(rc,t))
+		messengers.append(lm.lerp(rm,t)-Vector3.UP*sag*sin(PI*(c-row_a)/length))
+	# Droppers 4.5 m from each support and at most 9 m apart.
+	var count:=maxi(1,ceili((length-9.0)/9.0)+1)
+	for j in count:
+		var c:=row_a+length*.5 if count==1 else row_a+4.5+(length-9.0)*j/(count-1)
+		if c<first or c>=last:continue
+		var t: float=(c-a)/(b-a)
+		droppers.append([lc.lerp(rc,t),lm.lerp(rm,t)-Vector3.UP*sag*sin(PI*(c-row_a)/length)])
+	return {start=cuts[0],end=cuts[-1],chains=cuts,contacts=contacts,messengers=messengers,droppers=droppers,kind=kind}
+
+## Where a tension length ends at the support of row chainage `chain`.
+func _termination(eid: String,chain: float,origin: Vector3) -> Dictionary:
+	var plan:=_support(eid,chain,origin,false)
+	if plan.is_empty():return {}
+	for anchor in plan.anchors:
+		if anchor.road==eid and anchor.has("terminate"):return anchor.terminate
+	return {}
+
+# --- Supports ---------------------------------------------------------------
 
 func plans(eid: String,start: float,end: float,origin: Vector3) -> Array:
 	var e: Dictionary=graph.edges[eid]
 	var lo: float=lerpf(e.chainage_start,e.chainage_end,start/e.length)
 	var hi: float=lerpf(e.chainage_start,e.chainage_end,end/e.length)
 	var result:=[]
-	for k in range(floori(lo/SPACING)-1,ceili(hi/SPACING)+1):
-		var chain:=row_chain(k)
-		if chain<lo or chain>=hi:continue
+	for k in range(maxi(0,rows.bsearch(lo)-1),rows.size()):
+		var chain:=rows[k]
+		if chain>=hi:break
+		if chain<lo:continue
 		var plan:=section(eid,chain,origin)
 		if not plan.is_empty():result.append(plan)
 	return result
 
 func section(eid: String,chain: float,origin: Vector3) -> Dictionary:
+	return _support(eid,chain,origin,true)
+
+## The support of the roads grouped with eid at a chainage. With `owned`, only
+## the group's first road returns it (exactly one owner, also across chunks).
+func _support(eid: String,chain: float,origin: Vector3,owned: bool) -> Dictionary:
 	# Inside a bore the wire hangs from the crown (geographic_tunnels.gd).
-	if not preload("res://game/geographic_tunnels.gd").at(chain,4.0).is_empty():return {}
+	if not Tunnels.at(chain,4.0).is_empty():return {}
 	var roads: Array=[]
 	for candidate: String in bins.get(floori(chain/250),[]):
 		var e: Dictionary=graph.edges[candidate]
@@ -103,16 +470,26 @@ func section(eid: String,chain: float,origin: Vector3) -> Dictionary:
 	# one portal girder (or bridge deck) spanning the open ground between them.
 	roads=group(roads,p,right,chain,origin,eid)
 	roads.sort()
-	if roads.is_empty() or roads[0]!=eid:return {} # exactly one owner, including chunk boundaries
+	if roads.is_empty() or (owned and roads[0]!=eid):return {}
 	var points: Array=[]
 	var anchors: Array=[]
-	var row:=roundi(chain/SPACING)
+	var row:=row_at(chain)
 	for road in roads:
 		var centre:=at_chainage(road,chain,origin)
 		points.append(centre)
 		anchors.append({road=road,centre=centre,contact=attachment(road,chain,row,origin)})
 	points.sort_custom(func(a,b):return a.dot(right)<b.dot(right))
 	anchors.sort_custom(func(a,b):return a.centre.dot(right)<b.centre.dot(right))
+	var hung:={}
+	if soffit.has(row) and absf(rows[row]-chain)<.001:
+		# Under the deck: drop tubes from the soffit instead of masts, unless an
+		# ordinary support of this group stands clear of every deck.
+		for anchor: Dictionary in anchors:
+			var at: Vector3=anchor.centre+origin
+			var deck:=deck_over(Vector2(at.x,at.z),at.y)
+			if not is_nan(deck):anchor.deck=deck-origin.y
+		hung={chainage=chain,points=points,anchors=anchors,posts=[],right=right,forward=forward,
+			portal=false,soffit=true,masts=[]}
 	var left: float=(points[0]-p).dot(right)-3.6
 	var rightmost: float=(points[-1]-p).dot(right)+3.6
 	# Place yard foundations outside the passenger platforms as well.
@@ -134,7 +511,7 @@ func section(eid: String,chain: float,origin: Vector3) -> Dictionary:
 		for attempt in 80:
 			if clearance.clear_point(base+origin,CLEARANCE):break
 			offset+=side*.5;base=p+right*offset
-		if not clearance.clear_point(base+origin,CLEARANCE):return {}
+		if not clearance.clear_point(base+origin,CLEARANCE):return hung
 		posts.append(base)
 	var portal:=points.size()>2
 	for i in posts.size():
@@ -149,10 +526,61 @@ func section(eid: String,chain: float,origin: Vector3) -> Dictionary:
 		for attempt in 80:
 			if clearance.clear_point(base+origin,CLEARANCE):break
 			offset-=.5;base=p+right*offset
-		if not clearance.clear_point(base+origin,CLEARANCE):return {}
+		if not clearance.clear_point(base+origin,CLEARANCE):return hung
 		posts.push_front(base)
-	return {chainage=chain,points=points,anchors=anchors,posts=posts,right=right,forward=forward,
+	var plan:={chainage=chain,points=points,anchors=anchors,posts=posts,right=right,forward=forward,
 		portal=portal}
+	if not hung.is_empty() and not _clear_of_decks(plan,origin):
+		# Roads beside the deck keep their own cantilever mast where it is clear.
+		if not portal:
+			for i in posts.size():
+				var anchor: Dictionary=anchors[0 if i==0 else -1]
+				if anchor.has("deck"):continue
+				var single:={posts=[posts[i]],anchors=[anchor],portal=false}
+				if _clear_of_decks(single,origin):hung.masts.append(i);hung.posts.append(posts[i])
+		return hung
+
+	if overlaps.has(row) and absf(rows[row]-chain)<.001 and not portal:_overlap_fittings(plan,row,origin)
+	return plan
+
+## Second registrations and wire terminations of an overlap at this support.
+func _overlap_fittings(plan: Dictionary,row: int,origin: Vector3) -> void:
+	var step: int=row-int(overlaps[row])
+	for anchor: Dictionary in plan.anchors:
+		var e: Dictionary=graph.edges[anchor.road]
+		if _overlap(e,int(overlaps[row]))<0:continue
+		if step==1 or step==2:
+			anchor.extra=attachment(anchor.road,plan.chainage,row,origin,true,LIFT)
+			continue
+		# The anchor mast is the post nearest this road; the yoke stands off it
+		# towards the track, a little along the overlap so it clears the cantilever.
+		var best:=0
+		for i in plan.posts.size():
+			if _flat(plan.posts[i]-anchor.centre).length()<_flat(plan.posts[best]-anchor.centre).length():best=i
+		var post: Vector3=plan.posts[best]
+		var toward:=_flat(anchor.centre-post).normalized()
+		var along: Vector3=plan.forward*(1.0 if step==0 else -1.0)
+		var yoke:=post+toward*1.5+along*.7
+		yoke.y=anchor.centre.y+CONTACT+SYSTEM+.75
+		anchor.terminate={post=best,yoke=yoke,along=along,toward=toward,
+			contact=yoke-Vector3.UP*.18,messenger=yoke+Vector3.UP*.18}
+
+## Whether masts, cantilevers or a portal girder of this support stay out of every deck.
+func _clear_of_decks(plan: Dictionary,origin: Vector3) -> bool:
+	var lines:=[]
+	if plan.portal:lines.append([plan.posts[0],plan.posts[-1]])
+	else:
+		for i in plan.posts.size():lines.append([plan.posts[i],plan.anchors[0 if i==0 else -1].contact])
+	for line: Array in lines:
+		var a: Vector3=line[0]+origin;var b: Vector3=line[1]+origin
+		var steps:=maxi(2,ceili(a.distance_to(b)/2.0))
+		for j in steps+1:
+			var p:=a.lerp(b,float(j)/steps)
+			if not is_nan(deck_over(Vector2(p.x,p.z),a.y,DECK_HALF)):return false
+	return true
+
+static func _flat(v: Vector3) -> Vector3:
+	return Vector3(v.x,0,v.z)
 
 const GROUP_GAP := 20.0 # wider than an island platform between two roads
 
@@ -169,59 +597,193 @@ func group(roads: Array,p: Vector3,right: Vector3,chain: float,origin: Vector3,e
 		if names.has(eid):return names
 	return []
 
+# --- Drawing ----------------------------------------------------------------
+# Galvanised steel ("ohe_steel"), glazed porcelain ("insulator"), copper ("wire").
+
 static func draw(batch,plan: Dictionary) -> void:
 	var points: Array=plan.points
 	var posts: Array=plan.posts
 	var right: Vector3=plan.right
-	var top: float=points.map(func(p):return p.y).max()+8.0
+	var forward: Vector3=plan.forward
+	if plan.get("soffit",false):
+		for anchor: Dictionary in plan.anchors:
+			if not anchor.has("deck"):continue
+			var contact: Vector3=anchor.contact
+			var drop:=_flat(contact)-right*1.45
+			drop.y=anchor.deck-1.1
+			var foot:=drop;foot.y=contact.y-.3
+			batch.box("ohe_steel",drop,Vector3(.3,.05,.3),Color.WHITE,Basis.looking_at(forward))
+			_tube(batch,"ohe_steel",drop,foot,.045)
+			_cantilever(batch,foot+Vector3.UP*.3+right*.05,contact,anchor.centre,forward)
+		for j in plan.masts.size():
+			var anchor: Dictionary=plan.anchors[0 if plan.masts[j]==0 else -1]
+			var base: Vector3=posts[j]
+			var toward:=_flat(anchor.contact-base).normalized()
+			_mast(batch,base,toward,forward,MAST)
+			_cantilever(batch,base+toward*.11,anchor.contact,anchor.centre,forward)
+		return
 	if not plan.portal:
 		for i in posts.size():
-			var point: Vector3=plan.anchors[0 if i==0 else -1].contact
-			var upper:=point+Vector3.UP
+			var anchor: Dictionary=plan.anchors[0 if i==0 else -1]
 			var base: Vector3=posts[i]
-			var side: float=signf((base-point).dot(right))
-			_mast(batch,base,right,7.25)
-			for height in [5.8,7.0]:
-				var mount: Vector3=base+Vector3.UP*height
-				batch.beam("metal",mount-right*.14,mount+right*.14,.09)
-				var insulated:=mount.lerp(upper,.18)
-				batch.beam("insulator",mount,insulated,.13)
-				batch.beam("metal",insulated,upper,.065)
-			var registration:=upper+right*side*.55-Vector3.UP*.45
-			batch.beam("metal",upper,registration,.04)
-			batch.beam("metal",registration,point,.035)
+			var terminating: bool=false
+			for other: Dictionary in plan.anchors:
+				if other.has("terminate") and other.terminate.post==i:terminating=true
+			var toward:=_flat(anchor.contact-base).normalized()
+			_mast(batch,base,toward,forward,ANCHOR_MAST if terminating else MAST)
+			var face:=base+toward*.11
+			if anchor.has("extra"):
+				_cantilever(batch,face-forward*.22,anchor.contact,anchor.centre,forward)
+				_cantilever(batch,face+forward*.22,anchor.extra,anchor.centre,forward)
+			else:
+				_cantilever(batch,face,anchor.contact,anchor.centre,forward)
+		for anchor: Dictionary in plan.anchors:
+			if anchor.has("terminate"):_weights(batch,posts[anchor.terminate.post],anchor.terminate)
 		return
-	for base in posts:_mast(batch,base,right,top-base.y+.85)
+	var top: float=points.map(func(p):return p.y).max()+8.6
+	for base in posts:
+		var toward:=right if (base-points[0]).dot(right)<0 else -right
+		_mast(batch,base,toward,forward,top-base.y+.85)
 	var a: Vector3=posts[0];a.y=top
 	var b: Vector3=posts[-1];b.y=top
+	# Laced boom girder between the two uprights.
 	for end in [a,b]:
-		batch.beam("metal",end-plan.forward*.3,end+plan.forward*.3,.15)
-		batch.beam("metal",end, end+Vector3.UP*.8,.12)
-		batch.beam("metal",end+Vector3.UP*.8-plan.forward*.3,end+Vector3.UP*.8+plan.forward*.3,.15)
+		batch.beam("ohe_steel",end-forward*.3,end+forward*.3,.15)
+		batch.beam("ohe_steel",end+Vector3.UP*.8-forward*.3,end+Vector3.UP*.8+forward*.3,.15)
 	for offset in [-.25,.25]:
-		var depth: Vector3=plan.forward*offset
-		batch.beam("metal",a+depth,b+depth,.12)
-		batch.beam("metal",a+depth+Vector3.UP*.8,b+depth+Vector3.UP*.8,.12)
-		var bays:=ceili(a.distance_to(b)/2)
+		var depth: Vector3=forward*offset
+		batch.beam("ohe_steel",a+depth,b+depth,.1)
+		batch.beam("ohe_steel",a+depth+Vector3.UP*.8,b+depth+Vector3.UP*.8,.1)
+		var bays:=ceili(a.distance_to(b)/2.0)
 		for j in bays:
 			var lo:=a.lerp(b,float(j)/bays)+depth
 			var hi:=a.lerp(b,float(j+1)/bays)+depth
-			batch.beam("metal",lo,hi+Vector3.UP*.8,.06)
-			batch.beam("metal",lo+Vector3.UP*.8,hi,.06)
-	for anchor in plan.anchors:
-		var point: Vector3=anchor.contact
-		var suspension:=point;suspension.y=top
-		# Curving/fanning yard roads need a short outrigger to the cross beam.
-		var foot:=a.lerp(b,clampf((suspension-a).dot(b-a)/a.distance_squared_to(b),0,1))
-		batch.beam("metal",foot-plan.forward*.25,foot+plan.forward*.25,.08)
-		batch.beam("metal",foot,suspension,.08)
-		batch.beam("insulator",suspension,suspension-Vector3.UP*.6,.13)
-		batch.beam("metal",suspension-Vector3.UP*.6,point+Vector3.UP,.04)
-		batch.beam("metal",point+Vector3.UP,point,.035)
+			batch.beam("ohe_steel",lo,hi+Vector3.UP*.8,.045)
+	# Each road hangs from a drop tube with its own small cantilever.
+	for anchor: Dictionary in plan.anchors:
+		var contact: Vector3=anchor.contact
+		var side:=-1.0 if (contact-a).dot(right)<(b-contact).dot(right) else 1.0
+		var drop:=_flat(contact)+right*side*1.45
+		drop.y=top
+		var foot:=drop;foot.y=contact.y-.3
+		batch.beam("ohe_steel",drop-forward*.25,drop+forward*.25,.08)
+		_tube(batch,"ohe_steel",drop,foot,.045)
+		_cantilever(batch,foot+Vector3.UP*.3-right*side*.05,contact,anchor.centre,forward,3)
 
-static func _mast(batch,base: Vector3,right: Vector3,height: float) -> void:
-	batch.box("concrete",base+Vector3.UP*.15,Vector3(.7,.7,.75))
-	for side in [-1,1]:
-		batch.box("metal",base+right*side*.105+Vector3.UP*(height*.5),Vector3(.08,height,.12))
-	for y in range(0,floori((height-.35)/.5)):
-		batch.beam("metal",base-right*.105+Vector3.UP*(.35+y*.5),base+right*.105+Vector3.UP*(.85+y*.5),.035)
+## IR bracket assembly: a stay tube and an inclined bracket tube, each on a
+## porcelain insulator at the mast, the catenary in a saddle on the bracket
+## tube, a register arm and a steady arm holding the staggered contact wire.
+static func _cantilever(batch,face: Vector3,contact: Vector3,centre: Vector3,forward: Vector3,sheds: int=4) -> void:
+	var u:=_flat(contact-face)
+	var reach:=u.length()
+	if reach<.8:return
+	u/=reach
+	var up:=Vector3.UP
+	var catenary:=contact+up*SYSTEM
+	var upper:=face;upper.y=catenary.y+.42
+	var lower:=face;lower.y=contact.y-.12
+	var saddle:=catenary-up*.07
+	var bracket:=(saddle-lower).normalized()
+	var upper_end:=upper+u*.55
+	var lower_end:=lower+bracket*.55
+	var tip:=saddle+bracket*.38
+	batch.box("ohe_steel",upper-u*.02,Vector3(.12,.14,.12),Color.WHITE,Basis.looking_at(forward))
+	batch.box("ohe_steel",lower-u*.02,Vector3(.12,.14,.12),Color.WHITE,Basis.looking_at(forward))
+	_insulator(batch,upper,upper_end,sheds)
+	_insulator(batch,lower,lower_end,sheds)
+	_tube(batch,"ohe_steel",lower_end,tip,.03)
+	_tube(batch,"ohe_steel",upper_end,tip-bracket*.12,.024)
+	batch.box("ohe_steel",saddle+up*.02,Vector3(.07,.06,.16),Color.WHITE,Basis.looking_at(forward))
+	# Register arm from the bracket tube; the steady arm pulls the wire towards
+	# the side it is staggered to, so it always hangs in tension.
+	var height:=contact.y+.3
+	var t:=clampf((height-lower_end.y)/maxf(.01,tip.y-lower_end.y),0,.7)
+	var start:=lower_end.lerp(tip,t)
+	var flat:=contact;flat.y=height
+	var offset:=_flat(contact-centre).dot(u)
+	var hinge:=flat-u*.9 if offset<0.0 else flat+u*.9
+	if (hinge-face).dot(u)<(start-face).dot(u)+.2:hinge=flat+u*.9
+	_tube(batch,"ohe_steel",start,hinge,.022)
+	_tube(batch,"ohe_steel",hinge,contact+up*.04,.016)
+	batch.box("ohe_steel",contact+up*.03,Vector3(.05,.06,.12),Color.WHITE,Basis.looking_at(forward))
+
+## A glazed porcelain insulator: core with alternating large and small sheds.
+static func _insulator(batch,a: Vector3,b: Vector3,sheds: int=4) -> void:
+	var axis:=b-a
+	var length:=axis.length()
+	if length<.05:return
+	axis/=length
+	_tube(batch,"insulator",a,b,.03)
+	for j in sheds:
+		var centre:=a.lerp(b,(.2+.6*j/(sheds-1.0)))
+		_disc(batch,"insulator",centre,axis,.085 if j%2==0 else .068,.02,6)
+
+## Balance-weight anchor: yoke and insulator, rope over a pulley at the mast
+## top and a stack of weights hanging beside the mast.
+static func _weights(batch,post: Vector3,end: Dictionary) -> void:
+	var toward: Vector3=end.toward
+	var along: Vector3=end.along
+	var yoke: Vector3=end.yoke
+	var axis:=toward.cross(Vector3.UP).normalized()
+	batch.box("ohe_steel",yoke,Vector3(.05,.42,.08),Color.WHITE,Basis.looking_at(along))
+	var wheel:=post+toward*.3+along*.3;wheel.y=post.y+ANCHOR_MAST-.35
+	var insulated:=yoke.lerp(wheel+Vector3.UP*.25,.42)
+	_insulator(batch,yoke,insulated)
+	batch.beam("wire",insulated,wheel+Vector3.UP*.25,.016)
+	_disc(batch,"ohe_steel",wheel,axis,.25,.05,10)
+	batch.beam("ohe_steel",Vector3(post.x,wheel.y,post.z)+along*.1,wheel,.06)
+	var drop:=wheel-toward*.25
+	var stack_top:=post.y+4.4
+	batch.beam("wire",drop,Vector3(drop.x,stack_top+.03,drop.z),.016)
+	var weight:=Color(.45,.45,.43)
+	for j in 15:
+		_disc(batch,"ohe_steel",Vector3(drop.x,stack_top-j*.07,drop.z),Vector3.UP,.2,.06,8,weight)
+	# Guide tube the stack slides on.
+	var guide:=Vector3(drop.x,0,drop.z)-toward*.24
+	_tube(batch,"ohe_steel",guide+Vector3.UP*(post.y+2.6),guide+Vector3.UP*(stack_top+.4),.02)
+
+## A broad-flange H-beam mast (flanges face the track) on a small footing.
+static func _mast(batch,base: Vector3,toward: Vector3,forward: Vector3,height: float) -> void:
+	var z:=_flat(toward).normalized()
+	if z.length_squared()<.5:z=forward.cross(Vector3.UP).normalized()
+	var basis:=Basis(Vector3.UP.cross(z).normalized(),Vector3.UP,z)
+	batch.box("concrete",base-Vector3.UP*.35,Vector3(.6,1.3,.6),Color.WHITE,basis)
+	var tall:=height-.3
+	var mid:=base+Vector3.UP*(.3+tall*.5)
+	for side in [-1,1]:batch.box("ohe_steel",mid+z*side*.1,Vector3(.2,tall,.02),Color.WHITE,basis)
+	batch.box("ohe_steel",mid,Vector3(.012,tall,.2),Color.WHITE,basis)
+	batch.box("ohe_steel",base+Vector3.UP*.33,Vector3(.32,.06,.32),Color.WHITE,basis)
+	batch.box("ohe_steel",base+Vector3.UP*(height+.02),Vector3(.24,.04,.24),Color.WHITE,basis)
+
+## Hexagonal tube without end caps.
+static func _tube(batch,kind: String,a: Vector3,b: Vector3,radius: float) -> void:
+	var axis:=b-a
+	if axis.length_squared()<.000001:return
+	var n:=axis.normalized()
+	var side:=n.cross(Vector3.UP) if absf(n.y)<.95 else n.cross(Vector3.RIGHT)
+	side=side.normalized()
+	var other:=n.cross(side)
+	var ring:=[]
+	for i in 6:
+		var angle:=TAU*i/6.0
+		ring.append((side*cos(angle)+other*sin(angle))*radius)
+	for i in 6:
+		var p: Vector3=ring[i];var q: Vector3=ring[(i+1)%6]
+		batch.quad(kind,a+p,b+p,b+q,a+q,((p+q)*.5).normalized())
+
+## A short round disc (insulator shed, pulley, weight) about an axis.
+static func _disc(batch,kind: String,centre: Vector3,axis: Vector3,radius: float,thickness: float,sides: int=8,color: Color=Color.WHITE) -> void:
+	var n:=axis.normalized()
+	var side:=n.cross(Vector3.UP) if absf(n.y)<.95 else n.cross(Vector3.RIGHT)
+	side=side.normalized()
+	var other:=n.cross(side)
+	var top:=centre+n*thickness*.5;var bottom:=centre-n*thickness*.5
+	var ring:=[]
+	for i in sides:
+		var angle:=TAU*i/float(sides)
+		ring.append((side*cos(angle)+other*sin(angle))*radius)
+	for i in sides:
+		var p: Vector3=ring[i];var q: Vector3=ring[(i+1)%sides]
+		batch.quad(kind,bottom+p,top+p,top+q,bottom+q,((p+q)*.5).normalized(),color)
+		batch.triangle(kind,top,top+p,top+q,n,color)
+		batch.triangle(kind,bottom,bottom+q,bottom+p,-n,color)
