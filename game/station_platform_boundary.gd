@@ -22,7 +22,7 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3)
 		var gate:=INF
 		if not entrance.is_empty() and entrance.edge==face.edge and is_equal_approx(float(entrance.side),float(face.platform_side)):
 			gate=entrance.s
-			_steps(batch,geo,world,face,entrance,origin)
+			if not entrance.get("through",false):_steps(batch,geo,world,face,entrance,origin)
 		# Wall pieces 3 m long; none across the gate or where a building fronts the platform.
 		var Wall:=preload("res://game/station_boundary_mesh.gd")
 		var pieces:=[]
@@ -72,6 +72,14 @@ static func building_entrance(world: RailWorld,station: Dictionary,geo=null) -> 
 		var back: Vector3=graph.position(face.edge,s)+out*(2.02+face.platform_width)
 		# The face's rear must look at the building, and be the nearest such rear.
 		var gap: float=(front-back).dot(out)
+		# A building on the platform's rear edge (kerala_station_building.gd) is
+		# entered straight from the platform: the way runs through its doors and
+		# booking hall to the porch, at platform level, with no steps.
+		if gap>-1.0 and gap<2.0:
+			var porch: Vector3=centre-plan.basis.z*plan.footprint.y*.5
+			var through: float=gap+plan.footprint.y
+			if best.is_empty() or through<best.gap:best={edge=face.edge,side=face.platform_side,s=s,front=porch,building=centre,gap=through,through=true}
+			continue
 		if gap<2.0 or gap>60:continue
 		if best.is_empty() or gap<best.gap:best={edge=face.edge,side=face.platform_side,s=s,front=front,building=centre,gap=gap}
 	return best

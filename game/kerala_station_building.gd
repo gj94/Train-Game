@@ -123,7 +123,10 @@ static func _simple(d: Drawer,root: Node3D,station: Dictionary,length: float,bac
 	_door(d,Vector3(0,f,zf),Vector3.RIGHT,Vector3.FORWARD,1.8,2.7,true)
 	# Back: doors to the platform alternate with windows.
 	var i:=0
+	# The way in from the platform: glazed double doors in the middle.
+	_door(d,Vector3(0,f,zb),Vector3.LEFT,Vector3.BACK,1.8,2.7,true)
 	for x in bays:
+		if absf(x)<1.8:continue
 		if i%2==0:_door(d,Vector3(x,f,zb),Vector3.LEFT,Vector3.BACK,1.3,2.5,false)
 		else:_window(d,Vector3(x,f+.95,zb),Vector3.LEFT,Vector3.BACK,1.15,1.55)
 		i+=1
@@ -161,6 +164,7 @@ static func _large(d: Drawer,root: Node3D,station: Dictionary,length: float,back
 		if absf(x)>6.5:_window(d,Vector3(x,f+1.0,zf),Vector3.RIGHT,Vector3.FORWARD,1.2,1.7)
 		if absf(x)>2.0:_door(d,Vector3(x,f,zb),Vector3.LEFT,Vector3.BACK,1.6,2.8,false)
 	for x in [-4.0,0.0,4.0]:_door(d,Vector3(x,f,zf),Vector3.RIGHT,Vector3.FORWARD,2.2,3.2,true)
+	_door(d,Vector3(0,f,zb),Vector3.LEFT,Vector3.BACK,2.4,3.2,true)
 	_porch(d,root,station,0.0,14.0,zf,front,f,3.3,wall,true)
 
 ## Thiruvananthapuram Central: coursed granite, two storeys, arcade, clock tower.
@@ -197,6 +201,7 @@ static func _heritage(d: Drawer,root: Node3D,station: Dictionary,length: float,b
 	for x in [-5.5,0.0,5.5]:_arch_opening(d,Vector3(x,f,tz),Vector3.RIGHT,Vector3.FORWARD,3.4 if x==0.0 else 2.8,3.4)
 	for x in [-6.0,-2.0,2.0,6.0]:_window(d,Vector3(x,f+h1+3.4,tz),Vector3.RIGHT,Vector3.FORWARD,1.2,1.7,PALE)
 	_steps(d,-7.0,7.0,front,f)
+	_arch_opening(d,Vector3(0,f,zb),Vector3.LEFT,Vector3.BACK,3.4,3.4)
 	_board(d,root,station,Vector3(0,f+h1+1.2,tz),Vector3.RIGHT,Vector3.FORWARD,15.0,1.7)
 	_clock(d,Vector3(0,tower_top-1.6,tz),Vector3.FORWARD,1.0)
 	_parapet(d,-10.0,10.0,tz,zb,tower_top)

@@ -35,15 +35,17 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,
 		for side in [-1,1]:
 			for x in range(7,floori(half)-2,3):
 				_slab(batch,p,basis,float(x)*side,front-16.2,.065,5.0,.071,"station_white")
-		# Prepaid auto stand on one side (a rank in every bay), cars on the other.
-		for i in (8 if plan.major else 5):
-			var x: float=-(8.5+i*3.0)
-			if absf(x)>half-4:continue
-			props.place("auto_rickshaw",p+basis*Vector3(x,.11,front-15.6),atan2(basis.z.x,basis.z.z)+PI)
-		for i in (5 if plan.major else 3):
-			var x: float=8.5+i*6.0
-			if absf(x)>half-5:continue
-			props.place("auto_rickshaw" if i==0 else "hatchback",p+basis*Vector3(x,.11,front-16.0),atan2(basis.z.x,basis.z.z))
+		var lively: bool=OS.get_environment("TRAIN_GAME_IMPORTED_STATIONS")!="1" # off only for GPU comparisons
+		# Prepaid auto stand on one side (a rank in the bays), cars on the other.
+		for side in [-1,1]:
+			for i in (5 if plan.major else 3):
+				var x: float=side*(8.5+i*6.0)
+				if absf(x)>half-5:continue
+				var kind:="auto_rickshaw" if i==0 else "hatchback"
+				if lively and side<0:
+					x=-(8.5+i*3.0)
+					kind="auto_rickshaw" if i<4 else "hatchback"
+				props.place(kind,p+basis*Vector3(x,.11,front-16.0),atan2(basis.z.x,basis.z.z)+(PI if side<0 else 0))
 		for i in (10 if plan.major else 5):
 			var x: float=-half+7+i*1.05
 			if x>-6:break
@@ -54,19 +56,15 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,
 			var z: float=outer+2.2
 			_slab(batch,p,basis,x,z,4.7,2.8,.30,"concrete")
 			_slab(batch,p,basis,x,z,4.3,2.4,.32,"road_shoulder")
-			for offset in [-1.6,1.6]:
+			for offset in ([-1.6,1.6] if OS.get_environment("TRAIN_GAME_IMPORTED_STATIONS")!="1" else [-1.3,0,1.3]):
 				props.place("shrub",p+basis*Vector3(x+offset,.33,z),0,Vector3(.75,.65,.75))
-			props.place("rain_tree" if side<0 else "mango_tree",p+basis*Vector3(x,.33,z),side*1.3,Vector3.ONE*.8)
-		# Coconut palms in planters either end of the entrance promenade.
-		for side in [-1,1]:
-			var at: Vector3=p+basis*Vector3(side*(half-1.6),0,front-2.6)
-			batch.box("concrete",at+Vector3.UP*.45,Vector3(1.3,.5,1.3),Color.WHITE,basis)
-			props.place("coconut_palm",at+Vector3.UP*.66,side*.7,Vector3.ONE*.85)
+			# Coconut palms (10 600 triangles; a rain or mango tree is 63 000).
+			if lively:props.place("coconut_palm",p+basis*Vector3(x,.33,z),side*1.3,Vector3.ONE*.9)
 		# A tea shop by the boundary, facing the station, with its regulars.
-		tea_shop(batch,p+basis*Vector3(half*.45,.1,outer+1.75),basis)
-		for k in 3:
-			var kinds:=["villager_mundu","villager_checked","villager_mundu"]
-			props.place(kinds[k],p+basis*Vector3(half*.45-1.4+k*1.3,.1,outer+3.6+(k%2)*.5),atan2(basis.z.x,basis.z.z)+PI+(k-1)*.5)
+		if lively:
+			tea_shop(batch,p+basis*Vector3(half*.45,.1,outer+1.75),basis)
+			for k in 2:
+				props.place(["villager_mundu","villager_checked"][k],p+basis*Vector3(half*.45-.8+k*1.6,.1,outer+3.6+k*.4),atan2(basis.z.x,basis.z.z)+PI+(k-.5)*.8)
 		# Open railing keeps the facade visible; gates align with accepted roads.
 		var gates:=[0.0];var left_gates:=[];var right_gates:=[]
 		for connection in plan.access:
@@ -90,10 +88,10 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,
 			for k in range(6,floori(half)-2,2):
 				_slab(batch,p,basis,k*side,front-5.45,.045,.29,.065,"metal")
 		for connection in plan.access:_road_link(batch,geo,connection,origin)
-	standin_forecourt(batch,geo,world,station,origin,props)
+	if OS.get_environment("TRAIN_GAME_IMPORTED_STATIONS")!="1":standin_forecourt(batch,geo,world,station,origin,props)
 
 ## The paved apron in front of a station building with no surveyed precinct
-## (station_precinct_plan._standin): an auto rank under a tree, parked
+## (station_precinct_plan._standin): an auto rank by a palm, parked
 ## two-wheelers and a tea shop.
 static func standin_forecourt(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,props) -> void:
 	for plan: Dictionary in Plans.plans(world,station):
@@ -118,8 +116,8 @@ static func standin_forecourt(batch,geo,world: RailWorld,station: Dictionary,ori
 			var q: Vector3=p+basis*Vector3(x,0,z)
 			return Vector3(q.x,maxf(centre.y+.04,geo.ground_at(q.x+origin.x,q.z+origin.z)),q.z)
 		var facing: float=atan2(basis.z.x,basis.z.z)
-		for i in 4:props.place("auto_rickshaw",at.call(-7.0-i*2.6,face-6.4),facing+PI)
-		props.place("rain_tree",at.call(-width*.5+1.4,face-apron+1.6),.4,Vector3.ONE*.75)
+		for i in 3:props.place("auto_rickshaw",at.call(-7.0-i*2.6,face-6.4),facing+PI)
+		props.place("coconut_palm",at.call(-width*.5+1.4,face-apron+1.6),.4,Vector3.ONE*.9)
 		for i in 5:props.place("motorcycle",at.call(6.8+i*1.05,face-8.4),facing+PI*.25)
 		tea_shop(batch,at.call(minf(15.0,width*.5-1.8),face-apron+1.5),basis)
 		props.place("villager_mundu",at.call(minf(15.0,width*.5-1.8)-1.6,face-apron+3.4),facing+.4)
