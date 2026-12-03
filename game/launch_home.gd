@@ -227,7 +227,9 @@ func _benchmark_result(run: Dictionary, before: Dictionary, fresh: bool) -> void
 	_figure(tiles,"Roughest moments","%d fps" % roundi(float(worst.low)),"slowest 1% of frames, "+str(worst.name).get_slice(",",0))
 	for row: Dictionary in run.get("fast_forward",[]):
 		var met: bool=float(row.reached)>=float(row.asked)*.97
-		_figure(tiles,"Fast-forward ×%d" % int(row.asked),"×%.1f" % float(row.reached),"keeps up" if met else "the simulation is the limit",Style.TEXT if met else Style.GOLD)
+		# Paced fast-forward keeps the frames short and reaches less instead: say both.
+		var note: String=("keeps up" if met else "the simulation is the limit")+("  ·  %d fps" % roundi(float(row.fps)) if row.has("fps") else "")
+		_figure(tiles,"Fast-forward ×%d" % int(row.asked),"×%.1f" % float(row.reached),note,Style.TEXT if met else Style.GOLD)
 	var table:=GridContainer.new();table.columns=4;table.add_theme_constant_override("h_separation",28);table.add_theme_constant_override("v_separation",6);column.add_child(table)
 	for title in ["View","Frame rate","Slowest 1%","A typical frame"]:
 		var head:=Style.kicker(table,title,Style.MUTED)

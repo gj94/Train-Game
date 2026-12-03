@@ -71,6 +71,11 @@ func _process(delta: float) -> void:
 		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)/1073741824.0,
 		Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED)/1073741824.0,
 		Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED)/1073741824.0]
+	if game.time_scale>1:
+		# Paced fast-forward (game/step_pacer.gd): the speed reached and what the step costs.
+		var pacer=game.step_pacer
+		_label.text+="\nFast-forward ×%d · reached ×%.1f · step %.0f ms per simulated s · %s" % [game.time_scale,pacer.achieved(),pacer.cost_ms_per_s,
+			("paced, %.0f ms a frame" % pacer.budget_ms) if pacer.enabled else "not paced"]
 	if game.geographic_drive:
 		var active:=0
 		for worker in game.wv.workers:active+=int(not worker.runner.job.is_empty())

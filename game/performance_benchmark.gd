@@ -208,7 +208,8 @@ static func summary(source: Dictionary) -> Dictionary:
 		var median:=maxf(.001,float(frame.median));var slow:=maxf(.001,float(frame.p99))
 		var row:={view=label,name=VIEWS[label],fps=1000.0/median,low=1000.0/slow,median_ms=median,p99_ms=slow,frames=int(case.get("frames",0))}
 		if case.has("fast_forward"):
-			row.asked=int(case.fast_forward.requested);row.reached=float(case.fast_forward.achieved);forward.append(row)
+			row.asked=int(case.fast_forward.requested);row.reached=float(case.fast_forward.achieved)
+			row.paced=case.fast_forward.get("paced",false)==true;forward.append(row)
 		else:views.append(row)
 	var day: Dictionary=source.get("operating_day",{})
 	return {when=str(source.get("utc_start","")),unix=float(source.get("unix_start",0)),quick=source.get("quick_validation",false),
@@ -268,7 +269,7 @@ func _operating_day() -> void:
 	if not get_tree().get_meta("benchmark_day",false):
 		report.error="The prepared operating day could not be loaded";return
 	report.operating_day={clock=day_clock(),services=game.world.trains.size(),active_trains=game.world.active_trains().size(),
-		observer=game.train.id,observer_service=game.train.service_name,
+		observer=game.train.id,observer_service=game.train.service_name,step_in_draw=game.step_in_draw,step_pacing=game.step_pacer.enabled,
 		simulation_core="native" if RailWorld.native_core and preload("res://sim/native_core.gd").available() else "script"}
 	# `--benchmark-only=ers,srr` measures just those stations: no cab stretch, no fast-forward.
 	var only: Array=[]
@@ -356,11 +357,15 @@ func _operating_day() -> void:
 	for rate: int in [8,16]:
 		if _cancelled:break
 		game._set_time_scale(rate);game.hud.show_modal("");game._set_paused(false)
+		game.step_pacer.reset_stats()
 		await _capture("day_fast_forward_x%d" % rate,20)
 		var case: Dictionary=report.cases[-1]
 		var wall: float=(case.last[0]-case.first[0])*.000001
 		var simulated: float=case.last[33]-case.first[33]
-		case.fast_forward={requested=rate,achieved=simulated/maxf(.001,wall),simulated_seconds=simulated,wall_seconds=wall,active_trains=game.world.active_trains().size()}
+		# With pacing (game/step_pacer.gd) a busy railway reaches less than asked and the
+		# frames stay short; `pacing` says how often a frame's railway time was cut.
+		case.fast_forward={requested=rate,achieved=simulated/maxf(.001,wall),simulated_seconds=simulated,wall_seconds=wall,active_trains=game.world.active_trains().size(),
+			paced=game.step_pacer.enabled,pacing=game.step_pacer.stats()}
 		game._set_paused(true)
 	game._set_time_scale(1);game.hud.show_modal("")
 	_write()

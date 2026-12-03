@@ -21,14 +21,15 @@ static func limits(w, road: String, passenger: bool=true) -> Vector2:
 			if direction==1:bounds.y=minf(bounds.y,sig.s-SIGNAL_MARGIN)
 			else:bounds.x=maxf(bounds.x,sig.s+SIGNAL_MARGIN)
 	if passenger and w.scenery.get("geographic",false):
-		for station in w.stations:
-			if road not in station.platform_tracks:continue
+		# The first station with this platform road, the one the walk over every
+		# station stopped at, from the station index (perf; line_frames.gd).
+		var station: Dictionary=preload("res://sim/line_frames.gd").platform_station(w,road)
+		if not station.is_empty():
 			if not station.get("passenger_open",true):return Vector2(1,0)
 			if station.platform_details.get(road,{}).get("platform_width",0)<=0:return Vector2(1,0)
 			var span:=platform_span(w,road)
 			bounds.x=maxf(bounds.x,span.x+PLATFORM_MARGIN)
 			bounds.y=minf(bounds.y,span.y-PLATFORM_MARGIN)
-			break
 	return bounds
 
 static func capacity(w, road: String, passenger: bool=true) -> float:
