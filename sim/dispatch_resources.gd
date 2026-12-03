@@ -2,10 +2,17 @@ extends RefCounted
 ## Structured resource diagnostics for the desk and wait-for graph.
 ## RailWorld.route_reason/set_route remains the authoritative interlocking.
 
+## Perf (exact): nothing changes during one call, so work whose answer is already
+## known is not done again. A single-line section met again in the same direction
+## names the same trains, whose rows are all listed already (a row is listed once),
+## so its trains are not looked at again; and each train's next signal is found
+## once, when an unowned conflicting route first asks, not once per such route.
 static func blockers(w, signal_id: String, option: Dictionary) -> Array:
 	var result: Array = []
 	var occupancy: Dictionary = w.occupancy()
 	var seen := {}
+	var lines := {}
+	var ahead: Array = []
 	for entry in option.edges:
 		if occupancy.has(entry.edge):
 			_add(result, seen, occupancy[entry.edge], "occupied", entry.edge)
@@ -19,10 +26,15 @@ static func blockers(w, signal_id: String, option: Dictionary) -> Array:
 			var near: PackedInt32Array = w._core.trains_near_point(entry.switch) if entry.switch != "" else PackedInt32Array()
 			if RailWorld.verify_native and entry.switch != "":
 				w._native_verify_near(entry.switch, near)
-			if not section.is_empty() or not near.is_empty():
+			var single := false
+			if not section.is_empty():
+				var line := section + ":" + str(entry.dir)
+				single = not lines.has(line)
+				lines[line] = true
+			if single or not near.is_empty():
 				for index in trains.size():
 					var t: Train = trains[index]
-					if not section.is_empty() and t.path.any(func(p): return w.single_line_sections.get(p.edge, "") == section and p.dir != entry.dir):
+					if single and t.path.any(func(p): return w.single_line_sections.get(p.edge, "") == section and p.dir != entry.dir):
 						_add(result, seen, t.id, "single_line", section)
 					if near.has(index):
 						if not w._train_waiting_before_point(t,entry.switch,signal_id):
@@ -37,11 +49,14 @@ static func blockers(w, signal_id: String, option: Dictionary) -> Array:
 		for sig in w.conflicting_signals(entry,signal_id):
 			var owner: String = sig.owner
 			if owner.is_empty():
+				var trains: Array = w.active_trains()
+				if ahead.is_empty() and not trains.is_empty():
+					for t: Train in trains: ahead.append(w.next_signal(t))
 				var distance := INF
-				for t: Train in w.active_trains():
-					var ns: Dictionary = w.next_signal(t)
+				for k in trains.size():
+					var ns: Dictionary = ahead[k]
 					if not ns.is_empty() and ns.id == sig.id and ns.distance < distance:
-						owner = t.id; distance = ns.distance
+						owner = trains[k].id; distance = ns.distance
 			_add(result, seen, owner, "reserved", sig.id)
 	return result
 

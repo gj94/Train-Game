@@ -74,8 +74,17 @@ static func arrival_seconds(w, t: Train, target: float) -> float:
 	return seconds
 
 ## Fast path only: where a timetabled train's remaining calls lie on its own
-## axis and what each adds to an arrival estimate, kept for the instant
-## (`Train.eta_calls`).
+## axis and what each adds to an arrival estimate (`Train.eta_calls`), kept
+## while nothing it is made from changes.
+##
+## Kept across instants (perf): a call's place is LineFrames.seen(frames, x, at)
+## of a fixed chainage x, which depends on `at` only through which side of the
+## two junction limits it lies (_side), and what a call adds does not depend on
+## the train's position or the time at all. Of the calls themselves only the next
+## one is ever changed in place (a platform change, which also empties this
+## table), and a call passed, a skipped call or a new timetable changes `first`,
+## `count` or the table itself; so everything a table is made from is in the
+## check below, and a kept table is the one a fresh walk would make.
 static func remaining_calls(w, t: Train, at: float, frames: Array, limit: float) -> Dictionary:
 	var tt = t.timetable
 	var calls: Dictionary = t.eta_calls
@@ -85,17 +94,29 @@ static func remaining_calls(w, t: Train, at: float, frames: Array, limit: float)
 	# what the kept table is checked against.
 	var next_road: String = tt.stops[first].block if first < tt.stops.size() else ""
 	var next_marker: float = tt.stops[first].s if first < tt.stops.size() else 0.0
-	if calls.is_empty() or calls.time != w.time or calls.at != at or calls.first != first or not is_same(calls.table, tt) or calls.limit != limit or calls.count != tt.stops.size() or calls.road != next_road or calls.marker != next_marker or calls.accel != t.max_accel or calls.decel != t.service_decel:
+	var side: int = _side(frames, at)
+	if calls.is_empty() or calls.side != side or not _same_frames(calls.frames, frames) or calls.first != first or not is_same(calls.table, tt) or calls.limit != limit or calls.count != tt.stops.size() or calls.road != next_road or calls.marker != next_marker or calls.accel != t.max_accel or calls.decel != t.service_decel:
 		var places := PackedFloat64Array(); var adds := PackedFloat64Array()
 		for i in range(first, tt.stops.size()):
 			var call: Dictionary = tt.stops[i]
 			var road: Dictionary = w.graph.edges[call.block]
 			places.append(preload("res://sim/line_frames.gd").seen(frames, lerpf(road.get("chainage_start", 0), road.get("chainage_end", 0), call.s / road.length), at))
 			adds.append(call.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5)
-		calls = {time = w.time, at = at, first = first, table = tt, limit = limit, count = tt.stops.size(), road = next_road, marker = next_marker,
+		calls = {side = side, frames = frames, first = first, table = tt, limit = limit, count = tt.stops.size(), road = next_road, marker = next_marker,
 			accel = t.max_accel, decel = t.service_decel, places = places, adds = adds}
 		t.eta_calls = calls
 	return calls
+
+## What LineFrames.seen(frames, x, from) reads of `from`: whether it lies at or
+## beyond the second line's limit, and at or beyond the south junction.
+static func _side(frames: Array, from: float) -> int:
+	if frames.is_empty(): return 0
+	var f: Dictionary = frames[0]
+	return (1 if from >= float(f.base) - 20000.0 else 0) + (2 if from >= float(f.south) else 0)
+
+## The same frames: no frames (seen is then the identity), or the very same list.
+static func _same_frames(kept: Array, frames: Array) -> bool:
+	return is_same(kept, frames) or (kept.is_empty() and frames.is_empty())
 
 static func next_call(w, t: Train) -> Dictionary:
 	if t.timetable == null or t.timetable.complete(): return {}

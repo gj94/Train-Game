@@ -62,7 +62,8 @@ static func depot_station(w, code: String) -> bool:
 
 ## Puts a service whose departure is near on a depot road, if it can start from
 ## one now. Returns true when it did.
-static func try_start(w, t: Train) -> bool:
+static func try_start(w, t: Train, seen = null) -> bool:
+	if seen == null: seen = {}
 	if not enabled(w) or t.timetable == null: return false
 	var origin: Dictionary = t.timetable.stops[0]
 	if origin.has("boundary"): return false
@@ -73,35 +74,45 @@ static func try_start(w, t: Train) -> bool:
 	var lead := leads(w, roads)
 	if w.clock_seconds() < t.timetable.departure - float(lead[1]): return false
 	var early: bool = w.clock_seconds() < t.timetable.departure - float(lead[0])
-	var plan := _plan(w, t, st, roads, int(origin.direction), early)
+	var plan := _plan(w, t, st, roads, int(origin.direction), early, seen)
 	if plan.is_empty(): return false
 	_start(w, t, plan)
 	return true
 
 ## A platform road nobody is using or about to use, and the free platform roads.
-static func _free_platforms(w, st: Dictionary, t: Train) -> Array:
-	var occupied: Dictionary = w.occupancy()
-	var reserved := {}
-	for sig in w.routed_signals():
-		for r in sig.route: reserved[r.edge] = true
-	var called := {}
-	for other: Train in w.active_trains():
-		if other == t or other.timetable == null or other.service_complete: continue
-		called[other.timetable.stop_ahead().block] = true
+## What it reads of the railway comes from `seen` (service_lifecycle.gd). Fewer
+## than `needed` free roads are as good as none to the caller, so the locked
+## routes are looked at only once that many roads pass every other test (perf:
+## each test is the one made before, and when the list is made it is the same).
+static func _free_platforms(w, st: Dictionary, t: Train, seen: Dictionary, needed: int = 1) -> Array:
+	var Life := preload("res://sim/service_lifecycle.gd")
+	var occupied: Dictionary = Life.seen_occupancy(w, seen)
+	var calling: Dictionary = Life.seen_calling(w, seen)
 	var future = w.dispatcher().future_clearances
-	var free: Array = []
+	var unlocked: Array = []
 	for road: String in st.platform_tracks:
 		if st.platform_details.get(road, {}).get("platform_width", 0) <= 0: continue
-		if occupied.has(road) or reserved.has(road) or called.has(road): continue
+		if occupied.has(road) or _called(calling, road, t): continue
 		if not future.owner(road).is_empty(): continue
-		free.append(road)
+		unlocked.append(road)
+	if unlocked.size() < needed: return []
+	var reserved: Dictionary = Life.seen_reserved(w, seen)
+	var free: Array = []
+	for road: String in unlocked:
+		if not reserved.has(road): free.append(road)
 	return free
+
+## Whether an active service other than t calls next at `road`.
+static func _called(calling: Dictionary, road: String, t: Train) -> bool:
+	for other: Train in calling.get(road, []):
+		if other != t: return true
+	return false
 
 static func _number(road: String) -> int:
 	return int(road.get_slice("_P", 1))
 
-static func _plan(w, t: Train, st: Dictionary, roads: Array, dir: int, early: bool) -> Dictionary:
-	var free := _free_platforms(w, st, t)
+static func _plan(w, t: Train, st: Dictionary, roads: Array, dir: int, early: bool, seen: Dictionary) -> Dictionary:
+	var free := _free_platforms(w, st, t, seen, SPARE_PLATFORMS + 1 if early else 1)
 	if free.is_empty() or (early and free.size() < SPARE_PLATFORMS + 1): return {}
 	# This train's own side first (the lane of its departure direction, also towards
 	# a single line: crossing the station to leave cost M021 38.7 min at
@@ -113,13 +124,15 @@ static func _plan(w, t: Train, st: Dictionary, roads: Array, dir: int, early: bo
 		var sa: bool = not double or str(st.platform_details[a].get("lane", own_lane)) == own_lane
 		var sb: bool = not double or str(st.platform_details[b].get("lane", own_lane)) == own_lane
 		return sa if sa != sb else _number(a) > _number(b))
-	var occupied: Dictionary = w.occupancy()
+	var Life := preload("res://sim/service_lifecycle.gd")
+	var occupied: Dictionary = Life.seen_occupancy(w, seen)
 	var future = w.dispatcher().future_clearances
 	var depots: Array = []
 	for road: String in roads:
 		if occupied.has(road) or w.depot_reservations.has(road) or not future.owner(road).is_empty(): continue
 		if Berth.capacity(w, road, false) < t.length: continue
-		if w.routed_signals().any(func(s): return s.route.any(func(r): return r.edge == road)): continue
+		# In a locked route (was: any routed signal's route has it).
+		if Life.seen_reserved(w, seen).has(road): continue
 		depots.append(road)
 	if depots.is_empty(): return {}
 	var following: Dictionary = t.timetable.stops[1]

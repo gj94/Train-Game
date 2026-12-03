@@ -123,8 +123,16 @@ static func claims(w: RailWorld) -> Dictionary:
 		for sig: Dictionary in w.routed_signals():
 			for part: Dictionary in sig.route:
 				if part.edge.get_slice("_P",1).is_valid_int():result[part.edge]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
+	# Only a road that a clearance plan names can have an owner (perf: with no plan,
+	# as usual, none has, and the walk asked about every platform road on the map).
+	var future=engine.future_clearances
+	var named:={}
+	for p in future.plans:
+		named[p.future_road]=true;named[p.opponent_road]=true;named[p.escape_road]=true
+	if named.is_empty():return result
 	for st: Dictionary in w.stations:
 		for road: String in st.platform_tracks:
-			var owner: String=engine.future_clearances.owner(road)
+			if not named.has(road):continue
+			var owner: String=future.owner(road)
 			if not owner.is_empty():result[road]=owner
 	return result
