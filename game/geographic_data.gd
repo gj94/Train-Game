@@ -1,6 +1,7 @@
 extends RefCounted
 ## Read-only geographic data adapter. Each scenery worker owns its DEM cache.
 const ROOT := "res://data/routes/kerala_coast/"
+const BRIDGE_TYPES := "res://data/terrain/bridge_types.json"
 ## Scenery for the second line (terrain and 512 m tiles). A tile here replaces
 ## the coast's tile of the same key: it holds both corridors' features.
 const INLAND := "res://data/routes/kerala_inland/"
@@ -56,8 +57,9 @@ func _init(data: Dictionary = {}) -> void:
 			station_bins[key]=maxf(station_bins.get(key,32),width)
 	bridges=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"structures.json")).bridges+extra_bridges
 	# Researched types of the real bridges (bridge_types.json), keyed by OSM way id.
-	if FileAccess.file_exists(ROOT+"bridge_types.json"):
-		var types: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"bridge_types.json"))
+	# Rendering data: kept out of data/routes/kerala_coast, whose every file seals the prepared day.
+	if FileAccess.file_exists(BRIDGE_TYPES):
+		var types: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(BRIDGE_TYPES))
 		var styles:={}
 		for entry in types.bridges:styles[str(entry.source)]=entry
 		for span in bridges:

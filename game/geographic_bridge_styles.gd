@@ -1,5 +1,5 @@
 extends RefCounted
-## Researched bridge types (data/routes/kerala_coast/bridge_types.json, 3 Dec 2026).
+## Researched bridge types (data/terrain/bridge_types.json, 3 Dec 2026).
 ## A styled span draws one single-track bridge for each running line, as the real
 ## crossings are built: steel deck plate girders with an open deck, steel through
 ## Warren trusses, or prestressed concrete deck girders or box girders, on masonry

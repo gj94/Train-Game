@@ -6,7 +6,7 @@ are built as: 14 researched one by one, 140 by their line section's researched p
 The 44 spans under 15 m (culverts) keep the generic slab. Display only: track, speed
 limits and the operating day are unchanged.
 
-- **Data:** `data/routes/kerala_coast/bridge_types.json`, keyed by the bridge's first
+- **Data:** `data/terrain/bridge_types.json`, keyed by the bridge's first
   OpenStreetMap way id. Each running line (D, U, or M on single line) gets its own
   single-track bridge: double-line crossings are usually two bridges of different ages.
   A platform road on a bridge (Feroke, Piravom Road) takes its station's record of the

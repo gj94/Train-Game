@@ -1,5 +1,5 @@
 extends RefCounted
-## Researched real bridge types (data/routes/kerala_coast/bridge_types.json,
+## Researched real bridge types (data/terrain/bridge_types.json,
 ## game/geographic_bridge_styles.gd), drawn headless into a mesh batch.
 const Deck := preload("res://game/geographic_bridge_deck.gd")
 const Styles := preload("res://game/geographic_bridge_styles.gd")
@@ -40,7 +40,7 @@ func drawn(span: Dictionary) -> Dictionary:
 
 func test_every_researched_bridge_is_on_the_map_and_styled():
 	setup()
-	var listed: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/routes/kerala_coast/bridge_types.json")).bridges
+	var listed: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/terrain/bridge_types.json")).bridges
 	var found := {}
 	for span in styled():found[str(span.style.source)] = true
 	for entry in listed:
@@ -88,7 +88,7 @@ func test_unresearched_spans_keep_the_generic_deck():
 
 func test_spans_from_15_m_take_their_section_and_short_ones_stay_generic():
 	setup()
-	var sections: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/routes/kerala_coast/bridge_types.json")).sections
+	var sections: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/terrain/bridge_types.json")).sections
 	var styled_count := 0
 	for span in geo.bridges:
 		var length: float = span.end - span.start
