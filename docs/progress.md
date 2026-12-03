@@ -1,29 +1,22 @@
-## 3 December 2026, evening - real bridges: every span from 15 m researched (other PC)
-On `graphics/real-bridges`, from d236f904 (R96 + generated files). **Rendering only (`game/`,
-data, one CC0 texture): no sim change, the day needs no re-make.** See `docs/real-bridges.md`.
-**Status: READY for the main PC to merge and look at in the game.** This PC cannot render the
-game (weak GPU); the shapes were checked with a CPU preview of the generated geometry
-(side elevation and three-quarter view), not in the engine's lighting.
-- Researched per bridge (OSM tags, bridge boards, photos as reference only): Aroor-Kumbalam
-  (PSC girders on twin columns), Kuttippuram, Shoranur, Aluva, Kappil, Paravur, Perumon
-  (steel deck plate girders, masonry piers with cutwaters, portal and cylinder piers),
-  Kadalundi (old plate girders beside the new PSC box girders, 33 x 20 m from the bridge
-  board), Feroke (steel through Warren trusses), Piravom Road (blue plate girders). Three
-  more spans on the 1989 coastal line take Aroor-Kumbalam's style by line.
-- Double-line crossings are drawn as two single-track bridges, each line its own type.
-  Girders are made shallower where the game's ground (32 m survey) or water stands too
-  near the deck.
-- New: `data/routes/kerala_coast/bridge_types.json`, `game/geographic_bridge_styles.gd`,
-  materials `bridge_steel`, `bridge_steel_blue`, `bridge_steel_dark`, `bridge_masonry`
-  (`assets/polyhaven/stone_block_wall`, CC0, in `docs/assets.md`). Unstyled spans draw exactly
-  as before. Tests: `tests/test_bridge_styles.gd`.
-- To look at: Kadalundi (two bridges side by side), Feroke (trusses), Shoranur (masonry
-  piers), Aroor-Kumbalam (928 m on twin columns), Piravom Road (blue girders). Check that
-  girders do not sink into terrain or water, and the railings and piers sit right.
-- Then every other span of 15 m and more (140) by its line section's pattern, from a photo
-  sample per section (Chalakudy, Kottayam, Munroturuttu, Karuvatta, Kuzhithurai and the above),
-  in `sections` of the same file. The 44 spans under 15 m (culverts) keep the generic slab.
-  Doubling-era steel girders are blue, older ones aluminium-grey. Table in the doc.
+## 3 December 2026, afternoon - a new day: Kerala Round the Clock, 356 services (other PC)
+On `timetable/round-the-clock`, from R96 (d236f904). **Candidate, ready for the main PC to
+make and judge; not installed or registered.** A new authored day (all departures new, none
+from Coastal Overtakes), planned from scratch by the path planner in free mode: 356 services,
+83 departures 22:00-05:00 (28 in Coastal Overtakes). See `docs/round-the-clock-timetable.md`.
+- Made days (native core): 356/356 on both, no events, complete-day check passes on both;
+  506 overtakes at 48 places (113 overnight; 250 in Coastal Overtakes); peak 80 trains.
+- Waits are longer: longest 52.4 / 60.1 min (normal / delayed; Coastal Overtakes 35.2 / 21.6),
+  calls over 10 min 47 / 62 (22 / 22). Mostly locals held for overtakes, then occupied track
+  and platforms at Ernakulam, Aroor and Kayamkulam. A decision for the user before installing.
+- The first cut gridlocked at 09:56 (130 trains over the Ernakulam-Ambalappuzha single line);
+  the growth was moved to double line. K1 is booked at 06:55 so that the delayed day's 07:30
+  hold finds it running (at 05:50 it stood at Punnapra over 07:30 and the delayed day came out
+  identical).
+- Cost: the headless day run took 48% longer than Coastal Overtakes (+90% overnight, +34% by
+  day). The main PC's re-make with snapshots should time x16 on its saved states
+  (`tools/benchmark_fast_forward_frames.gd`).
+- Installing it (beside or instead of Coastal Overtakes, `persistence/operating_days.gd`) is
+  for the main PC and the user.
 ## 3 December 2026, morning - main PC: perf/r93-combined merged (R96)
 - **Merged** `perf/r93-combined` (other PC, marked READY): exact optimisations to the step,
   dispatcher order, crossing search, service entry and passengers; the other PC measured the

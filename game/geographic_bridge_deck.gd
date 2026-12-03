@@ -107,11 +107,6 @@ static func pier_clear(geo,ring: PackedVector2Array,top: float,bottom: float) ->
 	return true
 
 static func draw(batch,graph: TrackGraph,geo,layout,eid: String,interval: Dictionary,origin: Vector3) -> void:
-	# A researched real bridge type for this road (bridge_types.json) draws instead.
-	var Styles:=preload("res://game/geographic_bridge_styles.gd")
-	if not Styles.spec(interval.span,eid,layout).is_empty():
-		Styles.draw(batch,graph,geo,layout,eid,interval,origin)
-		return
 	var others:=peers(graph,layout,eid,interval.span,origin)
 	var edge: Dictionary=graph.edges[eid]
 	for strip in strips(graph,eid,interval.start,interval.end,origin):

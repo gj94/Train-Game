@@ -5,7 +5,10 @@ extends SceneTree
 ## own tracks within RADIUS, and writes one gate site per crossing: the road's centre
 ## line over the railway, its direction and width, and how far the tracks span along it.
 ## The simulation never reads this file.
-##   Godot --headless --path . --script res://tools/maps/build_level_crossings.gd
+##   Godot --headless --path . --script res://tools/maps/build_level_crossings.gd [-- --fit-only]
+## Each gate line is then fitted to every track really there (level_crossing_view.gd fit_row:
+## barriers and booms clear of all tracks, none left outside the gates). --fit-only refits
+## the existing file without re-reading the map, after the railway changes.
 const Level := preload("res://game/geographic_level_crossings.gd")
 const WIDTHS := preload("res://game/geographic_road_surface.gd").WIDTHS
 const OUT := "res://data/terrain/level_crossings.json"
@@ -97,6 +100,14 @@ func _hits(a: Vector2, b: Vector2) -> Array:
 func run() -> void:
 	var began:=Time.get_ticks_msec()
 	var world:=preload("res://sim/layouts/kerala_coast.gd").build()
+	if "--fit-only" in OS.get_cmdline_user_args():
+		var data: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(OUT))
+		_fit(world,data.crossings)
+		for row: Dictionary in data.crossings:row.tracks=int(row.tracks)
+		var out:=FileAccess.open(OUT,FileAccess.WRITE)
+		out.store_string(JSON.stringify(data,"	"));out.close()
+		print("LEVEL_CROSSINGS refitted %d in %.1f s" % [data.crossings.size(),(Time.get_ticks_msec()-began)*.001])
+		quit();return
 	var geo:=preload("res://game/geographic_data.gd").new(world.scenery.route)
 	geo.install_railway(world)
 	var sites_at:=preload("res://game/coastal_station_sites.gd").build(world)
@@ -172,8 +183,14 @@ func run() -> void:
 			road=[snappedf(s.direction.x,.0001),snappedf(s.direction.y,.0001)],track=[snappedf(s.track.x,.0001),snappedf(s.track.y,.0001)],
 			span=snappedf(s.span,.01),tracks=s.tracks,width=s.width,highway=s.highway,way=s.way,km=snappedf(float(rail.get("s",0.0))*.001,.01)})
 	rows.sort_custom(func(a,b):return a.km<b.km)
+	_fit(world,rows)
 	var file:=FileAccess.open(OUT,FileAccess.WRITE)
 	file.store_string(JSON.stringify({source="Mapped road/railway crossings at grade (OSM tiles, ODbL) matched to the game's tracks by tools/maps/build_level_crossings.gd. Render only.",crossings=rows},"\t"))
 	file.close()
 	print("LEVEL_CROSSINGS mapped=%d unmatched=%d sites=%d in_station=%d written=%d in %.1f s" % [mapped,unmatched,sites.size(),in_station,rows.size(),(Time.get_ticks_msec()-began)*.001])
 	quit()
+
+func _fit(_world: RailWorld, rows: Array) -> void:
+	# Against the railway as the game runs it, with the portal tracks beyond the ends.
+	var tracks:=preload("res://game/scenery_clearance.gd").new(preload("res://sim/layouts/kerala_coast.gd").build(true).graph)
+	for row: Dictionary in rows:preload("res://game/level_crossing_view.gd").fit_row(row,tracks)

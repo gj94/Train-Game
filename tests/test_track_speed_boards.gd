@@ -152,23 +152,26 @@ func test_consolidation_preserves_distinct_limits_and_separate_restrictions():
 	return posts.size()==2 and posts[0].plates.size()==2 and posts[1].point.x==50
 
 func test_only_the_running_lines_own_restrictions_are_boarded():
-	# Points, loops, platform roads and depots are governed by the signals and the
-	# rules, as on Indian Railways; boarding them put six masts a kilometre on the route.
+	# Points, loops and depots are governed by the signals and the rules, as on
+	# Indian Railways; boarding them put six masts a kilometre on the route. The main
+	# road straight through a station is running road and is boarded (3 Dec 2026).
 	var w:=Kerala.build()
 	var view=preload("res://game/track_speed_board_view.gd").new(w)
-	var codes:={}
-	for st in w.stations:codes[str(st.code)]=true
+	var codes:=view.station_codes(w)
 	var plates:=0
 	for post in view.jobs:
 		var unique:={}
 		if not post.road.is_empty():return "Road plaque "+post.road
 		for plate in post.plates:
 			plates+=1
-			if not view.running_line(plate.source,codes) or not view.running_line(plate.edge,codes):return "Board for %s on %s" % [plate.source,plate.edge]
+			if not view.running_road(w.graph,plate.source,codes) or not view.running_road(w.graph,plate.edge,codes):return "Board for %s on %s" % [plate.source,plate.edge]
+			if view.points_road(plate.edge) or view.depot_branch(plate.edge) or ("_P" in plate.edge and w.graph.edges[plate.edge].speed_limit<view.MAIN_ROAD_SPEED):return "Board on a turnout/loop/depot: "+plate.edge
 			var key: String=plate.kind+str(plate.limit)
 			if unique.has(key):return "Repeated same plate on shared mast"
 			unique[key]=true
-	if view.jobs.size()>1200:return "Still %d masts" % view.jobs.size()
+	# About 890 masts on the running lines alone, 1350 with the main roads through
+	# stations (3 Dec 2026); boarding every turnout too put six masts a kilometre.
+	if view.jobs.size()>1500:return "Still %d masts" % view.jobs.size()
 	return plates>300 or "Only %d plates" % plates
 
 func test_shared_road_labels_compact_only_genuinely_contiguous_roads():

@@ -4,24 +4,32 @@ extends RefCounted
 const Plan := preload("res://sim/track_speed_boards.gd")
 const Clearance := preload("res://game/scenery_clearance.gd")
 const Batch := preload("res://game/geographic_mesh.gd")
+const PlateShader := preload("res://game/shaders/speed_board_plate.gdshader")
+## Station roads at this speed or more are the main road through (see running_road).
+const MAIN_ROAD_SPEED := 65.0/3.6
 var jobs := []
 var materials := {}
 
 func _init(world: RailWorld, exclusion=null) -> void:
 	var clearance := Clearance.new(world.graph)
 	var groups := {}
-	var codes := {}
-	for station in world.stations:codes[str(station.code)]=true
+	var drawn := posted(world)
+	var boards := []
 	for board: Dictionary in Plan.build(world):
-		# Boards for the line's own restrictions only (curves, bridges, line speed).
-		# As on Indian Railways, speed through points, loops, platform roads and
-		# depots is governed by the signals and the rules, not by lineside boards:
-		# boarding every turnout put six masts a kilometre along the route.
-		if not running_line(str(board.source),codes) or not running_line(str(board.edge),codes):continue
-		# Depot ladders are approached under their entry board/signals. Fanning
-		# their 1.2 km warnings backwards across every passenger road filled
-		# whole platforms with unrelated depot cautions.
-		if board.kind=="caution" and depot_branch(board.source) and not depot_branch(board.edge):continue
+		# Only the boards of posted() (see unposted(): the running line's own
+		# restrictions and the main road through stations). Points, loops and depots
+		# are governed by the signals and the rules, as on Indian Railways.
+		var k := _key(board.kind,board.edge,board.dir,board.s,board.limit)
+		if not drawn.has(k):continue
+		# The plan keeps one of several identical plates; name the posted restriction.
+		board=board.duplicate();board.source=drawn[k].source
+		boards.append(board);drawn.erase(k)
+	# A T/P the plan withheld because a crossover or loop joins within the clearance
+	# (its tail check runs back over every road): such a train is held by the rule for
+	# points, not the board, so the release stands where it clears the running roads.
+	for k: String in drawn:
+		if drawn[k].kind=="termination":boards.append(drawn[k])
+	for board: Dictionary in boards:
 		var key := "%s:%d:%d" % [board.edge,board.dir,roundi(board.s)]
 		if not groups.has(key):groups[key]=[]
 		groups[key].append(board)
@@ -47,6 +55,17 @@ func _init(world: RailWorld, exclusion=null) -> void:
 		mat.vertex_color_use_as_albedo=true
 		if pair[0]=="steel":mat.metallic=.65
 		materials[pair[0]]=mat
+	# The plate faces: retro-reflective sheeting, read in the headlight at night.
+	var plate := ShaderMaterial.new()
+	plate.shader=PlateShader
+	plate.set_shader_parameter("plate_color",Color("eac327"))
+	materials["plate"]=plate
+
+## Station codes, for running_line().
+static func station_codes(world: RailWorld) -> Dictionary:
+	var codes := {}
+	for station in world.stations:codes[str(station.code)]=true
+	return codes
 
 ## A running-line edge between two stations (CODE_CODE_...), not a road inside a
 ## station's limits (platform roads, ladders, crossovers, loops, depot leads).
@@ -57,6 +76,109 @@ static func running_line(edge: String, codes: Dictionary) -> bool:
 static func depot_branch(edge: String) -> bool:
 	# ACCESS is a through-running segment at the junction, despite its prefix.
 	return "_DEPOT_" in edge and not edge.ends_with("_ACCESS")
+
+## Turnout roads by name: crossovers, platform ladders, junction leads and turns.
+static func points_road(edge: String) -> bool:
+	return "_XOVER_" in edge or "_LADDER_" in edge or "_KLEAD" in edge or "_KTURN" in edge
+
+## A road trains run along at speed: the running line between stations, or the
+## main road straight through a station (main platform roads, the plain line
+## through the crossover ladders, a depot's shared access, the straight lead at a
+## single-line station), at MAIN_ROAD_SPEED or more. Not points, loops or depots.
+static func running_road(g: TrackGraph, edge: String, codes: Dictionary) -> bool:
+	if running_line(edge,codes):return true
+	if depot_branch(edge) or points_road(edge):return false
+	return g.edges[edge].speed_limit>=MAIN_ROAD_SPEED-.001
+
+## THE rule shared by the yellow boards and the driver's "next limit" readout
+## (route_ahead.gd), so the two cannot drift apart. A change of limit from road
+## `from_edge` onto road `to_edge` (in the direction of travel) has a board when both
+## are running roads. Otherwise, as on Indian Railways, the speed through points,
+## loops and depots is governed by the signals and the rules, not by lineside boards
+## (boarding every turnout put six masts a kilometre along the route).
+## Returns "" for a boarded change, else what the slower road is: "points", "loop"
+## or "depot".
+static func unposted(g: TrackGraph, from_edge: String, to_edge: String, codes: Dictionary) -> String:
+	if running_road(g,from_edge,codes) and running_road(g,to_edge,codes):return ""
+	var slow:=to_edge if g.edges[to_edge].speed_limit<g.edges[from_edge].speed_limit else from_edge
+	if running_road(g,slow,codes):slow=from_edge if slow==to_edge else to_edge
+	if depot_branch(slow):return "depot"
+	if "_P" in slow and slow.get_slice("_P",1).is_valid_int():return "loop"
+	return "points"
+
+## The boards drawn, by kind:edge:dir:s:limit (see _key) to the restricted road
+## they post (the road entered, for a T/P the faster road): a speed board at each
+## posted reduction, cautions only back along running roads (never fanned onto loops,
+## crossovers or the other line through a crossover), and the T/P release only
+## forward along running roads, released once the tail clears the running roads.
+## Plan.build() places the same boards; the view takes its own and adds the T/Ps it
+## withheld at station throats. Values are boards in the plan's form.
+static func posted(world: RailWorld) -> Dictionary:
+	var g := world.graph
+	var codes := station_codes(world)
+	var clearance := Plan.clearance_length(world)
+	var keys := {}
+	for eid: String in g.edges:
+		var limit: float=g.edges[eid].speed_limit
+		if not running_road(g,eid,codes):continue
+		for dir in [1,-1]:
+			if not g.allows(eid,dir):continue
+			for prev: Dictionary in Plan.adjacent(g,eid,dir,false):
+				var before: float=g.edges[prev.edge].speed_limit
+				if absf(before-limit)<=.001 or not unposted(g,prev.edge,eid,codes).is_empty():continue
+				if before>limit:
+					var boundary: float=g.exit_s(prev.edge,prev.dir)
+					_post(keys,"speed",prev.edge,boundary,prev.dir,limit,eid)
+					for point: Dictionary in road_walk(g,codes,prev.edge,boundary,prev.dir,Plan.CAUTION_DISTANCE,false):
+						_post(keys,"caution",point.edge,point.s,point.dir,0,eid)
+				else:
+					for point: Dictionary in road_walk(g,codes,eid,g.entry_s(eid,dir),dir,clearance,true,limit):
+						if not road_tail_clear(g,codes,point.edge,point.s,point.dir,clearance,limit):continue
+						_post(keys,"termination",point.edge,point.s,point.dir,limit,eid).clearance=clearance
+	return keys
+
+static func _post(keys: Dictionary,kind: String,edge: String,s: float,dir: int,limit: float,source: String) -> Dictionary:
+	var k := _key(kind,edge,dir,s,limit)
+	if not keys.has(k):keys[k]={kind=kind,edge=edge,s=s,dir=dir,limit=limit,route="",source=source,id=k}
+	return keys[k]
+
+## Plan.tail_clear() over running roads: no slower running road within `distance`
+## behind the point (points and loops behind it are left to their own rule).
+static func road_tail_clear(g: TrackGraph,codes: Dictionary,edge: String,s: float,dir: int,distance: float,limit: float) -> bool:
+	var pending := [{edge=edge,s=s,dir=dir,left=distance,seen={}}]
+	while not pending.is_empty():
+		var p: Dictionary=pending.pop_back()
+		if p.left<=.001 or not running_road(g,p.edge,codes):continue
+		if g.edges[p.edge].speed_limit<limit-.001:return false
+		var key := "%s:%d" % [p.edge,p.dir]
+		if p.seen.has(key):return false
+		var available: float=absf(g.entry_s(p.edge,p.dir)-p.s)
+		if p.left<=available+.001:continue
+		var visited: Dictionary=p.seen.duplicate();visited[key]=true
+		for prev: Dictionary in Plan.adjacent(g,p.edge,p.dir,false):
+			pending.append({edge=prev.edge,dir=prev.dir,s=g.exit_s(prev.edge,prev.dir),left=p.left-available,seen=visited})
+	return true
+
+static func _key(kind: String,edge: String,dir: int,s: float,limit: float) -> String:
+	return "%s:%s:%d:%d:%d" % [kind,edge,dir,roundi(s),roundi(limit*3.6)]
+
+## Plan.walk() along running roads only.
+static func road_walk(g: TrackGraph,codes: Dictionary,edge: String,s: float,dir: int,distance: float,forward: bool,minimum: float=0.0) -> Array:
+	var pending := [{edge=edge,s=s,dir=dir,left=distance,seen={}}]
+	var result := []
+	while not pending.is_empty():
+		var p: Dictionary=pending.pop_back()
+		var key := "%s:%d" % [p.edge,p.dir]
+		if p.seen.has(key) or g.edges[p.edge].speed_limit<minimum-.001 or not running_road(g,p.edge,codes):continue
+		var travel: int=p.dir*(1 if forward else -1)
+		var available: float=absf(g.exit_s(p.edge,travel)-p.s)
+		if p.left<=available+.001:
+			result.append({edge=p.edge,s=clampf(p.s+travel*p.left,0,g.edges[p.edge].length),dir=p.dir})
+			continue
+		var visited: Dictionary=p.seen.duplicate();visited[key]=true
+		for next: Dictionary in Plan.adjacent(g,p.edge,p.dir,forward):
+			pending.append({edge=next.edge,dir=next.dir,s=g.entry_s(next.edge,next.dir) if forward else g.exit_s(next.edge,next.dir),left=p.left-available,seen=visited})
+	return result
 
 ## Shared verge positions must produce shared, road-qualified signs, not a
 ## forest of overlapping masts. Release masts stay separate from starts/cautions.
@@ -168,8 +290,12 @@ func _face(batch,kind: String,y: float) -> void:
 	var triangles := Geometry2D.triangulate_polygon(polygon)
 	for j in range(0,triangles.size(),3):
 		var v := []
-		for k in 3:v.append(Vector3(polygon[triangles[j+k]].x,y+polygon[triangles[j+k]].y,.052))
-		batch.triangle("yellow",v[0],v[1],v[2],Vector3.BACK)
+		var uv := []
+		for k in 3:
+			v.append(Vector3(polygon[triangles[j+k]].x,y+polygon[triangles[j+k]].y,.052))
+			uv.append(polygon[triangles[j+k]])
+		# UV = offset from the plate's centre: the sheeting shader scales about it.
+		batch.triangle("plate",v[0],v[1],v[2],Vector3.BACK,Color.WHITE,uv)
 		batch.triangle("steel",v[0]-Vector3.BACK*.025,v[1]-Vector3.BACK*.025,v[2]-Vector3.BACK*.025,Vector3.FORWARD)
 	for j in polygon.size():
 		var a := Vector3(polygon[j].x,y+polygon[j].y,.052)
@@ -189,5 +315,8 @@ func _text(root: Node3D,value: String,p: Vector3,pixel: float,size: int) -> void
 	label.text=value;label.position=p;label.font_size=size;label.pixel_size=pixel
 	label.modulate=Color("101512");label.outline_size=0;label.double_sided=false
 	label.no_depth_test=false;label.shaded=true
-	label.visibility_range_end=450
+	# Read as far as the plate does; fade rather than pop (day and night).
+	label.visibility_range_end=1000
+	label.visibility_range_end_margin=150
+	label.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	root.add_child(label)

@@ -72,3 +72,34 @@ func test_a_far_train_or_one_on_another_line_leaves_them_up():
 	if not _open(x.entry):result="Closed for a train that is not coming"
 	x.node.free()
 	return result
+
+## A road crossing a double line at 40°, with the map's span missing the second track:
+## the fitted gates, their posts and the closed booms stand clear of both tracks, with
+## both tracks between the gates and the deck over both.
+func test_gates_fit_clear_of_every_track_on_a_skewed_crossing():
+	var w:=RailWorld.new();var g:=w.graph
+	g.add_node("a",Vector3(-500,0,0));g.add_node("b",Vector3(500,0,0))
+	g.add_node("c",Vector3(-500,0,4.5));g.add_node("d",Vector3(500,0,4.5))
+	g.add_edge("U","a","b");g.add_edge("D","c","d")
+	var tracks:=preload("res://game/scenery_clearance.gd").new(g)
+	var road:=Vector3(cos(deg_to_rad(40.0)),0,sin(deg_to_rad(40.0)))
+	var job:={point=Vector3.ZERO,forward=road,width=5.5,span=0.0,lodge=[]}
+	Gates.fit(job,tracks)
+	var basis:=Basis.looking_at(road,Vector3.UP)
+	var half:=5.5*.5+.7
+	for spot: Dictionary in Gates.gate_spots(job):
+		for i in 9:
+			var p: Vector3=basis*Vector3(lerpf(-half,half,i/8.0),0,spot.z)
+			if absf(p.z)<Gates.GATE_CLEAR-.01 or absf(p.z-4.5)<Gates.GATE_CLEAR-.01:return "Gate at z=%.2f fouls a track (%.2f m off)" % [spot.z,minf(absf(p.z),absf(p.z-4.5))]
+	# The second track crosses the road about 7 m along it: inside the gates and under the deck.
+	var second: float=-4.5/sin(deg_to_rad(40.0))
+	var zs: Array=Gates.gate_spots(job).map(func(s):return s.z)
+	if second<zs.min() or second>zs.max():return "The second track (z=%.1f) is outside the gates %s" % [second,zs]
+	if second<job.deck[0] or second>job.deck[1]:return "No deck over the second track: %s" % [job.deck]
+	return true
+
+func test_shipped_crossings_have_fitted_gates():
+	for job: Dictionary in Gates.jobs():
+		if job.item!="level_crossing":continue
+		if not job.has("gates") or job.gates.size()!=2:return "No fitted gates at "+job.id
+	return true

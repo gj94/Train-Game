@@ -55,21 +55,6 @@ func _init(data: Dictionary = {}) -> void:
 		for key in range(floori((s-850)/500),ceili((s+850)/500)+1):
 			station_bins[key]=maxf(station_bins.get(key,32),width)
 	bridges=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"structures.json")).bridges+extra_bridges
-	# Researched types of the real bridges (bridge_types.json), keyed by OSM way id.
-	if FileAccess.file_exists(ROOT+"bridge_types.json"):
-		var types: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"bridge_types.json"))
-		var styles:={}
-		for entry in types.bridges:styles[str(entry.source)]=entry
-		for span in bridges:
-			for source in span.get("sources",[]):
-				if styles.has(str(source)):span.style=styles[str(source)];break
-			# Not researched one by one: its line section's type, from 15 m up (shorter spans
-			# are culverts and keep the generic slab).
-			if span.has("style"):continue
-			var mid: float=(float(span.start)+float(span.end))*.5
-			for section in types.get("sections",[]):
-				if float(span.end)-float(span.start)>=float(section.min_length) and mid>=float(section.from) and mid<float(section.to):
-					span.style=section.duplicate();span.style.source="section:"+str(section.name);break
 	for span in bridges:
 		for key in range(floori(span.start/500),floori(span.end/500)+1):
 			if not bridge_bins.has(key):bridge_bins[key]=[]
