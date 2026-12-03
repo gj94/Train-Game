@@ -5,7 +5,6 @@ extends RefCounted
 const InputData:=preload("res://sim/dispatch_forecast_input.gd")
 const Worker:=preload("res://sim/dispatch_forecast_worker.gd")
 const Solver:=preload("res://sim/overtake_solver.gd")
-const Frames:=preload("res://sim/line_frames.gd")
 const REFRESH_SECONDS:=5.0
 const MAX_AGE:=15.0
 var enabled:=false
@@ -116,8 +115,7 @@ func valid(w: RailWorld,engine,p: Dictionary) -> bool:
 		if t.lifecycle!="active" or t.service_complete or t.emergency or t.timetable==null or t.timetable.missed_stop:return false
 		if t.path[0].dir!=p.direction or engine.operator_holds.has(t.id) or engine.platform_preferences.has(t.id):return false
 		if engine.future_clearances.controls_order(t.id) or w.time<engine._advisory_release_until.get(t.id,-1):return false
-		# With no signal inhibited, none is the next one (perf: the search is skipped).
-		if not engine.inhibited_signals.is_empty() and engine.inhibited_signals.has(w.next_signal(t).get("id","")):return false
+		if engine.inhibited_signals.has(w.next_signal(t).get("id","")):return false
 		var input: Dictionary=p.get("inputs",{}).get(t.id,{})
 		if not input.is_empty() and (t.dispatch_priority!=input.priority or t.automatic==input.manual or not is_equal_approx(t.length,input.length) or t.timetable.index!=input.call_index or not is_equal_approx(t.max_speed,input.max_speed)):return false
 		if not input.is_empty() and input.manual and t.speed<input.speed-3:return false
@@ -127,25 +125,15 @@ func valid(w: RailWorld,engine,p: Dictionary) -> bool:
 	# services, changed priorities and released holds require a fresh forecast;
 	# otherwise advice could bypass a contender that the workers never examined.
 	var slow_chainage:=InputData.chainage(w,slow)
-	# Perf (exact): the tests of each newcomer below are the ones made before, all
-	# without side effects, the cheapest and most selective first; what does not
-	# change during the walk is read once.
-	var inputs: Dictionary=p.get("inputs",{})
-	var direction=p.direction
-	var slow_id: String=slow.id
-	var slow_priority: int=slow.dispatch_priority
-	var frames: Array=w.scenery.get("frames",[])
 	for newcomer: Train in w.active_trains():
-		if newcomer.dispatch_priority<=slow_priority or newcomer.path[0].dir!=direction:continue
-		if newcomer.id==slow_id or inputs.has(newcomer.id):continue
+		if newcomer.id==slow.id or p.get("inputs",{}).has(newcomer.id):continue
 		if newcomer.service_complete or newcomer.timetable==null or newcomer.emergency or newcomer.timetable.missed_stop:continue
+		if newcomer.path[0].dir!=p.direction or newcomer.dispatch_priority<=slow.dispatch_priority:continue
 		if engine.operator_holds.has(newcomer.id) or engine.future_clearances.controls_order(newcomer.id):continue
-		var behind: float=(slow_chainage-Frames.seen(frames,InputData.chainage(w,newcomer),slow_chainage))*direction
+		var behind: float=(slow_chainage-_seen(w,InputData.chainage(w,newcomer),slow_chainage))*p.direction
 		if behind>=0 and behind<Solver.MAX_AHEAD:return false
-	if (slow_chainage-Frames.seen(frames,p.chainage,slow_chainage))*direction>600:return false
-	if fast.path[0].dir==direction:
-		var fast_chainage:=InputData.chainage(w,fast)
-		if (fast_chainage-Frames.seen(frames,p.chainage,fast_chainage))*direction>fast.length+500:return false
+	if (InputData.chainage(w,slow)-_seen(w,p.chainage,InputData.chainage(w,slow)))*p.direction>600:return false
+	if fast.path[0].dir==p.direction and (InputData.chainage(w,fast)-_seen(w,p.chainage,InputData.chainage(w,fast)))*p.direction>fast.length+500:return false
 	var occ: Dictionary=w.occupancy()
 	if _claims_dirty:
 		_road_owners=InputData.claims(w);_claims_dirty=false

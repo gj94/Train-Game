@@ -13,7 +13,8 @@ void vertex() {
 }
 void fragment() {
  vec4 leaf=texture(leaf_albedo,UV);
- ALBEDO=leaf.rgb*(use_vertex_tint ? COLOR.rgb*canopy_shade : vec3(1));
+ // The scanned leaves read blue-grey beside the Kerala species: warmer, deeper green.
+ ALBEDO=leaf.rgb*(use_vertex_tint ? COLOR.rgb*canopy_shade : vec3(1))*vec3(.86,.96,.66);
  ALPHA=leaf.a;
  ALPHA_SCISSOR_THRESHOLD=.12;
  ALPHA_ANTIALIASING_EDGE=.08;
