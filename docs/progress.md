@@ -1,15 +1,20 @@
 ## 3 December 2026, afternoon - a new day: Kerala Round the Clock, 356 services (other PC)
-On `timetable/round-the-clock`, from R96 (d236f904). **Candidate; not installed or
-registered.** A new authored day (all departures new, none from Coastal Overtakes), planned
-from scratch by the path planner in free mode: 356 services, 83 departures 22:00-05:00
-(28 in Coastal Overtakes). See `docs/round-the-clock-timetable.md`.
-- Made day (native core): 356/356, no events, complete-day check passes; 490 overtakes at
-  50 places (105 overnight); longest wait 35.8 min; 58 calls over 10 min (22 today), mostly
-  overtake holds on locals; peak 78 trains.
-- The delayed day (K1 held 10 min at 07:30) came out identical: K1 stood at Punnapra on a
-  booked wait 07:22-07:42. Being fixed (K1 later) before this is ready.
-- Cost: headless day run +48% to 19:50 (+90% overnight). The main PC's re-make with
-  snapshots should time x16 on its saved states (`tools/benchmark_fast_forward_frames.gd`).
+On `timetable/round-the-clock`, from R96 (d236f904). **Candidate, ready for the main PC to
+make and judge; not installed or registered.** A new authored day (all departures new, none
+from Coastal Overtakes), planned from scratch by the path planner in free mode: 356 services,
+83 departures 22:00-05:00 (28 in Coastal Overtakes). See `docs/round-the-clock-timetable.md`.
+- Made days (native core): 356/356 on both, no events, complete-day check passes on both;
+  506 overtakes at 48 places (113 overnight; 250 in Coastal Overtakes); peak 80 trains.
+- Waits are longer: longest 52.4 / 60.1 min (normal / delayed; Coastal Overtakes 35.2 / 21.6),
+  calls over 10 min 47 / 62 (22 / 22). Mostly locals held for overtakes, then occupied track
+  and platforms at Ernakulam, Aroor and Kayamkulam. A decision for the user before installing.
+- The first cut gridlocked at 09:56 (130 trains over the Ernakulam-Ambalappuzha single line);
+  the growth was moved to double line. K1 is booked at 06:55 so that the delayed day's 07:30
+  hold finds it running (at 05:50 it stood at Punnapra over 07:30 and the delayed day came out
+  identical).
+- Cost: the headless day run took 48% longer than Coastal Overtakes (+90% overnight, +34% by
+  day). The main PC's re-make with snapshots should time x16 on its saved states
+  (`tools/benchmark_fast_forward_frames.gd`).
 - Installing it (beside or instead of Coastal Overtakes, `persistence/operating_days.gd`) is
   for the main PC and the user.
 ## 3 December 2026, morning - main PC: perf/r93-combined merged (R96)
