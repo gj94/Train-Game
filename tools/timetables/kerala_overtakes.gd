@@ -145,10 +145,13 @@ const PATTERN := [
 	["n_local","TCR","ERS",["06:20","08:30","14:10","18:20"],["07:10","11:20","15:50","20:10"]],
 	["n_intercity","CLT","ERS",["06:10","10:40","16:50"],["06:40","12:50","17:30"]]]
 
+## Another day's pattern in the same row form (kerala_round_the_clock.gd); empty: PATTERN.
+static var pattern_override: Array = []
+
 static func definitions() -> Array:
 	var rows := []
 	var counts := {}
-	for p in PATTERN:
+	for p in (PATTERN if pattern_override.is_empty() else pattern_override):
 		var category: String = {intercity="mail", kottayam="mail", kottayam_sf="superfast", k_intercity="mail", k_local="local", n_local="local", n_intercity="mail"}.get(p[0], p[0])
 		if not via_kottayam and p[0].begins_with("k_"):continue
 		if not north_services and p[0].begins_with("n_"):continue
