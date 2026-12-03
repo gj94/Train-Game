@@ -13,6 +13,9 @@ const FORMATION:=4.0
 const CORRIDOR_GAP:=14.0
 ## A road this far below the rail head still meets the track (not an underpass).
 const GRADE_DEPTH:=.6
+## A road piece this far along its road from a level-crossing gate site still
+## leads to that crossing (geographic_level_crossings.gd site_on_road).
+const SITE_REACH:=40.0
 func _init(world: RailWorld=null,sites: Dictionary={}) -> void:
 	if world==null:return
 	# Sample every track once (12 m chords), then build the rings: the chord
@@ -181,6 +184,13 @@ func clip(ring: PackedVector2Array,origin: Vector3,minimum_height: float,maximum
 				var known:=-1
 				if road_axis!=Vector2.ZERO and not item.grade_ring.is_empty() and minimum_height<=item.floor_height and maximum_height>=item.grade_floor:
 					known=0 if level==null else level.near(way,item.bounds)
+					# The map often splits the road into two ways at the railway, and
+					# only one of them crosses it there: a piece of road leading
+					# straight to a gate site the game builds is that crossing too.
+					if not parallel and (known&1)==0 and level!=null and level.has_method("site_on_road"):
+						var centre:=Vector2.ZERO
+						for p in ring:centre+=p
+						if level.site_on_road(centre/ring.size()+offset,road_axis,SITE_REACH):known|=3
 					if parallel or (known&1)==0:
 						polygon=item.corridor_ring if parallel else item.grade_ring;floor_height=item.grade_floor
 				if minimum_height>item.ceiling or maximum_height<floor_height:continue

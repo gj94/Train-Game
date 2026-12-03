@@ -53,6 +53,49 @@ static func scan(features: Array,offset: Vector2) -> Array:
 					if hit!=null:found.append({way=f.id,point=hit+offset})
 	return found
 
+## The gate sites the game builds (data/terrain/level_crossings.json), for the road
+## pieces that lead to them: the map often splits a road into two ways at the railway,
+## and only one of them then "crosses" it; the other must still reach the deck.
+## Loaded once, shared by the worker threads that build road tiles.
+const SITES_PATH:="res://data/terrain/level_crossings.json"
+const SITE_CELL:=128.0
+static var _sites:={}
+static var _sites_loaded:=false
+static var _sites_lock:=Mutex.new()
+
+## Sites in cells: Vector2i -> [{point: Vector2, road: Vector2, half: float (road half width)}].
+static func site_cells() -> Dictionary:
+	_sites_lock.lock()
+	if not _sites_loaded:
+		_sites_loaded=true
+		var data=JSON.parse_string(FileAccess.get_file_as_string(SITES_PATH)) if FileAccess.file_exists(SITES_PATH) else null
+		if data is Dictionary:
+			for row: Dictionary in data.get("crossings",[]):
+				var p:=Vector2(row.point[0],row.point[2])
+				var key:=Vector2i(floori(p.x/SITE_CELL),floori(p.y/SITE_CELL))
+				if not _sites.has(key):_sites[key]=[]
+				_sites[key].append({point=p,road=Vector2(row.road[0],row.road[1]).normalized(),half=float(row.width)*.5})
+	_sites_lock.unlock()
+	return _sites
+
+## A gate site whose road runs through `centre` (absolute) along `axis`: within `reach`
+## of the site along the road, on its centre line (half the road plus `slack` across it),
+## and within 25° of its direction (`min_dot`: the cosine). Roads that end at the railway
+## elsewhere, or run beside it, are not such a road.
+static func site_on_road(centre: Vector2,axis: Vector2,reach: float,slack: float=2.5,cells=null,min_dot: float=.906) -> bool:
+	if axis.length_squared()<.000001:return false
+	axis=axis.normalized()
+	if cells==null:cells=site_cells()
+	for x in range(floori((centre.x-reach)/SITE_CELL),floori((centre.x+reach)/SITE_CELL)+1):
+		for z in range(floori((centre.y-reach)/SITE_CELL),floori((centre.y+reach)/SITE_CELL)+1):
+			for site: Dictionary in cells.get(Vector2i(x,z),[]):
+				if absf(axis.dot(site.road))<min_dot:continue
+				var to: Vector2=centre-site.point
+				if absf(to.dot(site.road))>reach:continue
+				if absf(to.cross(site.road))>float(site.half)+slack:continue
+				return true
+	return false
+
 ## Bit 1: this way crosses a mapped railway near `area` (absolute metres).
 ## Bit 2: some road does.
 func near(way: String,area: Rect2) -> int:

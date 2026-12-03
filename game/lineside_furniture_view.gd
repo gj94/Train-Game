@@ -51,12 +51,69 @@ func _init(world: RailWorld, geo=null, exclusion=null) -> void:
 		if spot.is_empty():continue
 		jobs.append({id="location-box:"+str(sid),kind="lineside",item="location_box",point=spot.point,forward=forward,side=spot.side,rail_y=at.y})
 	if world.scenery.get("geographic",false):jobs.append_array(preload("res://game/level_crossing_view.gd").jobs())
-	for pair in [["lc_white",Color("ecebe6")],["lc_red",Color("b8201c")],["lc_lamp",Color("3a1210")],["lc_lodge",Color("d9c9a3")],["lc_roof",Color("7a3b2a")],["lc_shade",Color("2a2d2e")],["lc_deck",Color("3b3c3d")],["lc_yellow",Color("e8c21c")],["white",Color("e4e1d6")],["black",Color("16191a")],["cabinet",Color("8b9092")],["concrete",Color("a7a39a")],["shade",Color("3c4143")]]:
+	for pair in [["lc_white",Color("ecebe6")],["lc_red",Color("b8201c")],["lc_lamp",Color("3a1210")],["lc_shade",Color("2a2d2e")],["lc_deck",Color("3b3c3d")],["lc_yellow",Color("e8c21c")],["white",Color("e4e1d6")],["black",Color("16191a")],["cabinet",Color("8b9092")],["concrete",Color("a7a39a")],["shade",Color("3c4143")]]:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color=pair[1];mat.roughness=.8 if pair[0] in ["white","concrete"] else .55
 		mat.vertex_color_use_as_albedo=true
 		if pair[0]=="cabinet":mat.metallic=.45
 		materials[pair[0]]=mat
+	_crossing_materials()
+
+const PH := "res://assets/polyhaven/%s/%s_%s_2k.jpg"
+## The level crossings' own surfaces (game/level_crossing_view.gd): RCC panels, the road's
+## asphalt, flangeways, check rails, road paint, the road lamps that flash while the gates
+## are down, the lodge's lit windows and lamp at night.
+func _crossing_materials() -> void:
+	var textured:=func(asset: String,tint: Color,metres: float,triplanar: bool=false)->StandardMaterial3D:
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_texture=load(PH % [asset,asset,"diff"]);mat.albedo_color=tint
+		mat.normal_enabled=true;mat.normal_texture=load(PH % [asset,asset,"nor_gl"])
+		mat.roughness_texture=load(PH % [asset,asset,"rough"])
+		mat.vertex_color_use_as_albedo=true
+		if triplanar:mat.uv1_triplanar=true;mat.uv1_scale=Vector3.ONE/metres
+		else:mat.uv1_scale=Vector3(1.0/metres,1.0/metres,1)
+		return mat
+	materials.lc_panel=textured.call("brushed_concrete",Color(.78,.77,.73),1.0)
+	materials.lc_lodge=textured.call("plastered_wall",Color(.96,.86,.58),2.0,true)
+	materials.lc_roof=textured.call("roof_tiles",Color(.86,.62,.5),1.6)
+	# The road's own asphalt (game/geographic_world.gd), in absolute metre UVs.
+	var road:=ShaderMaterial.new()
+	road.shader=load("res://game/shaders/scenery_road.gdshader")
+	road.set_shader_parameter("surface_albedo",load(PH % ["aerial_asphalt_01","aerial_asphalt_01","diff"]))
+	road.set_shader_parameter("surface_normal",load(PH % ["aerial_asphalt_01","aerial_asphalt_01","nor_gl"]))
+	road.set_shader_parameter("surface_rough",load(PH % ["aerial_asphalt_01","aerial_asphalt_01","rough"]))
+	road.set_shader_parameter("metres",5.0)
+	materials.lc_asphalt=road
+	for pair in [["lc_groove",Color("101112"),.9,0.0],["lc_steel",Color("5d5f5e"),.45,.7],["lc_paint",Color("ffffff"),.75,0.0],
+		["lc_wood",Color("5a3a22"),.8,0.0],["lc_disc",Color("c4120e"),.35,0.0]]:
+		var mat:=StandardMaterial3D.new()
+		mat.albedo_color=pair[1];mat.roughness=pair[2];mat.metallic=pair[3];mat.vertex_color_use_as_albedo=true
+		materials[pair[0]]=mat
+	# Red reflective discs: a little light of their own so they read in headlights at dusk.
+	materials.lc_disc.emission_enabled=true;materials.lc_disc.emission=Color("ff2010");materials.lc_disc.emission_energy_multiplier=.25
+	var lamp:=ShaderMaterial.new()
+	lamp.shader=Shader.new()
+	lamp.shader.code="""shader_type spatial;
+global uniform float train_night_glow;
+instance uniform float lamp_on = 0.0;
+void fragment() {
+	vec3 red = vec3(1.0, .1, .04);
+	ALBEDO = mix(vec3(.22, .04, .03), red, lamp_on * .7);
+	ROUGHNESS = .25;
+	EMISSION = red * lamp_on * (4.0 + 5.0 * train_night_glow);
+}"""
+	materials.lc_lamp=lamp
+	var glow:=ShaderMaterial.new()
+	glow.shader=Shader.new()
+	glow.shader.code="""shader_type spatial;
+global uniform float train_night_glow;
+void fragment() {
+	float night = clamp(train_night_glow / 1.8, 0.0, 1.0);
+	ALBEDO = mix(vec3(.13, .15, .16), vec3(.55, .42, .25), night);
+	ROUGHNESS = .3;
+	EMISSION = vec3(1.0, .78, .46) * night * 2.4;
+}"""
+	materials.lc_glow=glow
 
 ## Nearest clear verge point on either side, starting `start` m from the rail.
 static func _clear_spot(clearance, exclusion, p: Vector3, forward: Vector3, start: float) -> Dictionary:
@@ -81,14 +138,30 @@ func build(job: Dictionary, geo=null) -> Dictionary:
 	var batch := Batch.new()
 	if job.item=="level_crossing":
 		# The road crosses at rail level; the gates stand on it.
-		assembly.position.y=job.rail_y-.2
+		var lift: float=job.rail_y-.2
+		assembly.position.y=lift
 		var Gates:=preload("res://game/level_crossing_view.gd")
-		var pivots:=Gates.build(assembly,batch,job)
+		# The ground under the crossing's ramps and furniture, in the assembly's frame.
+		var ground_of:=Callable()
+		if geo!=null:
+			var frame: Basis=assembly.basis;var point: Vector3=job.point
+			ground_of=func(x: float,z: float)->float:
+				var p: Vector3=point+frame*Vector3(x,0,z)
+				return float(geo.ground_at(p.x,p.z))-lift
+		var pivots:=Gates.build(assembly,batch,job,ground_of)
 		batch.finish(assembly,materials,"LevelCrossing")
-		for pivot: Node3D in pivots:
-			pivot.get_meta("batch").finish(pivot,materials,"Boom");pivot.remove_meta("batch")
-		for child in assembly.find_children("*","GeometryInstance3D",true,false):child.visibility_range_end=700
-		return {node=node,origin=origin,crossing={pivots=pivots,point=Vector2(job.point.x,job.point.z),track=job.track}}
+		# Booms and road lamps are their own meshes (they swing, they flash).
+		for holder in assembly.find_children("*","Node3D",true,false):
+			if holder.has_meta("batch"):
+				holder.get_meta("batch").finish(holder,materials,"Boom" if holder in pivots else str(holder.name));holder.remove_meta("batch")
+		var lamps:=[]
+		for holder: Node3D in assembly.get_meta("lamps",[]):
+			for lamp in holder.get_children():
+				if lamp is GeometryInstance3D:lamp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;lamps.append(lamp)
+		for child in assembly.find_children("*","GeometryInstance3D",true,false):
+			if not child is Label3D:child.visibility_range_end=700
+		return {node=node,origin=origin,crossing={pivots=pivots,point=Vector2(job.point.x,job.point.z),track=job.track,lamps=lamps,lights=assembly.get_meta("lights",[]),
+			later=assembly.get_meta("later",[]),assembly=assembly,materials=materials}}
 	if job.item=="whistle_board":
 		preload("res://game/level_crossing_view.gd").build_whistle_board(assembly,batch)
 		batch.finish(assembly,materials,"Lineside")

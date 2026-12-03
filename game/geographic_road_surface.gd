@@ -78,11 +78,16 @@ static func draw(c,feature: Dictionary) -> void:
 			# A ground-following road never runs down a cliff. Where an earthwork leaves
 			# a sheer face (a cutting's side, an underpass cut) the ribbon used to follow
 			# it straight down; it ends at the edge instead (2 December 2026).
-			if drape and absf(ground[i]-ground[i-1])>length*MAX_DRAPE_GRADE:continue
+			var steep: bool=drape and absf(ground[i]-ground[i-1])>length*MAX_DRAPE_GRADE
 			# Nor lies sideways on a bank: where the ground across its width is steeper
 			# than this, an earthwork (a cutting's side, mostly) has taken the road's
 			# ground, and the ribbon draped over it read as a road climbing the slope.
-			if drape and (_cross_slope(c,p,_miter(points,i-1)*width*.5)>MAX_CROSS_SLOPE or _cross_slope(c,q,_miter(points,i)*width*.5)>MAX_CROSS_SLOPE):continue
+			if drape and not steep:steep=_cross_slope(c,p,_miter(points,i-1)*width*.5)>MAX_CROSS_SLOPE or _cross_slope(c,q,_miter(points,i)*width*.5)>MAX_CROSS_SLOPE
+			# Except on the way down to a level crossing: the road does go through the
+			# railway's cutting or over its bank there, and a gap left it stopping short
+			# of the gates (3 December 2026).
+			# (The approach may bend: within 60° of the crossing's line and 8 m of it.)
+			if steep and not Level.site_on_road(Vector2(mid.x+c.origin.x,mid.z+c.origin.z),Vector2(horizontal.x,horizontal.z),CROSSING_APPROACH,8.0,null,.5):continue
 			# Fade the cross-slope into an engineered approach over its last ground
 			# segment, so the terrain-following edge meets the planar deck exactly.
 			var conform:=Vector2(0 if profiled[maxi(0,i-2)] else 1,0 if profiled[mini(profiled.size()-1,i+1)] else 1)
@@ -118,6 +123,8 @@ static func draw(c,feature: Dictionary) -> void:
 
 const MAX_DRAPE_GRADE:=.45  # rise over run beyond which a ground-following road stops
 const MAX_CROSS_SLOPE:=.35  # fall across its width beyond which it is not drawn there
+const CROSSING_APPROACH:=45.0 # along its road from a level crossing, a steep road is still drawn
+const Level:=preload("res://game/geographic_level_crossings.gd")
 static func _cross_slope(c,p: Vector3,half: Vector3) -> float:
 	var a:=p-half;var b:=p+half
 	return absf(c._ground(a.x,a.z)-c._ground(b.x,b.z))/maxf(.5,half.length()*2.0)

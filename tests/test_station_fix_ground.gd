@@ -94,3 +94,33 @@ func test_real_crossings_on_the_map_are_found_and_phantoms_are_not():
 	# Kaloor-Kadavanthra Road meets only the rebuilt Kottayam-line curve.
 	var kaloor=Level.scan(_tile("0_-4"),Vector2(0,-4)*512).filter(func(i):return i.way=="w1214704144")
 	return kaloor.is_empty()
+
+## The map splits a road into two ways at the railway and only one of them "crosses" it:
+## the other piece still reaches the crossing the game builds there (a gate site on its
+## centre line, running its way), and a road that ends at the railway elsewhere, or
+## meets the site from the side, still stops at the boundary.
+class SiteLevel:
+	var cells:={}
+	func _init(site: Vector2,road: Vector2):
+		cells[Vector2i(floori(site.x/Level.SITE_CELL),floori(site.y/Level.SITE_CELL))]=[{point=site,road=road.normalized(),half=2.25}]
+	func near(_way,_area):return 2
+	func site_on_road(centre: Vector2,axis: Vector2,reach: float) -> bool:
+		return Level.site_on_road(centre,axis,reach,2.5,cells)
+
+func test_split_road_piece_reaches_a_known_crossing():
+	var parts=strip().clip(rectangle(Vector2(12,-20),Vector2(16,20)),Vector3.ZERO,-.53,-.06,Vector2.UP,[],SiteLevel.new(Vector2(14,0),Vector2.UP),"far_piece")
+	return (contains(parts,Vector2(14,0)) and contains(parts,Vector2(14,-5))) or "The far piece of a split road stops short of its crossing"
+
+func test_road_ending_at_the_railway_away_from_a_site_still_stops():
+	var level=SiteLevel.new(Vector2(40,0),Vector2.UP)
+	if contains(strip().clip(rectangle(Vector2(12,-20),Vector2(16,20)),Vector3.ZERO,-.53,-.06,Vector2.UP,[],level,"lane"),Vector2(14,0)):return "A road 26 m from the crossing was let across"
+	level=SiteLevel.new(Vector2(14,0),Vector2.RIGHT)
+	if contains(strip().clip(rectangle(Vector2(12,-20),Vector2(16,20)),Vector3.ZERO,-.53,-.06,Vector2.UP,[],level,"lane"),Vector2(14,0)):return "A road meeting the site from the side was let across"
+	return true
+
+func test_site_lookup_wants_the_road_line_and_direction():
+	var cells:={Vector2i(0,0):[{point=Vector2(50,50),road=Vector2(0,1),half=3.0}]}
+	if not Level.site_on_road(Vector2(51,20),Vector2(0,-1),40.0,2.5,cells):return "Piece on the centre line, 30 m out, not matched"
+	if Level.site_on_road(Vector2(57,20),Vector2(0,1),40.0,2.5,cells):return "Piece 7 m off the line matched"
+	if Level.site_on_road(Vector2(50,5),Vector2(0,1),40.0,2.5,cells):return "Piece 45 m out matched"
+	return not Level.site_on_road(Vector2(50,40),Vector2(1,1),40.0,2.5,cells) or "Piece at 45° matched"
