@@ -86,15 +86,7 @@ func run_cycle(route_trains: bool = true) -> void:
 ## 0 forecasts, 1 holds and the order of service, 2 a few trains at a time,
 ## then the results are published together. Interlocking decides each route
 ## when it is asked for, so a train decided a few slices later is as safe.
-## Its repeated questions to the world are answered once for the slice
-## (RailWorld.dispatch_memo; perf, exact).
 func _continue_cycle(w, whole: bool = false) -> void:
-	if _running: return
-	w.dispatch_memo(true)
-	_cycle_slice(w, whole)
-	w.dispatch_memo(false)
-
-func _cycle_slice(w, whole: bool) -> void:
 	if _running: return
 	_running = true
 	var route_trains: bool = _cycle.route
@@ -136,21 +128,14 @@ func _cycle_slice(w, whole: bool) -> void:
 			if w.time<_advisory_release_until.get(id,-1):w.dispatch_holds.erase(id)
 		for id in _advisory_release_until.keys():
 			if w.time>=_advisory_release_until[id]:_advisory_release_until.erase(id)
-		var services: Array = w.active_trains()
-		# Each train's priority once, in a row [-priority, id] that the engine's own
-		# sort puts in order (perf, exact): rows compare by their first entry, then
-		# their second, so the order is by priority, highest first, then by id, as
-		# the comparison used to ask, and ids are unique, so no sort can order the
-		# rows any other way.
-		var rows: Array = []
-		for s: Train in services:
-			var priority: float = _effective_priority(w, s)
-			rows.append([-priority, s.id])
-		rows.sort()
-		var ids: Array = []
-		ids.resize(rows.size())
-		for i: int in rows.size():ids[i] = rows[i][1]
-		_cycle.ids = ids
+		var services: Array = w.active_trains().duplicate()
+		# Each train's priority once, not twice per comparison (perf; same order).
+		var key := {}
+		for s: Train in services:key[s] = _effective_priority(w, s)
+		services.sort_custom(func(a,b):
+			var sa: float = key[a]; var sb: float = key[b]
+			return sa > sb if sa != sb else a.id < b.id)
+		_cycle.ids = services.map(func(t):return t.id)
 		_cycle.per = maxi(1,ceili(float(services.size())/maxi(1,spread)))
 		if w.profile_enabled:stamp=w._profile_phase("d.holds_and_sort",stamp)
 		_cycle.stage = 2
@@ -167,13 +152,11 @@ func _cycle_slice(w, whole: bool) -> void:
 		var t: Train = w.trains[id]
 		if t.lifecycle != "active": continue
 		share -= 1
-		_kept_approach = []
 		if route_trains: _prepare_approach(w,t)
 		if w.profile_enabled:stamp=w._profile_phase("d.prepare_approach",stamp)
 		if route_trains: _prepare_run_through(w,t)
 		if w.profile_enabled:stamp=w._profile_phase("d.prepare_run_through",stamp)
 		var state := _evaluate(w, t, route_trains)
-		_kept_approach = []
 		if w.profile_enabled:stamp=w._profile_phase("d.evaluate",stamp)
 		state.planned_crossing=future_clearances.advice(w,t)
 		state.planned_overtake=predictive.advice(w,t) if predictive.enabled else ""
@@ -195,32 +178,17 @@ func _cycle_slice(w, whole: bool) -> void:
 	states.clear()
 	for id in pending: states[id] = pending[id]
 	for t: Train in w.trains.values():
-		# Each train's id and lifecycle read once, and an unchanged idle state taken
-		# here without a call (perf; the same tests as _idle_state, the same result).
-		var tid: String = t.id
-		var lifecycle: String = t.lifecycle
-		if lifecycle == "active":
-			if states.has(tid): continue
+		if t.lifecycle == "active" and states.has(t.id): continue
+		if t.lifecycle == "active":
 			# Entered service while this cycle was in flight: decided next cycle.
-			states[tid] = {id=tid,name=t.service_name,priority=t.dispatch_priority,status="running",reason="",signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[]}
+			states[t.id] = {id=t.id,name=t.service_name,priority=t.dispatch_priority,status="running",reason="",signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[]}
 			continue
-		var kept = _idle_states.get(tid)
-		if kept != null and kept.name == t.service_name and kept.priority == t.dispatch_priority and kept.status == ("scheduled" if lifecycle == "scheduled" else "complete") and kept.reason == t.status:
-			states[tid] = kept
-		else:
-			states[tid] = _idle_state(t)
+		states[t.id] = _idle_state(t)
 	if w.profile_enabled:stamp=w._profile_phase("d.states",stamp)
-	# Only this cycle's own decisions can wait, block, hold or need attention:
-	# every other state published above is scheduled, complete or running (just
-	# entered), with no wait. They are the first pending.size() entries of
-	# `states`, in the same order, so the passes below stop after them (perf).
-	_reconcile_waits(w, route_trains, pending.size())
+	_reconcile_waits(w, route_trains)
 	if w.profile_enabled:stamp=w._profile_phase("d.reconcile",stamp)
 	w.dispatch_notices.clear()
-	var left: int = pending.size()
 	for id in states:
-		if left == 0: break
-		left -= 1
 		var state: Dictionary = states[id]
 		if state.status in NOTICE_STATUSES: w.dispatch_notices[id] = state.reason
 	revision += 1
@@ -235,9 +203,8 @@ func _cycle_slice(w, whole: bool) -> void:
 var _idle_states := {}
 func _idle_state(t: Train) -> Dictionary:
 	var status: String="scheduled" if t.lifecycle=="scheduled" else "complete"
-	# No empty default made for every lookup (perf): a kept state is never empty.
-	var kept=_idle_states.get(t.id)
-	if kept!=null and kept.name==t.service_name and kept.priority==t.dispatch_priority and kept.status==status and kept.reason==t.status:
+	var kept: Dictionary=_idle_states.get(t.id,{})
+	if not kept.is_empty() and kept.name==t.service_name and kept.priority==t.dispatch_priority and kept.status==status and kept.reason==t.status:
 		return kept
 	var state:={id=t.id,name=t.service_name,priority=t.dispatch_priority,status=status,reason=t.status,signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[],call={}}
 	_idle_states[t.id]=state
@@ -255,24 +222,11 @@ func _effective_priority(w, t: Train) -> float:
 	if not rules.tier_aging:return t.dispatch_priority + minf(110, maxf(0, waited) / 20.0)
 	return Precedence.effective(t.dispatch_priority, waited)
 
-## The approach chain _prepare_approach found for the train being decided, with
-## the world's signal-write count then: [train, chain, writes], or [] (perf).
-var _kept_approach: Array = []
-
-## _planner.approach_signals(w, t), or the chain _prepare_approach just found
-## for t when no signal has been written since (a route set in between can
-## change it) and nothing else in the slice can (RailWorld.dispatch_memo).
-func _approach_of(w, t: Train) -> Array:
-	if not _kept_approach.is_empty() and w._memo_on and is_same(_kept_approach[0], t) and _kept_approach[2] == w._memo_writes:
-		return _kept_approach[1]
-	return _planner.approach_signals(w,t)
-
 func _prepare_approach(w, t: Train) -> void:
 	# Plan the station entrance about three running minutes ahead. Traverse only
 	# clear automatic routes; never reserve through a leader or an earlier call.
 	if not t.automatic and t.id!=manual_service:return
 	var approach: Array=_planner.approach_signals(w,t)
-	if w._memo_on:_kept_approach=[t,approach,w._memo_writes]
 	if approach.size()<2:return
 	var home_id: String=approach[-1].id
 	if w.is_automatic(home_id):return
@@ -285,7 +239,7 @@ func _prepare_approach(w, t: Train) -> void:
 	if not call.is_empty():
 		var to_call: float=w._stop_distance(t.path[0].edge,t.path[0].dir,t.head_s,call,[])
 		if to_call<distance:return
-	var prepared:=_decide_ahead(w,t,{id=home_id,distance=distance})
+	var prepared:=_evaluate(w,t,true,{id=home_id,distance=distance})
 	if prepared.status=="cleared":_record(w,"approach_route",t.id,"Prepared "+home_id+" ahead of "+approach[0].id)
 
 ## A train running through a station should not meet a yellow at the home when
@@ -316,18 +270,8 @@ func _prepare_run_through(w, t: Train) -> void:
 	if not call.is_empty():
 		var to_call: float=w._stop_distance(t.path[0].edge,t.path[0].dir,t.head_s,call,[])
 		if to_call<distance:return
-	var prepared:=_decide_ahead(w,t,{id=beyond,distance=distance})
+	var prepared:=_evaluate(w,t,true,{id=beyond,distance=distance})
 	if prepared.status=="cleared":_record(w,"run_through",t.id,"Cleared "+beyond+" ahead of "+ns.id+" for a run through")
-
-## _evaluate(w, t, true, approach) for a signal ahead, by the two callers above,
-## which read only the status of the state (and drop it): no blocker list in it
-## is read, so none is made (RailWorld._blockers_unused; perf, the same decision:
-## blocker lists are kept for the desk and never decide a status or a route).
-func _decide_ahead(w, t: Train, approach: Dictionary) -> Dictionary:
-	w._blockers_unused = w._memo_on
-	var prepared := _evaluate(w, t, true, approach)
-	w._blockers_unused = false
-	return prepared
 
 ## Whether any route from signal `sig_id` runs onto a single line. Kept with the
 ## list of routes it was found from (perf: on a geographic map that list is fixed,
@@ -402,7 +346,7 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 			# Show the full contiguous clearance, including an already-prepared
 			# home, while retaining the immediate route destination for the desk.
 			var authority: String=sig.destination
-			for ahead in _approach_of(w,t):
+			for ahead in _planner.approach_signals(w,t):
 				if w.is_red(ahead.id):break
 				authority=w.signals[ahead.id].destination
 			state.reason="Authority to "+authority
@@ -478,15 +422,10 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 		if not names.is_empty(): state.reason += " · " + ", ".join(names.map(func(id):return w.trains[id].service_name+" ("+id+")"))
 	return state
 
-## `limit`: only the first this many published states are looked at (the
-## cycle's own; see _cycle_slice); -1, every state.
-func _reconcile_waits(w, can_replan: bool, limit: int = -1) -> void:
+func _reconcile_waits(w, can_replan: bool) -> void:
 	alerts.clear()
 	var dependencies := {}
-	var left := limit
 	for id in states:
-		if left == 0: break
-		left -= 1
 		var state: Dictionary = states[id]
 		if state.status not in ["blocked","waiting","held"]: continue
 		var ids: Array = []
@@ -502,10 +441,7 @@ func _reconcile_waits(w, can_replan: bool, limit: int = -1) -> void:
 			_advisory_release_until[release]=w.time+120
 			_record(w,"replan",release,"Circular advisory wait removed; interlocking will check the next route")
 		alerts.append({kind="conflict", services=group, text="Circular dependency: "+", ".join(group)+(" · reconsidering advisory hold" if not discretionary.is_empty() else " · inspect occupied roads and alternative routes")})
-	left = limit
 	for id in states:
-		if left == 0: break
-		left -= 1
 		var state: Dictionary = states[id]
 		if state.status=="attention": alerts.append({kind="attention",services=[id],text=id+" · "+state.reason})
 		elif state.wait_seconds > 180 and state.status=="blocked": alerts.append({kind="delay",services=[id],text=id+" · no route for "+str(roundi(state.wait_seconds/60))+" min · "+state.reason})

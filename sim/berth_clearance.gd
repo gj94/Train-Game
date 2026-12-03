@@ -11,17 +11,6 @@ static func platform_span(w, road: String) -> Vector2:
 	return Vector2(midpoint-half,midpoint+half)
 
 static func limits(w, road: String, passenger: bool=true) -> Vector2:
-	# Perf (exact): inside a dispatcher slice (RailWorld.dispatch_memo) each road's
-	# answer is worked out once; it reads only the fixed layout.
-	if not w._memo_on:return _limits(w,road,passenger)
-	var memo: Dictionary=w._limits_memo if passenger else w._limits_memo_plain
-	var kept=memo.get(road)
-	if kept!=null:return kept
-	var bounds:=_limits(w,road,passenger)
-	memo[road]=bounds
-	return bounds
-
-static func _limits(w, road: String, passenger: bool) -> Vector2:
 	var edge: Dictionary=w.graph.edges[road]
 	var bounds:=Vector2(0,edge.length)
 	if w.graph.switches.has(edge.a):bounds.x=w.graph.switches[edge.a].clearance+POINT_MARGIN

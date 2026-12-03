@@ -102,34 +102,17 @@ static func frame(w: RailWorld,known_claims=null) -> Dictionary:
 static func claims(w: RailWorld) -> Dictionary:
 	var engine=w.dispatcher();var result:={}
 	var approaching:={}
-	var planner=engine._planner
-	# Fast path (exact): the approach chains straight from the track mirror, by
-	# signal index, as approach_signals would make them (it asks the mirror on the
-	# same terms), without a Dictionary for every signal of every chain; the
-	# platform roads' holders are named by the same index. Not while the planner
-	# keeps chains for an evaluation in progress: then they are asked of it.
-	var by_index: bool=w.native_live() and engine.inhibited_signals.is_empty() and not planner._evaluating and not RailWorld.verify_native
-	var nearest_train:={};var nearest:={}
-	var reach: float=25000.0 if w._native_geographic else 5000.0
 	for t: Train in w.active_trains():
 		# An empty rake coming out of a depot (depot_starts) is not forecast: its depot road is off the forecast's map.
 		if t.timetable==null or t.service_complete or t.depot.get("phase","")=="positioning" or preload("res://sim/depot_starts.gd").standing_start(w,t):continue
-		if by_index:
-			var chain: PackedFloat64Array=w._core.approach_signals(t.path[0].edge,t.path[0].dir,t.head_s,reach,t.id)
-			for i in range(0,chain.size(),2):
-				var index: int=int(chain[i]);var distance: float=chain[i+1]
-				if not nearest.has(index) or distance<nearest[index]:nearest[index]=distance;nearest_train[index]=t.id
-			continue
-		for ahead: Dictionary in planner.approach_signals(w,t):
+		for ahead: Dictionary in engine._planner.approach_signals(w,t):
 			if not approaching.has(ahead.id) or ahead.distance<approaching[ahead.id].distance:approaching[ahead.id]={id=t.id,distance=ahead.distance}
 	if w.native_live():
 		# Fast path: the mirror walks the routes and names the platform roads.
 		var held: Dictionary=w._core.platform_claims()
 		for road: String in held:
-			var index: int=held[road]
-			var sig: Dictionary=w.signals[w._native_signal_ids[index]]
-			if by_index:result[road]=sig.owner if not sig.owner.is_empty() else nearest_train.get(index,"@committed")
-			else:result[road]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
+			var sig: Dictionary=w.signals[w._native_signal_ids[held[road]]]
+			result[road]=sig.owner if not sig.owner.is_empty() else approaching.get(sig.id,{}).get("id","@committed")
 		if RailWorld.verify_native:
 			var scripted:={}
 			for sig: Dictionary in w.routed_signals():

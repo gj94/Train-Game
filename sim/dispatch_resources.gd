@@ -8,8 +8,6 @@ extends RefCounted
 ## so its trains are not looked at again; and each train's next signal is found
 ## once, when an unowned conflicting route first asks, not once per such route.
 static func blockers(w, signal_id: String, option: Dictionary) -> Array:
-	# Nobody reads the list (RailWorld._blockers_unused): finding none is the same.
-	if w._blockers_unused: return []
 	var result: Array = []
 	var occupancy: Dictionary = w.occupancy()
 	var seen := {}
@@ -34,17 +32,10 @@ static func blockers(w, signal_id: String, option: Dictionary) -> Array:
 				single = not lines.has(line)
 				lines[line] = true
 			if single or not near.is_empty():
-				# The path test as a plain loop, not a lambda per train (perf; the
-				# same first match, so the same single row).
-				var sections: Dictionary = w.single_line_sections
-				var entry_dir = entry.dir
 				for index in trains.size():
 					var t: Train = trains[index]
-					if single:
-						for p in t.path:
-							if sections.get(p.edge, "") == section and p.dir != entry_dir:
-								_add(result, seen, t.id, "single_line", section)
-								break
+					if single and t.path.any(func(p): return w.single_line_sections.get(p.edge, "") == section and p.dir != entry.dir):
+						_add(result, seen, t.id, "single_line", section)
 					if near.has(index):
 						if not w._train_waiting_before_point(t,entry.switch,signal_id):
 							_add(result, seen, t.id, "point_clearance", entry.switch)

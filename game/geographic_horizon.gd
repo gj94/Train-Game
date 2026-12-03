@@ -108,7 +108,22 @@ static func mesh(raw: PackedInt32Array, n: int, spacing: float, stride: int) -> 
 	var sea := PackedByteArray(); sea.resize(n * n)
 	for i in n * n:
 		sea[i] = 1 if raw[i] == SEA else 0
-		h[i] = -SINK if sea[i] else raw[i] * .1 - SINK
+	# Relief over the local floor (lowest land within 256 m): SRTM is a surface
+	# model, so coconut groves and homestead gardens stand a few metres above
+	# the paddy and backwater flats around them. Lift only that land.
+	var relief := PackedFloat32Array(); relief.resize(n * n)
+	for z in n:
+		for x in n:
+			var i := z * n + x
+			if sea[i]: continue
+			var floor_h := raw[i] * .1
+			for dz in range(-2, 3):
+				for dx in range(-2, 3):
+					var k := clampi(z + dz, 0, n - 1) * n + clampi(x + dx, 0, n - 1)
+					if not sea[k]: floor_h = minf(floor_h, raw[k] * .1)
+			relief[i] = raw[i] * .1 - floor_h
+	for i in n * n:
+		h[i] = -SINK if sea[i] else raw[i] * .1 - SINK + canopy_lift(raw[i] * .1, relief[i])
 	for zi in m:
 		for xi in m:
 			var x := mini(xi * stride, n - 1); var z := mini(zi * stride, n - 1)
@@ -120,7 +135,7 @@ static func mesh(raw: PackedInt32Array, n: int, spacing: float, stride: int) -> 
 			var j := zi * m + xi
 			verts[j] = Vector3(x * spacing, y, z * spacing)
 			normals[j] = normal
-			colours[j] = colour(y + SINK, normal.y, sea[i] == 1)
+			colours[j] = colour(raw[i] * .1, normal.y, sea[i] == 1, canopy_lift(raw[i] * .1, relief[i]) / 13.0)
 	var indices := PackedInt32Array()
 	for zi in m - 1:
 		for xi in m - 1:
@@ -133,15 +148,25 @@ static func mesh(raw: PackedInt32Array, n: int, spacing: float, stride: int) -> 
 	out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return out
 
+## Seen from kilometres away the land's skyline is its tree canopy, not the
+## ground: lift land by the height of the home-garden crowns (coconut 18-25 m,
+## jackfruit and mango 10-15 m) so the horizon reads as a continuous tree line
+## behind the billboard canopy. Paddy tracts and backwater flats (the lowest
+## land around, and anything below about 1.5 m) stay open and paddy green.
+static func canopy_lift(height: float, relief: float) -> float:
+	return 13.0 * smoothstep(.8, 3.0, height) * smoothstep(1.5, 4.5, relief) * (1.0 - smoothstep(600.0, 1400.0, height) * .4)
+
 ## Kerala from a distance: paddy/coconut plains, dense canopy on the hills,
 ## darker evergreen forest high in the Ghats, laterite showing on steep faces.
-static func colour(height: float, up: float, sea: bool) -> Color:
+static func colour(height: float, up: float, sea: bool, grove: float = 1.0) -> Color:
 	if sea: return Color(.035, .085, .11, 1.0)
 	# Seen from kilometres away, coconut/home-garden canopy covers the plains.
 	var plain := Color(.075, .14, .045)
 	var canopy := Color(.058, .118, .04)
 	var forest := Color(.038, .085, .036)
 	var c := plain.lerp(canopy, smoothstep(8.0, 80.0, height)).lerp(forest, smoothstep(300.0, 1100.0, height))
+	# Open paddy and backwater flats of the lowlands: lighter, yellower green.
+	c = c.lerp(Color(.15, .21, .07), (1.0 - grove) * (1.0 - smoothstep(30.0, 90.0, height)) * .8)
 	var steep := 1.0 - smoothstep(.82, .97, up)
 	c = c.lerp(Color(.19, .14, .09), steep * .45)
 	c.a = 0.0

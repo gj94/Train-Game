@@ -53,10 +53,12 @@ static func draw(batch,root: Node3D,graph: TrackGraph,station: Dictionary,face: 
 			_number_board(batch,root,at,number,side)
 		if major:
 			# Coach position indicators along the platform edge, between fittings.
+			var coach:=0
 			for s in range(ceili(mid-half+12),floori(mid+half-12),24):
+				coach+=1
 				if bridge.call(s):continue
 				var at: Dictionary=frame.call(s,width*.5-1.0)
-				_coach_indicator(batch,at)
+				_coach_indicator(batch,at,coach)
 		if nominal>=5.2:
 			var at: Dictionary=frame.call(mid+half*.42,0.0)
 			if claim.call(at.p,6.0) and not bridge.call(mid+half*.42):_tea_stall(batch,at)
@@ -112,15 +114,32 @@ static func _number_board(batch,root: Node3D,at: Dictionary,number: int,side: fl
 		label.shaded=false
 		root.add_child(label)
 
-static func _coach_indicator(batch,at: Dictionary) -> void:
+## Coach position indicator: a black LED box with the coach position in amber
+## seven-segment digits on both faces (lit through the furniture shader).
+static func _coach_indicator(batch,at: Dictionary,number: int=0) -> void:
 	var b: Basis=at.basis
 	var centre: Vector3=at.p+Vector3.UP*3.05
 	for x in [-.42,.42]:batch.box("furniture",centre+b.x*x+Vector3.UP*.95,Vector3(.02,1.6,.02),DARK,b)
-	batch.box("furniture",centre,Vector3(1.05,.34,.12),DARK,b)
-	for z in [-1,1]:
-		# Two amber digit blocks per face, like the LED "coach no." displays.
-		for x in [-.2,.2]:
-			batch.box("furniture",centre+b.x*x+b.z*z*.062,Vector3(.28,.2,.004),AMBER_LIT,b)
+	batch.box("furniture",centre,Vector3(1.05,.40,.12),DARK,b)
+	var text:="%02d"%clampi(number,0,99)
+	for z in [-1.0,1.0]:
+		for i in 2:
+			# Viewed from the -z face the board's x runs right to left.
+			var digit_x: float=(-.16 if i==0 else .16)*z
+			_seven_segment(batch,centre+b.x*digit_x+b.z*z*.062,b,z,int(text[i]))
+
+const SEGMENTS := ["abcdef","bc","abged","abgcd","fgbc","afgcd","afgedc","abc","abcdefg","abcdfg"]
+static func _seven_segment(batch,centre: Vector3,b: Basis,face: float,digit: int) -> void:
+	var w:=.075;var h:=.12;var t:=.032
+	var lit: String=SEGMENTS[clampi(digit,0,9)]
+	var bars:={a=[Vector2(0,h),true],d=[Vector2(0,-h),true],g=[Vector2.ZERO,true],
+		b=[Vector2(w,h*.5),false],c=[Vector2(w,-h*.5),false],f=[Vector2(-w,h*.5),false],e=[Vector2(-w,-h*.5),false]}
+	for key in bars:
+		var spec: Array=bars[key]
+		var o: Vector2=spec[0]
+		var size:=Vector3(w*1.7,t,.004) if spec[1] else Vector3(t,h*.85,.004)
+		var colour:=AMBER_LIT if lit.contains(key) else Color(.13,.08,.04)
+		batch.box("furniture",centre+b.x*o.x*face+Vector3.UP*o.y,size,colour,b)
 
 static func _tea_stall(batch,at: Dictionary) -> void:
 	var b: Basis=at.basis
@@ -162,3 +181,65 @@ static func _bins(batch,at: Dictionary) -> void:
 	for pair in [[-.24,GREEN_BIN],[.24,BLUE_BIN]]:
 		batch.box("furniture",at.p+b.z*pair[0]+Vector3.UP*.36,Vector3(.4,.72,.4),pair[1],b)
 		batch.box("furniture",at.p+b.z*pair[0]+Vector3.UP*.74,Vector3(.42,.04,.42),DARK,b)
+
+## Luggage: muted suitcases (wheels, telescopic handle) and holdalls (strap),
+## with a darker zip band, instead of plain coloured cubes.
+static func luggage(batch,p: Vector3,size: Vector3,colour: Color,basis: Basis) -> void:
+	var body: Color=colour.lerp(Color(.21,.20,.18),.3)
+	var trim: Color=body.darkened(.45)
+	var bottom: Vector3=p-Vector3.UP*size.y*.5
+	var upright: bool=size.y>=maxf(size.x,size.z)*.9
+	if upright:
+		var lift:=.04
+		batch.box("furniture",p+Vector3.UP*lift*.5,size-Vector3(.02,lift,.02),body,basis)
+		batch.box("furniture",p+Vector3.UP*lift*.5,Vector3(size.x+.012,.03,size.z+.012),trim,basis)
+		for x in [-.35,.35]:
+			batch.box("furniture",bottom+basis.x*x*size.x+basis.z*size.z*.38+Vector3.UP*.025,Vector3(.04,.05,.05),DARK,basis)
+			batch.box("furniture",p+basis.x*x*size.x*.8-basis.z*size.z*.38+Vector3.UP*(size.y*.5+.17),Vector3(.018,.34,.018),STEEL,basis)
+		batch.box("furniture",p-basis.z*size.z*.38+Vector3.UP*(size.y*.5+.34),Vector3(size.x*.7+.02,.03,.035),DARK,basis)
+	else:
+		batch.box("furniture",p,size-Vector3(.01,.0,.01),body,basis)
+		batch.box("furniture",p+Vector3.UP*size.y*.1,Vector3(size.x+.01,.025,size.z+.01),trim,basis)
+		batch.box("furniture",p+Vector3.UP*(size.y*.5+.04),Vector3(.035,.07,size.z*.55),trim,basis)
+
+## A pitched sheet roof on posts over the footbridge deck (station_platform_civil
+## draws the deck, railings and stairs; this follows the same landings).
+static func footbridge_roof(batch,world: RailWorld,station: Dictionary,origin: Vector3) -> void:
+	if OS.get_environment("TRAIN_GAME_IMPORTED_STATIONS")=="1":return # GPU comparisons only
+	var plan:=preload("res://game/station_platform_civil.gd").bridge_plan(world.graph,station)
+	if plan.is_empty():return
+	var f: Vector3=plan.f
+	var r: Vector3=plan.r
+	var line_p: Vector3=plan.p-origin
+	var landings: Array[Vector3]=[]
+	for landing in plan.landings.values():
+		var at:=world.graph.position_relative(landing.edge,landing.s,origin)
+		var own:=world.graph.tangent(landing.edge,landing.s,1).cross(Vector3.UP)
+		at+=own*float(landing.side)*float(landing.lateral)
+		var across:=(at-line_p).dot(r)
+		at=Vector3(line_p.x,at.y,line_p.z)+r*across
+		var duplicate:=false
+		for previous in landings:
+			if absf((at-previous).dot(r))<2.0:duplicate=true
+		if not duplicate:landings.append(at)
+	if landings.size()<2:return
+	landings.sort_custom(func(a,b):return a.dot(r)<b.dot(r))
+	var start:=landings[0]-r*1.2;var end:=landings[-1]+r*1.2
+	var deck:=8.2
+	var eave:=deck+2.75;var ridge:=deck+3.35;var half:=2.15
+	var span:=start.distance_to(end)
+	var count:=maxi(1,ceili(span/4.5))
+	for i in count+1:
+		var at: Vector3=start.lerp(end,float(i)/count)
+		for signum in [-1.0,1.0]:
+			batch.box("metal",at+f*signum*1.62+Vector3.UP*(deck+1.45),Vector3(.12,2.6,.12),Color.WHITE,Basis(r,Vector3.UP,f))
+	for signum in [-1.0,1.0]:
+		batch.beam("metal",start+f*signum*1.62+Vector3.UP*(eave-.12),end+f*signum*1.62+Vector3.UP*(eave-.12),.12,Color.WHITE,.2)
+		var a: Vector3=start+f*signum*half+Vector3.UP*eave
+		var b: Vector3=end+f*signum*half+Vector3.UP*eave
+		var c: Vector3=end+Vector3.UP*ridge
+		var d: Vector3=start+Vector3.UP*ridge
+		var n: Vector3=(f*signum*(ridge-eave)+Vector3.UP*half).normalized()
+		batch.quad("roof",a,b,c,d,n)
+		batch.quad("roof",a-Vector3.UP*.04,b-Vector3.UP*.04,c-Vector3.UP*.04,d-Vector3.UP*.04,-n)
+	batch.beam("metal",start+Vector3.UP*(ridge+.03),end+Vector3.UP*(ridge+.03),.18,Color.WHITE,.06)
