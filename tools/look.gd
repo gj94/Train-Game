@@ -21,6 +21,10 @@ extends SceneTree
 ##   --back=<m>                how far before the place the cab view stands (default 60)
 ##   --gates=closed|open       level-crossing barriers (default closed: a train stands on the crossing)
 ##   --out=<folder>            where pictures go (default res://.local/look)
+##   --gpu                     after each picture, render 120 more frames (vsync off) and print a
+##                             LOOKGPU line: GPU and CPU render ms (median, p95), draw calls,
+##                             primitives. Draw calls and primitives are exact; the ms are noisy
+##                             when other programs use the GPU, so compare back-to-back runs.
 ##   --stay                    keep the window open after the pictures with a free camera:
 ##                             right mouse drag looks, WASD moves, Q/E down/up, Shift fast, Esc quits
 ## Prints one LOOK line per picture with the file it wrote and what stands nearest.
@@ -103,6 +107,9 @@ func run() -> void:
 	NightLights.headlight(lamp_car,0.0,false)
 	var streamer:=Streamer.new();streamer.wv=wv;stage.add_child(streamer)
 	print("LOOK scenery set up in %d ms" % (Time.get_ticks_msec()-began))
+	if args.has("gpu"):
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
 	var first:=true
 	for place: Dictionary in places:
 		if not first:_put_train(stand_in,place)
@@ -114,11 +121,27 @@ func run() -> void:
 			var file:="%s/%s-%s-%s.png" % [out,place.tag,str(args.get("time","12:00")).replace(":",""),view.replace("@","")]
 			root.get_texture().get_image().save_png(file)
 			print("LOOK %s %s -> %s  (%d ms)" % [place.tag,view,ProjectSettings.globalize_path(file),Time.get_ticks_msec()-began])
+			if args.has("gpu"):await _measure("%s %s" % [place.tag,view])
 	if args.has("stay"):
 		cam.flying=true
 		print("LOOK staying: right drag looks, WASD/QE moves, Shift fast, Esc quits")
 		return
 	quit()
+
+## Renders 120 frames where the picture was taken and prints what they cost.
+func _measure(label: String) -> void:
+	var rid:=root.get_viewport_rid()
+	var gpu:=[];var cpu:=[];var calls:=0;var prims:=0
+	for i in 140:
+		await RenderingServer.frame_post_draw
+		if i<20:continue
+		gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+		cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(rid))
+		calls=RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+		prims=RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+	gpu.sort();cpu.sort()
+	print("LOOKGPU %s  gpu %.2f / p95 %.2f ms  cpu %.2f / p95 %.2f ms  draws %d  primitives %d" % [label,
+		gpu[gpu.size()/2],gpu[int(gpu.size()*.95)],cpu[cpu.size()/2],cpu[int(cpu.size()*.95)],calls,prims])
 
 ## Waits for the scenery around the camera to finish loading.
 func _settle(first: bool) -> void:

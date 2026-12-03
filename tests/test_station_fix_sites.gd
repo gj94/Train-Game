@@ -41,15 +41,9 @@ func test_every_station_without_an_assembly_has_a_cleared_standin_site():
 		if zones.size()!=1:return "No stand-in site for "+station.code
 		var zone: Dictionary=zones[0]
 		count+=1
-		# The drawn building (same frame as geographic_railway_chunk.build_station).
-		var road: String=station.platform_tracks[0]
-		var mid: float=w.graph.edges[road].length*.5
-		var p: Vector3=w.graph.position(road,mid)
-		var f: Vector3=w.graph.tangent(road,mid,1);f=Vector3(f.x,0,f.z).normalized()
-		var r:=f.cross(Vector3.UP)
-		var left:=0.0
-		for detail in station.operating_roads:left=minf(left,detail.offset)
-		var building: Vector3=p+r*(left-26)
+		# The drawn building (kerala_station_building.gd draws it from the plan).
+		var building: Vector3=zone.building
+		var f: Vector3=zone.basis.x;var r: Vector3=zone.basis.z
 		for corner in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]:
 			var c: Vector3=building+f*corner.x*zone.footprint.x*.5+r*corner.y*zone.footprint.y*.5
 			if not Sites.contains(_bins,c.x,c.z):return "Building corner outside the site "+station.code

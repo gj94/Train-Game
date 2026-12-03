@@ -159,7 +159,7 @@ static func requested_simulation_workers() -> int:
 
 ## A signal `offset` metres before the exit end of `edge`, facing trains moving in `dir`.
 func add_signal(id: String, edge: String, dir: int, offset: float = 10.0) -> void:
-	_route_options_cache.clear();_feather_cache.clear();_automatic_dicts_key=-1
+	_route_options_cache.clear();_feather_cache.clear()
 	var s := graph.exit_s(edge, dir) - dir * offset
 	signals[id] = {id = id, edge = edge, dir = dir, s = s, cleared = false, route = [],
 		destination = "", owner = "", cancel_pending = false}
@@ -989,19 +989,12 @@ func _update_automatic_blocks() -> void:
 			if sig.route.is_empty() and not sig.cleared:continue
 			sig.route=[];sig.cleared=false;_claims_dirty=true
 			_native_signal(sig)
-	# Perf (exact): each signal is taken by its index (_automatic_dicts), not looked
-	# up by name, and its route, which most have, is asked first (both tests only
-	# read; either one passes the signal over).
-	var of: Array[String]=sections.of
-	var occ := occupancy()
-	var autos: Array=_automatic_dicts()
 	for i: int in automatic_signals.size():
-		var auto: Dictionary=autos[i]
-		if not auto.route.is_empty():
-			continue
 		var sid: String=automatic_signals[i]
-		var section: String=of[i]
-		if not section.is_empty() and directions.get(section,0)!=auto.dir:continue
+		var section: String=sections.of[i]
+		if not section.is_empty() and directions.get(section,0)!=signals[sid].dir:continue
+		if not signals[sid].route.is_empty():
+			continue
 		var options := route_options(sid)
 		var judged: Array = _automatic_eligible.get(sid, [])
 		if judged.is_empty() or not is_same(judged[0], options):
@@ -1009,36 +1002,10 @@ func _update_automatic_blocks() -> void:
 			_automatic_eligible[sid] = judged
 		if not judged[1]:
 			continue # automatic block control is never allowed to move a point
-		# A block with a train in it is refused (route_reason: no train moves in
-		# this pass), so it is not asked (perf, exact: a refusal changes nothing; the
-		# route index it would have brought up to date is brought up to date by the
-		# next to ask, at the latest by the step's reservation index after this
-		# pass, from the same routes).
-		var occupied:=false
-		for part: Dictionary in options[0].edges:
-			if occ.has(part.edge):occupied=true;break
-		if occupied:continue
 		set_route(sid, options[0].destination)
 	_updating_automatic=false
 	_auto_direction_snapshot={}
 	if profile_enabled:_profile_phase("s.automatic_blocks", began)
-
-## The automatic signals themselves, by their index in `automatic_signals`
-## (perf: the pass looked each up by name): the very dictionaries `signals` holds.
-## Kept while `signals` is the same dictionary (a restore replaces it whole), no
-## signal has been added (add_signal starts the list again) and neither list has
-## changed size; nothing else puts a new dictionary in `signals`.
-var _automatic_dicts_cache: Array = []
-var _automatic_dicts_of: Dictionary = {}
-var _automatic_dicts_key := -1
-func _automatic_dicts() -> Array:
-	var key: int = automatic_signals.size() * 1000003 + signals.size()
-	if key != _automatic_dicts_key or not is_same(_automatic_dicts_of, signals):
-		_automatic_dicts_cache = []
-		for sid: String in automatic_signals:_automatic_dicts_cache.append(signals[sid])
-		_automatic_dicts_of = signals
-		_automatic_dicts_key = key
-	return _automatic_dicts_cache
 
 ## Each automatic signal's single-line section ("" if none), by its index in
 ## `automatic_signals`, and the indices of those on a single line, in order.

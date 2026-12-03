@@ -68,7 +68,10 @@ void fragment() {
  float depth=.55;
  if(surface_kind==2) {
   // Sheet overlaps and rain tracks follow the corrugated roof's fall.
-  vec2 sheet=vec2(surface_position.x/.96,surface_position.z/3.2);
+  // Generated platform sheds (UV2.x = 1, station_platform_civil._sheet): UV runs
+  // down the slope and along the track, and the vertex colour is the paint.
+  bool generated=UV2.x>.5;
+  vec2 sheet=generated ? vec2(UV.y/.96,UV.x/2.9) : vec2(surface_position.x/.96,surface_position.z/3.2);
   float panel=hash(floor(sheet));
   float seam=1.0-smoothstep(.006,.024,min(fract(sheet.x),1.0-fract(sheet.x)));
   if(extreme_detail>0.0) {
@@ -78,11 +81,35 @@ void fragment() {
   }
   float runoff=noise(vec2(surface_position.x*11.0,surface_position.z*.48));
   float rust=smoothstep(.62,.82,noise(p*2.0)+seam*.23)*(.15+panel*.38);
-  paint*=mix(.61,1.02,panel)*mix(.73,1.04,runoff);
+  if(generated) {
+   // One sheet colour, gently weathered: no patchwork of panel tones from above.
+   runoff=noise(vec2(UV.y*7.0,UV.x*.45));
+   rust=smoothstep(.74,.92,noise(p*.9)+seam*.12)*.22;
+   float rib_fade=1.0-smoothstep(.015,.05,fwidth(UV.y));
+   float ribs=(.5+.5*sin(UV.y*82.7))*rib_fade;
+   paint=COLOR.rgb*mix(.94,1.02,panel)*mix(.90,1.02,runoff)*(1.0-ribs*.07);
+  } else {
+   paint*=mix(.61,1.02,panel)*mix(.73,1.04,runoff);
+  }
   paint=mix(paint,vec3(.115,.051,.022),rust);
-  paint*=1.0-seam*.27;
+  paint*=1.0-seam*(generated ? .12 : .27);
   rough=clamp(.53+rust*.40+(1.0-runoff)*.15,.4,.96);
   metal=mix(.32,.03,rust); depth=.18;
+  if(generated) { rough=clamp(rough+.12,.55,.96); metal*=.45; }
+ } else if(surface_kind==1 && UV2.x>.5) {
+  // Generated platform floor (station_platform_civil.floor_quad): UV = (metres
+  // across, metres along the platform), UV2 = (style, shade under a shed),
+  // vertex colour = the finish. Style 2: 60 cm granite or Kota stone tiles;
+  // style 1: cement concrete laid in 1 m bays (grey, or red oxide).
+  float tile=UV2.x>1.5 ? .60 : 1.0;
+  vec2 q=UV/tile;
+  vec2 edge=min(fract(q),1.0-fract(q))*tile;
+  float aa=max(fwidth(UV.x),fwidth(UV.y));
+  float joint=(1.0-smoothstep(.002+aa*.5,.008+aa,min(edge.x,edge.y)))*(1.0-smoothstep(.02,.06,aa));
+  float variation=hash(floor(q));
+  paint=COLOR.rgb*mix(.84,1.08,grain)*mix(UV2.x>1.5 ? .91 : .96,1.04,variation);
+  paint=mix(paint,paint*.52,joint*.7);
+  wear=(1.0-age)*.12+damp*.3; depth=.40;
  } else if(surface_kind==1) {
   vec2 cell=floor(p/.30);
   vec2 edge=min(fract(p/.30),1.0-fract(p/.30))*.30;
@@ -117,6 +144,19 @@ void fragment() {
  ROUGHNESS=clamp(rough*.70+texture(surface_rough,uv).r*.30+wear*.12,.15,1.0);
  METALLIC=metal;
  SPECULAR=.32;
+ if(surface_kind==1 && UV2.x>.5) {
+  // Under a shed the floor sees little sky: less blue ambient and no sky
+  // reflection (it read slate-blue in the shade, survey item 5).
+  // The shade also takes a warm cast: real shed floors are lit by the sunlit
+  // ground and walls around them, not by blue sky alone.
+  float shade=clamp(UV2.y,0.0,1.0);
+  AO=1.0-shade*.55;
+  AO_LIGHT_AFFECT=0.0;
+  ALBEDO*=mix(vec3(1.0),vec3(1.16,1.02,.80),shade);
+  // Matt cement and stone: little sky sheen at the driver's grazing angle.
+  SPECULAR=.20*(1.0-shade*.8);
+  ROUGHNESS=clamp(ROUGHNESS+.10+shade*.08,.15,1.0);
+ }
  if(extreme_detail>0.0 && surface_kind!=5) {
   float strength=clamp(extreme_detail,0.0,1.0);
   vec3 aggregate=extreme_noise_gradient(extreme_periodic_position(local_p,origin_p,vec2(9.0)));
@@ -124,7 +164,7 @@ void fragment() {
   float pigment=(aggregate.x-.5)*.075+(pores.x-.5)*.035;
   vec2 slope=aggregate.yz*.060+pores.yz*.028;
   float rough_delta=(aggregate.x-.5)*.09+(pores.x-.5)*.045;
-  if(surface_kind==1) {
+  if(surface_kind==1 && UV2.x<.5) {
    // A shallow bevel gives the existing 30 cm paver joints a light-facing
    // edge, not just a painted dark grid. It is filtered before becoming thin.
    vec2 cell=fract(paver_cells);

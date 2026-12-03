@@ -40,8 +40,11 @@ UNDERPASS_SKIP = ("footway", "path", "steps", "cycleway", "pedestrian", "bridlew
 UNDERPASS_WIDTHS = dict(motorway=10.0, trunk=9.0, primary=8.0, secondary=6.5, tertiary=5.5,
                         residential=4.5, service=3.6, track=2.8)
 STEP = 6.0
-WIDTHS = dict(motorway=10, trunk=9, primary=8, secondary=6.5, tertiary=5.5,
-              residential=4.5, service=3.6, footway=1.5, path=1, track=2.8)
+# Matches game/geographic_road_surface.gd WIDTHS (road class widths, 4 Dec 2026).
+WIDTHS = dict(motorway=10, trunk=9, primary=7.5, secondary=6.5, tertiary=5.0,
+              unclassified=3.6, residential=3.6, living_street=3.2, service=3.0, footway=1.5, path=1, track=2.6,
+              trunk_link=6.5, primary_link=6.0, secondary_link=5.5, tertiary_link=4.5)
+DEFAULT_WIDTH = 3.6
 
 
 def file_digest(path):
@@ -524,7 +527,7 @@ def prepare(context, source, output, report_path, context_path):
         levels = [water_heights[i] for i in wet if water_heights[i] is not None]
         edges.append(dict(way=way, a=na, b=nb, length=segment.length, explicit=explicit,
                           wet=bool(wet), water=max(levels) if levels else None,
-                          width=WIDTHS.get(tags.get("highway"), 4), line=segment,
+                          width=WIDTHS.get(tags.get("highway"), DEFAULT_WIDTH), line=segment,
                           layer=float(tags.get("layer", 0))))
         links[na].append((nb, segment.length));links[nb].append((na, segment.length))
     print(f"Road network: {len(nodes)} vertices, {len(edges)} segments", flush=True)
