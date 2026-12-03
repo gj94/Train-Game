@@ -38,7 +38,7 @@ static func road_clear(c,a: Vector2,b: Vector2) -> bool:
 				var features: Array=c.geo.tile(tile+Vector2i(dx,dz)).get("features",[]) if c.geo.has_method("tile") else (c.tile_features if dx==0 and dz==0 else [])
 				for feature in features:
 					if feature.kind!="road" or feature.tags.get("tunnel","no")!="no" or feature.tags.get("highway","") in ["proposed","construction"]:continue
-					var width: float=preload("res://game/geographic_road_surface.gd").width_of(feature.tags)*.5+.65
+					var width: float=preload("res://game/geographic_road_surface.gd").WIDTHS.get(feature.tags.get("highway",""),4.0)*.5+.65
 					for line in c._lines(feature.geometry):
 						for i in range(1,line.size()):
 							var offset:=Vector2(dx*512,dz*512)

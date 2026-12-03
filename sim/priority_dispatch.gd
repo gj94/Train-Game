@@ -24,10 +24,14 @@ static func chainage(w: RailWorld,t: Train) -> float:
 
 static func station(w: RailWorld,edge: String) -> Dictionary:
 	if not edge.get_slice("_P",1).is_valid_int():return {}
-	var code:=edge.get_slice("_P",0)
-	for st in w.stations:
-		if st.code==code:return st
-	return {}
+	# The first station with this code, from the index (perf; same answer).
+	return Frames.by_code(w,edge.get_slice("_P",0))
+
+## w.stations.filter(func(s):return s.code==code)[0]: the first station with
+## this code, from the index (perf; same answer, and the same error if none).
+static func _coded(w: RailWorld,code: String) -> Dictionary:
+	var st:=Frames.by_code(w,code)
+	return st if not st.is_empty() else w.stations.filter(func(s):return s.code==code)[0]
 
 static func eta(w: RailWorld,t: Train,s: float) -> float:
 	return preload("res://sim/dispatch_prediction.gd").arrival_seconds(w,t,s)
@@ -96,61 +100,92 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 	var batch:=PackedFloat64Array()
 	var count: int=table.get("count",0)
 	if count>0 and not _script_only and count==w.active_trains().size():batch=w._core.arrivals(st.s,at)
+	# Each category has its own budget for successive optional passes at
+	# one station: passengers are sidelined far longer than a superfast.
+	# Physical authority and an overtake already alongside stay protected.
+	var budget:=Precedence.hold_budget(t.dispatch_priority)
+	# Perf (exact): a train whose turn below can only end in `continue`, whatever
+	# its estimates, is passed over before they are made. Every test moved ahead of
+	# the estimates is one the full check makes too, and none of them changes
+	# anything. Crossings apply only where the onward approach is single line, so
+	# no opposing train is a candidate anywhere else: once that is known (up front
+	# when it is the station's own count of tracks, which cannot fail; otherwise
+	# where the full check first asks), the other opposing trains are passed over.
+	# A same-direction train is passed over only once looking at it can change
+	# nothing: the forecast plan is already known (or there is none to look up).
+	# Until then the full check runs, so the plan is still looked up for the same
+	# train as before, or never.
+	var single_known:=false;var single_beyond:=false
+	var adjacent=st.get("adjacent_tracks")
+	if adjacent is Dictionary and adjacent.get("R" if direction>0 else "L") is int:
+		single_beyond=Frames.tracks_beyond(w,st,direction)==1;single_known=true
+	var settled: bool=not predictive.enabled
+	# Station searches that do not depend on the other train, made once (perf).
+	var crossing_next:={};var crossing_known:=false
+	var catch_next:={};var catch_slow:=INF;var catch_known:=false
 	var i:=-1
 	for other: Train in w.active_trains():
 		i+=1
 		if other==t or other.service_complete:continue
+		var opposing: bool=other.path[0].dir!=direction
+		if opposing and single_known and not single_beyond:continue
+		if not opposing and settled and (waited>=budget or other.dispatch_priority<=t.dispatch_priority):continue
 		var other_at: float
 		var other_eta: float
-		if batch.is_empty():
-			other_at=Frames.seen(frames,chainage(w,other),at)
-			other_eta=eta(w,other,st.s)
-		else:
-			other_eta=batch[i];other_at=batch[count+i]
-			if RailWorld.verify_native and (other_at!=Frames.seen(frames,chainage(w,other),at) or other_eta!=eta(w,other,st.s)):
-				RailWorld.native_mismatches+=1
-				push_error("Fast path differs from the script: arrival table for %s seen by %s" % [other.id,t.id])
-		if other_eta>best_eta:continue
-		var opposing: bool=other.path[0].dir!=direction
+		if batch.is_empty():other_at=Frames.seen(frames,chainage(w,other),at)
+		else:other_at=batch[count+i]
 		if opposing:
+			if (other_at-st_at)*direction<500:continue # already in/past this station
 			# Honour the meet already chosen at the other end of a long section.
 			# Otherwise both first arrivals can wait in different station loops.
 			var existing: Dictionary=w.dispatch_holds.get(other.id,{})
 			if existing.get("kind","")=="crossing" and existing.get("other","")==t.id:continue
-			if other_eta>own_eta+_crossing_window(w,t,other,st):continue
+			if existing.get("station","")==st.code:continue
+		elif settled and (at-other_at)*direction<0:continue
+		if batch.is_empty():other_eta=eta(w,other,st.s)
+		else:
+			other_eta=batch[i]
+			if RailWorld.verify_native and (other_at!=Frames.seen(frames,chainage(w,other),at) or other_eta!=eta(w,other,st.s)):
+				RailWorld.native_mismatches+=1
+				push_error("Fast path differs from the script: arrival table for %s seen by %s" % [other.id,t.id])
+		if other_eta>best_eta:continue
+		if opposing:
+			if not crossing_known:
+				crossing_next=_crossing_station(w,st,direction);crossing_known=true
+			if other_eta>own_eta+_crossing_window_to(crossing_next,t,other,st):continue
 			if own_eta>other_eta+10.0:continue # the first arrival takes the loop
-			if w.dispatch_holds.get(other.id,{}).get("station","")==st.code:continue
 			# Crossing applies only where the onward approach is single line.
-			if Frames.tracks_beyond(w,st,direction)!=1:continue
-			if (other_at-st_at)*direction<500:continue # already in/past this station
+			if not single_known:
+				single_beyond=Frames.tracks_beyond(w,st,direction)==1;single_known=true
+			if not single_beyond:continue
 		var window:=LOOKAHEAD_SECONDS
 		if not opposing:
 			var forecast: int=-1
 			if fast:
 				if not planned_known:
-					planned=predictive.plan(w,t);planned_known=true
+					planned=predictive.plan(w,t);planned_known=true;settled=true
 				forecast=predictive.choice_from(planned,other,st)
 				if RailWorld.verify_native and forecast!=predictive.choice(w,t,other,st):
 					RailWorld.native_mismatches+=1
 					push_error("Fast path differs from the script: forecast choice for %s against %s" % [t.id,other.id])
 			elif predictive.enabled:forecast=predictive.choice(w,t,other,st)
 			if forecast==0:continue
-			# Each category has its own budget for successive optional passes at
-			# one station: passengers are sidelined far longer than a superfast.
-			# Physical authority and an overtake already alongside stay protected.
-			var budget:=Precedence.hold_budget(t.dispatch_priority)
+			if waited>=budget:continue
+			if other.dispatch_priority<=t.dispatch_priority or (at-other_at)*direction<0:continue
 			# Rule overtake_departs (Job C, 1 Dec 2026): a held train waits until the
 			# overtaker LEAVES, so an overtaker with a booked stop here is judged by
 			# its departure, not its arrival (Thiruvananthapuram North: L042 held 13
 			# minutes on the main for M062, parked beside it for a 13-minute call).
 			var other_leaves: float=other_eta
 			if w.dispatcher().rules.get("overtake_departs",false):other_leaves+=dwell_left(w,other,st)
-			if waited>=budget:continue
 			if waited+maxf(0,other_leaves-own_eta)>budget:continue
-			if other.dispatch_priority<=t.dispatch_priority or (at-other_at)*direction<0:continue
 			# Sideline here when the faster train would otherwise catch this one
 			# before it can reach the next passing loop, not only when it is close.
-			if forecast<0 and _catches_before_next_loop(w,t,other,st):window=budget
+			if forecast<0:
+				if not catch_known:
+					catch_next=next_loop(w,st,direction);catch_known=true
+					if not catch_next.is_empty():catch_slow=eta(w,t,catch_next.s)
+				if _catches_at(w,t,other,catch_next,catch_slow):window=budget
 			if forecast<0 and other_leaves>own_eta+window:continue
 			if forecast<0 and other.max_speed<=t.max_speed and not (t.timetable!=null and t.timetable.at_stop):continue
 		best={other=other.id,station=st.code,chainage=st.s,kind="crossing" if opposing else "overtake",direction=direction,created=w.time,window=window}
@@ -204,7 +239,12 @@ static func next_loop(w: RailWorld,st: Dictionary,direction: int) -> Dictionary:
 static func _catches_before_next_loop(w: RailWorld,t: Train,other: Train,st: Dictionary) -> bool:
 	var next:=next_loop(w,st,t.path[0].dir)
 	if next.is_empty():return false
-	var slow_there:=eta(w,t,next.s)
+	return _catches_at(w,t,other,next,eta(w,t,next.s))
+
+## _catches_before_next_loop with the next loop and t's estimate to it already
+## found (conflict finds them once for all the other trains).
+static func _catches_at(w: RailWorld,t: Train,other: Train,next: Dictionary,slow_there: float) -> bool:
+	if next.is_empty():return false
 	var fast_there:=eta(w,other,next.s)
 	if is_inf(slow_there) or is_inf(fast_there):return false
 	# Time for the whole slow train to draw clear of the main into that loop.
@@ -212,15 +252,22 @@ static func _catches_before_next_loop(w: RailWorld,t: Train,other: Train,st: Dic
 	return fast_there<slow_there+clearance
 
 static func _crossing_window(w: RailWorld,t: Train,other: Train,st: Dictionary) -> float:
+	return _crossing_window_to(_crossing_station(w,st,t.path[0].dir),t,other,st)
+
+## The next station beyond st in this direction that is not a through halt, or {}.
+static func _crossing_station(w: RailWorld,st: Dictionary,direction: int) -> Dictionary:
+	var next: Dictionary=Frames.neighbour(w,st,direction)
+	while not next.is_empty():
+		if not next.get("through_halt",false):return next
+		next=Frames.neighbour(w,next,direction)
+	return {}
+
+static func _crossing_window_to(next: Dictionary,t: Train,other: Train,st: Dictionary) -> float:
 	# A single-line meet must be considered across the entire next section, not
 	# just a four-minute radius. Otherwise the first arrival takes the main and
 	# is trapped there when its opposing train has a long approach through halts.
-	var next: Dictionary=Frames.neighbour(w,st,t.path[0].dir)
-	while not next.is_empty():
-		if not next.get("through_halt",false):
-			return maxf(LOOKAHEAD_SECONDS,absf(next.s-st.s)/minf(t.max_speed,other.max_speed)+120)
-		next=Frames.neighbour(w,next,t.path[0].dir)
-	return LOOKAHEAD_SECONDS
+	if next.is_empty():return LOOKAHEAD_SECONDS
+	return maxf(LOOKAHEAD_SECONDS,absf(next.s-st.s)/minf(t.max_speed,other.max_speed)+120)
 
 static func update(w: RailWorld) -> void:
 	maintain(w)
@@ -264,10 +311,10 @@ static func maintain(w: RailWorld) -> void:
 			var held_at: Dictionary=station(w,t.path[0].edge)
 			if held_at.get("code","")==hold.station and not overtaker_has_road(w,other,held_at,t.path[0].edge):withdrawn=true
 		if withdrawn and hold.kind=="crossing":
-			var st: Dictionary=w.stations.filter(func(s):return s.code==hold.station)[0]
+			var st: Dictionary=_coded(w,hold.station)
 			withdrawn=conflict(w,t,st).get("other","")!=other.id
 		if hold.kind=="crossing":
-			var st: Dictionary=w.stations.filter(func(s):return s.code==hold.station)[0]
+			var st: Dictionary=_coded(w,hold.station)
 			if station(w,t.path[0].edge).get("code","")==st.code and not _passing_road_available(w,other,st,t.path[0].edge):withdrawn=true
 		if passed or other.service_complete or withdrawn:
 			if passed:
@@ -307,12 +354,35 @@ static func overtaker_has_road(w: RailWorld,other: Train,st: Dictionary,held_edg
 	var locked:={}
 	var approached:={}
 	for ahead: Dictionary in w.dispatcher()._planner.approach_signals(w,other):approached[ahead.id]=true
-	for sig: Dictionary in w.routed_signals():
-		if sig.owner==other.id or (sig.owner.is_empty() and approached.has(sig.id)):continue
-		for part: Dictionary in sig.route:
-			if part.edge in st.platform_tracks:locked[part.edge]=true
+	# Only this station's roads are ever looked up in `locked`, so the track
+	# mirror's list of the platform roads in locked routes answers for them when it
+	# can (perf, exact; see _locked_from_mirror). Otherwise the routes are walked.
+	if not _locked_from_mirror(w,other,st,approached,locked):
+		locked.clear()
+		for sig: Dictionary in w.routed_signals():
+			if sig.owner==other.id or (sig.owner.is_empty() and approached.has(sig.id)):continue
+			for part: Dictionary in sig.route:
+				if part.edge in st.platform_tracks:locked[part.edge]=true
 	var free: Array=st.platform_tracks.filter(func(r):return r!=held_edge and not locked.has(r) and occ.get(r,other.id)==other.id and future.owner(r) in ["",other.id] and (both or str(st.platform_details[r].get("lane",own_lane))==own_lane))
 	return not preload("res://sim/receiving_berths.gd").roads(w,other,st,other.path[0].edge,direction,free).is_empty()
+
+## overtaker_has_road's locked roads of st, from the track mirror (native core,
+## during a step): platform_claims() names, for every platform road in a locked
+## route, the last listed route that holds it, as a walk over routed_signals()
+## would. A road it does not name is in no locked route, and one held by a route
+## that is not passed over is locked. Returns false, to have the routes walked,
+## when a road is held by a route that is passed over (another might hold it too)
+## or is one the mirror does not name.
+static func _locked_from_mirror(w: RailWorld,other: Train,st: Dictionary,approached: Dictionary,locked: Dictionary) -> bool:
+	if not w.native_live():return false
+	var held: Dictionary=w._core.platform_claims()
+	for road: String in st.platform_tracks:
+		if not road.get_slice("_P",1).is_valid_int():return false
+		if not held.has(road):continue
+		var sig: Dictionary=w.signals[w._native_signal_ids[held[road]]]
+		if sig.owner==other.id or (sig.owner.is_empty() and approached.has(sig.id)):return false
+		locked[road]=true
+	return true
 
 static func _passing_road_available(w: RailWorld,other: Train,st: Dictionary,held_edge: String) -> bool:
 	var occ:=w.occupancy()

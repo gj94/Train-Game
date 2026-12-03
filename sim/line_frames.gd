@@ -52,7 +52,7 @@ static func tracks_beyond(w, station: Dictionary, direction: int) -> int:
 	var sections: Array = w.scenery.route.sections
 	if sections.is_empty() or not sections[0].has("a"):
 		# Layouts that only list sections in station order.
-		var index: int = w.stations.find(station) + (0 if direction > 0 else -1)
+		var index: int = position(w, station) + (0 if direction > 0 else -1)
 		return int(sections[index].tracks) if index >= 0 and index < sections.size() else 0
 	for section: Dictionary in sections:
 		if section.has("line") != station.has("line"): continue
@@ -61,10 +61,80 @@ static func tracks_beyond(w, station: Dictionary, direction: int) -> int:
 
 ## Next station along the same line, or {} at its end.
 static func neighbour(w, station: Dictionary, direction: int) -> Dictionary:
-	var index: int = w.stations.find(station) + direction
+	var index: int = position(w, station) + direction
 	if index < 0 or index >= w.stations.size(): return {}
 	var next: Dictionary = w.stations[index]
 	return next if next.has("line") == station.has("line") else {}
+
+## Where the station lists are looked up by code and by platform road (perf: the
+## dispatcher asks hundreds of times a simulated second, and each walk compared
+## up to all 107 stations). A layout's stations are fixed once it is built, so the
+## index is kept while `w.stations` is the same array of the same size. It is
+## built and read on the main thread only: other threads (forecast workers, a
+## time skip's trial) walk the list, so none reads it while the main thread
+## builds one for another world. It is built only for a list whose every station
+## has a code and a list of platform roads, where the walks below cannot fail; for
+## any other list every lookup walks. Every answer is checked against the list
+## itself, and anything not found walks the list as before, so each lookup
+## returns exactly what the walk returns.
+static var _index := {}
+
+static func station_index(w) -> Dictionary:
+	if OS.get_thread_caller_id() != OS.get_main_thread_id(): return {}
+	var stations: Array = w.stations
+	var index: Dictionary = _index
+	if not index.is_empty() and is_same(index.stations, stations) and int(index.size) == stations.size():
+		return index if index.usable else {}
+	var by_code := {}
+	var by_road := {}
+	var usable := true
+	for i in stations.size():
+		var st = stations[i]
+		if not st is Dictionary or not st.has("code") or not st.get("platform_tracks") is Array:
+			usable = false
+			break
+		if not by_code.has(st.code): by_code[st.code] = i
+		for road in st.platform_tracks:
+			if not by_road.has(road): by_road[road] = i
+	index = {stations = stations, size = stations.size(), usable = usable, by_code = by_code, by_road = by_road}
+	_index = index
+	return index if usable else {}
+
+## w.stations.find(station). The first station with its code is the only one
+## that can equal it (equal dictionaries have equal codes), so when that is this
+## very dictionary it is the answer; otherwise the list is searched.
+static func position(w, station: Dictionary) -> int:
+	var index := station_index(w)
+	if not index.is_empty():
+		var i: int = index.by_code.get(station.get("code"), -1)
+		if i >= 0 and is_same(w.stations[i], station): return i
+	return w.stations.find(station)
+
+## The first station whose code is `code`, as a walk over w.stations finds it,
+## or {} when none has it.
+static func by_code(w, code: String) -> Dictionary:
+	var index := station_index(w)
+	if not index.is_empty():
+		var i: int = index.by_code.get(code, -1)
+		if i >= 0:
+			var st: Dictionary = w.stations[i]
+			if st.get("code") == code: return st
+	for st in w.stations:
+		if st.code == code: return st
+	return {}
+
+## The first station with `road` among its platform roads, as a walk over
+## w.stations finds it, or {} when none has it.
+static func platform_station(w, road: String) -> Dictionary:
+	var index := station_index(w)
+	if not index.is_empty():
+		var i: int = index.by_road.get(road, -1)
+		if i >= 0:
+			var st: Dictionary = w.stations[i]
+			if road in st.get("platform_tracks", []): return st
+	for st in w.stations:
+		if road in st.platform_tracks: return st
+	return {}
 
 ## Kilometres from Ernakulam Junction along the position's own line.
 static func km(scenery: Dictionary, x: float) -> float:

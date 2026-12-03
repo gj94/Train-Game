@@ -27,9 +27,7 @@ func test_mesh_lods_sink_below_detail_and_flag_sea():
 	var fa := fine.surface_get_arrays(0); var ca := coarse.surface_get_arrays(0)
 	if fa[Mesh.ARRAY_VERTEX].size() != 65 * 65 or ca[Mesh.ARRAY_VERTEX].size() != 17 * 17: return "Unexpected LOD sizes"
 	var v: Vector3 = fa[Mesh.ARRAY_VERTEX][n * 30 + 40]
-	# Land is sunk, then lifted by the home-garden canopy (the skyline is crowns).
-	if not is_equal_approx(v.y, 100.0 - Horizon.SINK + Horizon.canopy_lift(100.0)): return "Land not sunk: " + str(v.y)
-	if Horizon.canopy_lift(.5) != 0.0 or Horizon.canopy_lift(50.0) < 10.0: return "Canopy lift should spare the wet flats and lift the plains"
+	if not is_equal_approx(v.y, 100.0 - Horizon.SINK): return "Land not sunk: " + str(v.y)
 	var sea: Color = fa[Mesh.ARRAY_COLOR][n * 30]
 	var land: Color = fa[Mesh.ARRAY_COLOR][n * 30 + 40]
 	return (sea.a == 1.0 and land.a == 0.0) or "Sea flag missing"

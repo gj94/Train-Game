@@ -35,15 +35,12 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,
 		for side in [-1,1]:
 			for x in range(7,floori(half)-2,3):
 				_slab(batch,p,basis,float(x)*side,front-16.2,.065,5.0,.071,"station_white")
-		# Prepaid auto stand on one side (a rank in every bay), cars on the other.
-		for i in (8 if plan.major else 5):
-			var x: float=-(8.5+i*3.0)
-			if absf(x)>half-4:continue
-			props.place("auto_rickshaw",p+basis*Vector3(x,.11,front-15.6),atan2(basis.z.x,basis.z.z)+PI)
-		for i in (5 if plan.major else 3):
-			var x: float=8.5+i*6.0
-			if absf(x)>half-5:continue
-			props.place("auto_rickshaw" if i==0 else "hatchback",p+basis*Vector3(x,.11,front-16.0),atan2(basis.z.x,basis.z.z))
+		for side in [-1,1]:
+			for i in (5 if plan.major else 3):
+				var x: float=side*(8.5+i*6.0)
+				if absf(x)>half-5:continue
+				var at: Vector3=p+basis*Vector3(x,.11,front-16.0)
+				props.place("auto_rickshaw" if i==0 else "hatchback",at,atan2(basis.z.x,basis.z.z)+(PI if side<0 else 0))
 		for i in (10 if plan.major else 5):
 			var x: float=-half+7+i*1.05
 			if x>-6:break
@@ -54,19 +51,8 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,
 			var z: float=outer+2.2
 			_slab(batch,p,basis,x,z,4.7,2.8,.30,"concrete")
 			_slab(batch,p,basis,x,z,4.3,2.4,.32,"road_shoulder")
-			for offset in [-1.6,1.6]:
+			for offset in [-1.3,0,1.3]:
 				props.place("shrub",p+basis*Vector3(x+offset,.33,z),0,Vector3(.75,.65,.75))
-			props.place("rain_tree" if side<0 else "mango_tree",p+basis*Vector3(x,.33,z),side*1.3,Vector3.ONE*.8)
-		# Coconut palms in planters either end of the entrance promenade.
-		for side in [-1,1]:
-			var at: Vector3=p+basis*Vector3(side*(half-1.6),0,front-2.6)
-			batch.box("concrete",at+Vector3.UP*.45,Vector3(1.3,.5,1.3),Color.WHITE,basis)
-			props.place("coconut_palm",at+Vector3.UP*.66,side*.7,Vector3.ONE*.85)
-		# A tea shop by the boundary, facing the station, with its regulars.
-		tea_shop(batch,p+basis*Vector3(half*.45,.1,outer+1.75),basis)
-		for k in 3:
-			var kinds:=["villager_mundu","villager_checked","villager_mundu"]
-			props.place(kinds[k],p+basis*Vector3(half*.45-1.4+k*1.3,.1,outer+3.6+(k%2)*.5),atan2(basis.z.x,basis.z.z)+PI+(k-1)*.5)
 		# Open railing keeps the facade visible; gates align with accepted roads.
 		var gates:=[0.0];var left_gates:=[];var right_gates:=[]
 		for connection in plan.access:
@@ -90,58 +76,6 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,
 			for k in range(6,floori(half)-2,2):
 				_slab(batch,p,basis,k*side,front-5.45,.045,.29,.065,"metal")
 		for connection in plan.access:_road_link(batch,geo,connection,origin)
-	standin_forecourt(batch,geo,world,station,origin,props)
-
-## The paved apron in front of a station building with no surveyed precinct
-## (station_precinct_plan._standin): an auto rank under a tree, parked
-## two-wheelers and a tea shop.
-static func standin_forecourt(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3,props) -> void:
-	for plan: Dictionary in Plans.plans(world,station):
-		if not plan.get("standin",false) or plan.halt:continue
-		var p: Vector3=plan.building-origin
-		var basis: Basis=plan.basis
-		var width: float=plan.half*2
-		var apron: float=plan.apron
-		var face: float=-plan.footprint.y*.5
-		var centre: Vector3=p+basis*Vector3(0,0,face-apron*.5)
-		# The site is not graded: lay the apron on the highest ground under it, but
-		# never above the building's floor; the foundation skirts the rest.
-		var top: float=p.y
-		for u in [-.5,0.0,.5]:
-			for v in [-.5,0.0,.5]:
-				var q: Vector3=centre+basis*Vector3(u*width,0,v*apron)
-				top=maxf(top,geo.ground_at(q.x+origin.x,q.z+origin.z)+.03)
-		centre.y=minf(top,p.y+1.0)
-		Foundation.draw(batch,geo,centre-Vector3.UP*.035,basis,Vector2(width,apron),origin)
-		batch.box("forecourt",centre-Vector3.UP*.015,Vector3(width,.10,apron),Color.WHITE,basis)
-		var at:=func(x: float,z: float)->Vector3:
-			var q: Vector3=p+basis*Vector3(x,0,z)
-			return Vector3(q.x,maxf(centre.y+.04,geo.ground_at(q.x+origin.x,q.z+origin.z)),q.z)
-		var facing: float=atan2(basis.z.x,basis.z.z)
-		for i in 4:props.place("auto_rickshaw",at.call(-7.0-i*2.6,face-6.4),facing+PI)
-		props.place("rain_tree",at.call(-width*.5+1.4,face-apron+1.6),.4,Vector3.ONE*.75)
-		for i in 5:props.place("motorcycle",at.call(6.8+i*1.05,face-8.4),facing+PI*.25)
-		tea_shop(batch,at.call(minf(15.0,width*.5-1.8),face-apron+1.5),basis)
-		props.place("villager_mundu",at.call(minf(15.0,width*.5-1.8)-1.6,face-apron+3.4),facing+.4)
-		props.place("villager_checked",at.call(minf(15.0,width*.5-1.8)+1.0,face-apron+3.6),facing-2.2)
-
-## Roadside tea shop (chaya kada): painted plank kiosk, open counter lit warm at
-## night, glass snack jars, hanging bananas, a sheet roof and a bench. `basis.z`
-## is the way it faces.
-static func tea_shop(batch,at: Vector3,basis: Basis) -> void:
-	var paint:=Color(.13,.40,.44)
-	var lit:=Color(1.0,.78,.48,0.0)
-	batch.box("furniture",at+Vector3.UP*1.15,Vector3(3.0,2.3,2.2),paint,basis)
-	batch.box("furniture",at+basis*Vector3(0,1.55,1.111),Vector3(2.4,.95,.01),lit,basis)
-	batch.box("furniture",at+basis*Vector3(0,1.02,1.25),Vector3(2.8,.08,.5),Color(.42,.30,.18),basis)
-	for k in 5:batch.box("furniture",at+basis*Vector3(-1.0+k*.5,1.18,1.3),Vector3(.2,.24,.2),Color(.78,.80,.74),basis)
-	for k in 2:batch.box("furniture",at+basis*Vector3(-.6+k*1.2,1.82,1.42),Vector3(.24,.42,.2),Color(.80,.66,.16),basis)
-	# Sheet roof sloping to the front, rust-red, on two poles.
-	batch.box("furniture",at+basis*Vector3(0,2.55,.55),Vector3(3.4,.05,3.4),Color(.45,.20,.12),basis*Basis(Vector3.RIGHT,.18))
-	for x in [-1.55,1.55]:batch.box("furniture",at+basis*Vector3(x,1.15,2.05),Vector3(.06,2.3,.06),Color(.10,.10,.10),basis)
-	batch.box("furniture",at+basis*Vector3(0,2.95,-.3),Vector3(2.6,.5,.06),Color(.62,.10,.08),basis)
-	batch.box("furniture",at+basis*Vector3(0,.42,2.6),Vector3(2.4,.06,.38),Color(.42,.30,.18),basis)
-	for x in [-1.0,1.0]:batch.box("furniture",at+basis*Vector3(x,.2,2.6),Vector3(.06,.4,.32),Color(.30,.22,.14),basis)
 
 static func halt_boundary(batch,geo,station: Dictionary,origin: Vector3) -> void:
 	for plan: Dictionary in Plans.entries(geo.station_sites,station):

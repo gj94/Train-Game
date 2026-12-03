@@ -16,7 +16,7 @@ func _init(w: RailWorld, data, shared_materials: Dictionary, shared_assets) -> v
 	world=w; graph=w.graph; geo=data; materials=shared_materials; assets=shared_assets
 
 func _add_authored_annexes(station: Dictionary, p: Vector3, f: Vector3, right: Vector3, extent: float) -> void:
-	if station.code=="ERS" and not preload("res://game/kerala_station_building.gd").replaces("ERS_EAST"):_mount_authored("ERS_EAST",p+right*(extent+24),f,right)
+	if station.code=="ERS":_mount_authored("ERS_EAST",p+right*(extent+24),f,right)
 	for road: String in world.depots:
 		if world.depots[road].station!=station.code or not road.ends_with("ROAD4"):continue
 		var s: float=graph.edges[road].length*.65
@@ -105,9 +105,7 @@ func build_station(index: int) -> Dictionary:
 	if preload("res://game/coastal_station_placement.gd").available(station.code):
 		var site:=preload("res://game/coastal_station_placement.gd").site(world,station,origin)
 		position=site.position;f=site.forward;right=site.right;basis=Basis(f,Vector3.UP,right)
-	if preload("res://game/kerala_station_building.gd").replaces(station.code):
-		preload("res://game/kerala_station_building.gd").build(batch,geo,world,station,origin,root)
-	elif preload("res://game/authored_station.gd").available(station.code):
+	if preload("res://game/authored_station.gd").available(station.code):
 		var assembly:=preload("res://game/authored_station.gd").add_building(root,station.code,position,f,right)
 		preload("res://game/geographic_station_foundation.gd").draw(batch,geo,assembly.position,assembly.basis,assembly.footprint,origin)
 		batch.box("concrete",assembly.position-Vector3.UP*.065,Vector3(assembly.footprint.x,.10,assembly.footprint.y),Color.WHITE,assembly.basis)
@@ -133,7 +131,6 @@ func build_station(index: int) -> Dictionary:
 		preload("res://game/station_precinct_view.gd").halt_boundary(batch,geo,station,origin)
 		batch.finish(root,materials,"Railway")
 		return {node=root,origin=origin}
-	preload("res://game/station_furniture.gd").footbridge_roof(batch,world,station,origin)
 	_add_authored_annexes(station,p,f,right,right_extent)
 	preload("res://game/station_platform_civil.gd").bridge(batch,world,station,origin)
 
@@ -155,7 +152,7 @@ func build_station(index: int) -> Dictionary:
 			for bag in item.bags:
 				var bf:=graph.tangent(eid,bag.s,1)
 				var bp: Vector3=graph.position_relative(eid,bag.s,origin)+bf.cross(Vector3.UP)*side*(2.02+detail.platform_width*.5+bag.across)+Vector3.UP*(1.27+bag.size.y*.5)
-				preload("res://game/station_furniture.gd").luggage(batch,bp,bag.size,bag.colour,Basis.looking_at(bf))
+				batch.box("furniture",bp,bag.size,bag.colour,Basis.looking_at(bf))
 	for eid in station.platform_tracks:
 		var edge: Dictionary=graph.edges[eid]
 		var detail: Dictionary=station.platform_details[eid]
@@ -183,8 +180,18 @@ func _label(text: String,position: Vector3,basis: Basis,pixel: float,color: Colo
 	root.add_child(label)
 
 ## Indian Railways mast numbers: a white plate "km/n" on each OHE mast, facing
-## the track (the numbering: geographic_ohe_layout.gd mast_number()).
+## the track, n counting the masts (rows) within that route kilometre.
 func _mast_numbers(plan: Dictionary,ohe_layout) -> void:
+	var chain: float=plan.chainage
+	# The second line's masts count kilometres from Ernakulam, not along its
+	# 400 km chainage offset.
+	for line: Dictionary in world.scenery.get("lines",[]):
+		if chain>=float(line.base)-20000.0:chain=chain-float(line.base)+float(line.get("km_offset",0.0))
+	# North of Ernakulam the coast axis runs below zero: count outwards.
+	chain=absf(chain)
+	var km:=floori(chain/1000.0)
+	var row:=roundi(chain/ohe_layout.SPACING)-ceili(km*1000.0/ohe_layout.SPACING)+1
+	var text:="%d/%d" % [km,maxi(1,row)]
 	for base: Vector3 in plan.posts:
 		var toward: Vector3=plan.points[0]-base;toward.y=0
 		if plan.points.size()>1 and (plan.points[-1]-base).length()<toward.length():toward=plan.points[-1]-base;toward.y=0
@@ -195,7 +202,7 @@ func _mast_numbers(plan: Dictionary,ohe_layout) -> void:
 		var b:=Basis.looking_at(-facing,Vector3.UP)
 		batch.box("furniture",at,Vector3(.42,.22,.02),Color(.93,.92,.86),b)
 		var label:=Label3D.new()
-		label.text=ohe_layout.mast_number(plan,base);label.font_size=48;label.pixel_size=.0036
+		label.text=text;label.font_size=48;label.pixel_size=.0036
 		label.modulate=Color("121514");label.outline_size=0;label.double_sided=false;label.shaded=true
 		label.position=at+facing*.012;label.basis=b
 		label.visibility_range_end=140

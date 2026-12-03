@@ -4,11 +4,13 @@
 #include <godot_cpp/core/object.hpp>
 #include <godot_cpp/variant/string_name.hpp>
 #include <godot_cpp/variant/variant.hpp>
+#include <godot_cpp/variant/utility_functions.hpp>
 
 #include <cmath>
 #include <cstring>
 #include <limits>
 #include <queue>
+
 
 // The script's results must be reproduced bit for bit: no fused multiply-add,
 // no reordering.
@@ -106,6 +108,11 @@ void RailTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("occupancy_matches", "occupancy", "trains"), &RailTrack::occupancy_matches);
 	ClassDB::bind_method(D_METHOD("claims_match", "directions"), &RailTrack::claims_match);
 	ClassDB::bind_method(D_METHOD("signals_match", "signals"), &RailTrack::signals_match);
+	ClassDB::bind_method(D_METHOD("drive_tail", "train", "dt", "reuse_slices", "decide_within", "stop", "call", "timetable", "signal_range", "distances"), &RailTrack::drive_tail);
+	ClassDB::bind_method(D_METHOD("step_train", "train", "index", "dt", "moving", "protection", "geographic", "occupancy"), &RailTrack::step_train);
+	ClassDB::bind_method(D_METHOD("edge_id", "edge"), &RailTrack::edge_id);
+	ClassDB::bind_method(D_METHOD("point_id", "point"), &RailTrack::point_id);
+	ClassDB::bind_method(D_METHOD("run_trains", "trains", "from", "dt", "reuse_slices", "decide_within", "signal_range", "distances", "protection", "geographic", "occupancy", "stats", "now", "dwell_status", "depots", "holds"), &RailTrack::run_trains);
 }
 
 // --- static hand-over --------------------------------------------------------
@@ -1478,4 +1485,1189 @@ bool RailTrack::signals_match(const Dictionary &p_signals) const {
 		}
 	}
 	return with_route == (int64_t)routed.size();
+}
+
+// --- the automatic driver and the move of a train ---------------------------
+//
+// sim/rail_world.gd _drive_automatic (after its early checks) and _step_train,
+// sim/automatic_control.gd drive, sim/train.gd update_speed / advance /
+// _trim_tail, natively, on the script's own Train. Same arithmetic, same order.
+// Values compared as GDScript compares them (a String equals a StringName).
+
+namespace {
+
+const double RESPONSE_SECONDS = 2.0;
+const double HANDLE_RATE = .35;
+
+// Godot's clampf, SIGN, move_toward and roundi.
+inline double clampd(double p_v, double p_lo, double p_hi) { return p_v < p_lo ? p_lo : (p_v > p_hi ? p_hi : p_v); }
+inline double sign_of(double p_v) { return p_v == 0 ? 0.0 : (p_v < 0 ? -1.0 : 1.0); }
+inline double move_toward(double p_from, double p_to, double p_delta) {
+	return std::fabs(p_to - p_from) <= p_delta ? p_to : p_from + sign_of(p_to - p_from) * p_delta;
+}
+inline int64_t roundi(double p_v) { return (int64_t)std::round(p_v); }
+
+struct Driver {
+	// Train properties.
+	StringName id = StringName("id");
+	StringName path = StringName("path");
+	StringName speed = StringName("speed");
+	StringName controller = StringName("controller");
+	StringName emergency = StringName("emergency");
+	StringName max_speed = StringName("max_speed");
+	StringName mass = StringName("mass");
+	StringName max_power = StringName("max_power");
+	StringName max_accel = StringName("max_accel");
+	StringName service_decel = StringName("service_decel");
+	StringName emergency_decel = StringName("emergency_decel");
+	StringName drag_factor = StringName("drag_factor");
+	StringName length = StringName("length");
+	StringName odometer = StringName("odometer");
+	StringName head_s = StringName("head_s");
+	StringName status = StringName("status");
+	StringName lookahead_cache = StringName("lookahead_cache");
+	StringName station_approach = StringName("station_approach");
+	StringName service_complete = StringName("service_complete");
+	StringName depot = StringName("depot");
+	StringName destination = StringName("destination");
+	StringName automatic = StringName("automatic");
+	StringName timetable = StringName("timetable");
+	StringName completed_timetable = StringName("completed_timetable");
+	StringName passengers = StringName("passengers");
+	StringName horn_sequence = StringName("horn_sequence");
+	StringName horn_pending_at = StringName("horn_pending_at");
+	StringName horn_emitted_at = StringName("horn_emitted_at");
+	StringName horn_ready_at = StringName("horn_ready_at");
+	// Timetable properties.
+	StringName at_stop = StringName("at_stop");
+	StringName missed_stop = StringName("missed_stop");
+	StringName index = StringName("index");
+	StringName stops = StringName("stops");
+	StringName departure = StringName("departure");
+	StringName passenger_release = StringName("passenger_release");
+	StringName actual_arrivals = StringName("actual_arrivals");
+	StringName dwell_minutes = StringName("dwell_minutes");
+	StringName minutes_from_origin = StringName("minutes_from_origin");
+	StringName visit = StringName("visit");
+	// Passengers.update's door slice.
+	StringName elapsed = StringName("elapsed");
+	StringName duration = StringName("duration");
+	StringName door_open = StringName("door_open");
+	StringName road = StringName("road");
+	StringName revision = StringName("revision");
+	StringName events = StringName("events");
+	StringName onboard = StringName("onboard");
+	StringName passenger_events_seen = StringName("passenger_events_seen");
+	StringName passenger_ordered = StringName("passenger_ordered");
+	StringName passenger_next_due = StringName("passenger_next_due");
+	// Depot working keys.
+	StringName release = StringName("release");
+	StringName waiting = StringName("waiting");
+	// What the script writes, as its String literals make it.
+	Variant opening = String("opening");
+	Variant exchange = String("exchange");
+	Variant closing = String("closing");
+	Variant ready = String("ready");
+	Variant exchange_status = String::utf8("Passenger exchange \xC2\xB7 %.0f s \xC2\xB7 %d aboard");
+	Variant waiting_status = String::utf8("Service complete \xC2\xB7 waiting for a reachable depot berth");
+	Variant unloading_status = String::utf8("Service complete \xC2\xB7 unloading before depot");
+	Variant awaiting_route = String("Awaiting route");
+	String waiting_for = String("Waiting for ");
+	Variant horns_status = String::utf8("Departure horns \xC2\xB7 brakes held");
+	// RailWorld.lookahead_stats keys.
+	StringName reused = StringName("reused");
+	StringName computed = StringName("computed");
+	StringName cached = StringName("cached");
+	// Dictionary keys, as GDScript's literal and dot syntax make them.
+	StringName edge = StringName("edge");
+	StringName dir = StringName("dir");
+	StringName block = StringName("block");
+	StringName direction = StringName("direction");
+	StringName s = StringName("s");
+	StringName boundary = StringName("boundary");
+	StringName phase = StringName("phase");
+	StringName name = StringName("name");
+	StringName c_odometer = StringName("odometer");
+	StringName c_stop_at = StringName("stop_at");
+	StringName c_station_distance = StringName("station_distance");
+	StringName c_station_zone = StringName("station_zone");
+	StringName c_status = StringName("status");
+	StringName c_slices = StringName("slices");
+	StringName c_edge = StringName("edge");
+	StringName c_call = StringName("call");
+	StringName c_request = StringName("request");
+	StringName a_key = StringName("key");
+	StringName a_ceiling = StringName("ceiling");
+	StringName a_restarting = StringName("restarting");
+	// RouteDistances' cache key.
+	Variant stop_format = String("%s|%d|%.6f");
+};
+
+const Driver &driver() {
+	static const Driver instance;
+	return instance;
+}
+
+// Train.running_resistance and Train.traction_acceleration.
+inline double running_resistance(double p_speed, double p_drag) {
+	return 0.006 + 0.00004 * p_drag * p_speed * p_speed;
+}
+inline double traction_acceleration(double p_speed, double p_mass, double p_max_accel, double p_max_power) {
+	return minf(p_mass * p_max_accel, p_max_power / maxf(p_speed, 1.0)) / p_mass;
+}
+
+// AutomaticControl.curve / urgent / station_curve.
+inline double control_curve(double p_speed, double p_decel, double p_distance, double p_end) {
+	const double usable = maxf(0.0, p_distance - p_speed * ANTICIPATION_SECONDS);
+	return std::sqrt(p_end * p_end + 2.0 * p_decel * COMFORT_FRACTION * usable);
+}
+inline bool control_urgent(double p_speed, double p_decel, double p_distance, double p_end) {
+	const double required = maxf(0.0, p_speed * p_speed - p_end * p_end);
+	return required > 2.0 * p_decel * .8 * maxf(.01, p_distance);
+}
+inline double station_curve(double p_speed, double p_decel, double p_distance) {
+	const double comfort = p_decel * COMFORT_FRACTION;
+	const double final_decel = minf(.18, comfort);
+	const double final_speed = 2.5;
+	const double final_distance = final_speed * final_speed / (2.0 * final_decel);
+	const double usable = maxf(0.0, p_distance - .35 - p_speed * 1.6);
+	return usable < final_distance ? std::sqrt(2.0 * final_decel * usable) : std::sqrt(final_speed * final_speed + 2.0 * comfort * (usable - final_distance));
+}
+
+// RailWorld._decide_rarely.
+inline bool decide_rarely(double p_speed, double p_stop_at, double p_station_distance, double p_within, int p_reuse) {
+	if (p_speed <= 2.0) {
+		return false;
+	}
+	const double margin = p_within + p_speed * p_reuse * .05;
+	return p_stop_at > margin && p_station_distance > margin;
+}
+
+} // namespace
+
+String RailTrack::edge_id(int p_edge) const {
+	return p_edge >= 0 && p_edge < edge_ids.size() ? edge_ids[p_edge] : String();
+}
+
+String RailTrack::point_id(int p_point) const {
+	return p_point >= 0 && p_point < point_ids.size() ? point_ids[p_point] : String();
+}
+
+// RouteDistances.distance, in the script's own cache (`p_cache`, its `cache`):
+// the same keys, the same eviction at 96 stops and a native solve on a miss, as
+// the script makes while the mirror is live. The caller has run its version
+// check. `r_target` keeps the stop's key between calls for the same stop.
+// `r_known` false: a kept entry this cannot read (the caller runs the script).
+double RailTrack::stop_distance(Dictionary &p_cache, int32_t p_edge, int32_t p_dir, double p_from_s, const Dictionary &p_stop, int32_t p_block, int32_t p_stop_dir, double p_stop_s, Variant &r_target, bool &r_known) const {
+	r_known = true;
+	if (p_edge == p_block && p_dir == p_stop_dir) {
+		const double ahead = (p_stop_s - p_from_s) * p_dir;
+		return ahead >= -1.1 ? maxf(0.0, ahead) : INF;
+	}
+	const Driver &k = driver();
+	if (r_target.get_type() == Variant::NIL) {
+		Array values;
+		values.push_back(p_stop.get(k.block, Variant()));
+		values.push_back(p_stop.get(k.direction, Variant()));
+		values.push_back(p_stop.get(k.s, Variant()));
+		bool valid = false;
+		Variant::evaluate(Variant::OP_MODULE, k.stop_format, values, r_target, valid);
+		if (!valid || r_target.get_type() != Variant::STRING) {
+			r_target = Variant();
+			r_known = false;
+			return INF;
+		}
+	}
+	Variant kept = p_cache.get(r_target, Variant());
+	if (kept.get_type() == Variant::NIL) {
+		if (p_cache.size() >= 96) {
+			p_cache.clear();
+		}
+		kept = solve_stop(edge_ids[p_block], p_stop_dir, p_stop_s);
+		p_cache[r_target] = kept;
+	}
+	double entry_distance = INF;
+	if (kept.get_type() == Variant::PACKED_FLOAT64_ARRAY) {
+		const PackedFloat64Array solved = kept;
+		const int64_t state = (int64_t)p_edge * 2 + (p_dir > 0 ? 1 : 0);
+		entry_distance = state < solved.size() ? solved[state] : INF;
+	} else if (kept.get_type() == Variant::DICTIONARY) {
+		// Solved by the script (outside a step): keyed "edge|direction".
+		const Dictionary solved = kept;
+		entry_distance = solved.get(edge_ids[p_edge] + String("|") + String::num_int64(p_dir), INF);
+	} else {
+		r_known = false;
+		return INF;
+	}
+	return entry_distance - absf(p_from_s - entry_s(p_edge, p_dir));
+}
+
+int RailTrack::drive_tail(Object *p_train, double p_dt, int p_reuse_slices, double p_decide_within, const Dictionary &p_stop, int p_call, int p_timetable, double p_signal_range, Dictionary p_distances) {
+	if (p_train == nullptr) {
+		return 0;
+	}
+	const Driver &k = driver();
+	const int32_t *found = train_index.getptr(String(p_train->get(k.id)));
+	if (!found) {
+		return 0;
+	}
+	const int32_t train = *found;
+	const Array path = p_train->get(k.path);
+	if (path.is_empty()) {
+		return 0;
+	}
+	const Dictionary head_segment = path[0];
+	const Variant head_edge_value = head_segment.get(k.edge, Variant());
+	const String head_edge = head_edge_value;
+	const int32_t head = edge_of(head_edge);
+	if (head < 0 || train_path[train].empty() || train_path[train][0] != head) {
+		return 0;
+	}
+	const int32_t dir = (int)head_segment.get(k.dir, 0);
+	const bool has_stop = !p_stop.is_empty();
+	int32_t block = -1, stop_dir = 0;
+	double stop_s = 0.0;
+	String block_id;
+	if (has_stop) {
+		block_id = p_stop.get(k.block, String());
+		block = edge_of(block_id);
+		if (block < 0) {
+			return 0;
+		}
+		stop_dir = (int)p_stop.get(k.direction, 0);
+		stop_s = p_stop.get(k.s, 0.0);
+	}
+	const double speed = p_train->get(k.speed);
+	double controller = p_train->get(k.controller);
+	const double odometer = p_train->get(k.odometer);
+	const double head_s = p_train->get(k.head_s);
+	const double service_decel = p_train->get(k.service_decel);
+	const Dictionary depot = p_train->get(k.depot);
+	// Depot.active(t).
+	const bool depot_active = String(depot.get(k.phase, String())) == String("working");
+	const bool hold_brake = (bool)p_train->get(k.service_complete) && !depot_active;
+
+	// The look-ahead reuse.
+	if (p_reuse_slices > 1) {
+		Dictionary c = p_train->get(k.lookahead_cache);
+		const int64_t reuse_limit = (int64_t)p_reuse_slices * std::max<int64_t>(1, roundi(.05 / maxf(p_dt, .001)));
+		if (!c.is_empty() && (int64_t)c.get(k.c_slices, 0) < reuse_limit && (int64_t)c.get(k.c_call, 0) == p_call && String(c.get(k.c_edge, String())) == head_edge && speed > 2.0) {
+			const double moved = odometer - (double)c.get(k.c_odometer, 0.0);
+			const double reused_stop = (double)c.get(k.c_stop_at, 0.0) - moved;
+			const double reused_station = (double)c.get(k.c_station_distance, 0.0) - moved;
+			if (decide_rarely(speed, reused_stop, reused_station, p_decide_within, p_reuse_slices)) {
+				c[k.c_slices] = (int64_t)c.get(k.c_slices, 0) + 1;
+				p_train->set(k.status, c.get(k.c_status, String()));
+				// Hold the decision, but keep moving the handle at its normal rate.
+				controller = move_toward(controller, (double)c.get(k.c_request, 0.0), HANDLE_RATE * p_dt);
+				if (hold_brake) {
+					controller = -1.0;
+				}
+				p_train->set(k.controller, controller);
+				return 1;
+			}
+		}
+		p_train->set(k.lookahead_cache, Dictionary());
+	}
+
+	// RailTrack.drive_scan.
+	const double max_speed = p_train->get(k.max_speed);
+	double line_limit = INF;
+	for (int32_t edge : train_path[train]) {
+		line_limit = minf(line_limit, edge_speed[edge]);
+	}
+	const double fastest = maxf(speed, minf(max_speed, line_limit));
+	const double lookahead = maxf(1000.0, fastest * fastest / (2.0 * service_decel * COMFORT_FRACTION) + fastest * ANTICIPATION_SECONDS + 100.0);
+	double envelope_target = maxf(0.0, minf(line_limit, max_speed) - LIMIT_MARGIN);
+	bool envelope_brake = false;
+	{
+		if (tl_visited.size() != edge_a.size() * 2) {
+			tl_visited.assign(edge_a.size() * 2, 0);
+			tl_visit = 0;
+		}
+		if (++tl_visit == 0) {
+			std::fill(tl_visited.begin(), tl_visited.end(), 0u);
+			tl_visit = 1;
+		}
+		int32_t edge = head, edge_dir = dir;
+		double distance = absf(exit_s(edge, edge_dir) - head_s);
+		Step step;
+		while (distance <= lookahead) {
+			if (!next(edge, edge_dir, step)) {
+				break;
+			}
+			const int32_t key = on_key(step.edge, step.dir);
+			if (tl_visited[key] == tl_visit) {
+				break;
+			}
+			tl_visited[key] = tl_visit;
+			const double posted_limit = edge_speed[step.edge];
+			const double limit = maxf(0.0, posted_limit - LIMIT_MARGIN);
+			const double before_board = maxf(0.0, distance - 12.0);
+			envelope_target = minf(envelope_target, control_curve(speed, service_decel, before_board, limit));
+			envelope_brake = envelope_brake || control_urgent(speed, service_decel, distance, posted_limit);
+			edge = step.edge;
+			edge_dir = step.dir;
+			distance += edge_length[edge];
+		}
+	}
+	double signal_distance = 0.0;
+	const int32_t signal = walk_signal(head, dir, head_s, p_signal_range, signal_distance);
+	const bool signal_red = signal >= 0 && red(signal);
+	const double buffer = walk_buffer(head, dir, head_s, lookahead);
+	const double red_distance = walk_red(head, dir, head_s, lookahead);
+	const double obstruction = walk_obstruction(head, dir, head_s, lookahead, train);
+
+	// RailWorld._drive_automatic.
+	const bool caching = p_reuse_slices > 1 && speed > 2.0;
+	double stop_at = buffer - 7.0;
+	String status = depot_active ? String("Empty stock to ") + String(depot.get(k.name, String())) : String("Running to ") + String(p_train->get(k.destination));
+	stop_at = minf(stop_at, red_distance - 6.0);
+	if (signal >= 0 && signal_red) {
+		stop_at = minf(stop_at, signal_distance - 6.0);
+		if (speed < 0.1) {
+			status = String("Waiting for ") + signal_ids[signal];
+		}
+	}
+	stop_at = minf(stop_at, obstruction - 3.0);
+	double station_distance = INF;
+	double station_zone = 0.0;
+	if (has_stop) {
+		Variant target;
+		bool known = true;
+		const double to_stop = stop_distance(p_distances, head, dir, head_s, p_stop, block, stop_dir, stop_s, target, known);
+		if (!known) {
+			return 0;
+		}
+		if (std::isinf(to_stop)) {
+			p_train->set(k.controller, -1.0);
+			p_train->set(k.status, String("Cannot reach stop: ") + block_id);
+			return 8;
+		}
+		if (String(p_stop.get(k.boundary, String())) != String("exit")) {
+			stop_at = minf(stop_at, to_stop);
+			station_distance = to_stop;
+			station_zone = maxf(900.0, edge_length[block] + 250.0);
+		}
+		// A cleared route to the wrong platform is still wrong for this
+		// working. Stop at its entrance; never move points on the AI's behalf.
+		if (signal >= 0 && signal_cleared[signal]) {
+			const std::vector<RouteEntry> &route = signal_route[signal];
+			if (!route.empty()) {
+				const RouteEntry &last = route.back();
+				bool contains_stop = false;
+				for (const RouteEntry &entry : route) {
+					if (entry.edge == block && entry.dir == stop_dir) {
+						contains_stop = true;
+						break;
+					}
+				}
+				if (!contains_stop) {
+					if (last.edge < 0) {
+						return 0;
+					}
+					const double onward = stop_distance(p_distances, last.edge, last.dir, entry_s(last.edge, last.dir), p_stop, block, stop_dir, stop_s, target, known);
+					if (!known) {
+						return 0;
+					}
+					if (std::isinf(onward)) {
+						stop_at = minf(stop_at, signal_distance - 6.0);
+						status = String("Route must serve ") + block_id;
+					}
+				}
+			}
+		}
+	}
+	int result = 2;
+	Dictionary cache;
+	if (caching && decide_rarely(speed, minf(stop_at, lookahead), station_distance, p_decide_within, p_reuse_slices)) {
+		result = 6;
+		cache[k.c_odometer] = odometer;
+		cache[k.c_stop_at] = minf(stop_at, lookahead);
+		cache[k.c_station_distance] = station_distance;
+		cache[k.c_station_zone] = station_zone;
+		cache[k.c_status] = status;
+		cache[k.c_slices] = (int64_t)1;
+		cache[k.c_edge] = head_edge_value;
+		cache[k.c_call] = (int64_t)p_call;
+		p_train->set(k.lookahead_cache, cache);
+	}
+	p_train->set(k.status, status);
+
+	// AutomaticControl.drive with the scanned envelope.
+	const bool station_is_nearest = std::isfinite(station_distance) && absf(stop_at - station_distance) < .01;
+	double target_speed = minf(envelope_target, station_is_nearest ? station_curve(speed, service_decel, stop_at) : control_curve(speed, service_decel, stop_at, 0.0));
+	// AutomaticControl.arrival_target.
+	{
+		Dictionary approach = p_train->get(k.station_approach);
+		if (p_timetable != 0 || !std::isfinite(station_distance)) {
+			if (!approach.is_empty()) {
+				approach.clear();
+			}
+		} else {
+			const String key = String::num_int64(p_call) + String(":") + block_id + String(":") + String::num_int64(stop_dir);
+			if (String(approach.get(k.a_key, String())) != key) {
+				approach.clear();
+			}
+			if (station_distance <= station_zone && approach.is_empty() && speed > 2.5 && (controller < -.015 || head_edge == block_id)) {
+				approach = Dictionary();
+				approach[k.a_key] = key;
+				approach[k.a_ceiling] = maxf(2.0, speed);
+				p_train->set(k.station_approach, approach);
+			}
+			if (!approach.is_empty()) {
+				// A complete stand short of the berth ends the uninterrupted arrival.
+				if (speed < .08 && station_distance > 60) {
+					approach[k.a_restarting] = true;
+					approach[k.a_ceiling] = max_speed;
+				}
+				if ((bool)approach.get(k.a_restarting, false)) {
+					if (speed > 2.5 && controller < -.015) {
+						approach.erase(k.a_restarting);
+						approach[k.a_ceiling] = speed;
+					}
+				} else {
+					const double ceiling = minf((double)approach.get(k.a_ceiling, 0.0), maxf(2.0, speed));
+					approach[k.a_ceiling] = ceiling;
+					target_speed = minf(target_speed, ceiling);
+				}
+			}
+			target_speed = minf(target_speed, station_curve(speed, service_decel, station_distance));
+		}
+	}
+	const bool must_brake = envelope_brake || control_urgent(speed, service_decel, stop_at, 0.0);
+	double request;
+	if (must_brake || (stop_at < .7 && speed < .08)) {
+		controller = -1.0;
+		request = -1.0;
+	} else {
+		if (stop_at < .7) {
+			target_speed = 0.0;
+		}
+		const double acceleration = (target_speed - speed) / RESPONSE_SECONDS;
+		const double effort = acceleration + running_resistance(speed, p_train->get(k.drag_factor));
+		request = 0.0;
+		if (effort >= 0) {
+			request = clampd(effort / maxf(.001, traction_acceleration(speed, p_train->get(k.mass), p_train->get(k.max_accel), p_train->get(k.max_power))), 0.0, 1.0);
+		} else {
+			request = clampd(effort / service_decel, -1.0, 0.0);
+		}
+		// Release the stationary holding brake before ramping traction.
+		if (speed == 0.0 && controller < 0.0 && request > 0.0) {
+			controller = 0.0;
+		}
+		controller = move_toward(controller, request, HANDLE_RATE * p_dt);
+	}
+	if (result == 6) {
+		cache[k.c_request] = request;
+	} else {
+		// The script writes into whatever look-ahead the train holds.
+		Dictionary current = p_train->get(k.lookahead_cache);
+		if (!current.is_empty()) {
+			current[k.c_request] = request;
+		}
+	}
+	if (hold_brake) {
+		controller = -1.0;
+	}
+	p_train->set(k.controller, controller);
+	return result;
+}
+
+PackedFloat64Array RailTrack::step_train(Object *p_train, int p_index, double p_dt, bool p_moving, bool p_protection, bool p_geographic, Dictionary p_occupancy) {
+	PackedFloat64Array out;
+	const Driver &k = driver();
+	if (p_train == nullptr || p_index < 0 || (size_t)p_index >= train_path.size() || train_path[p_index].empty()) {
+		out.push_back(-1.0);
+		return out;
+	}
+	const String train_id = p_train->get(k.id);
+	const int32_t *found = train_index.getptr(train_id);
+	std::vector<int32_t> &edges = train_path[p_index];
+	std::vector<int8_t> &dirs = train_dirs[p_index];
+	// The mirror's path must be the script's: a path is contiguous from its
+	// head, so the same head and the same number of edges is the same path.
+	Array path = p_train->get(k.path);
+	bool same = found != nullptr && *found == p_index && path.size() == (int64_t)edges.size();
+	if (same) {
+		const Dictionary head_segment = path[0];
+		same = edge_of(String(head_segment.get(k.edge, String()))) == edges[0] && (int)head_segment.get(k.dir, 0) == dirs[0];
+	}
+	if (!same) {
+		out.push_back(-1.0);
+		return out;
+	}
+	double speed = p_train->get(k.speed);
+	const double controller = p_train->get(k.controller);
+	bool emergency = p_train->get(k.emergency);
+	double head_s = p_train->get(k.head_s);
+	double odometer = p_train->get(k.odometer);
+	int flags = 0;
+	int32_t flagged_signal = -1;
+	double hit_speed = 0.0;
+	const std::vector<int32_t> held = edges;
+	std::vector<int32_t> removed;
+	struct Entered {
+		int32_t edge, dir, point;
+		bool against;
+	};
+	std::vector<Entered> entered;
+	bool moved_head = false;
+
+	// Train.update_speed.
+	{
+		double a = 0.0;
+		if (emergency) {
+			a -= (double)p_train->get(k.emergency_decel);
+		} else if (controller > 0.0) {
+			const double max_speed = p_train->get(k.max_speed);
+			if (speed < max_speed) {
+				a += controller * traction_acceleration(speed, p_train->get(k.mass), p_train->get(k.max_accel), p_train->get(k.max_power));
+			}
+		} else if (controller < 0.0) {
+			a += controller * (double)p_train->get(k.service_decel);
+		}
+		a -= running_resistance(speed, p_train->get(k.drag_factor));
+		speed = maxf(0.0, speed + a * p_dt);
+	}
+	double d = speed * p_dt;
+	if (d > 0.0) {
+		moved_head = true;
+		const int32_t head = edges[0];
+		const int32_t dir = dirs[0];
+		// RailTrack.step_probe: an obstruction within reach.
+		const double obstruction = walk_obstruction(head, dir, head_s, d + 1.0, p_index);
+		if (d >= obstruction - 0.1) {
+			d = maxf(0.0, obstruction - 0.1);
+			if (!emergency) {
+				flags |= 1;
+			}
+			emergency = true;
+			speed = 0.0;
+		}
+		// Then the next signal within the distance it may still move.
+		double range = d + 1.0;
+		if (p_geographic && range == 5000.0) {
+			range = 25000.0;
+		}
+		double probe_distance = 0.0;
+		const int32_t probe = walk_signal(head, dir, head_s, range, probe_distance);
+		if (probe >= 0 && probe_distance <= d) {
+			const bool was_red = red(probe);
+			flagged_signal = probe;
+			if (was_red && p_protection) {
+				if (!emergency) {
+					flags |= 2;
+				}
+				emergency = true;
+				speed = 0.0;
+				d = maxf(0.0, probe_distance - 0.05);
+			} else {
+				// RailWorld._on_pass_signal, by the script, with the colour it had.
+				flags |= 4 | (was_red ? 8 : 0);
+			}
+		}
+		hit_speed = speed;
+		// Train.advance.
+		double remaining = d;
+		odometer += d;
+		while (remaining > 0.0) {
+			const int32_t edge = edges[0];
+			const int32_t edge_dir = dirs[0];
+			const double end_s = exit_s(edge, edge_dir);
+			const double to_end = absf(end_s - head_s);
+			if (remaining <= to_end) {
+				head_s += edge_dir * remaining;
+				remaining = 0.0;
+			} else {
+				remaining -= to_end;
+				Step step;
+				if (!next(edge, edge_dir, step)) {
+					head_s = end_s;
+					speed = 0.0;
+					odometer -= remaining; // didn't actually travel past the buffer
+					if (hit_speed > 1.5) {
+						flags |= 16;
+					}
+					break;
+				}
+				const int32_t node = edge_dir > 0 ? edge_b[edge] : edge_a[edge];
+				edges.insert(edges.begin(), step.edge);
+				dirs.insert(dirs.begin(), (int8_t)step.dir);
+				Dictionary segment;
+				segment[k.edge] = edge_ids[step.edge];
+				segment[k.dir] = (int64_t)step.dir;
+				path.push_front(segment);
+				head_s = entry_s(step.edge, step.dir);
+				entered.push_back({ step.edge, step.dir, node_point[node], step.against });
+			}
+		}
+		// Train._trim_tail.
+		double rest = p_train->get(k.length);
+		for (size_t i = 0; i < edges.size(); i++) {
+			const double available = i == 0 ? absf(head_s - entry_s(edges[0], dirs[0])) : edge_length[edges[i]];
+			if (rest <= available) {
+				if (i + 1 < edges.size()) {
+					removed.assign(edges.begin() + i + 1, edges.end());
+					edges.resize(i + 1);
+					dirs.resize(i + 1);
+					path.resize((int64_t)i + 1);
+				}
+				break;
+			}
+			rest -= available;
+		}
+	}
+	p_train->set(k.speed, speed);
+	if (moved_head) {
+		p_train->set(k.head_s, head_s);
+		p_train->set(k.odometer, odometer);
+		if (emergency) {
+			p_train->set(k.emergency, true);
+		}
+	}
+	// RailWorld.step after a moving train's step: the script's occupancy (free
+	// the edges it held, then take every edge it is on) and the mirror's.
+	if (p_moving) {
+		for (int32_t edge : held) {
+			const Variant holder = p_occupancy.get(edge_ids[edge], Variant());
+			if (holder.get_type() != Variant::NIL && String(holder) == train_id) {
+				p_occupancy.erase(edge_ids[edge]);
+			}
+		}
+		for (int32_t edge : edges) {
+			p_occupancy[edge_ids[edge]] = train_id;
+		}
+		train_head[p_index] = head_s;
+		for (int32_t edge : held) {
+			if (occupant[edge] == p_index) {
+				occupant[edge] = -1;
+			}
+		}
+		for (int32_t edge : edges) {
+			occupant[edge] = p_index;
+		}
+	}
+	out.push_back(flags);
+	out.push_back(flagged_signal);
+	out.push_back(hit_speed);
+	out.push_back((double)removed.size());
+	for (int32_t edge : removed) {
+		out.push_back(edge);
+	}
+	out.push_back((double)entered.size());
+	for (const Entered &e : entered) {
+		out.push_back(e.edge);
+		out.push_back(e.dir);
+		out.push_back(e.point);
+		out.push_back(e.against ? 1.0 : 0.0);
+	}
+	return out;
+}
+
+namespace {
+
+// Train.cancel_departure_horns (DepartureCues.cancel), writing only what changes.
+void cancel_horns(Object *p_train) {
+	const Driver &k = driver();
+	const double pending = p_train->get(k.horn_pending_at);
+	if (pending >= 0) {
+		p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
+		p_train->set(k.horn_emitted_at, -1.0);
+	}
+	if (pending != -1.0) {
+		p_train->set(k.horn_pending_at, -1.0);
+	}
+	if ((double)p_train->get(k.horn_ready_at) != -1.0) {
+		p_train->set(k.horn_ready_at, -1.0);
+	}
+}
+
+// `+= 1` on a lookahead_stats entry, as GDScript adds.
+void count_decision(Dictionary &p_stats, const StringName &p_key) {
+	Variant result;
+	bool valid = false;
+	Variant::evaluate(Variant::OP_ADD, p_stats.get(p_key, 0), Variant((int64_t)1), result, valid);
+	p_stats[p_key] = result;
+}
+
+inline bool is_number(const Variant &p_value) {
+	return p_value.get_type() == Variant::INT || p_value.get_type() == Variant::FLOAT;
+}
+
+inline bool is_text(const Variant &p_value) {
+	return p_value.get_type() == Variant::STRING || p_value.get_type() == Variant::STRING_NAME;
+}
+
+// Timetable.release_time; false when the script would read something else.
+bool release_time(Object *p_timetable, const Dictionary &p_stop, int64_t p_call, double &r_release) {
+	const Driver &k = driver();
+	const double departure = p_timetable->get(k.departure);
+	const double passenger_release = p_timetable->get(k.passenger_release);
+	if (p_call == 0) {
+		r_release = maxf(departure, passenger_release);
+		return true;
+	}
+	const Variant minutes = p_stop.get(k.minutes_from_origin, Variant());
+	const Variant dwell = p_stop.get(k.dwell_minutes, Variant());
+	const Array arrivals = p_timetable->get(k.actual_arrivals);
+	if (!is_number(minutes) || !is_number(dwell) || p_call >= arrivals.size() || arrivals[p_call].get_type() != Variant::FLOAT) {
+		return false;
+	}
+	const double planned_departure = (departure + (double)minutes * 60.0) + (double)dwell * 60.0;
+	r_release = maxf(passenger_release, maxf(planned_departure, (double)arrivals[p_call] + (double)dwell * 60.0));
+	return true;
+}
+
+// The status _drive_automatic keeps for a dwell to `p_release` (_dwell_status),
+// when it is current; false when the script would format it again.
+bool dwell_memo(Object *p_train, double p_release, int64_t p_call, const Dictionary &p_dwell_status, Variant &r_status) {
+	const Driver &k = driver();
+	const Variant memo_value = p_dwell_status.get(p_train->get(k.id), Variant());
+	if (memo_value.get_type() != Variant::ARRAY) {
+		return false;
+	}
+	const Array memo = memo_value;
+	if (memo.size() < 3 || memo[0].get_type() != Variant::FLOAT || (double)memo[0] != p_release || memo[1].get_type() != Variant::BOOL || (bool)memo[1] != (p_call == 0)) {
+		return false;
+	}
+	r_status = memo[2];
+	return true;
+}
+
+// _drive_automatic's hold at a call before its release (`p_now`, the clock),
+// with the status the script keeps: false for anything else.
+bool dwell_status(Object *p_train, Object *p_timetable, const Dictionary &p_stop, int64_t p_call, double p_now, const Dictionary &p_dwell_status, Variant &r_status) {
+	double release;
+	return release_time(p_timetable, p_stop, p_call, release) && p_now + 0.000001 < release && dwell_memo(p_train, release, p_call, p_dwell_status, r_status);
+}
+
+// One slice of Passengers.update's door phases (OPEN_SECONDS and CLOSE_SECONDS
+// 3), when no door event begins or ends in it: the train at rest on its
+// platform road, its events indexed in order and the next due later.
+struct DoorSlice {
+	double elapsed = 0.0;
+	double duration = 0.0;
+	bool open = false; // still opening, exchanging or closing after the slice
+};
+
+// Whether the slice is one of those; nothing is changed.
+bool door_slice(Object *p_train, const Dictionary &p_passengers, double p_dt, DoorSlice &r_slice) {
+	const Driver &k = driver();
+	if ((double)p_train->get(k.speed) > .05) {
+		return false; // Passengers._cancel
+	}
+	const Array path = p_train->get(k.path);
+	const Variant road = p_passengers.get(k.road, Variant());
+	if (path.is_empty() || path[0].get_type() != Variant::DICTIONARY || !is_text(road)) {
+		return false;
+	}
+	const Variant head_edge = Dictionary(path[0]).get(k.edge, Variant());
+	if (!is_text(head_edge) || String(head_edge) != String(road)) {
+		return false; // Passengers._cancel
+	}
+	const Variant elapsed = p_passengers.get(k.elapsed, Variant());
+	const Variant duration = p_passengers.get(k.duration, Variant());
+	const Variant next_due = p_train->get(k.passenger_next_due);
+	if (!is_number(elapsed) || !is_number(duration) || !is_number(next_due) || !(bool)p_train->get(k.passenger_ordered)) {
+		return false;
+	}
+	// The event index is current (else the script indexes the events again).
+	if (!UtilityFunctions::is_same(p_train->get(k.passenger_events_seen), p_passengers.get(k.events, Variant()))) {
+		return false;
+	}
+	r_slice.elapsed = (double)elapsed + maxf(0.0, p_dt);
+	r_slice.duration = duration;
+	if (r_slice.elapsed >= (double)next_due) {
+		return false; // an event begins or ends
+	}
+	r_slice.open = r_slice.elapsed < r_slice.duration;
+	// What the slice or the door hold after it reads.
+	if (r_slice.open ? !is_number(p_passengers.get(k.onboard, Variant())) : !p_passengers.has(k.revision)) {
+		return false;
+	}
+	return true;
+}
+
+// The slice's changes to the passenger record.
+void door_apply(Dictionary p_passengers, const DoorSlice &p_slice) {
+	const Driver &k = driver();
+	p_passengers[k.elapsed] = p_slice.elapsed;
+	p_passengers[k.door_open] = clampd(minf(p_slice.elapsed / 3.0, (p_slice.duration - p_slice.elapsed) / 3.0), 0.0, 1.0);
+	p_passengers[k.phase] = p_slice.elapsed < 3.0 ? k.opening : (p_slice.elapsed >= p_slice.duration - 3.0 ? k.closing : k.exchange);
+	if (!p_slice.open) {
+		p_passengers[k.phase] = k.ready;
+		p_passengers[k.door_open] = 0.0;
+		Variant revision;
+		bool valid = false;
+		Variant::evaluate(Variant::OP_ADD, p_passengers.get(k.revision, Variant()), Variant((int64_t)1), revision, valid);
+		p_passengers[k.revision] = revision;
+	}
+}
+
+// RailWorld's passenger-door hold before the move, doors still open.
+void door_hold(Object *p_train, const Dictionary &p_passengers, const DoorSlice &p_slice) {
+	const Driver &k = driver();
+	p_train->set(k.controller, -1.0);
+	Array values;
+	values.push_back(maxf(0.0, p_slice.duration - p_slice.elapsed));
+	values.push_back(p_passengers.get(k.onboard, Variant()));
+	Variant text;
+	bool valid = false;
+	Variant::evaluate(Variant::OP_MODULE, k.exchange_status, values, text, valid);
+	p_train->set(k.status, text);
+}
+
+} // namespace
+
+// _drive_automatic at a call after its release, doors shut: no dispatcher hold
+// on the train (PriorityDispatch.hold_reason then says nothing) and a signal on
+// its head's road in its direction (else the script looks for a route it holds
+// there). The starter (next_signal) at danger or none: the train waits. Clear,
+// in service (`p_horns`): the departure horns sound (DepartureCues.update) until
+// both calls have finished. The slice they finish in, and after the service the
+// departure itself, are the script's: false, nothing changed, as for anything else.
+bool RailTrack::released_wait(Object *p_train, double p_now, double p_signal_range, const Dictionary &p_holds, bool p_horns) {
+	const Driver &k = driver();
+	if (p_holds.has(p_train->get(k.id))) {
+		return false;
+	}
+	const Array path = p_train->get(k.path);
+	if (path.is_empty() || path[0].get_type() != Variant::DICTIONARY) {
+		return false;
+	}
+	const Dictionary head = path[0];
+	const Variant head_edge = head.get(k.edge, Variant());
+	const Variant head_dir = head.get(k.dir, Variant());
+	if (!is_text(head_edge) || !is_number(head_dir)) {
+		return false;
+	}
+	const int32_t edge = edge_of(String(head_edge));
+	const int64_t dir = head_dir;
+	if (edge < 0 || (dir != 1 && dir != -1) || (double)head_dir != (double)dir) {
+		return false;
+	}
+	const int32_t key = on_key(edge, (int32_t)dir);
+	if (on_offsets[key] == on_offsets[key + 1]) {
+		return false;
+	}
+	// RailWorld.next_signal, natively (it leaves the same last signal).
+	tl_signal = walk_signal(edge, (int32_t)dir, (double)p_train->get(k.head_s), p_signal_range, tl_distance);
+	const int32_t starter = tl_signal;
+	if (starter < 0 || red(starter)) {
+		cancel_horns(p_train);
+		p_train->set(k.status, starter < 0 ? k.awaiting_route : Variant(k.waiting_for + signal_ids[starter]));
+		p_train->set(k.controller, -1.0);
+		return true;
+	}
+	if (!p_horns) {
+		return false;
+	}
+	// The doors are shut and the service not complete: DepartureCues.update(t, now, true).
+	const double ready_at = p_train->get(k.horn_ready_at);
+	const bool begin = ready_at < 0;
+	if (p_now >= (begin ? (p_now + 3.5) + 1.15 : ready_at)) {
+		return false;
+	}
+	if (begin) {
+		p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
+		p_train->set(k.horn_emitted_at, p_now);
+		p_train->set(k.horn_pending_at, p_now + 3.5);
+		p_train->set(k.horn_ready_at, (p_now + 3.5) + 1.15);
+	} else {
+		const double pending = p_train->get(k.horn_pending_at);
+		if (pending >= 0 && p_now >= pending) {
+			p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
+			p_train->set(k.horn_emitted_at, pending);
+			p_train->set(k.horn_pending_at, -1.0);
+		}
+	}
+	p_train->set(k.status, k.horns_status);
+	p_train->set(k.controller, -1.0);
+	return true;
+}
+
+void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, bool p_depots, const Dictionary &p_holds, PackedFloat64Array &r_out) {
+	const Driver &k = driver();
+	r_out.clear();
+	// RailWorld.step's turn, step by step, for an automatic train in one of the
+	// states below; anything else is the script's (stage -1, nothing changed).
+	if (p_train == nullptr || !(bool)p_train->get(k.automatic) || (bool)p_train->get(k.emergency)) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	const Variant timetable_value = p_train->get(k.timetable);
+	Object *timetable = timetable_value.get_type() == Variant::OBJECT ? (Object *)timetable_value : nullptr;
+	const Variant finished_value = p_train->get(k.completed_timetable);
+	const bool completed = finished_value.get_type() != Variant::NIL;
+	Object *finished = completed && finished_value.get_type() == Variant::OBJECT ? (Object *)finished_value : nullptr;
+	// In service: no completed timetable and the service not complete; after
+	// it, both (the completed timetable a Timetable).
+	if (timetable == nullptr || (completed && finished == nullptr) || (bool)p_train->get(k.service_complete) != completed) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	const Dictionary depot = p_train->get(k.depot);
+	const Dictionary passengers = p_train->get(k.passengers);
+	if (passengers.is_empty()) {
+		r_out.push_back(-1.0); // Passengers.setup
+		return;
+	}
+	const Variant phase_value = passengers.get(k.phase, Variant());
+	if (!is_text(phase_value)) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	const String phase = phase_value;
+	const bool doors = phase == "opening" || phase == "exchange" || phase == "closing";
+	const Array stops = timetable->get(k.stops);
+	const int64_t call = timetable->get(k.index);
+	if (call < 0 || call >= stops.size() || stops[call].get_type() != Variant::DICTIONARY) {
+		r_out.push_back(-1.0);
+		return;
+	}
+	const Dictionary stop = stops[call];
+	const bool at_stop = timetable->get(k.at_stop);
+	const bool complete = at_stop && call == stops.size() - 1; // Timetable.complete
+	enum Kind {
+		RUNNING, // between its calls, from its depot to its origin, or empty stock to its stabling road
+		DWELLING, // at a call before its release, doors shut
+		EXCHANGING, // at a call before its release, doors open
+		STABLED, // in its stabling road
+		UNLOADING, // at its terminus before the empty-stock working
+		STARTING, // at a call of its empty-stock working, before its release or waiting for its starter
+	} kind;
+	if (!completed) {
+		// Depot.update changes nothing with no depot working and the service not
+		// complete, nor (DepotStarts.update) while the service runs from its depot
+		// to its origin. Doors open only at a call.
+		bool positioning = false;
+		if (!depot.is_empty()) {
+			const Variant depot_phase = depot.get(k.phase, Variant());
+			positioning = is_text(depot_phase) && String(depot_phase) == String("positioning");
+		}
+		if ((!depot.is_empty() && !(positioning && !at_stop)) || complete || (doors && !at_stop)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		kind = !at_stop ? RUNNING : (doors ? EXCHANGING : DWELLING);
+	} else {
+		// After the service, Passengers.update returns at once in a depot
+		// working or stabled, and Depot.update in a working until its timetable
+		// is complete, or stabled. A working starts with the doors shut.
+		const Variant depot_phase_value = depot.get(k.phase, Variant());
+		if (!is_text(depot_phase_value)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		const String depot_phase = depot_phase_value;
+		if (depot_phase == "working" && !at_stop && !doors) {
+			kind = RUNNING;
+		} else if (depot_phase == "stabled" && complete && !doors) {
+			kind = STABLED;
+		} else if (depot_phase == "unloading" && complete) {
+			kind = UNLOADING;
+		} else if (depot_phase == "working" && at_stop && !complete && !doors) {
+			kind = STARTING;
+		} else {
+			r_out.push_back(-1.0);
+			return;
+		}
+	}
+	int drive = 0;
+	if (kind == RUNNING) {
+		if ((bool)timetable->get(k.missed_stop)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		// Timetable.stop_ahead while running is the call itself; not at a stop
+		// (or after the service), so DepartureCues.cancel first.
+		cancel_horns(p_train);
+		drive = drive_tail(p_train, p_dt, p_reuse_slices, p_decide_within, stop, (int)call, 0, p_signal_range, p_distances);
+		if (drive == 0) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		if (drive == 1) {
+			count_decision(p_stats, k.reused);
+		} else if (drive != 8) {
+			count_decision(p_stats, k.computed);
+			if (drive == 6) {
+				count_decision(p_stats, k.cached);
+			}
+		}
+	} else if (kind == DWELLING) {
+		// Passengers.update returns at once while moving, on a call whose
+		// exchange is done, or at the origin more than a minute before departure.
+		const double speed = p_train->get(k.speed);
+		const Variant visit = passengers.get(k.visit, Variant());
+		const bool visited = is_number(visit) && (double)visit == (double)call;
+		double release;
+		if (!(speed > .001 || visited || (call == 0 && p_now < (double)timetable->get(k.departure) - 60.0)) || !release_time(timetable, stop, call, release)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		if (p_now + 0.000001 < release) {
+			Variant status;
+			if (!dwell_memo(p_train, release, call, p_dwell_status, status)) {
+				r_out.push_back(-1.0);
+				return;
+			}
+			cancel_horns(p_train);
+			p_train->set(k.status, status);
+			p_train->set(k.controller, -1.0);
+		} else if (!released_wait(p_train, p_now, p_signal_range, p_holds, true)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+	} else if (kind == STARTING) {
+		// _drive_automatic after the service (the horns cancelled first) at a
+		// call of the depot working: its dwell before the release, or waiting
+		// for its starter (its departure is the script's).
+		double release;
+		if (!release_time(timetable, stop, call, release)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		if (p_now + 0.000001 < release) {
+			Variant status;
+			if (!dwell_memo(p_train, release, call, p_dwell_status, status)) {
+				r_out.push_back(-1.0);
+				return;
+			}
+			cancel_horns(p_train);
+			p_train->set(k.status, status);
+			p_train->set(k.controller, -1.0);
+		} else if (!released_wait(p_train, p_now, p_signal_range, p_holds, false)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+	} else if (kind == EXCHANGING) {
+		// Passengers.update's door slice, _drive_automatic's dwell, then the
+		// door hold while the doors stay open (its status the last written).
+		DoorSlice slice;
+		Variant status;
+		if (!door_slice(p_train, passengers, p_dt, slice) || !dwell_status(p_train, timetable, stop, call, p_now, p_dwell_status, status)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+		door_apply(passengers, slice);
+		cancel_horns(p_train);
+		if (slice.open) {
+			door_hold(p_train, passengers, slice);
+		} else {
+			p_train->set(k.status, status);
+			p_train->set(k.controller, -1.0);
+		}
+	} else {
+		// STABLED and UNLOADING: _drive_automatic's complete timetable (horns
+		// cancelled, the brake held, no status with a depot working).
+		if (kind == UNLOADING) {
+			// Passengers.update on the completed timetable: the door slice, or
+			// nothing while moving or on the call whose exchange is done.
+			DoorSlice slice;
+			if (doors) {
+				if (!door_slice(p_train, passengers, p_dt, slice)) {
+					r_out.push_back(-1.0);
+					return;
+				}
+			} else {
+				const Variant visit = passengers.get(k.visit, Variant());
+				const bool visited = is_number(visit) && (double)visit == (double)(int64_t)finished->get(k.index);
+				if (!(!(bool)finished->get(k.at_stop) || visited || (double)p_train->get(k.speed) > .001)) {
+					r_out.push_back(-1.0);
+					return;
+				}
+			}
+			// Depot.update: nothing for a service leaving the map or without
+			// depots; else its status until the release (then the script
+			// looks for a stabling road).
+			const Variant boundary = stop.get(k.boundary, Variant());
+			const bool exits = is_text(boundary) && String(boundary) == String("exit");
+			const bool unloading = !exits && p_depots;
+			if (unloading) {
+				const Variant release = depot.get(k.release, Variant());
+				if (!is_number(release) || !(p_now < (double)release)) {
+					r_out.push_back(-1.0);
+					return;
+				}
+			}
+			if (doors) {
+				door_apply(passengers, slice);
+			}
+			cancel_horns(p_train);
+			if (doors && slice.open) {
+				door_hold(p_train, passengers, slice);
+			} else {
+				if (unloading) {
+					p_train->set(k.status, (bool)depot.get(k.waiting, false) ? k.waiting_status : k.unloading_status);
+				}
+				p_train->set(k.controller, -1.0);
+			}
+		} else {
+			cancel_horns(p_train);
+			p_train->set(k.controller, -1.0);
+		}
+	}
+	// The move (any door hold applied above).
+	const double previous = p_train->get(k.odometer);
+	const bool moving = (double)p_train->get(k.speed) > 0 || (double)p_train->get(k.controller) > 0;
+	const PackedFloat64Array step = step_train(p_train, p_index, p_dt, moving, p_protection, p_geographic, p_occupancy);
+	if (step[0] < 0.0) {
+		r_out.push_back(1.0);
+		r_out.push_back(drive);
+		return;
+	}
+	const bool moved = (double)p_train->get(k.odometer) > previous + 0.000001;
+	// Timetable.observe: nothing on a complete timetable; at a call, only on
+	// leaving it; running, only on its call's block in the call's direction.
+	bool observe = false;
+	if (kind == DWELLING || kind == EXCHANGING || kind == STARTING) {
+		observe = moved;
+	} else if (kind == RUNNING) {
+		observe = true;
+		const Array path = p_train->get(k.path);
+		if (!path.is_empty() && path[0].get_type() == Variant::DICTIONARY) {
+			const Dictionary head_segment = path[0];
+			const Variant head_edge = head_segment.get(k.edge, Variant());
+			const Variant block = stop.get(k.block, Variant());
+			const Variant head_dir = head_segment.get(k.dir, Variant());
+			const Variant stop_dir = stop.get(k.direction, Variant());
+			if (is_number(head_dir) && is_number(stop_dir) && is_text(head_edge) && is_text(block)) {
+				observe = String(head_edge) == String(block) && (double)head_dir == (double)stop_dir;
+			}
+		}
+	}
+	// step_train's events: flags, or edges entered (routes seen, points run through).
+	const int64_t removed = (int64_t)step[3];
+	const bool events = step[0] != 0.0 || step[4 + removed] != 0.0;
+	r_out.push_back(2.0);
+	r_out.push_back(drive);
+	r_out.push_back(observe ? 1.0 : 0.0);
+	r_out.push_back(moved ? 1.0 : 0.0);
+	r_out.push_back(events ? 1.0 : 0.0);
+	r_out.append_array(step);
+}
+
+PackedFloat64Array RailTrack::run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats, double p_now, Dictionary p_dwell_status, bool p_depots, Dictionary p_holds) {
+	PackedFloat64Array one;
+	PackedFloat64Array out;
+	const int64_t count = p_trains.size();
+	int64_t quiet = 0;
+	for (int64_t i = p_from < 0 ? 0 : p_from; i < count; i++) {
+		const Variant train = p_trains[i];
+		run_train(train.get_type() == Variant::OBJECT ? (Object *)train : nullptr, (int)i, p_dt, p_reuse_slices, p_decide_within, p_signal_range, p_distances, p_protection, p_geographic, p_occupancy, p_stats, p_now, p_dwell_status, p_depots, p_holds, one);
+		// Done here: nothing for the script.
+		if (one[0] == 2.0 && one[2] == 0.0 && one[4] == 0.0) {
+			quiet++;
+			continue;
+		}
+		out.push_back((double)i);
+		out.push_back((double)quiet);
+		out.append_array(one);
+		return out;
+	}
+	out.push_back((double)count);
+	out.push_back((double)quiet);
+	return out;
 }

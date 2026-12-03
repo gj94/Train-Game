@@ -183,7 +183,7 @@ func _continue_cycle(w, whole: bool = false) -> void:
 			# Entered service while this cycle was in flight: decided next cycle.
 			states[t.id] = {id=t.id,name=t.service_name,priority=t.dispatch_priority,status="running",reason="",signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[]}
 			continue
-		states[t.id] = {id=t.id,name=t.service_name,priority=t.dispatch_priority,status="scheduled" if t.lifecycle=="scheduled" else "complete",reason=t.status,signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[],call={}}
+		states[t.id] = _idle_state(t)
 	if w.profile_enabled:stamp=w._profile_phase("d.states",stamp)
 	_reconcile_waits(w, route_trains)
 	if w.profile_enabled:stamp=w._profile_phase("d.reconcile",stamp)
@@ -194,6 +194,21 @@ func _continue_cycle(w, whole: bool = false) -> void:
 	revision += 1
 	_cycle = {}
 	_running = false
+
+## The published state of a service off the map (scheduled, stored or complete):
+## the same Dictionary as last cycle while everything in it is unchanged (perf:
+## nearly 300 of them were made afresh on every cycle). Nothing writes to a
+## published state; each is read, copied or saved, and a kept one holds exactly
+## what a new one would.
+var _idle_states := {}
+func _idle_state(t: Train) -> Dictionary:
+	var status: String="scheduled" if t.lifecycle=="scheduled" else "complete"
+	var kept: Dictionary=_idle_states.get(t.id,{})
+	if not kept.is_empty() and kept.name==t.service_name and kept.priority==t.dispatch_priority and kept.status==status and kept.reason==t.status:
+		return kept
+	var state:={id=t.id,name=t.service_name,priority=t.dispatch_priority,status=status,reason=t.status,signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[],call={}}
+	_idle_states[t.id]=state
+	return state
 
 ## Seconds this train has been continuously waiting, held or blocked here,
 ## at a booked stop or not.
@@ -239,17 +254,17 @@ func _prepare_run_through(w, t: Train) -> void:
 	if not t.automatic and t.id!=manual_service:return
 	if t.timetable==null or t.timetable.at_stop:return
 	var ns: Dictionary=w.next_signal(t)
-	if ns.is_empty() or ns.id in w.automatic_signals:return
+	# is_automatic: the same answer as `in w.automatic_signals`, from a set (perf).
+	if ns.is_empty() or w.is_automatic(ns.id):return
 	var sig: Dictionary=w.signals[ns.id]
 	if sig.route.is_empty() or w.is_red(ns.id):return
 	var beyond: String=sig.destination
-	if not w.signals.has(beyond) or beyond in w.automatic_signals:return
+	if not w.signals.has(beyond) or w.is_automatic(beyond):return
 	if not w.signals[beyond].route.is_empty():return
 	# Not onto a single line: there the starter waits for the line ahead as before,
 	# and taking its direction early upsets planned crossings (a first trial, 3 Dec,
 	# gridlocked the delayed day at Turavur-Cherthala).
-	for option in w.route_options(beyond):
-		if option.edges.any(func(e):return w.single_line_sections.has(e.edge)):return
+	if _onto_single_line(w,beyond):return
 	var distance: float=_distance_to(w,ns,sig,w.signals[beyond])
 	var call: Dictionary=t.timetable.stop_ahead()
 	if not call.is_empty():
@@ -257,6 +272,23 @@ func _prepare_run_through(w, t: Train) -> void:
 		if to_call<distance:return
 	var prepared:=_evaluate(w,t,true,{id=beyond,distance=distance})
 	if prepared.status=="cleared":_record(w,"run_through",t.id,"Cleared "+beyond+" ahead of "+ns.id+" for a run through")
+
+## Whether any route from signal `sig_id` runs onto a single line. Kept with the
+## list of routes it was found from (perf: on a geographic map that list is fixed,
+## the same Array on every call, and was walked edge by edge on every pass); a
+## different list is walked afresh.
+var _onto_single := {}
+func _onto_single_line(w, sig_id: String) -> bool:
+	var options: Array=w.route_options(sig_id)
+	var known: Array=_onto_single.get(sig_id,[])
+	if not known.is_empty() and is_same(known[0],options):return known[1]
+	var single:=false
+	for option in options:
+		if option.edges.any(func(e):return w.single_line_sections.has(e.edge)):
+			single=true
+			break
+	_onto_single[sig_id]=[options,single]
+	return single
 
 ## Metres from the train to `destination`, along `sig`'s set route (`ahead` is
 ## the train's view of `sig`: {id, distance}).

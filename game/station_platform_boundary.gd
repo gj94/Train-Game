@@ -42,10 +42,15 @@ static func draw(batch,geo,world: RailWorld,station: Dictionary,origin: Vector3)
 static func building_entrance(world: RailWorld,station: Dictionary,geo=null) -> Dictionary:
 	if station.get("platform_tracks",[]).is_empty() or preload("res://game/authored_station.gd").available(station.code):return {}
 	var graph: TrackGraph=world.graph
-	# The building's rear (towards the tracks), from its site plan.
-	var plan: Dictionary=preload("res://game/station_precinct_plan.gd").plans(world,station)[0]
-	var centre: Vector3=plan.building
-	var front: Vector3=centre+plan.basis.z*plan.footprint.y*.5
+	var road: String=station.platform_tracks[0]
+	var midpoint: float=graph.edges[road].length*.5
+	var f:=graph.tangent(road,midpoint,1)
+	var right:=f.cross(Vector3.UP)
+	var left_extent:=0.0
+	for detail in station.get("operating_roads",[]):left_extent=minf(left_extent,detail.offset)
+	var centre: Vector3=graph.position(road,midpoint)+right*(left_extent-26)
+	var depth:=17.0 if station.get("major",false) or station.code in ["SRTL","VAK","NYY","KZT","ERL"] else 8.0
+	var front: Vector3=centre+right*depth*.5
 	var Bands:=preload("res://game/station_platform_bands.gd")
 	var best:={}
 	for face in Bands.faces(station):
