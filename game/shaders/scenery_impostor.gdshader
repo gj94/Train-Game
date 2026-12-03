@@ -11,6 +11,10 @@ uniform sampler2D window_mask : source_color, filter_linear_mipmap, repeat_disab
 uniform bool has_window_mask = false;
 uniform float window_night = 0.0;
 uniform float window_occupancy = .7;
+// Trees: the leaf tint their meshes use (scenery_library.gd tune_foliage),
+// applied to green texels only so trunks keep their bark colour.
+uniform vec3 albedo_tint = vec3(1.0);
+uniform bool foliage = false;
 varying flat float view_index;
 varying flat float next_view;
 varying flat float view_blend;
@@ -69,6 +73,12 @@ void fragment() {
   local_normal=mix(normal_first*first.a,normal_second*second.a,view_blend);
  }
  ALBEDO=colour.rgb;
+ if(foliage) {
+  float leafy=smoothstep(.0,.06,colour.g-max(colour.r,colour.b)*.92);
+  ALBEDO*=mix(vec3(1.0),albedo_tint,leafy);
+  // Per-tree variety: a little lighter/darker and yellower/bluer.
+  ALBEDO*=mix(.86,1.1,home_seed)*mix(vec3(1.04,1.0,.9),vec3(.94,1.0,1.06),fract(home_seed*7.31));
+ }
  if(has_window_mask && window_night>0.0) {
   vec2 window_uv=atlas_uv(view_index,UV,0.0,1.0);
   float mask=texture(window_mask,window_uv).r;

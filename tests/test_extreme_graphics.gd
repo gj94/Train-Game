@@ -724,7 +724,9 @@ func test_absolute_surface_projection_is_opt_in_and_all_station_layers_stay_alig
 	for frequency in ["9.0","32.0","20.0,2.5"]:
 		if not fragment.contains("extreme_periodic_position(local_p,origin_p,vec2("+frequency+"))"):
 			return "Station detail lost bounded phase at "+frequency
-	if not fragment.contains("vec2sheet=vec2(surface_position.x/.96,surface_position.z/3.2);"):
+	# Authored roofs keep the common projection; generated platform sheds (UV2.x = 1,
+	# 4 Dec 2026) run their seams down their own sloping sheets.
+	if not fragment.contains("vec2sheet=generated?vec2(UV.y/.96,UV.x/2.9):vec2(surface_position.x/.96,surface_position.z/3.2);"):
 		return "Roof seams are not aligned to the common surface projection"
 	if not fragment.contains("vec2paver_cells=p/.30;if(extreme_detail>0.0)paver_cells=extreme_paver_position(local_p,origin_p);"):
 		return "Paver coordinates no longer preserve legacy zero or stable Epic cells"

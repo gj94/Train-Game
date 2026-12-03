@@ -5,11 +5,39 @@ const ASSETS:=["banana_clump","country_canoe","fishing_skiff","courtyard_well","
 const Sites:=preload("res://game/coastal_station_sites.gd")
 const Occupancy:=preload("res://game/geographic_scenery_occupancy.gd")
 
+## Paddy plots and bunds, an exact port of game/shaders/kerala_paddy.gdshader
+## (hash, noise, parcel), so 3D rice and bund palms agree with the drawn plots.
+const PLOT:=Vector2(44.0,92.0)
+const M32:=0xFFFFFFFF
+static func _hash(x: float,y: float) -> float:
+	var qx:=(int(floorf(x+.5))+(1<<20))&M32
+	var qy:=(int(floorf(y+.5))+(1<<20))&M32
+	var h:=((qx*1597334677)&M32)^((qy*3812015801)&M32)
+	h^=h>>16;h=(h*0x7feb352d)&M32;h^=h>>15;h=(h*0x846ca68b)&M32;h^=h>>16
+	return float(h)*(1.0/4294967295.0)
+static func _noise(p: Vector2) -> float:
+	var i:=p.floor();var f:=p-i;f=f*f*(Vector2(3,3)-2.0*f)
+	return lerpf(lerpf(_hash(i.x,i.y),_hash(i.x+1,i.y),f.x),lerpf(_hash(i.x,i.y+1),_hash(i.x+1,i.y+1),f.x),f.y)
+## {edge: metres to the nearest bund, stage: crop stage 0..1, main: on a main bund}.
+static func parcel(p: Vector2) -> Dictionary:
+	var w:=p+Vector2(_noise(p*.0109)-.5,_noise(p*.0127+Vector2(31,17))-.5)*11.0
+	var cell:=(w/PLOT).floor();var q:=w-cell*PLOT
+	var split:=lerpf(.3,.7,_hash(cell.x+5,cell.y+9))
+	var sub:=1.0 if q.y>=split*PLOT.y else 0.0
+	var edge:=minf(minf(q.x,PLOT.x-q.x),minf(q.y,PLOT.y-q.y))
+	if _hash(cell.x+11,cell.y+3)>.35:edge=minf(edge,absf(q.y-split*PLOT.y))
+	else:sub=0.0
+	var column:=fposmod(cell.x,3.0)
+	var main:=(column>=2.5 and PLOT.x-q.x<=4.0) or (column<=.5 and q.x<=4.0)
+	var seed:=_hash(cell.x*2.0+sub,cell.y)
+	var centre:=(cell+Vector2(.5,.5))*PLOT*.0021
+	return {edge=edge,stage=fposmod(_noise(centre)*1.6+seed*.22,1.0),main=main}
+
 static func parcel_edge(p: Vector2) -> float:
-	return minf(minf(fposmod(p.x,64),64-fposmod(p.x,64)),minf(fposmod(p.y,96),96-fposmod(p.y,96)))
+	return parcel(p).edge
 
 static func parcel_stage(p: Vector2) -> float:
-	return posmod((floori(p.x/64)*73856093)^(floori(p.y/96)*19349663),1000)/1000.0
+	return parcel(p).stage
 
 static func crops(c) -> void:
 	# Restrained 3D rice near the observer; the continuous parcel shader carries
@@ -18,11 +46,12 @@ static func crops(c) -> void:
 		for x in range(3,512,2):
 			if c._class_at(x,z)!=2:continue
 			var p:=Vector2(x,z);var absolute:=p+Vector2(c.origin.x,c.origin.z)
-			if parcel_edge(absolute)<1.2:continue
+			var plot:=parcel(absolute)
+			if plot.edge<(2.4 if plot.main else 1.3):continue
+			var stage: float=plot.stage
+			if stage<.07 or stage>.90:continue
 			var rail: Dictionary=c.geo.nearest_rail(absolute.x,absolute.y)
 			if rail.distance>preload("res://game/railway_render_budget.gd").CORRIDOR_WIDTH or not dry_clear(c,p,1.4):continue
-			var stage:=parcel_stage(absolute)
-			if stage<.19 or stage>.92:continue
 			var jitter:=Vector2(posmod(x*17+z*13,11)-5,posmod(x*7+z*19,11)-5)*.035
 			var planted:=p+jitter
 			var height: float=preload("res://game/geographic_planting_site.gd").height(c,planted,.2)

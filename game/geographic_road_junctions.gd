@@ -1,7 +1,7 @@
 extends RefCounted
 ## Remove verge/paint through connected road mouths, preserving different levels.
 ## Worker-local index; neighbouring tiles are read only when a border is queried.
-const Widths:={motorway=10.0,trunk=9.0,primary=8.0,secondary=6.5,tertiary=5.5,residential=4.5,service=3.6,footway=1.5,path=1.0,track=2.8}
+const Road:=preload("res://game/geographic_road_surface.gd")
 const Difference=preload("res://game/geographic_polygon_difference.gd")
 var geo
 var origin: Vector3
@@ -20,7 +20,7 @@ func _add(features: Array,offset: Vector2) -> void:
 		var tags: Dictionary=f.tags
 		if tags.get("highway","") in ["proposed","construction","steps"] or tags.get("tunnel","no")!="no" or tags.get("railway","")=="platform" or float(tags.get("layer","0"))<0:continue
 		if geo.road_profiles!=null and geo.road_profiles.station_walkways.has(f.id):continue
-		var width: float=Widths.get(tags.get("highway",""),4.0)*.5
+		var width: float=Road.width_of(tags)*.5
 		widths[f.id]=width
 		var lines: Array=f.geometry.coordinates if f.geometry.type=="MultiLineString" else [f.geometry.coordinates]
 		for line in lines:
