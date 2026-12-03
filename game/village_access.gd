@@ -74,7 +74,7 @@ static func road_end(c,p: Vector2,forward: Vector2) -> Dictionary:
 		var tags: Dictionary=feature.tags
 		if tags.get("highway","") not in ["residential","service","unclassified","tertiary","secondary","track","path","footway"]:continue
 		if tags.get("bridge","no")!="no" or tags.get("tunnel","no")!="no" or float(tags.get("layer","0"))!=0:continue
-		var width: float=Road.width_of(tags)
+		var width: float=Road.WIDTHS.get(tags.get("highway",""),4.0)
 		for line in c._lines(feature.geometry):
 			for i in range(1,line.size()):
 				var a:=Vector2(line[i-1][0],line[i-1][1]);var b:=Vector2(line[i][0],line[i][1])
