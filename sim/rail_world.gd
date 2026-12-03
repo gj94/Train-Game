@@ -858,19 +858,22 @@ func step(dt: float) -> void:
 				for result in prepared:
 					if not result.is_empty():parallel_threads[result.thread]=true
 		if profile_enabled:stamp=_profile_phase("parallel_lookahead",stamp)
-		# Native: the whole turn of every train running between its calls, in
+		# Native: the whole turn of every train in a common state (running, also
+		# from its depot to its origin, dwelling, exchanging passengers, unloading,
+		# empty stock, stabled), in
 		# the trains' order, up to the next train the script must finish
 		# (RailTrack.run_trains). The script's turn below is the same, step by step.
 		var fused: bool=native_driver and _native_live and not verify_native and prepared.is_empty()
 		var signal_range:=25000.0 if _native_geographic else 5000.0
 		var now:=clock_seconds()
+		var with_depots:=not depots.is_empty()
 		var count:=_active_trains.size()
 		var train_index:=0
 		while train_index<count:
 			var stage:=-1
 			var run: PackedFloat64Array
 			if fused:
-				run=_core.run_trains(_active_trains,train_index,slice,lookahead_reuse_slices,DECIDE_EVERY_SLICE_WITHIN,signal_range,_native_distances,protection,_native_geographic,_cached_occupancy,lookahead_stats,now,_dwell_status)
+				run=_core.run_trains(_active_trains,train_index,slice,lookahead_reuse_slices,DECIDE_EVERY_SLICE_WITHIN,signal_range,_native_distances,protection,_native_geographic,_cached_occupancy,lookahead_stats,now,_dwell_status,with_depots)
 				native_moves+=int(run[1])
 				if profile_enabled: stamp = _profile_phase("fused_trains", stamp)
 				train_index=int(run[0])

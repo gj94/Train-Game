@@ -233,28 +233,31 @@ public:
 	String edge_id(int p_edge) const;
 	String point_id(int p_point) const;
 	// RailWorld.step's turn of each train in `p_trains` (its active trains),
-	// from `p_from`, for every automatic train with its doors shut, no depot
-	// working, no emergency and its service not complete, that either runs
-	// between its calls (not at a stop, no missed one) or dwells at a call
-	// before its release (Timetable.release_time against `p_now`, the clock,
-	// with the status the script keeps in `p_dwell_status`). For such a train
-	// Passengers.update and Depot.update change nothing; this cancels its
-	// departure horns and drives it (drive_tail, the decision counted in
-	// `p_stats`, lookahead_stats) or holds it at the stop, then moves it
-	// (step_train), as the script does. It stops at the first train the script
-	// must finish: [0] its index (the count when none), [1] trains finished
-	// here before it, [2] stage: -1 nothing done (the script's whole turn; at
-	// most the horns were cancelled and the look-ahead cleared, which its turn
-	// repeats), 1 driven or held only (the script moves it), 2 moved as well;
-	// then for stage 2: [3] the drive code (0 held), [4] 1 when Timetable.observe
-	// may act (running on its call's block, or leaving its stop), [5] 1 when the
-	// train moved, [6] 1 when step_train has events for the script, [7...]
-	// step_train's result.
-	PackedFloat64Array run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats, double p_now, Dictionary p_dwell_status);
+	// from `p_from`, for every automatic train out of emergency in one of these
+	// states: in service, running between its calls (no missed one) or from its
+	// depot to its origin (DepotStarts), or at a
+	// call before its release (Timetable.release_time against `p_now`, the
+	// clock, with the status the script keeps in `p_dwell_status`), its doors
+	// shut or in a passenger exchange in which no door event begins or ends;
+	// after the service (`p_depots`: the world has depots), unloading at its
+	// terminus before the release of its depot working, running empty to its
+	// stabling road, or stabled. For such a train Passengers.update and
+	// Depot.update change only the door slice and the status; this does that,
+	// cancels its departure horns and drives it (drive_tail, the decision
+	// counted in `p_stats`, lookahead_stats) or holds it, applies the door
+	// hold, then moves it (step_train), as the script does. It stops at the
+	// first train the script must finish: [0] its index (the count when none),
+	// [1] trains finished here before it, [2] stage: -1 nothing done (the
+	// script's whole turn), 1 driven or held only (the script moves it), 2
+	// moved as well; then for stage 2: [3] the drive code (0 held), [4] 1 when
+	// Timetable.observe may act (running on its call's block, or leaving its
+	// stop), [5] 1 when the train moved, [6] 1 when step_train has events for
+	// the script, [7...] step_train's result.
+	PackedFloat64Array run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats, double p_now, Dictionary p_dwell_status, bool p_depots);
 
 private:
 	// One train of run_trains; writes the stage and what follows it.
-	void run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, PackedFloat64Array &r_out);
+	void run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, bool p_depots, PackedFloat64Array &r_out);
 	// RouteDistances.distance for drive_tail, in the script's own cache.
 	double stop_distance(Dictionary &p_cache, int32_t p_edge, int32_t p_dir, double p_from_s, const Dictionary &p_stop, int32_t p_block, int32_t p_stop_dir, double p_stop_s, Variant &r_target, bool &r_known) const;
 	mutable std::vector<uint8_t> edge_platform; // 0 unknown, 1 no, 2 a platform road
