@@ -112,7 +112,7 @@ void RailTrack::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("step_train", "train", "index", "dt", "moving", "protection", "geographic", "occupancy"), &RailTrack::step_train);
 	ClassDB::bind_method(D_METHOD("edge_id", "edge"), &RailTrack::edge_id);
 	ClassDB::bind_method(D_METHOD("point_id", "point"), &RailTrack::point_id);
-	ClassDB::bind_method(D_METHOD("run_trains", "trains", "from", "dt", "reuse_slices", "decide_within", "signal_range", "distances", "protection", "geographic", "occupancy", "stats", "now", "dwell_status", "depots"), &RailTrack::run_trains);
+	ClassDB::bind_method(D_METHOD("run_trains", "trains", "from", "dt", "reuse_slices", "decide_within", "signal_range", "distances", "protection", "geographic", "occupancy", "stats", "now", "dwell_status", "depots", "holds"), &RailTrack::run_trains);
 }
 
 // --- static hand-over --------------------------------------------------------
@@ -1571,6 +1571,9 @@ struct Driver {
 	Variant exchange_status = String::utf8("Passenger exchange \xC2\xB7 %.0f s \xC2\xB7 %d aboard");
 	Variant waiting_status = String::utf8("Service complete \xC2\xB7 waiting for a reachable depot berth");
 	Variant unloading_status = String::utf8("Service complete \xC2\xB7 unloading before depot");
+	Variant awaiting_route = String("Awaiting route");
+	String waiting_for = String("Waiting for ");
+	Variant horns_status = String::utf8("Departure horns \xC2\xB7 brakes held");
 	// RailWorld.lookahead_stats keys.
 	StringName reused = StringName("reused");
 	StringName computed = StringName("computed");
@@ -2196,41 +2199,47 @@ inline bool is_text(const Variant &p_value) {
 	return p_value.get_type() == Variant::STRING || p_value.get_type() == Variant::STRING_NAME;
 }
 
-// _drive_automatic's hold at a call before its release (Timetable.release_time
-// against `p_now`, the clock): true, with the status the script keeps for that
-// release (_dwell_status), when the release is still to come and that status
-// is current; false for anything else (released: the starter, holds and horns
-// are the script's; a status to format: the script's too).
-bool dwell_status(Object *p_train, Object *p_timetable, const Dictionary &p_stop, int64_t p_call, double p_now, const Dictionary &p_dwell_status, Variant &r_status) {
+// Timetable.release_time; false when the script would read something else.
+bool release_time(Object *p_timetable, const Dictionary &p_stop, int64_t p_call, double &r_release) {
 	const Driver &k = driver();
 	const double departure = p_timetable->get(k.departure);
 	const double passenger_release = p_timetable->get(k.passenger_release);
-	double release;
 	if (p_call == 0) {
-		release = maxf(departure, passenger_release);
-	} else {
-		const Variant minutes = p_stop.get(k.minutes_from_origin, Variant());
-		const Variant dwell = p_stop.get(k.dwell_minutes, Variant());
-		const Array arrivals = p_timetable->get(k.actual_arrivals);
-		if (!is_number(minutes) || !is_number(dwell) || p_call >= arrivals.size() || arrivals[p_call].get_type() != Variant::FLOAT) {
-			return false;
-		}
-		const double planned_departure = (departure + (double)minutes * 60.0) + (double)dwell * 60.0;
-		release = maxf(passenger_release, maxf(planned_departure, (double)arrivals[p_call] + (double)dwell * 60.0));
+		r_release = maxf(departure, passenger_release);
+		return true;
 	}
-	if (!(p_now + 0.000001 < release)) {
+	const Variant minutes = p_stop.get(k.minutes_from_origin, Variant());
+	const Variant dwell = p_stop.get(k.dwell_minutes, Variant());
+	const Array arrivals = p_timetable->get(k.actual_arrivals);
+	if (!is_number(minutes) || !is_number(dwell) || p_call >= arrivals.size() || arrivals[p_call].get_type() != Variant::FLOAT) {
 		return false;
 	}
+	const double planned_departure = (departure + (double)minutes * 60.0) + (double)dwell * 60.0;
+	r_release = maxf(passenger_release, maxf(planned_departure, (double)arrivals[p_call] + (double)dwell * 60.0));
+	return true;
+}
+
+// The status _drive_automatic keeps for a dwell to `p_release` (_dwell_status),
+// when it is current; false when the script would format it again.
+bool dwell_memo(Object *p_train, double p_release, int64_t p_call, const Dictionary &p_dwell_status, Variant &r_status) {
+	const Driver &k = driver();
 	const Variant memo_value = p_dwell_status.get(p_train->get(k.id), Variant());
 	if (memo_value.get_type() != Variant::ARRAY) {
 		return false;
 	}
 	const Array memo = memo_value;
-	if (memo.size() < 3 || memo[0].get_type() != Variant::FLOAT || (double)memo[0] != release || memo[1].get_type() != Variant::BOOL || (bool)memo[1] != (p_call == 0)) {
+	if (memo.size() < 3 || memo[0].get_type() != Variant::FLOAT || (double)memo[0] != p_release || memo[1].get_type() != Variant::BOOL || (bool)memo[1] != (p_call == 0)) {
 		return false;
 	}
 	r_status = memo[2];
 	return true;
+}
+
+// _drive_automatic's hold at a call before its release (`p_now`, the clock),
+// with the status the script keeps: false for anything else.
+bool dwell_status(Object *p_train, Object *p_timetable, const Dictionary &p_stop, int64_t p_call, double p_now, const Dictionary &p_dwell_status, Variant &r_status) {
+	double release;
+	return release_time(p_timetable, p_stop, p_call, release) && p_now + 0.000001 < release && dwell_memo(p_train, release, p_call, p_dwell_status, r_status);
 }
 
 // One slice of Passengers.update's door phases (OPEN_SECONDS and CLOSE_SECONDS
@@ -2311,7 +2320,7 @@ void door_hold(Object *p_train, const Dictionary &p_passengers, const DoorSlice 
 
 } // namespace
 
-void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, bool p_depots, PackedFloat64Array &r_out) {
+void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, const Dictionary &p_distances, bool p_protection, bool p_geographic, const Dictionary &p_occupancy, Dictionary &p_stats, double p_now, const Dictionary &p_dwell_status, bool p_depots, const Dictionary &p_holds, PackedFloat64Array &r_out) {
 	const Driver &k = driver();
 	r_out.clear();
 	// RailWorld.step's turn, step by step, for an automatic train in one of the
@@ -2423,18 +2432,86 @@ void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse
 		const double speed = p_train->get(k.speed);
 		const Variant visit = passengers.get(k.visit, Variant());
 		const bool visited = is_number(visit) && (double)visit == (double)call;
-		if (!(speed > .001 || visited || (call == 0 && p_now < (double)timetable->get(k.departure) - 60.0))) {
+		double release;
+		if (!(speed > .001 || visited || (call == 0 && p_now < (double)timetable->get(k.departure) - 60.0)) || !release_time(timetable, stop, call, release)) {
 			r_out.push_back(-1.0);
 			return;
 		}
-		Variant status;
-		if (!dwell_status(p_train, timetable, stop, call, p_now, p_dwell_status, status)) {
-			r_out.push_back(-1.0);
-			return;
+		if (p_now + 0.000001 < release) {
+			Variant status;
+			if (!dwell_memo(p_train, release, call, p_dwell_status, status)) {
+				r_out.push_back(-1.0);
+				return;
+			}
+			cancel_horns(p_train);
+			p_train->set(k.status, status);
+			p_train->set(k.controller, -1.0);
+		} else {
+			// Released, and no dispatcher hold on it (PriorityDispatch.hold_reason
+			// then says nothing), with a signal on its head's road in its direction
+			// (else the script looks for a route it holds there): the starter
+			// (next_signal) at danger or none, the train waits; clear, the
+			// departure horns sound (DepartureCues.update) until both calls have
+			// finished. The slice in which they finish, the departure, is the script's.
+			if (p_holds.has(p_train->get(k.id))) {
+				r_out.push_back(-1.0);
+				return;
+			}
+			const Array path = p_train->get(k.path);
+			if (path.is_empty() || path[0].get_type() != Variant::DICTIONARY) {
+				r_out.push_back(-1.0);
+				return;
+			}
+			const Dictionary head = path[0];
+			const Variant head_edge = head.get(k.edge, Variant());
+			const Variant head_dir = head.get(k.dir, Variant());
+			if (!is_text(head_edge) || !is_number(head_dir)) {
+				r_out.push_back(-1.0);
+				return;
+			}
+			const int32_t edge = edge_of(String(head_edge));
+			const int64_t dir = head_dir;
+			if (edge < 0 || (dir != 1 && dir != -1) || (double)head_dir != (double)dir) {
+				r_out.push_back(-1.0);
+				return;
+			}
+			const int32_t key = on_key(edge, (int32_t)dir);
+			if (on_offsets[key] == on_offsets[key + 1]) {
+				r_out.push_back(-1.0);
+				return;
+			}
+			// RailWorld.next_signal, natively (it leaves the same last signal).
+			tl_signal = walk_signal(edge, (int32_t)dir, (double)p_train->get(k.head_s), p_signal_range, tl_distance);
+			const int32_t starter = tl_signal;
+			if (starter < 0 || red(starter)) {
+				cancel_horns(p_train);
+				p_train->set(k.status, starter < 0 ? k.awaiting_route : Variant(k.waiting_for + signal_ids[starter]));
+				p_train->set(k.controller, -1.0);
+			} else {
+				// The doors are shut and the service not complete: DepartureCues.update(t, now, true).
+				const double ready_at = p_train->get(k.horn_ready_at);
+				const bool begin = ready_at < 0;
+				if (p_now >= (begin ? (p_now + 3.5) + 1.15 : ready_at)) {
+					r_out.push_back(-1.0);
+					return;
+				}
+				if (begin) {
+					p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
+					p_train->set(k.horn_emitted_at, p_now);
+					p_train->set(k.horn_pending_at, p_now + 3.5);
+					p_train->set(k.horn_ready_at, (p_now + 3.5) + 1.15);
+				} else {
+					const double pending = p_train->get(k.horn_pending_at);
+					if (pending >= 0 && p_now >= pending) {
+						p_train->set(k.horn_sequence, (int64_t)p_train->get(k.horn_sequence) + 1);
+						p_train->set(k.horn_emitted_at, pending);
+						p_train->set(k.horn_pending_at, -1.0);
+					}
+				}
+				p_train->set(k.status, k.horns_status);
+				p_train->set(k.controller, -1.0);
+			}
 		}
-		cancel_horns(p_train);
-		p_train->set(k.status, status);
-		p_train->set(k.controller, -1.0);
 	} else if (kind == EXCHANGING) {
 		// Passengers.update's door slice, _drive_automatic's dwell, then the
 		// door hold while the doors stay open (its status the last written).
@@ -2542,14 +2619,14 @@ void RailTrack::run_train(Object *p_train, int p_index, double p_dt, int p_reuse
 	r_out.append_array(step);
 }
 
-PackedFloat64Array RailTrack::run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats, double p_now, Dictionary p_dwell_status, bool p_depots) {
+PackedFloat64Array RailTrack::run_trains(Array p_trains, int p_from, double p_dt, int p_reuse_slices, double p_decide_within, double p_signal_range, Dictionary p_distances, bool p_protection, bool p_geographic, Dictionary p_occupancy, Dictionary p_stats, double p_now, Dictionary p_dwell_status, bool p_depots, Dictionary p_holds) {
 	PackedFloat64Array one;
 	PackedFloat64Array out;
 	const int64_t count = p_trains.size();
 	int64_t quiet = 0;
 	for (int64_t i = p_from < 0 ? 0 : p_from; i < count; i++) {
 		const Variant train = p_trains[i];
-		run_train(train.get_type() == Variant::OBJECT ? (Object *)train : nullptr, (int)i, p_dt, p_reuse_slices, p_decide_within, p_signal_range, p_distances, p_protection, p_geographic, p_occupancy, p_stats, p_now, p_dwell_status, p_depots, one);
+		run_train(train.get_type() == Variant::OBJECT ? (Object *)train : nullptr, (int)i, p_dt, p_reuse_slices, p_decide_within, p_signal_range, p_distances, p_protection, p_geographic, p_occupancy, p_stats, p_now, p_dwell_status, p_depots, p_holds, one);
 		// Done here: nothing for the script.
 		if (one[0] == 2.0 && one[2] == 0.0 && one[4] == 0.0) {
 			quiet++;
