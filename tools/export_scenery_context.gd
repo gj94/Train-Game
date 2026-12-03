@@ -39,7 +39,9 @@ func _initialize() -> void:
 		copy.a=[segment.a.x,segment.a.y,segment.a.z];copy.b=[segment.b.x,segment.b.y,segment.b.z]
 		segments.append(copy)
 	var overhead:=[]
-	var ohe=preload("res://game/geographic_ohe_layout.gd").new(world)
+	# Supports without regard to the overbridges, so this context never depends on the road
+	# surfaces it is used to make (geographic_ohe_layout.gd _init).
+	var ohe=preload("res://game/geographic_ohe_layout.gd").new(world,false)
 	for eid in world.graph.edges:
 		for plan in ohe.plans(eid,0,world.graph.edges[eid].length,Vector3.ZERO):
 			if plan.portal:

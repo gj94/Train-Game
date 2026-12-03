@@ -42,7 +42,12 @@ var overlaps := {} # row -> first row of its overlap (four rows, three spans)
 var soffit := {} # rows under a wide or skewed overbridge: wire hung from the deck
 var decks := {} # 64 m cell -> overbridge deck centrelines [a, b, ya, yb] near the railway
 
-func _init(world: RailWorld) -> void:
+## `road_bridges`: false lays the supports out without regard to the road overbridges.
+## The road-surface context (tools/export_scenery_context.gd) needs that: the road tool lifts
+## overbridges clear of these supports, so supports placed around the overbridges would make
+## each depend on the other and never settle. Supports as laid out without overbridges are the
+## conservative case for the roads (more of them, where a bridge might be).
+func _init(world: RailWorld, road_bridges: bool=true) -> void:
 	graph=world.graph
 	stations=world.stations
 	clearance=Clearance.new(graph)
@@ -55,7 +60,7 @@ func _init(world: RailWorld) -> void:
 		# The passenger footbridge of a station with platforms.
 		if st.get("through_halt",true):continue
 		blocks.append(Vector2(st.s+54.5,st.s+65.5))
-	if world.scenery.get("geographic",false):_structure_zones()
+	if road_bridges and world.scenery.get("geographic",false):_structure_zones()
 	blocks=_merged(blocks)
 	_build_rows()
 	_choose_overlaps()
