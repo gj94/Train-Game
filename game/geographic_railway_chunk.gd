@@ -16,7 +16,7 @@ func _init(w: RailWorld, data, shared_materials: Dictionary, shared_assets) -> v
 	world=w; graph=w.graph; geo=data; materials=shared_materials; assets=shared_assets
 
 func _add_authored_annexes(station: Dictionary, p: Vector3, f: Vector3, right: Vector3, extent: float) -> void:
-	if station.code=="ERS":_mount_authored("ERS_EAST",p+right*(extent+24),f,right)
+	if station.code=="ERS" and not preload("res://game/kerala_station_building.gd").replaces("ERS_EAST"):_mount_authored("ERS_EAST",p+right*(extent+24),f,right)
 	for road: String in world.depots:
 		if world.depots[road].station!=station.code or not road.ends_with("ROAD4"):continue
 		var s: float=graph.edges[road].length*.65
@@ -105,7 +105,9 @@ func build_station(index: int) -> Dictionary:
 	if preload("res://game/coastal_station_placement.gd").available(station.code):
 		var site:=preload("res://game/coastal_station_placement.gd").site(world,station,origin)
 		position=site.position;f=site.forward;right=site.right;basis=Basis(f,Vector3.UP,right)
-	if preload("res://game/authored_station.gd").available(station.code):
+	if preload("res://game/kerala_station_building.gd").replaces(station.code):
+		preload("res://game/kerala_station_building.gd").build(batch,geo,world,station,origin,root)
+	elif preload("res://game/authored_station.gd").available(station.code):
 		var assembly:=preload("res://game/authored_station.gd").add_building(root,station.code,position,f,right)
 		preload("res://game/geographic_station_foundation.gd").draw(batch,geo,assembly.position,assembly.basis,assembly.footprint,origin)
 		batch.box("concrete",assembly.position-Vector3.UP*.065,Vector3(assembly.footprint.x,.10,assembly.footprint.y),Color.WHITE,assembly.basis)
@@ -131,6 +133,7 @@ func build_station(index: int) -> Dictionary:
 		preload("res://game/station_precinct_view.gd").halt_boundary(batch,geo,station,origin)
 		batch.finish(root,materials,"Railway")
 		return {node=root,origin=origin}
+	preload("res://game/station_furniture.gd").footbridge_roof(batch,world,station,origin)
 	_add_authored_annexes(station,p,f,right,right_extent)
 	preload("res://game/station_platform_civil.gd").bridge(batch,world,station,origin)
 
@@ -152,7 +155,7 @@ func build_station(index: int) -> Dictionary:
 			for bag in item.bags:
 				var bf:=graph.tangent(eid,bag.s,1)
 				var bp: Vector3=graph.position_relative(eid,bag.s,origin)+bf.cross(Vector3.UP)*side*(2.02+detail.platform_width*.5+bag.across)+Vector3.UP*(1.27+bag.size.y*.5)
-				batch.box("furniture",bp,bag.size,bag.colour,Basis.looking_at(bf))
+				preload("res://game/station_furniture.gd").luggage(batch,bp,bag.size,bag.colour,Basis.looking_at(bf))
 	for eid in station.platform_tracks:
 		var edge: Dictionary=graph.edges[eid]
 		var detail: Dictionary=station.platform_details[eid]
