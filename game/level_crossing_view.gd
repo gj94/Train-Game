@@ -6,7 +6,12 @@ extends RefCounted
 ## go up once it has passed. Render only: road traffic is not simulated and nothing here
 ## changes how trains run.
 const PATH := "res://data/terrain/level_crossings.json"
-const CLEAR := 4.2           # barrier this far beyond the outermost track centre
+const CLEAR := 4.2           # barrier this far beyond the outermost track centre (map span only)
+## fit(): every post and the closed boom keep this far from any track centre (the
+## loading gauge's half width, 1.6 m, and room to stand), and no track lies beyond them.
+const GATE_CLEAR := 3.2
+const FIT_REACH := 45.0      # search this far along the road for a clear gate line
+const FIT_STEP := .25
 const PIVOT_HEIGHT := 1.05
 const OPEN := deg_to_rad(82.0)
 const NEAR := 700.0          # a train approaching within this distance closes the gates
@@ -25,6 +30,10 @@ static func jobs() -> Array:
 		out.append({id=str(row.id),kind="lineside",item="level_crossing",point=Vector3(row.point[0],row.point[1],row.point[2]),
 			road=Vector2(row.road[0],row.road[1]),track=Vector2(row.track[0],row.track[1]),span=float(row.span),
 			width=float(row.width),lodge=row.get("lodge",[]),forward=Vector3(row.road[0],0,row.road[1]),rail_y=float(row.point[1])})
+		# Gate lines fitted to the tracks by fit_row() when the file was written.
+		if row.has("gates"):
+			out[-1].gates=(row.gates as Array).map(func(g):return {z=float(g[0]),x=float(g[1]),swing=float(g[2])})
+			out[-1].deck=row.deck
 		var n:=0
 		for board: Dictionary in row.get("boards",[]):
 			out.append({id="%s:wl%d" % [row.id,n],kind="lineside",item="whistle_board",point=Vector3(board.point[0],board.point[1],board.point[2]),
@@ -46,8 +55,71 @@ static func build_whistle_board(assembly: Node3D, batch) -> void:
 	label.visibility_range_end=320
 	assembly.add_child(label)
 
+## Fits the gates to the tracks really there, not only those the map tool saw when it
+## measured `span` (it misses tracks the mapped road stops short of, and measures along a
+## skewed road, where a barrier at span/2 + CLEAR swings its boom over the rails).
+## `clearance`: game/scenery_clearance.gd over the whole railway. Adds to the job:
+## `gates` (gate_spots' places), `deck` ([from, to] along the road) and moves `lodge`
+## clear of the tracks if it stood on them.
+static func fit(job: Dictionary, clearance) -> void:
+	var basis:=Basis.looking_at(job.forward,Vector3.UP)
+	var origin: Vector3=job.point
+	var at:=func(x: float,z: float)->Vector3:return origin+basis*Vector3(x,0,z)
+	var half: float=float(job.width)*.5+.7
+	# A track crosses the road at z (either edge or the middle within 1.2 m of a centre line).
+	var crossed:=func(z: float)->bool:
+		for x in [-half+.7,0.0,half-.7]:
+			if not clearance.clear_point(at.call(x,z),1.2):return true
+		return false
+	var gates:=[]
+	var extent:=[INF,-INF]
+	for side in [-1.0,1.0]:
+		var found:=-1.0
+		var d:=1.0
+		while d<=FIT_REACH:
+			var z: float=side*d
+			var clear:=true
+			# The post with its housing, the receiving post, and the closed boom between.
+			for i in 13:
+				var x: float=lerpf(-half-.25,half+.25,i/12.0)
+				if not clearance.clear_point(at.call(x,z),GATE_CLEAR):clear=false;break
+			if clear:
+				# No track further out along the road: the gate must close the road off from all of them.
+				var beyond:=d+.5
+				while beyond<=d+14.0:
+					if crossed.call(side*beyond):clear=false;break
+					beyond+=.5
+			if clear:found=d;break
+			d+=FIT_STEP
+		if found<0.0:found=float(job.span)*.5+CLEAR   # nothing clear nearby: as the map measured
+		gates.append({z=side*found,x=side*half,swing=-side})
+		var z:=0.0
+		while z<found:
+			if crossed.call(side*z):extent[0]=minf(extent[0],side*z);extent[1]=maxf(extent[1],side*z)
+			z+=.5
+	var lo: float=minf(float(job.span)*-.5,extent[0] if extent[0]<INF else 0.0)
+	var hi: float=maxf(float(job.span)*.5,extent[1] if extent[1]>-INF else 0.0)
+	job.gates=gates
+	job.deck=[maxf(lo-2.2,gates[0].z+.6),minf(hi+2.2,gates[1].z-.6)]
+	if (job.get("lodge",[]) as Array).size()>=2:
+		var lodge: Vector2=Vector2(job.lodge[0],job.lodge[1])
+		if not clearance.clear_point(at.call(lodge.x,lodge.y),4.5):
+			var g: Dictionary=gates[1 if lodge.y>0 else 0]
+			job.lodge=[lodge.x,float(g.z)+signf(float(g.z))*4.0]
+
+## fit() for a row of the data file, written back into it (tools/maps/build_level_crossings.gd):
+## gates [[z, x, swing], ...], deck [from, to], lodge.
+static func fit_row(row: Dictionary, clearance) -> void:
+	var job:={point=Vector3(row.point[0],row.point[1],row.point[2]),forward=Vector3(row.road[0],0,row.road[1]),
+		width=float(row.width),span=float(row.span),lodge=row.get("lodge",[])}
+	fit(job,clearance)
+	row.gates=job.gates.map(func(g):return [snappedf(g.z,.01),snappedf(g.x,.01),g.swing])
+	row.deck=[snappedf(job.deck[0],.01),snappedf(job.deck[1],.01)]
+	if not (job.lodge as Array).is_empty():row.lodge=[snappedf(job.lodge[0],.01),snappedf(job.lodge[1],.01)]
+
 ## Places along the road (local -Z) and across it (local +X) for one gate.
 static func gate_spots(job: Dictionary) -> Array:
+	if job.has("gates"):return job.gates
 	var reach: float=float(job.span)*.5+CLEAR
 	var half: float=float(job.width)*.5+.7
 	# Diagonally opposite posts, as at most Indian gates: each barrier on its traffic's left.
@@ -88,12 +160,14 @@ static func build(assembly: Node3D, batch, job: Dictionary) -> Array:
 	# The road over the railway: a deck at rail level between the rails' outer edges,
 	# ramped down to the road on each side.
 	var top:=DECK_TOP
-	var deck_length: float=float(job.span)+4.4
-	batch.box("lc_deck",Vector3(0,top-.15,0),Vector3(width,.3,deck_length))
+	var deck: Array=job.get("deck",[-float(job.span)*.5-2.2,float(job.span)*.5+2.2])
+	var deck_length: float=float(deck[1])-float(deck[0])
+	var deck_middle: float=(float(deck[0])+float(deck[1]))*.5
+	batch.box("lc_deck",Vector3(0,top-.15,deck_middle),Vector3(width,.3,deck_length))
 	for side in [-1.0,1.0]:
 		var drop:=top-.04;var run:=3.2
 		var slope:=atan2(drop,run)
-		var middle:=Vector3(0,top*.5-.12,side*(deck_length*.5+run*.5))
+		var middle:=Vector3(0,top*.5-.12,deck_middle+side*(deck_length*.5+run*.5))
 		batch.box("lc_deck",middle,Vector3(width,.3,sqrt(run*run+drop*drop)),Color.WHITE,Basis(Vector3.RIGHT,slope*side))
 	# The gatekeeper's lodge by a corner clear of the tracks (found by the map tool).
 	if (job.get("lodge",[]) as Array).size()<2:return pivots
