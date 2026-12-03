@@ -183,18 +183,8 @@ func _label(text: String,position: Vector3,basis: Basis,pixel: float,color: Colo
 	root.add_child(label)
 
 ## Indian Railways mast numbers: a white plate "km/n" on each OHE mast, facing
-## the track, n counting the masts (rows) within that route kilometre.
+## the track (the numbering: geographic_ohe_layout.gd mast_number()).
 func _mast_numbers(plan: Dictionary,ohe_layout) -> void:
-	var chain: float=plan.chainage
-	# The second line's masts count kilometres from Ernakulam, not along its
-	# 400 km chainage offset.
-	for line: Dictionary in world.scenery.get("lines",[]):
-		if chain>=float(line.base)-20000.0:chain=chain-float(line.base)+float(line.get("km_offset",0.0))
-	# North of Ernakulam the coast axis runs below zero: count outwards.
-	chain=absf(chain)
-	var km:=floori(chain/1000.0)
-	var row:=roundi(chain/ohe_layout.SPACING)-ceili(km*1000.0/ohe_layout.SPACING)+1
-	var text:="%d/%d" % [km,maxi(1,row)]
 	for base: Vector3 in plan.posts:
 		var toward: Vector3=plan.points[0]-base;toward.y=0
 		if plan.points.size()>1 and (plan.points[-1]-base).length()<toward.length():toward=plan.points[-1]-base;toward.y=0
@@ -205,7 +195,7 @@ func _mast_numbers(plan: Dictionary,ohe_layout) -> void:
 		var b:=Basis.looking_at(-facing,Vector3.UP)
 		batch.box("furniture",at,Vector3(.42,.22,.02),Color(.93,.92,.86),b)
 		var label:=Label3D.new()
-		label.text=text;label.font_size=48;label.pixel_size=.0036
+		label.text=ohe_layout.mast_number(plan,base);label.font_size=48;label.pixel_size=.0036
 		label.modulate=Color("121514");label.outline_size=0;label.double_sided=false;label.shaded=true
 		label.position=at+facing*.012;label.basis=b
 		label.visibility_range_end=140
