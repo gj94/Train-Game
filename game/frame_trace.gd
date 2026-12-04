@@ -40,7 +40,7 @@ func _ready() -> void:
 		push_error("Frame trace: cannot write "+path());queue_free();return
 	for name in ["PIPELINE_COMPILATIONS_CANVAS","PIPELINE_COMPILATIONS_MESH","PIPELINE_COMPILATIONS_SURFACE","PIPELINE_COMPILATIONS_DRAW","PIPELINE_COMPILATIONS_SPECIALIZATION"]:
 		if name in Performance:_monitors.append(Performance.get(name))
-	_file.store_line("frame,clock,time_scale,paused,frame_ms,sound_events,sound_latency_ms,sound_mix_ms,physics_main_ms,settle_ms,audio_ms,audio_parts,physics_ms,process_ms,flush_ms,draw_ms,present_ms,step_wait_ms,step_ms,main_ms,trains_ms,world_ms,hud_ms,crowd_ms,gpu_ms,nodes_added,pipelines,chunks_activated,builds_taken,retired_frees,activating,queue,loading,speed")
+	_file.store_line("frame,clock,time_scale,paused,frame_ms,sound_events,sound_latency_ms,sound_mix_ms,physics_main_ms,settle_ms,audio_ms,audio_parts,physics_ms,process_ms,flush_ms,draw_ms,present_ms,step_wait_ms,step_ms,main_ms,trains_ms,world_ms,journey_ms,hud_ms,crowd_ms,gpu_ms,nodes_added,pipelines,chunks_activated,builds_taken,retired_frees,activating,queue,loading,speed")
 	get_tree().physics_frame.connect(_on_physics_frame)
 	get_tree().process_frame.connect(_on_process_frame)
 	RenderingServer.frame_pre_draw.connect(func():_pre_draw=Time.get_ticks_usec())
@@ -94,7 +94,7 @@ func _write(next_start: int) -> void:
 		"%.2f" % _span(_physics_start,_physics_end),"%.2f" % _span(_process_start,_process_end),
 		"%.2f" % _span(_process_end,_pre_draw),"%.2f" % _span(_pre_draw,_post_draw),"%.2f" % _span(_post_draw,next_start),
 		"%.2f" % step_wait,"%.2f" % step,"%.2f" % float(costs.get("total",0.0)),"%.2f" % float(costs.get("trains",0.0)),
-		"%.2f" % float(costs.get("world",0.0)),"%.2f" % float(costs.get("hud",0.0)),"%.2f" % float(costs.get("crowd",0.0)),
+		"%.2f" % float(costs.get("world",0.0)),"%.2f" % float(costs.get("journey",0.0)),"%.2f" % float(costs.get("hud",0.0)),"%.2f" % float(costs.get("crowd",0.0)),
 		"%.2f" % gpu,str(nodes-_nodes),str(pipelines-_pipelines),str(completed-_completed),str(_delta_of("builds_taken")),str(_delta_of("retired_frees")),str(activating),str(queue),str(int(loading)),"%.1f" % speed])))
 	_nodes=nodes;_pipelines=pipelines;_completed=completed
 	if game!=null:game.frame_costs.settle=0.0;game.frame_costs.physics_main=0.0

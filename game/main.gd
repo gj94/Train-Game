@@ -811,10 +811,13 @@ func _process(delta: float) -> void:
 			hud.log_event(e)
 	_journey_refresh-=delta
 	if _journey_refresh<=0:
+		var refreshing:=Time.get_ticks_usec() if profiling else 0
 		_journey_snapshot=preload("res://sim/service_progress.gd").snapshot(world,train)
 		_journey_snapshot["dispatch_expectation"]=preload("res://sim/priority_dispatch.gd").hold_reason(world,train,true)
 		_journey_snapshot["line"]=_line_ahead.ahead(world,train,_journey_snapshot)
 		_journey_refresh=.25
+		if profiling:frame_costs.journey=(Time.get_ticks_usec()-refreshing)*.001
+	elif profiling:frame_costs.journey=0.0
 	var ns := world.next_signal(train)
 	hud.refresh({
 		journey=_journey_snapshot,
