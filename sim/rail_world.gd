@@ -32,6 +32,11 @@ var stations: Array = [] # layout data for rendering: {code, name, platforms: [R
 var automatic_signals: Array[String] = [] # fixed plain-line block signals; never station routes
 var scenery: Dictionary = {} # geographic/layout metadata consumed by rendering
 var single_line_sections: Dictionary = {} # edge -> direction-locked section between passing places
+## Time-of-day speed limits (the Walayar ghat's elephant limits): [{id, variants:
+## [{variant, from, to (minutes of the day), limit, goods (m/s)}], edges}], from the
+## layout. Empty on every railway without such a zone: then nothing below runs.
+var timed_limits: Array = []
+var _timed_state: Array = []
 var dispatch_notices: Dictionary = {} # advisory text; never grants or withholds authority
 var dispatch_holds: Dictionary = {}
 var dispatch_history: Array = []
@@ -475,6 +480,39 @@ func distance_to_buffer(train: Train, max_dist: float = 5000.0) -> float:
 	return INF
 
 
+## The limit in force on each timed zone's edges at the simulated clock time: an
+## edge's speed_limit is its base limit, lowered by the variant of every zone it is
+## in that holds at this minute of the day. Every train, driven or automatic, the
+## look-ahead and the native mirror read speed_limit, so they all obey it. Returns
+## true when a limit changed (the native mirror is then rebuilt).
+func apply_timed_limits() -> bool:
+	var minute: float=fposmod(clock_seconds()/60.0,1440.0)
+	var state:=[]
+	for zone: Dictionary in timed_limits:
+		var active:=-1
+		for k in zone.variants.size():
+			var v: Dictionary=zone.variants[k]
+			var inside: bool=(minute>=v.from and minute<v.to) if v.from<=v.to else (minute>=v.from or minute<v.to)
+			if inside:
+				active=k;break
+		state.append(active)
+	if state==_timed_state:return false
+	_timed_state=state
+	for zone: Dictionary in timed_limits:
+		for id: String in zone.edges:graph.edges[id].speed_limit=graph.edges[id].base_limit
+	for i in timed_limits.size():
+		if state[i]<0:continue
+		var limit: float=timed_limits[i].variants[state[i]].limit
+		for id: String in timed_limits[i].edges:graph.edges[id].speed_limit=minf(graph.edges[id].speed_limit,limit)
+	_core=null
+	return true
+
+## The variant of a timed zone in force now ("" when none), for views and tests.
+func timed_variant(zone_id: String) -> String:
+	for i in timed_limits.size():
+		if timed_limits[i].id==zone_id and i<_timed_state.size() and _timed_state[i]>=0:return str(timed_limits[i].variants[_timed_state[i]].variant)
+	return ""
+
 ## Lowest speed limit over the edges the train occupies (m/s).
 func speed_limit_for(train: Train) -> float:
 	var lim := INF
@@ -837,6 +875,7 @@ func step(dt: float) -> void:
 	# Bound movement even at accelerated time / long frames. Each train sees
 	# the preceding train's updated occupancy before it is allowed to move.
 	var prelude := Time.get_ticks_usec() if profile_enabled else 0
+	if not timed_limits.is_empty():apply_timed_limits()
 	# One pass in trains' order, as active_trains() then occupancy() would give, but
 	# without filtering every train twice through a lambda (perf).
 	var active: Array

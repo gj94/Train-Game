@@ -33,7 +33,7 @@ static func signature(world: RailWorld, legacy_depot_limits: bool=false) -> Stri
 		var edge: Dictionary = world.graph.edges[id]
 		# R40 compatibility changes ONLY the old shared depot-access limit.
 		# Geometry, points, directions and all other limits still match exactly.
-		var limit: float=40.0/3.6 if legacy_depot_limits and layout_id(world)=="kerala_coast" and "_DEPOT_" in id and id.ends_with("_ACCESS") else edge.speed_limit
+		var limit: float=40.0/3.6 if legacy_depot_limits and layout_id(world)=="kerala_coast" and "_DEPOT_" in id and id.ends_with("_ACCESS") else edge.get("static_limit",edge.speed_limit)
 		parts.append("%s|%s|%s|%d|%.4f" % [id,edge.a,edge.b,edge.allowed_dir,limit])
 		for point in edge.points: parts.append("%.3f,%.3f,%.3f" % [point.x,point.y,point.z])
 	keys = world.graph.switches.keys()

@@ -41,6 +41,12 @@ var line_ends := {} # line id -> {start: {D, U, M}, end: {...}}: the nodes its s
 var depot_stations: Array = DEPOT_STATIONS
 var depot_exits: Dictionary = DEPOT_EXITS
 var northern := {} # the continuation north of Ernakulam, when built
+var depot_rules := {} # station code -> {no_depot, setback, exits} from its override (merged().depot_rules)
+var lines_by_id := {} # further line id -> its merged().extras entry
+var fan_junctions := {} # station code -> {throat+lane: junction spec} for junctions with `anchor: "fan"`
+var line_zones: Array = [] # fixed speed zones of further lines: {from, to, lane ("" all), limit km/h}
+var timed_zones: Array = [] # time-of-day speed zones of further lines: {from, to, lane, id, variants}
+var plain_lanes := {} # plain-line piece -> lane, with timed zones only
 var adjacent := {} # station code -> {L: tracks, R: tracks}
 var by_code := {}
 var junction_switches := {}
@@ -193,6 +199,18 @@ static func _merge_extras(all: Dictionary, paths: Array) -> void:
 			if not bases.has(host):
 				push_error("Cabin %s on unbuilt line %s" % [cabin.code,host]);continue
 			_insert_cabin(stations,operations,sections,cabin,host,bases[host]+float(cabin.s))
+	# Station overrides (station_overrides/<code>.json): a real yard that replaces
+	# today's when one of the switches it names builds its line.
+	all.depot_rules={}
+	var built_switches:=[]
+	for name: String in EXTRA_LINES:
+		if built.has(str(EXTRA_LINES[name])) and switch_on(name):built_switches.append(name)
+	if not built_switches.is_empty():
+		for file in DirAccess.get_files_at(ROOT+"station_overrides"):
+			if not str(file).ends_with(".json"):continue
+			var o: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(ROOT+"station_overrides/"+str(file)))
+			if not o.get("applies_with",[]).any(func(n):return str(n) in built_switches):continue
+			_apply_override(stations,operations,o,built_switches,all.depot_rules)
 	var line_of:={}
 	for st: Dictionary in stations:line_of[st.code]=str(st.get("line",""))
 	for l: Dictionary in lines:
@@ -218,9 +236,27 @@ static func _merge_extras(all: Dictionary, paths: Array) -> void:
 		var first: Dictionary=l.stations[0] if not l.stations.is_empty() else {s=0.0}
 		var used: Array=junctions.map(func(j):return str(j.end))
 		var at: String="" if l.get("terminus",{}).is_empty() else ("end" if "end" not in used else ("start" if "start" not in used else ""))
+		# Speed restrictions of the line and its split legs: fixed ones (mapped
+		# maxspeed) and time-of-day ones (`variants`, the ghat's elephant limits),
+		# on the merged chainage, per lane ("" every lane).
+		var zones:=[]
+		var timed:=[]
+		var axes_of:=[[base,l.get("speed_zones",[])]]
+		for split: Dictionary in l.get("splits",[]):axes_of.append([Frames.SLOT_BASE*int(split.slot),split.get("speed_zones",[])])
+		for pair: Array in axes_of:
+			for z: Dictionary in pair[1]:
+				for lane in z.get("lanes",[""]):
+					var zone:={from=float(pair[0])+float(z.start),to=float(pair[0])+float(z.end),lane=str(lane),kind=str(z.get("kind","limit"))}
+					if z.has("variants"):
+						zone.id=str(z.get("id",""));zone.variants=z.variants.duplicate(true)
+						timed.append(zone)
+					elif z.has("limit"):
+						zone.limit=float(z.limit);zones.append(zone)
 		all.extras.append({terminus_at=at,id=str(l.id),name=str(l.get("name",l.id)),base=base,length=length,slot=int(l.slot),junctions=junctions,
 			codes=l.stations.map(func(st):return st.code),terminus=l.get("terminus",{}),splits=splits,
 			terminal_depots=l.get("terminal_depots",[]),
+			capacity_loops=bool(l.get("capacity_loops",true)),line_speed=float(l.get("line_speed",l.get("line_speed_kmh",0.0))),
+			speed_zones=zones,timed_zones=timed,
 			km_offset=float(first.get("km",float(first.s)/1000.0))*1000.0-float(first.s)})
 	data.axis_starts=starts
 	specs.sort_custom(func(a,b):return a.slot<b.slot)
@@ -242,15 +278,18 @@ static func _insert_cabin(stations: Array, operations: Array, sections: Array, c
 		if str(stations[i].get("line",""))!=host:continue
 		if float(stations[i].s)>s:
 			at=i;break
-	if at<=0 or str(stations[at-1].get("line",""))!=host:
+	if at<0:
 		push_error("Cabin %s is not between two stations of its line" % cabin.code);return
-	var before: Dictionary=stations[at-1];var after: Dictionary=stations[at]
+	var after: Dictionary=stations[at]
+	# The section of the host line that ends at `after`: from the station before it
+	# on the same line, or (on a further line) from the junction it leaves at.
 	var index:=-1
 	for i in sections.size():
-		if sections[i].a==before.code and sections[i].b==after.code and str(sections[i].get("line",""))==host:index=i
+		if sections[i].b==after.code and str(sections[i].get("line",""))==host:index=i
 	if index<0 or int(sections[index].tracks)!=2:
-		push_error("Cabin %s needs a double section %s-%s" % [cabin.code,before.code,after.code]);return
+		push_error("Cabin %s needs a double section before %s" % [cabin.code,after.code]);return
 	var section: Dictionary=sections[index]
+	var before: Dictionary=stations[at-1] if at>0 and str(stations[at-1].get("line",""))==host else {}
 	var half: float=float(cabin.get("yard_half",600.0))
 	var st:={code=str(cabin.code),name=str(cabin.get("name",cabin.code)),s=s,cabin=true,halt=false,major=false}
 	if not host.is_empty():st.line=host
@@ -259,11 +298,46 @@ static func _insert_cabin(stations: Array, operations: Array, sections: Array, c
 	var roads:=[{offset=down,road=1,lane="D",service="main",platform_side=-1,platform_width=0.0},
 		{offset=up,road=2,lane="U",service="main",platform_side=1,platform_width=0.0}]
 	stations.insert(at,st)
-	operations.insert(at,{code=st.code,through=false,roads=roads,passenger_open=false,minimum_yard_half=half,cabin=true,
-		register_name=st.name,source="Junction cabin (docs/rest-of-map.md): block station, no platforms"})
+	var entry:={code=st.code,through=false,roads=roads,passenger_open=false,minimum_yard_half=half,cabin=true,
+		register_name=st.name,source="Junction cabin (docs/rest-of-map.md): block station, no platforms"}
+	# Crossovers at one end only (`crossovers: ["R"]`), when the other is not needed.
+	if cabin.has("crossovers"):entry.crossovers=cabin.crossovers.duplicate()
+	operations.insert(at,entry)
 	var first:=section.duplicate(true);first.b=st.code;first.end=s-half
 	var second:=section.duplicate(true);second.a=st.code;second.start=s+half
 	sections[index]=first;sections.insert(index+1,second)
+
+## A station's real yard from station_overrides/<code>.json (docs/shoranur-junction.md):
+## its roads (with `platform_numbers`/`platform_sides`), a different fan distance at
+## its R end (`yard_half_R`), and its stabling per switch built (`depots`: a group
+## `build: false` is left out, `depot_setback` moves its junction out; `exits` the
+## groups with exit signals).
+static func _apply_override(stations: Array, operations: Array, o: Dictionary, switches: Array, rules: Dictionary) -> void:
+	var i:=-1
+	for k in stations.size():
+		if stations[k].code==o.code:i=k
+	if i<0:
+		push_error("Station override for unknown station "+str(o.code));return
+	var op: Dictionary=operations[i].duplicate(true)
+	op.roads=o.roads.duplicate(true)
+	if o.has("yard_half_R"):op.yard_half_R=float(o.yard_half_R)
+	if o.has("yard_half_L"):op.yard_half_L=float(o.yard_half_L)
+	if o.has("register_platforms"):op.register_platforms=int(o.register_platforms)
+	if o.has("building_side"):op.building_side=int(o.building_side)
+	op.override=true
+	operations[i]=op
+	var rule:={no_depot=[],setback={},exits=null}
+	var depots: Dictionary=o.get("depots",{})
+	for group: String in depots:
+		if group=="exits":continue
+		for name: String in depots[group]:
+			if not name in switches:continue
+			var spec: Dictionary=depots[group][name]
+			if not bool(spec.get("build",true)) and group not in rule.no_depot:rule.no_depot.append(group)
+			if spec.has("depot_setback") and spec.depot_setback!=null:rule.setback[group]=float(spec.depot_setback)
+	for name: String in depots.get("exits",{}):
+		if name in switches:rule.exits=depots.exits[name].duplicate()
+	rules[str(o.code)]=rule
 
 ## A station of the original coast line, Ernakulam to Nagercoil: not on the
 ## Kottayam line and not on the continuation north of Ernakulam. The earlier
@@ -382,6 +456,18 @@ func _build(boundary_network: bool=false) -> RailWorld:
 				var side: String="R" if line.terminus_at=="end" else "L"
 				depot_stations=depot_stations+[code]
 				depot_exits=depot_exits.duplicate();depot_exits[code]=end.get("exits",[side+"D",side+"U"])
+			depot_rules=all.get("depot_rules",{})
+			for code: String in depot_rules:
+				if depot_rules[code].exits!=null:
+					depot_exits=depot_exits.duplicate();depot_exits[code]=depot_rules[code].exits
+			for line: Dictionary in extras:
+				lines_by_id[line.id]=line
+				line_zones.append_array(line.speed_zones)
+				timed_zones.append_array(line.timed_zones)
+				for spec: Dictionary in line.junctions:
+					if str(spec.get("anchor",""))=="fan":
+						if not fan_junctions.has(spec.station):fan_junctions[spec.station]={}
+						fan_junctions[spec.station][str(spec.throat)+str(spec.lane)]=spec
 	distance = PackedFloat64Array(data.chainage)
 	var on_branch:={}
 	for st: Dictionary in data.stations:
@@ -419,7 +505,8 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		st.name=station_operations[i].get("register_name",st.name)
 		st.official_km=station_operations[i].get("register_km",null)
 		st.through_halt=station_operations[i].through
-		if capacity_loops and mapped_roads_requests==0 and _on_single_line(i) and st.through_halt:_capacity_loop(st)
+		if not extras.is_empty():_further_station(st,station_operations[i])
+		if capacity_loops and mapped_roads_requests==0 and _on_single_line(i) and st.through_halt and _line_capacity_loops(st):_capacity_loop(st)
 		st.roads=st.operating_roads.size()
 		# Extra ladder turnouts need extra throat length, not progressively shorter
 		# passenger roads. Retain a full 1 km road beyond the innermost turnouts.
@@ -514,8 +601,52 @@ func _build(boundary_network: bool=false) -> RailWorld:
 	# Restrictions as data for planners and views: [{from, to, limit, lane?, work?}].
 	w.scenery.curve_zones=curve_zones()
 	w.scenery.works=WORKS
+	if not timed_zones.is_empty():_timed_limits(w)
 	w._update_automatic_blocks()
 	return w
+
+## Time-of-day speed zones (the Walayar ghat's elephant limits, docs/walayar-ghat.md):
+## every edge of the zone's axis that overlaps it (station roads too, when the zone
+## covers both lanes; else the zone's lane of plain line) goes in
+## `w.timed_limits`, which RailWorld applies at the simulated clock time
+## (RailWorld.apply_timed_limits). The edges are built at the least restrictive
+## variant (`static_limit`, what the layout signature reads); `base_limit` is the
+## limit without the zone.
+func _timed_limits(w: RailWorld) -> void:
+	var groups:={}
+	for z: Dictionary in timed_zones:
+		var key: String="%s@%d" % [z.id,_axis(z.from)]
+		if not groups.has(key):groups[key]={id=z.id,from=z.from,to=z.to,lanes=[],variants=z.variants}
+		groups[key].lanes.append(z.lane)
+		groups[key].from=minf(groups[key].from,z.from);groups[key].to=maxf(groups[key].to,z.to)
+	for key: String in groups:
+		var g: Dictionary=groups[key]
+		var every: bool="" in g.lanes or ("D" in g.lanes and "U" in g.lanes)
+		var variants:=[]
+		var loosest:=0.0
+		for v: Dictionary in g.variants:
+			var limit: float=float(v.get("passenger_kmh",v.get("limit",INF)))
+			variants.append({variant=str(v.get("variant","")),from=_minutes(str(v.from_time)),to=_minutes(str(v.to_time)),
+				limit=limit/3.6,goods=float(v.get("goods_kmh",limit))/3.6})
+			loosest=maxf(loosest,limit)
+		var edges:=[]
+		var axis:=_axis(g.from)
+		for id: String in w.graph.edges:
+			var e: Dictionary=w.graph.edges[id]
+			if not e.has("chainage_start") or _axis(e.chainage_start)!=axis or _axis(e.chainage_end)!=axis:continue
+			if "_DEPOT_" in id:continue
+			var lo: float=minf(e.chainage_start,e.chainage_end);var hi: float=maxf(e.chainage_start,e.chainage_end)
+			if hi<=g.from+1.0 or lo>=g.to-1.0:continue
+			if not every and str(plain_lanes.get(id,"")) not in g.lanes:continue
+			if not e.has("base_limit"):e.base_limit=e.speed_limit
+			e.speed_limit=minf(e.speed_limit,loosest/3.6)
+			e.static_limit=e.speed_limit
+			edges.append(id)
+		w.timed_limits.append({id=g.id,variants=variants,edges=edges})
+
+static func _minutes(text: String) -> float:
+	var parts:=text.split(":")
+	return float(parts[0])*60.0+(float(parts[1]) if parts.size()>1 else 0.0)
 
 func _boundary(w: RailWorld, st: Dictionary, station_node: String, north: bool, lane: String) -> void:
 	var outward:= -1 if north else 1
@@ -561,8 +692,9 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 		var signum := -1 if end=="L" else 1
 		var single: bool = adjacent[c][end]==1
 		for lane in ["D","U"]:
-			_node(w,c+"_"+end+lane,s+signum*st.yard_half,st.operating_roads[0 if lane=="D" else 1].offset)
-		if not single:_crossovers(w,st,end)
+			_node(w,c+"_"+end+lane,s+signum*_half(st,end),st.operating_roads[0 if lane=="D" else 1].offset)
+		if not single and end in st.get("crossover_ends",["L","R"]):_crossovers(w,st,end)
+		elif not single and fan_junctions.has(c):_fan_joints(w,st,end,{})
 		if single:
 			_node(w,c+"_"+end+"M",s+signum*(st.yard_half+200),0)
 			for lane in ["D","U"]:
@@ -572,7 +704,7 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 				# the line) is plain track at line speed; only the diverging one is a
 				# turnout speed. A VB running through on the main must not slow.
 				var straight: bool=absf(float(st.operating_roads[0 if lane=="D" else 1].offset))<.5
-				_edge(w,c+"_"+end+"LEAD_"+lane,a,b,SINGLE_LINE_SPEED if straight else 60)
+				_edge(w,c+"_"+end+"LEAD_"+lane,a,b,_line_speed(str(st.get("line","")),1) if straight else 60)
 	for lane in ["D","U"]:
 		var roads: Array=st.operating_roads.filter(func(r):return r.lane==lane and not r.get("storage",false))
 		var left: String=c+"_L"+lane
@@ -592,8 +724,8 @@ func _station(w: RailWorld, st: Dictionary, index: int) -> void:
 				var next_left: String=c+"_L"+lane+str(j)
 				var next_right: String=c+"_R"+lane+str(j)
 				ladder_distance+=_ladder_span(road.offset,roads[j+1].offset)
-				_node(w,next_left,s-st.yard_half+ladder_distance,roads[j+1].offset)
-				_node(w,next_right,s+st.yard_half-ladder_distance,roads[j+1].offset)
+				_node(w,next_left,s-_half(st,"L")+ladder_distance,roads[j+1].offset)
+				_node(w,next_right,s+_half(st,"R")-ladder_distance,roads[j+1].offset)
 				_edge(w,c+"_LADDER_L"+lane+str(j),left,next_left,25)
 				_edge(w,c+"_LADDER_R"+lane+str(j),next_right,right,25)
 				left=next_left;right=next_right
@@ -620,7 +752,7 @@ func _outer(st: Dictionary, end: String, lane: String) -> String:
 func _crossovers(w: RailWorld, st: Dictionary, end: String) -> void:
 	var c: String=st.code
 	var signum:=-1.0 if end=="L" else 1.0
-	var fan: float=st.s+signum*st.yard_half
+	var fan: float=st.s+signum*_half(st,end)
 	var arrive:="D" if end=="L" else "U"
 	var other:="U" if end=="L" else "D"
 	var offsets:={D=float(st.operating_roads[0].offset),U=float(st.operating_roads[1].offset)}
@@ -629,8 +761,10 @@ func _crossovers(w: RailWorld, st: Dictionary, end: String) -> void:
 	# Distances outward from the fan: arrive lane at 25 and 45+2L, other at 25+L and 45+L.
 	at[arrive]=[25.0,45.0+2.0*span];at[other]=[25.0+span,45.0+span]
 	if not st.has("outer"):st.outer={}
+	var joints:={}
+	if fan_junctions.has(c):joints=_fan_joints(w,st,end,{D=at.D[0],U=at.U[0]})
 	for lane in ["D","U"]:
-		var previous: String=c+"_"+end+lane
+		var previous: String=joints.get(lane,c+"_"+end+lane)
 		for k in 2:
 			var node: String="%s_X%s%s%d" % [c,end,lane,k]
 			_node(w,node,fan+signum*at[lane][k],offsets[lane])
@@ -644,6 +778,29 @@ func _crossovers(w: RailWorld, st: Dictionary, end: String) -> void:
 	for pair in diagonals:
 		_edge_between(w,pair[2],pair[0],pair[1],30)
 		crossover_diagonals.append(pair)
+
+## Junction joints just outside a station's fan, before its crossovers (`anchor:
+## "fan"`, Shoranur's Palakkad junction): the joint stands `stem` metres beyond the
+## lane's fan node; the lane's crossover chain (if any) continues from it.
+## `room`: per lane, the distance from the fan to the first crossover node.
+## Returns lane -> joint.
+func _fan_joints(w: RailWorld, st: Dictionary, end: String, room: Dictionary) -> Dictionary:
+	var c: String=st.code
+	var joints:={}
+	var signum:=-1.0 if end=="L" else 1.0
+	for lane in ["D","U"]:
+		var spec: Dictionary=fan_junctions[c].get(end+lane,{})
+		if spec.is_empty():continue
+		var stem: float=float(spec.stem)
+		if room.has(lane) and stem>float(room[lane])-10.0:push_error("Fan junction %s at %s: stem %.0f m reaches the crossovers" % [spec.tag,c,stem])
+		var fan_node: String=c+"_"+end+lane
+		var joint: String=c+"_"+str(spec.tag)+"J"
+		_node(w,joint,w.graph.nodes[fan_node].chainage+signum*stem,w.graph.nodes[fan_node].lateral)
+		_edge_between(w,c+"_"+str(spec.tag)+"STEM",fan_node,joint,DOUBLE_LINE_SPEED)
+		joints[lane]=joint
+		if not st.has("outer"):st.outer={}
+		st.outer[end+lane]=joint
+	return joints
 
 ## After every edge exists: trunk is the straight leg on the side away from the
 ## diagonal, normal the straight leg towards it, reverse the diagonal.
@@ -692,14 +849,19 @@ func _junction(w: RailWorld, spec: Dictionary, line: Dictionary) -> void:
 	var anchor: String=_outer(st,throat,spec.lane)
 	var outward:=-1.0 if throat=="L" else 1.0
 	var joint: String=c+"_"+tag+"J"
-	_node(w,joint,w.graph.nodes[anchor].chainage+outward*float(spec.stem),w.graph.nodes[anchor].lateral)
-	_edge_between(w,c+"_"+tag+"STEM",anchor,joint,DOUBLE_LINE_SPEED)
-	if not st.has("outer"):st.outer={}
-	st.outer[key]=joint
+	var fan: bool=str(spec.get("anchor",""))=="fan"
+	if not fan:
+		_node(w,joint,w.graph.nodes[anchor].chainage+outward*float(spec.stem),w.graph.nodes[anchor].lateral)
+		_edge_between(w,c+"_"+tag+"STEM",anchor,joint,DOUBLE_LINE_SPEED)
+		if not st.has("outer"):st.outer={}
+		st.outer[key]=joint
 	# The stabling fan on this side of the throat moves out beyond the point
 	# where the second line has curved clear of it (R71). Dropping it instead
-	# sent terminating trains across the throat and delayed departures.
-	if spec.has("depot_setback"):
+	# sent terminating trains across the throat and delayed departures. A junction
+	# at the fan leaves the stabling beyond the crossovers as it was (the
+	# station's override decides).
+	if fan:pass
+	elif spec.has("depot_setback"):
 		if not st.has("depot_setback"):st.depot_setback={}
 		st.depot_setback[key]=float(spec.depot_setback)
 	else:st.no_depot=st.get("no_depot",[])+[key]
@@ -762,6 +924,33 @@ func _on_single_line(index: int) -> bool:
 	var tracks: Dictionary=adjacent[data.stations[index].code]
 	return tracks.L==1 or tracks.R==1
 
+## A further line may keep its halts as halts (`capacity_loops: false`, the
+## Nilambur branch's single-track halts).
+func _line_capacity_loops(st: Dictionary) -> bool:
+	if not st.has("line") or not lines_by_id.has(st.line):return true
+	return bool(lines_by_id[st.line].get("capacity_loops",true))
+
+## What a railway with further lines adds to a station: a fan distance of its
+## own at one end (`yard_half_R`/`yard_half_L`), crossovers at named ends only
+## (`crossovers`), and its stabling rules from an override.
+func _further_station(st: Dictionary, op: Dictionary) -> void:
+	for end in ["L","R"]:
+		if op.has("yard_half_"+end):
+			if not st.has("half"):st.half={}
+			st.half[end]=float(op["yard_half_"+end])
+	if op.has("crossovers"):st.crossover_ends=op.crossovers.map(func(e):return str(e))
+	if op.has("building_side"):st.building_side=int(op.building_side)
+	if depot_rules.has(st.code):
+		var rule: Dictionary=depot_rules[st.code]
+		if not rule.no_depot.is_empty():st.no_depot=st.get("no_depot",[])+rule.no_depot
+		if not rule.setback.is_empty():
+			if not st.has("depot_setback"):st.depot_setback={}
+			st.depot_setback.merge(rule.setback,true)
+
+## The fan distance from the station point at one end.
+func _half(st: Dictionary, end: String) -> float:
+	return float(st.get("half",{}).get(end,st.yard_half))
+
 func _capacity_loop(st: Dictionary) -> void:
 	var roads: Array=st.operating_roads
 	var best: Dictionary={}
@@ -788,7 +977,21 @@ static func r_width(road: Dictionary) -> float:
 
 ## Plain-line speed through station index: the slower adjacent section.
 func _station_speed(index: int) -> float:
-	return SINGLE_LINE_SPEED if _on_single_line(index) else DOUBLE_LINE_SPEED
+	if lines_by_id.is_empty():return SINGLE_LINE_SPEED if _on_single_line(index) else DOUBLE_LINE_SPEED
+	return _line_speed(str(data.stations[index].get("line","")),1 if _on_single_line(index) else 2)
+
+## Line speed of a line (km/h): the sectional speed, or a further line's own
+## `line_speed`/`line_speed_kmh` where that is lower (Palakkad 110, Nilambur 85).
+func _line_speed(line: String, tracks: int) -> float:
+	var speed: float=SINGLE_LINE_SPEED if tracks==1 else DOUBLE_LINE_SPEED
+	if lines_by_id.has(line) and float(lines_by_id[line].get("line_speed",0.0))>0.0:speed=minf(speed,float(lines_by_id[line].line_speed))
+	return speed
+
+## A section's line speed: its own `line_speed` if it has one, else its line's.
+func _section_speed(section: Dictionary) -> float:
+	var speed: float=_line_speed(str(section.get("line","")),int(section.tracks))
+	if section.has("line_speed"):speed=minf(speed,float(section.line_speed))
+	return speed
 
 ## Permanent restrictions on curves (Indian Railways broad gauge: V = 0.27 *
 ## sqrt((cant 165 + deficiency 75 mm) * R) = 4.18 sqrt(R) km/h, posted in 5 km/h
@@ -862,6 +1065,8 @@ func _zone_limit(sa: float, sb: float, lane: String, curves_only: bool = false) 
 	if not curves_only:
 		for z in WORKS:
 			if z.lane == lane and z.from < hi and z.to > lo:limit = minf(limit, z.limit)
+		for z in line_zones:
+			if (z.lane == "" or z.lane == lane) and z.from < hi and z.to > lo:limit = minf(limit, z.limit)
 	return limit
 
 ## Plain-line block from node `from` to node `to`, split into pieces where a
@@ -873,6 +1078,8 @@ func _plain(w: RailWorld, base: String, from: String, to: String, line: float, d
 	var parent := [sa, sb, w.graph.nodes[from].lateral, w.graph.nodes[to].lateral]
 	var cuts := [sa, sb]
 	var zones: Array = curve_zones() + WORKS.filter(func(z):return z.lane == lane)
+	if not line_zones.is_empty() or not timed_zones.is_empty():
+		zones = zones + (line_zones + timed_zones).filter(func(z):return z.lane == "" or z.lane == lane)
 	for z in zones:
 		for x in [z.from, z.to]:
 			if x > sa + 1.0 and x < sb - 1.0:cuts.append(x)
@@ -912,6 +1119,7 @@ func _plain(w: RailWorld, base: String, from: String, to: String, line: float, d
 		for z in WORKS:
 			if z.lane == lane and z.from < pieces[i][1] and z.to > pieces[i][0] and is_equal_approx(z.limit, pieces[i][2]):works = z.work
 		w.graph.edges[id].restriction = ("works:" + works) if not works.is_empty() else ("curve" if pieces[i][2] < line else "")
+		if not timed_zones.is_empty():plain_lanes[id] = lane
 		ids.append(id)
 		previous = node
 	return ids
@@ -934,8 +1142,9 @@ func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
 		if joined_a:start=line_ends[section.line].start.M
 		if joined_b:end=line_ends[section.line].end.M
 		if a.get("line_depot","")=="R" and not joined_a:start=_line_depot(w,a,start)
-		if not joined_a:start=_depot_exit(w,a,start,1,"M",SINGLE_LINE_SPEED)
-		if not joined_b:end=_depot_exit(w,b,end,-1,"M",SINGLE_LINE_SPEED)
+		var speed: float=_section_speed(section)
+		if not joined_a:start=_depot_exit(w,a,start,1,"M",speed)
+		if not joined_b:end=_depot_exit(w,b,end,-1,"M",speed)
 		var sa: float=w.graph.nodes[start].chainage
 		var sb: float=w.graph.nodes[end].chainage
 		var blocks:=maxi(1,ceili((sb-sa)/1000))
@@ -944,7 +1153,7 @@ func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
 			var node: String=end if block==blocks-1 else "%s_%s_M%d" % [a.code,b.code,block]
 			if node!=end:_node(w,node,lerpf(sa,sb,(block+1)/float(blocks)),0)
 			var id: String="%s_%s_M%d" % [a.code,b.code,block]
-			var pieces:=_plain(w,id,previous,node,SINGLE_LINE_SPEED,0,"M")
+			var pieces:=_plain(w,id,previous,node,speed,0,"M")
 			for direction in [1,-1]:
 				var destination: Dictionary=b if direction==1 else a
 				var automatic: bool=(block<blocks-1 if direction==1 else block>0) or destination.through_halt
@@ -953,6 +1162,7 @@ func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
 				if automatic:w.automatic_signals.append(sid)
 			previous=node
 		return
+	var speed: float=_section_speed(section)
 	for lane in ["D","U"]:
 		var start: String = _outer(a,"R",lane)
 		var end: String = _outer(b,"L",lane)
@@ -969,9 +1179,9 @@ func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
 			if str(b.get("line",""))!=str(section.line):end=line_ends[section.line].end[lane]
 		else:
 			var lane_offset: float=section.get("down_offset",0) if lane=="D" else section.get("up_offset",section.parallel_offset)
-			start=_depot_exit(w,a,start,1,lane,DOUBLE_LINE_SPEED,lane_offset)
+			start=_depot_exit(w,a,start,1,lane,speed,lane_offset)
 			# The join keeps the throat exactly as it stood behind the old portal.
-			end=_depot_exit(w,b,end,-1,stem,80.0 if joins else DOUBLE_LINE_SPEED,INF if joins else lane_offset)
+			end=_depot_exit(w,b,end,-1,stem,80.0 if joins else speed,INF if joins else lane_offset)
 		var split:=_split_of(section,lane)
 		if not split.is_empty():
 			_split_lane(w,section,lane,start,end,split)
@@ -985,7 +1195,7 @@ func _section(w: RailWorld, section: Dictionary, _index: int) -> void:
 			if node!=end: _node(w,node,lerpf(sa,sb,(block+1)/float(blocks)),section.get("down_offset",0) if lane=="D" else section.get("up_offset",section.parallel_offset))
 			var id := "%s_%s_%s%d" % [a.code,b.code,lane,block]
 			var direction := 1 if lane=="D" else -1
-			_plain(w,id,previous,node,DOUBLE_LINE_SPEED,direction,lane)
+			_plain(w,id,previous,node,speed,direction,lane)
 			# Final block has its exit at the next station starter; all other
 			# blocks get an automatic signal, with no fictitious signal at halts.
 			var destination: Dictionary=b if direction==1 else a
@@ -1034,9 +1244,9 @@ func _split_lane(w: RailWorld, section: Dictionary, lane: String, start: String,
 	for k in chain.size():
 		var id := "%s_%s_%s%d" % [a.code,b.code,lane,k]
 		if k==0 or k==chain.size()-1:
-			_edge(w,id,chain[k][0],chain[k][1],DOUBLE_LINE_SPEED,direction)
+			_edge(w,id,chain[k][0],chain[k][1],_section_speed(section),direction)
 			w.graph.edges[id].restriction=""
-		else:_plain(w,id,chain[k][0],chain[k][1],DOUBLE_LINE_SPEED,direction,lane)
+		else:_plain(w,id,chain[k][0],chain[k][1],_section_speed(section),direction,lane)
 		var destination: Dictionary=b if direction==1 else a
 		if (direction==1 and k<chain.size()-1) or (direction==-1 and k>0) or destination.through_halt:
 			w.add_signal(id+"-A",id,direction,60)
