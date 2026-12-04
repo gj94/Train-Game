@@ -1,27 +1,3 @@
-## 5 December 2026 - other PC: Guruvayur branch and Ernakulam chord on the mapped track (rest/branches)
-Branch `rest/branches` (local, not pushed), from `route/rest-of-map` after the M1/M2 merge.
-The user's direction: "as close to real life as we can do ... support in dispatcher for
-reversing and changing parts of the current map".
-
-- **M3 Guruvayur branch builds and runs** behind `Kerala.guruvayur_line` (off): a junction on
-  plain line at the mapped turnout (Up line, coast -75,955.4, 642 m north of Punkunnam) with the
-  mapped crossover to the Down line; the branch on the mapped track from there; Punkunnam the
-  through halt it is; Amala Nagar a halt without a loop; Guruvayur's fan and buffers where
-  mapped, its rakes standing on its roads (`docs/guruvayur-line.md`).
-- **M4 Ernakulam chord builds and runs** behind `Kerala.ernakulam_chord` (off): the Kottayam
-  line's north end re-laid on the mapped single leg from Ernakulam Jn's east fan (coast -53) to
-  D cabin at its mapped node; the chord's two tracks on their mapped alignments from their
-  mapped turnouts (-906, -706) with the mapped crossover; Ernakulam Jn's reconstructed east
-  stabling fan (across the real chord) dropped (`docs/ernakulam-chord.md`). Switch off: the
-  Kottayam line is today's to the bit.
-- Builder features (`docs/rest-of-map.md` "M3/M4 as built", `C:\w\shared\builder-notes.md`):
-  `plain` junctions, `anchor: "road"`, `one_way` sections, `companions`, `depot_rules`,
-  `kottayam_north`, `single_lanes`, terminus `buffer_m` / `stable_in_place`.
-- Checks: A/B against base5 (44e52a4e) at 22:00 and 08:00, 300 s: IDENTICAL both;
-  `tests/test_branches.gd` 9/9.
-- **Still departs from the map** (tables in the two docs): the game's double line north of
-  Ernakulam Jn (52-124 m off between -2.25 and -3.5 km, where the game's west stabling is), Ernakulam Jn's north stabling (a yard model is needed), D cabin's crossovers.
-- **Main PC:** nothing visual was seen; re-check the day (M5) with the chord on (east fan gone).
 ## 4 December 2026, night - other PC: the rest of the researched map (in progress)
 On `route/rest-of-map` (backup), from `route/lines-and-kottayam` at `21ef86f1`. Plan, schema and
 agent rules: `docs/rest-of-map.md`. Research: `docs/walayar-ghat.md`, `docs/rest-of-map-stations.md`.
@@ -46,10 +22,47 @@ added yet, so the railway is today's. Checks on the merged branch (native core, 
   tag, not only `_KLEAD`/`_KTURN`).
 - Nothing was seen rendered (this PC cannot).
 
-**Next (not merged yet):** line data made by agents on `rest/palakkad`, `rest/shoranur`,
-`rest/branches` (local): Palakkad line with the ghat's two alignments, Nilambur branch, Shoranur
-chord and real yard, Guruvayur branch, Ernakulam chord. Open with the user before the timetable:
-B cabin moved 831 m, the chord single, the Palakkad line double out of Shoranur.
+**M1 Shoranur junction and M2 Palakkad Gap: READY (first form; a real-life pass follows).** Line
+data and scenery from the mapped track (OSM 1 October 2026, SRTM): `lines/palakkad.json`
+(Shoranur - Coimbatore Jn, 100.9 km, 12 stations, the ghat's line B on its own alignment in three
+legs, slots 7-9), `lines/nilambur.json` (65.6 km single, 11 stations), `lines/shoranur_chord.json`
+(A and B cabins), `station_overrides/SRR.json` (the real yard), scenery roots `kerala_palakkad`,
+`kerala_nilambur`; docs `palakkad-line.md`, `shoranur-junction.md`, `nilambur-line.md`. Elephant
+limits by the clock (65 by day, 45 from 18:00 to 06:00). Switches off by default. Checks on the
+merged branch (native core, CPU, headless):
+- Switches off: A/B against `44e52a4e`, 300 s at 22:00 and 08:00: **IDENTICAL** both.
+- Full suite: **1393 passed, 0 failed** (`tests/test_rest_of_map.gd`, 11 tests: every allowed
+  combination of switches builds and routes; frames script = native; all-on signature pinned).
+- `tools/trial_new_lines.gd --clock=22:00 --trains=10 --hours=4`: 10 of 10 finished and stabled,
+  0 events, 0 overspeed, top night speeds in the ghat 43.6-43.8 km/h, longest wait 135 s
+  (T05 at MNUR_OTP_D5).
+- Day seal: the new line files and `sim/` changes mean the main PC makes the day anew.
+- Not seen rendered. Known: Nilambur deadlocks at a 10-minute headway (clean at 40 minutes);
+  `track_speed_board_view.gd` shows the day limit only; level-crossing sites for the new axes
+  need `tools/maps/build_level_crossings.gd` with the lines on.
+
+**Guruvayur branch and Ernakulam chord:** data merged (`lines/guruvayur.json`,
+`lines/ernakulam_chord.json`, `kerala_guruvayur`, docs); not built by the layout yet.
+
+**The user, 4 December night:** "as close to real life as we can do", even if the dispatcher
+must learn reversing and parts of the current map change. In progress (agents, local branches):
+Shoranur as mapped (B cabin at 1.22 km, the Thrissur-Palakkad line double through, the station
+on its two single legs), Walayar's line B on its mapped alignment (now up to 453 m off), Guruvayur
+from the real turnout, the Kottayam line's Ernakulam end re-laid on the mapped track with the real
+chord and cabins (behind `ernakulam_chord`), services that reverse at a station.
+
+**Services that reverse at a station: READY.** A call may carry `reverse: true` (with
+`reverse_minutes`, `platforms`); the AI changes ends on arrival (5 min a multiple unit, 15 min a
+run-round, time only), the dispatcher offers roads worked both ways, the forecast and time skip
+follow the turn (`sim/reversal.gd`, `docs/reversing.md`). Works at Shoranur (Kozhikode side <->
+Nilambur, Thrissur <-> Palakkad) and Ernakulam Jn (north <-> Kottayam line). Checks on the merged
+branch (native core): switches off and no reversing call, A/B at 22:00 and 08:00 **IDENTICAL**;
+suite **1402 passed, 0 failed** (9 in `tests/test_reversing.gd`); trial 10 of 10, 0 events.
+Railcore changed again (rebuild). Main PC's files: `game/main.gd` KEY_R sets `train.destination`
+after a change of ends (skip when `train.timetable != null`); `game/hud*.gd` wants a "booked
+reversal" prompt (`Reversal.pending(train.timetable)`). Kerala Round the Clock has no reversing
+service yet. Open: a non-stop train whose next call is a halt inside a single section finds no
+receiving road at the station beyond.
 
 ## 4 December 2026, evening - main PC: day seal, browser sorts and depot starts, doors, stutter hunt; handover
 Not built yet (R102 waits for the user). On `route/lines-and-kottayam`:
