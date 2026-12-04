@@ -40,8 +40,12 @@ stations on real life.
   chord or reverse; Kozhikode–Nilambur trains reverse.
 - **Walayar ghat.** Two single lines on separate alignments, up to about 2.5 km apart, meeting
   at Walayar and Ettimadai (and at Kanjikode and Madukarai).
-- **Ernakulam.** The Kottayam leg leaves the coast line about 0.9 km north of Ernakulam Jn; the
-  C cabin chord leaves about 1.4 km north and both run east to D cabin.
+- **Ernakulam.** The Kottayam leg leaves the coast line about 0.8 km north of Ernakulam Jn; the
+  C cabin chord's two tracks leave about 1.45 and 1.65 km north and all run east to D cabin
+  (measured: `docs/ernakulam-chord.md`).
+- **Slots** in use: 1 Kottayam, 2 Palakkad, 3 Nilambur, 4 Guruvayur, 5 Shoranur chord, 6 the
+  Ernakulam chord's southbound track, 7-9 the ghat's legs, 10 the Ernakulam chord's northbound
+  track.
 
 ## The several-lines model (M0)
 
@@ -245,6 +249,40 @@ docs/palakkad-line.md). Schema additions (all only read with further lines on):
   first, then through the frames (`dispatch_planner.gd _exit_station`; only with further lines
   on): unfolded through Shoranur's junction, A cabin had seemed nearer to the Thrissur leg
   than B cabin.
+
+### M3/M4 as built (rest/branches, 5 December)
+
+The Guruvayur branch (slot 4) and the Ernakulam chord (slots 6 and 10) build and run with their
+switches on, alone, together and with the three M1/M2 lines (`tests/test_branches.gd`). Details
+and the "still departs from the map" tables: `docs/guruvayur-line.md`, `docs/ernakulam-chord.md`.
+Schema additions (all inert with the switches off; also in `C:\w\shared\builder-notes.md`):
+
+- **Junction `plain: true`**: a junction on plain line between two stations of the host line,
+  at the mapped turnout: `{end, plain, station (names the nodes and is the joining section's
+  end), tag, throat (the sense), single: true, lane (host lane), turnout_s, other_s,
+  other_lateral, lead_kmh?, crossover?: {lane, s, to_lane, to_s}, both_ways?: [{lane, from,
+  to}]}`. The host section's lanes are cut at the turnout and crossover nodes
+  (`Kerala._marked_lane`): the piece leading into a junction node has a controlled signal, pieces
+  between junction nodes none, `both_ways` pieces are direction 0; the joining line's block into
+  the junction is controlled even where the named station is a through halt. A through halt on
+  another line named as a single section's `a` no longer puts its road in that line's group.
+- **Junction `anchor: "road"`**: a line's track runs into a station's fan node (`<st>_<throat><lane>`)
+  through a lead of `other_s`/`other_lateral` (D cabin takes the chord's tracks so).
+- **Section `one_way: 1|-1`** (single-track further line): one track of a double line on its own
+  axis, signals one way, not in `single_line_sections`; `edge_prefix` names its blocks.
+- **`companions`**: line files built with this one (the chord's second track).
+- **`depot_rules`** in a line file: `{code: {no_depot, setback, exits}}` merged into the station's
+  stabling rules.
+- **`kottayam_north`** in `lines/ernakulam_chord.json`: a switched replacement of the Kottayam
+  line's first `cut_old` metres (alignment, stations put first, first section, spans, north
+  junction); everything beyond moves by `cut_new - cut_old`. The Kottayam junction passes
+  `single`, `anchor` and `lead_kmh` through.
+- **Station operations `single_lanes`**: the single line at a station end feeds only these lanes.
+  A single end's split node now stands 200 m beyond that end's fan (`yard_half_L`/`_R`), as before
+  where a station has none.
+- **Terminus `buffer_m`** (default 300) and **`stable_in_place`**: rakes that end there stand on
+  their road and go to storage after the storage time (`sim/depot_workings.gd`,
+  `sim/service_lifecycle.gd`).
 
 ### Scenery
 `data/routes/kerala_<line>/{elevation,tiles,index.json}`, as `kerala_north`. A tile there

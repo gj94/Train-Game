@@ -450,7 +450,9 @@ func _exit_station(w, section: String, direction: int) -> Dictionary:
 	# (Shoranur's two single legs both leave its east end).
 	for own in ([true, false] if network else [false]):
 		for st in w.stations:
-			if st.get("through_halt", false): continue
+			# A halt where a junction on plain line is (Punkunnam, the Guruvayur branch's)
+			# receives the single line's trains: beyond it they run on the double line.
+			if st.get("through_halt", false) and not st.get("plain_junction", false): continue
 			var at: float = st.s
 			if own and Frames.slot(at) != Frames.slot(lo): continue
 			if network and Frames.slot(at) != Frames.slot(lo): at = Frames.seen(frames, at, lo if direction == -1 else hi)

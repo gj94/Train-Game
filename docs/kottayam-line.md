@@ -27,7 +27,11 @@ to Shoranur).
 than in reality:
 - **Ernakulam:** the junction is about 300 m north of where the real curve starts. A
   reconstructed 300 m-radius curve carries the line east, up to 400 m north of the mapped
-  track, and rejoins it 2.6 km along. It runs through mapped city blocks.
+  track, and rejoins it 2.6 km along. It runs through mapped city blocks. **With
+  `Kerala.ernakulam_chord` on (5 Dec 2026) this end is the mapped one**: the single leg from
+  Ernakulam Jn's east fan at the mapped turnout to D cabin (ERSD, a block station of this line
+  at its mapped node), the double line from there; the line is 313.2 m shorter and every
+  position beyond the old 2,400 moves by that much (`docs/ernakulam-chord.md`).
 - **Kayamkulam:** a reconstructed link of about 800 m brings the line onto the coast line's
   north throat.
 
