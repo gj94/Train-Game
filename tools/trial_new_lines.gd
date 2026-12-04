@@ -53,12 +53,24 @@ const REVERSING := [
 	["", [["TCR", 1], ["ERS", 1, "R"], ["TRTR", 1], ["KTYM", 1]]],
 	["", [["KTYM", -1], ["TRTR", -1], ["ERS", 1, "R"], ["TCR", -1]]]]
 
+## Rakes that turn round at a terminus as real ones do (docs/reversing.md): out,
+## reverse on arrival at the terminus, and back as the return working. With
+## --turnaround they run as well, with --turnaround-only alone.
+const TURNAROUND := [
+	["guruvayur_line", [["TCR", -1], ["PNQ", -1], ["AMLR", 1], ["GUV", 1, "R"], ["AMLR", -1], ["PNQ", 1], ["TCR", 1]]],
+	["nilambur_line", [["SRR", -1], ["VPZ", 1], ["AAM", 1], ["NIL", 1, "R"], ["AAM", -1], ["VPZ", -1], ["SRR", 1]]],
+	["palakkad_line", [["PGT", 1], ["WRA", 1], ["CBE", 1, "R"], ["WRA", -1], ["PGT", -1]]]]
+
 func _init() -> void:
 	var options := {clock = "22:00", trains = "8", hours = "3", every = "10", on = "palakkad_line,nilambur_line,shoranur_chord", stock = "vb8"}
 	var flags := []
 	for a: String in OS.get_cmdline_user_args():
 		if a.begins_with("--") and "=" in a: options[a.substr(2, a.find("=") - 2)] = a.get_slice("=", 1)
 		elif a.begins_with("--"): flags.append(a.substr(2))
+	if "stress" in flags:
+		if not Array(OS.get_cmdline_user_args()).any(func(a): return a.begins_with("--hours=")): options.hours = "6"
+		quit(_stress(options))
+		return
 	var on: Array = Array(options.on.split(",", false))
 	Kerala.palakkad_line = "palakkad_line" in on
 	Kerala.nilambur_line = "nilambur_line" in on
@@ -71,9 +83,11 @@ func _init() -> void:
 	if "clearances" in flags: _clearances(w)
 	var start: float = float(options.clock.get_slice(":", 0)) * 60.0 + float(options.clock.get_slice(":", 1))
 	w.clock_start = start * 60.0
-	var patterns := [] if "reversing-only" in flags else PATTERNS.filter(func(p): return p[0] in on)
+	var patterns := [] if "reversing-only" in flags or "turnaround-only" in flags else PATTERNS.filter(func(p): return p[0] in on)
 	if "reversing" in flags or "reversing-only" in flags:
 		patterns.append_array(REVERSING.filter(func(p): return p[0] == "" or p[0] in on))
+	if "turnaround" in flags or "turnaround-only" in flags:
+		patterns.append_array(TURNAROUND.filter(func(p): return p[0] in on))
 	var count := int(options.trains)
 	for i in count:
 		if patterns.is_empty(): break
@@ -107,6 +121,127 @@ func _init() -> void:
 	var unfinished: int = int(r.trains) - r.finished.size()
 	print("TRIAL RESULT %s" % ("OK" if unfinished == 0 and r.events.is_empty() and r.overspeed.is_empty() and bad_reversals == 0 else "PROBLEMS"))
 	quit(0 if unfinished == 0 and r.events.is_empty() and bad_reversals == 0 else 1)
+
+## Stress trials of the single lines (--stress): each line's services both ways,
+## one each way every `headway` minutes for `hours`, from each clock time, all five
+## new lines on. Options: --lines=guruvayur,nilambur,shoranur,ernakulam
+## --headways=5,10,20,40 --clocks=22:00,08:00 --hours=6 --mixed=24,48 (the mixed
+## all-lines trial: that many services every 10 minutes, with reversing; 0 for
+## none; its hours: 5 for 24 services, 9 for more). One row per trial.
+const STRESS := {
+	# The branch from Thrissur (one block section) and back.
+	guruvayur = [[[["TCR", -1], ["PNQ", -1], ["AMLR", 1], ["GUV", 1]], [["TCR", -1], ["GUV", 1]]],
+		[[["GUV", -1], ["AMLR", -1], ["PNQ", 1], ["TCR", 1]], [["GUV", -1], ["TCR", 1]]]],
+	# Shoranur to Nilambur Road (crossing at AAM, MLTR, VNB); every other train
+	# runs through the crossing stations, its next call a halt beyond them.
+	nilambur = [[[["SRR", -1], ["VPZ", 1], ["AAM", 1], ["MLTR", 1], ["VNB", 1], ["NIL", 1]], [["SRR", -1], ["VPZ", 1], ["NIL", 1]]],
+		[[["NIL", -1], ["VNB", -1], ["MLTR", -1], ["AAM", -1], ["SRR", 1]], [["NIL", -1], ["TDPM", -1], ["SRR", 1]]]],
+	# Over Shoranur's two single legs, reversing there (Thrissur <-> Palakkad).
+	shoranur = [[[["TCR", -1], ["SRR", -1, "R", [4, 5, 6, 7]], ["OTP", 1], ["PGT", 1]]],
+		[[["PGT", -1], ["OTP", -1], ["SRR", -1, "R", [4, 5, 6, 7]], ["TCR", 1]]]],
+	# Ernakulam Jn's Kottayam leg (single) to Tripunithura and on.
+	ernakulam = [[[["ERS", -1], ["TRTR", 1], ["KTYM", 1]]], [[["KTYM", -1], ["TRTR", -1], ["ERS", 1]]]]}
+
+## A stress trial fails when a train is left standing this long at the end
+## (beyond any justified wait at a station for a line over capacity), or stood
+## on a single line longer than OFF_STATION_SECONDS, or off a station's roads (in
+## a queue on a double line) longer than STALL_SECONDS, at any time.
+const STALL_SECONDS := 5400.0
+const OFF_STATION_SECONDS := 1200.0
+
+func _stress(options: Dictionary) -> int:
+	var lines: Array = Array(str(options.get("lines", "guruvayur,nilambur,shoranur,ernakulam")).split(",", false))
+	var headways: Array = Array(str(options.get("headways", "5,10,20,40")).split(",", false)).map(func(h): return int(h))
+	var clocks: Array = Array(str(options.get("clocks", "22:00,08:00")).split(",", false))
+	var mixed: Array = Array(str(options.get("mixed", "24,48")).split(",", false)).map(func(n): return int(n)).filter(func(n): return n > 0)
+	var hours := float(options.get("hours", "6"))
+	var rows := []
+	var bad := 0
+	print("STRESS | line | headway | clock | booked | finished (up/down) | on the map / not entered | longest wait | longest wait off a station | events | result")
+	for line: String in lines:
+		for h: int in headways:
+			for clock: String in clocks:
+				var row := _stress_case(line, h, clock, hours, options.stock)
+				print(row.text); rows.append(row)
+				if not row.ok: bad += 1
+	for n: int in mixed:
+		for clock: String in clocks:
+			var row := _stress_case("mixed", n, clock, 5.0 if n <= 24 else 9.0, options.stock)
+			print(row.text); rows.append(row)
+			if not row.ok: bad += 1
+	print("STRESS RESULT %s (%d of %d trials with problems)" % ["OK" if bad == 0 else "PROBLEMS", bad, rows.size()])
+	return 0 if bad == 0 else 1
+
+## One stress trial: a row {ok, text}. `line` "mixed" books `h` services of the
+## mixed patterns (with reversing) every 10 minutes, as the plain trial does.
+static func _stress_case(line: String, h: int, clock: String, hours: float, stock: String) -> Dictionary:
+	Kerala.palakkad_line = true
+	Kerala.nilambur_line = true
+	Kerala.shoranur_chord = true
+	Kerala.guruvayur_line = true
+	Kerala.ernakulam_chord = true
+	var w := Kerala.build(false)
+	var start: float = float(clock.get_slice(":", 0)) * 60.0 + float(clock.get_slice(":", 1))
+	w.clock_start = start * 60.0
+	var booked := 0; var refused := []
+	var up := []; var down := []
+	if line == "mixed":
+		var patterns: Array = PATTERNS.duplicate()
+		patterns.append_array(REVERSING)
+		for i in h:
+			var p: Array = patterns[i % patterns.size()]
+			var minute := start + 10.0 * i
+			var t := Trial.service(w, "T%02d" % (i + 1), stock, p[1], "%02d:%02d" % [int(fposmod(minute, 1440.0) / 60.0), int(fposmod(minute, 1440.0)) % 60], 60.0, true, 1 + int(minute / 1440.0))
+			if t == null: refused.append("T%02d" % (i + 1))
+			else: booked += 1; up.append(t.id)
+	else:
+		var ways: Array = STRESS[line]
+		var count := int(ceil(hours * 60.0 / h))
+		for k in count:
+			var minute := start + float(h) * k
+			var departure := "%02d:%02d" % [int(fposmod(minute, 1440.0) / 60.0), int(fposmod(minute, 1440.0)) % 60]
+			for way in 2:
+				var variants: Array = ways[way]
+				var id := "%s%03d" % ["U" if way == 0 else "D", k + 1]
+				var t := Trial.service(w, id, stock, variants[k % variants.size()], departure, 60.0, true, 1 + int(minute / 1440.0))
+				if t == null: refused.append(id)
+				else:
+					booked += 1
+					(up if way == 0 else down).append(id)
+	var wall := Time.get_ticks_msec()
+	var r: Dictionary = Trial.audit(w, hours * 3600.0, .5)
+	var finished_up: int = up.filter(func(id): return id in r.finished).size()
+	var finished_down: int = down.filter(func(id): return id in r.finished).size()
+	var on_map := 0; var off_map := 0
+	for t: Train in w.trains.values():
+		if preload("res://sim/depot_workings.gd").finished(w, t): continue
+		if t.lifecycle == "scheduled": off_map += 1
+		else: on_map += 1
+	var longest := {train = "-", seconds = 0.0, at = "-"}
+	for id in r.longest:
+		if float(r.longest[id].seconds) > longest.seconds: longest = {train = id, seconds = float(r.longest[id].seconds), at = r.longest[id].at}
+	var off: Dictionary = r.off_station
+	# Deadlock: trains are left on the map and none has moved for half an hour.
+	var stuck: bool = on_map > 0 and r.elapsed - float(r.last_move) >= 1800.0
+	var reversals := Trial.reversal_audit(w).filter(func(row): return not row.ok and not (row.problem in ["did not reverse", "did not leave"] and w.trains[row.train].lifecycle != "stored" and not w.trains[row.train].service_complete))
+	# A train left standing STALL_SECONDS or more (at a station or not) at the end.
+	var stalled := ""
+	for t: Train in w.trains.values():
+		if t.lifecycle == "active" and not preload("res://sim/depot_workings.gd").finished(w, t) and float(r.waits.get(t.id, 0.0)) >= STALL_SECONDS: stalled = t.id
+	# Worked in turn: with trains through, both ways have some.
+	var fair: bool = line == "mixed" or r.finished.size() < 4 or (finished_up > 0 and finished_down > 0)
+	var ok: bool = r.events.is_empty() and refused.is_empty() and not stuck and stalled.is_empty() and fair and float(r.off_single.get("seconds", 0.0)) <= OFF_STATION_SECONDS and float(off.get("seconds", 0.0)) <= STALL_SECONDS and reversals.is_empty()
+	var text := "STRESS | %s | %s | %s | %d | %d (%d/%d) | %d / %d | %s %.0f s at %s | %s | %d | %s%s%s" % [line, ("%d trains" % h) if line == "mixed" else ("%d min" % h), clock, booked,
+		r.finished.size(), finished_up, finished_down, on_map, off_map, longest.train, longest.seconds, longest.at,
+		("none" if off.is_empty() else "%s %.0f s at %s" % [off.train, off.seconds, off.at]) + ("" if r.off_single.is_empty() else " (single line: %s %.0f s at %s)" % [r.off_single.train, r.off_single.seconds, r.off_single.at]), r.events.size(),
+		"OK" if ok else "PROBLEMS", " DEADLOCK" if stuck else "", "" if refused.is_empty() else " refused " + ",".join(refused)]
+	if not ok:
+		for t: Train in w.trains.values():
+			if t.lifecycle == "active" and not preload("res://sim/depot_workings.gd").finished(w, t) and t.speed < .05:
+				text += "\nSTRESS   %s at %s %.0f s: %s%s" % [t.id, t.path[0].edge, float(r.waits.get(t.id, 0.0)), t.status, "" if w.dispatch_notices.get(t.id, "") == "" else " · " + str(w.dispatch_notices[t.id])]
+		for e in r.events.slice(0, 5): text += "\nSTRESS   event " + str(e)
+	text += "\nSTRESS   (%.0f s wall, to %s)" % [(Time.get_ticks_msec() - wall) / 1000.0, r.clock]
+	return {ok = ok, text = text}
 
 func _terrain(w: RailWorld) -> void:
 	var data = preload("res://game/geographic_data.gd").new(w.scenery.route)

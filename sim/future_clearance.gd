@@ -49,6 +49,11 @@ func update(w, engine, discover: bool) -> void:
 			engine._record(w,"crossing_complete",p.incoming,"Planned platform succession completed at "+p.station)
 			plans.erase(p)
 	if not enabled or not discover or w.time < _next_search: return
+	# Not with several lines: there a train enters a single line only with a road
+	# kept for it at the far end (dispatch_planner keep_crossing_road and admission),
+	# and a planned succession let one enter behind a vacater that was itself waiting
+	# for a third train to arrive (Vaniyambalam, 20 minutes in the section).
+	if Planner._network(w): return
 	_next_search = w.time + 10.0
 	var trains: Array = w.active_trains().duplicate()
 	trains.sort_custom(func(a,b):return a.id<b.id)

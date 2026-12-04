@@ -1,32 +1,3 @@
-## 5 December 2026 - other PC: Ernakulam on the mapped track (rest/branches, ernakulam-real)
-All behind `Kerala.ernakulam_chord` (off; with it off the railway is today's to the bit).
-The user (approved): fix the two biggest departures at Ernakulam before the new day is written.
-`docs/ernakulam-chord.md` has the measurements and the "still departs" table.
-
-- **Main line north of Ernakulam Jn on the mapped track** (`coast_north`): -4,100 .. -150 now
-  within 0.91 m of the mapped Up main (was up to 125 m off round the reconstructed west stabling
-  fan); chainage scaled so nothing else moves; Ernakulam Town on the mapped mains; C's turnouts
-  and crossover within 1-1.5 m (were 5-7 m).
-- **Ernakulam Jn's roads at their mapped laterals** (`station_overrides/ERS.json`): PF1-6 with
-  real numbers plus the through line; both fans where they were.
-- **Ernakulam Jn's yard**: the reconstructed north fans are gone; rakes stable on the mapped yard
-  line along the leg and four roads of the marshalling yard at D (`yards`); rakes that came in
-  from the north or off the leg change ends at their platform first (`sim/yard_turn.gd`, 3-line
-  hook in `sim/depot_workings.gd`). The coaching yard beside the station is not built: it needs
-  a headshunt reversal in empty workings (next step; Shoranur's yard roads need the same).
-- **D cabin's west end as mapped** (`links`): crossovers 640487664 and 640487670 at their places
-  (within 1.5 m); the cabin's roads begin beyond them.
-- Builder: `coast_north`, `yards` + `_cut_edge`, `links`, road-junction `profile`,
-  `yard_half_fixed` (`docs/rest-of-map.md` "Ernakulam real track", `C:\w\shared\builder-notes.md`).
-- Checks (native core): A/B against base5 (44e52a4e) 300 s at 22:00 and 08:00 **IDENTICAL**;
-  suite **1417 passed, 0 failed** (`test_branches` 13: main line, yard, D cabin and ERS roads
-  against mapped points, three terminating trains stable in the yard and a start comes out of it);
-  author `--check` REPRODUCED; trial `--on=ernakulam_chord` 8 of 8, 0 events, 0 overspeed;
-  trial with all five on 10 trains, RESULT OK, 0 events, 0 overspeed. Signatures re-pinned.
-- **Main PC:** nothing seen rendered. Known: one level crossing in `data/terrain/level_crossings.json`
-  (-1150, -3423) stands on the old alignment with the chord on (`level_crossing_view.gd` should skip
-  crossings with no track; not edited). The day for the chord must be written with the yard in mind:
-  4 yard roads (each a rake at a time, stored after 10 min), rakes on roads 1/3 still go south to `RK`.
 ## 5 December 2026 - other PC: Guruvayur branch and Ernakulam chord on the mapped track (rest/branches)
 Branch `rest/branches` (local, not pushed), from `route/rest-of-map` after the M1/M2 merge.
 The user's direction: "as close to real life as we can do ... support in dispatcher for

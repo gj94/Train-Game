@@ -13,7 +13,7 @@ const Berth := preload("res://sim/berth_clearance.gd")
 ## `calls` ([code, direction]); run times are booked at `kmh` plus a minute a
 ## call. Returns the train, placed at its first call (scheduled when
 ## `scheduled`), or null when a call cannot be reached.
-static func service(w: RailWorld, id: String, stock: String, calls: Array, departure: String, kmh: float = 60.0, scheduled: bool = false) -> Train:
+static func service(w: RailWorld, id: String, stock: String, calls: Array, departure: String, kmh: float = 60.0, scheduled: bool = false, day: int = 1) -> Train:
 	var t := Train.new(id, 1)
 	Stock.configure(t, stock, "")
 	var stops := []
@@ -62,7 +62,7 @@ static func service(w: RailWorld, id: String, stock: String, calls: Array, depar
 		if not platforms.is_empty(): stops[-1].platforms = platforms
 	t.path = [{edge = stops[0].block, dir = stops[0].direction}]
 	w.trains[id] = t
-	var result := w.set_timetable(id, {name = id, departure = departure, day = 1, stops = stops})
+	var result := w.set_timetable(id, {name = id, departure = departure, day = day, stops = stops})
 	if not result.ok:
 		w.trains.erase(id)
 		return null
@@ -188,6 +188,9 @@ static func audit(w: RailWorld, seconds: float, dt: float = 0.5) -> Dictionary:
 	var overspeed := []
 	var edges_seen := {}
 	var elapsed := 0.0
+	var last_move := 0.0
+	var off_station := {}
+	var off_single := {}
 	while elapsed < seconds:
 		w.step(dt)
 		elapsed += dt
@@ -207,10 +210,20 @@ static func audit(w: RailWorld, seconds: float, dt: float = 0.5) -> Dictionary:
 			# (not counted for the first two minutes).
 			if t.speed > limit + .5 and overspeed.size() < 20 and w.clock_seconds() - w.timed_changed_at > 120.0:
 				overspeed.append("%s %.1f km/h over %.0f on %s at %s" % [t.id, t.speed * 3.6, limit * 3.6, head, w.clock_text()])
-			var standing: bool = t.speed < .05 and not (t.timetable != null and t.timetable.at_stop)
+			# Standing, other than for a booked call's dwell (a train kept at a call
+			# beyond its booked departure is waiting).
+			var standing: bool = t.speed < .05 and not (t.timetable != null and t.timetable.at_stop and w.clock_seconds() < t.timetable.release_time()) and not preload("res://sim/depot_workings.gd").finished(w, t)
+			if t.speed >= .05: last_move = elapsed
 			waits[t.id] = waits.get(t.id, 0.0) + dt if standing else 0.0
 			if waits[t.id] > float(longest.get(t.id, {}).get("seconds", 0.0)):
 				longest[t.id] = {seconds = waits[t.id], at = head, clock = w.clock_text()}
+			# A wait away from any station's roads (out on a running line or a single
+			# section): the dispatcher should hold trains at stations instead.
+			if standing and Frames.platform_station(w, head).is_empty() and not w.depots.has(head) and waits[t.id] > float(off_station.get("seconds", 0.0)):
+				off_station = {train = t.id, seconds = waits[t.id], at = head, clock = w.clock_text()}
+			# The same on a single line (a section or a cabin's leg): never justified for long.
+			if standing and w.single_line_sections.has(head) and waits[t.id] > float(off_single.get("seconds", 0.0)):
+				off_single = {train = t.id, seconds = waits[t.id], at = head, clock = w.clock_text()}
 		if all_done: break
 	var finished := []
 	var stabled := []
@@ -218,4 +231,5 @@ static func audit(w: RailWorld, seconds: float, dt: float = 0.5) -> Dictionary:
 		if t.service_complete: finished.append(t.id)
 		if preload("res://sim/depot_workings.gd").finished(w, t): stabled.append(t.id)
 	return {finished = finished, stabled = stabled, trains = w.trains.size(), events = w.events.map(func(e): return "%s %s %s" % [e.kind, e.train, e.text]),
-		longest = longest, top_speed = top, overspeed = overspeed, edges = edges_seen, clock = w.clock_text(), elapsed = elapsed}
+		longest = longest, top_speed = top, overspeed = overspeed, edges = edges_seen, clock = w.clock_text(), elapsed = elapsed,
+		last_move = last_move, off_station = off_station, off_single = off_single, waits = waits}

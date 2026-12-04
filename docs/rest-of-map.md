@@ -284,40 +284,6 @@ Schema additions (all inert with the switches off; also in `C:\w\shared\builder-
   their road and go to storage after the storage time (`sim/depot_workings.gd`,
   `sim/service_lifecycle.gd`).
 
-### Ernakulam real track (rest/branches, 5 December, ernakulam-real)
-
-The main line north of Ernakulam Jn, Ernakulam Jn's roads, a yard and D cabin's west end on the
-mapped track (`docs/ernakulam-chord.md`). Schema additions (inert with the switches off):
-
-- **`coast_north`** in `lines/ernakulam_chord.json` (`Kerala._coast_north`): `{from_s, to_s,
-  alignment, chainage}` replaces the continuation's alignment points with chainage from_s..to_s
-  (the relay's own chainage keeps both ends, so nothing else moves). `branch_common.coast_axis
-  (relay)` gives generators the same axis.
-- **Mapped yards** (`yards` in a line file, `Kerala._yard`): `{station, group, name, turn, slot,
-  cut: {edge, s, lateral, piece}, nodes: {name: [x, y, z, s, lateral]}, edges: [{id, a, b,
-  points, kmh, road?}]}`. Stabling roads on their mapped polylines, hung off a running edge cut
-  for the turnout (`Kerala._cut_edge`: the piece at the edge's b end keeps its id). Every edge
-  runs from the far end (a) to the near (b): roads are entered running -1, gates are switches
-  facing the station. Roads are depots `<station>_DEPOT_<group>_ROAD_<n>` (`mapped: true`);
-  `turn: true` lists them in `w.scenery.turn_yards`.
-- **Change of ends for the yard** (`sim/yard_turn.gd`, a 3-line hook in `depot_workings.update`):
-  a rake whose station has a turn yard behind it changes ends at its platform and works out to
-  it. Nothing runs where `turn_yards` is empty.
-- **`links`** in a line file (`Kerala._links`, after every track exists): `{cut, slot, s, node,
-  piece}` cuts an edge with a new node; `{edge, a, b, kmh}` adds a track; `{crossover, a, b, kmh}`
-  a crossover diagonal.
-- **Junction `anchor: "road"` with `profile`** (`[[s, lateral], ...]`, host-local): the lead
-  follows the mapped lateral; a cut keeps it.
-- **Station operations `yard_half_fixed`**: the station's half length when an override sets its
-  fans (Ernakulam Jn with the chord); with `single_lanes: []` a single end feeds no lane (D cabin:
-  the leg joins over a link instead).
-- **Yards beside the platforms** (Shoranur's roads 9-12, Ernakulam's coaching yard): not
-  connectable yet. A road hung inward off a station ladder can only be entered by an arriving
-  train; a rake at a platform reaches it only by drawing out onto the throat or a headshunt and
-  propelling back, i.e. a second reversal inside the empty working (a stop on the headshunt with
-  `reverse: true`, which the dispatcher's road offers and berths would have to accept for depot
-  edges). `_cut_edge` and `yards` already build the track; the empty working is what is missing.
-
 ### Scenery
 `data/routes/kerala_<line>/{elevation,tiles,index.json}`, as `kerala_north`. A tile there
 replaces any earlier tile of the same key, so near a junction it must hold every corridor's

@@ -67,10 +67,6 @@ static func update(w, t: Train) -> void:
 		t.status="Stabled at "+str(here.name);t.controller=-1.0
 		return
 	var choice:=choose(w,t)
-	# A station's mapped yard behind the rake: change ends first (sim/yard_turn.gd).
-	var turn:=preload("res://sim/yard_turn.gd").offer(w,t,choice)
-	if not turn.is_empty():
-		preload("res://sim/yard_turn.gd").start(w,t,turn);return
 	if choice.is_empty():
 		# Look again in half a minute, not on every step: the search measures
 		# the way to every stabling road on the map (the 30 Nov 2026 Shoranur
