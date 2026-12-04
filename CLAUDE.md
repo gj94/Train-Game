@@ -79,7 +79,8 @@ a new random assignment or a solo fleet drive.
   behaviour change: re-make the day (`tools/prepare_timetable_variant.gd ... --native-core
   --snapshots --defer-verify`, `node tools/verify-checkpoints.mjs <folder>`, the delayed run
   beside it), compare it with the installed day call for call (`tools/native/railcore/compare-day.py`),
-  install, then `node tools/reseal-day.mjs --bootstrap`. Route data (`data/routes/kerala_coast/`)
+  install, then `node tools/service-traffic.mjs <normal run> data/timetables/round_the_clock`
+  (the browser's traffic sorts and depot starts) and `node tools/reseal-day.mjs --bootstrap`. Route data (`data/routes/kerala_coast/`)
   and the save format still need a re-make.
   The script code path stays in the game; removing it would be a refactor to ask about.
 
