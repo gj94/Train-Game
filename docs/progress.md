@@ -1,16 +1,3 @@
-## 5 December 2026, 03:45 - other PC: lead's checks on the merged branch (READY to merge)
-`route/rest-of-map` with the two entries below merged (dispatcher on the new single lines;
-Ernakulam on the mapped track). Native core, CPU, headless, switches off by default:
-- A/B against `44e52a4e`, 300 s at 22:00 and 08:00: **IDENTICAL** both.
-- Full suite: **1423 passed, 0 failed**.
-- Trial, three lines, 22:00: 10 of 10, 0 events, 0 overspeed.
-- Trial, all five lines with reversing, 24 services from 22:00, 5 h: **24 of 24**, 0 events,
-  longest wait 2459 s (T16 at GUV_P1, held at its origin for the one-block branch).
-- The same from 08:00: 21 of 24 finished, the other three (T21, T22, T24) had reversed at
-  Shoranur at 12:41-12:52 and were running when the 5 hours ended; 0 events, longest wait 697 s.
-In progress overnight (the user: everything by 10:00, a new day with more trains and the new
-routes): frames on the ghat's line B (`rest/core`); the new day (`rest/shoranur`).
-
 ## 5 December 2026, night - other PC: the dispatcher on the new single lines (rest/core)
 Branch `rest/core` (local, not pushed), from `route/rest-of-map` (`691bf8e5`). The jams with the
 new lines on are fixed in the dispatcher, in general terms, for a railway of several lines only
