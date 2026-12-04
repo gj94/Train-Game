@@ -38,41 +38,12 @@ static func fields(object, names: Array) -> Dictionary:
 	for key in names:result[key]=object.get(key)
 	return result.duplicate(true)
 
-## Everything capture() reads of a train, hashed field by field (containers by content).
-static func _stamp(t: Train) -> Array:
-	var stamp:=[t.lifecycle]
-	for key in TRAIN:stamp.append(hash(t.get(key)))
-	for key in ARRIVAL:stamp.append(hash(t.get(key)))
-	stamp.append(hash(t.journey));stamp.append(hash(t.lookahead_cache))
-	for timetable in [t.timetable,t.completed_timetable]:
-		if timetable==null:
-			stamp.append(0)
-			continue
-		for key in TIMETABLE:stamp.append(hash(timetable.get(key)))
-	stamp.append(t.timetable!=null and t.timetable==t.completed_timetable)
-	return stamp
-
 static func apply(object, data: Dictionary, names: Array) -> void:
 	for key in names:object.set(key,data[key])
 
-## `cache` (optional, the game's autosave): a Dictionary kept between captures. A train
-## that is not running (scheduled, stored, exited) and whose saved fields all hash as they
-## did at the last capture reuses that capture's copy instead of being copied again: at
-## 08:00 two thirds of a capture was re-copying the passenger records of finished trains
-## (4 Dec 2026: 110-160 ms on the main thread). The result is equal, value for value, to a
-## capture without the cache (tests/test_snapshot_cache.gd); reused train records are
-## shared between checkpoints and must not be changed (restore() copies before use).
-## Without `cache` nothing here runs: day-making and every tool capture as before.
-static func capture(w: RailWorld, session: Dictionary = {}, cache = null) -> Dictionary:
+static func capture(w: RailWorld, session: Dictionary = {}) -> Dictionary:
 	var trains:=[];var switches:={}
 	for t: Train in w.trains.values():
-		var stamp: Array=[]
-		if cache!=null and t.lifecycle!="active":
-			stamp=_stamp(t)
-			var kept=cache.get(t.id)
-			if kept!=null and kept.stamp==stamp:
-				trains.append(kept.data)
-				continue
 		var data:=fields(t,TRAIN)
 		if not t.journey.is_empty():data.journey=t.journey.duplicate(true)
 		data.merge(fields(t,ARRIVAL))
@@ -82,9 +53,6 @@ static func capture(w: RailWorld, session: Dictionary = {}, cache = null) -> Dic
 		data.completed_timetable=fields(t.completed_timetable,TIMETABLE) if t.completed_timetable!=null else null
 		data.shared_timetable=t.timetable!=null and t.timetable==t.completed_timetable
 		trains.append(data)
-		if cache!=null:
-			if stamp.is_empty():cache.erase(t.id)
-			else:cache[t.id]={stamp=stamp,data=data}
 	for id in w.graph.switches:switches[id]=w.graph.switches[id].reversed
 	var result:={format="train-game-save",version=VERSION,layout=Pack.layout_id(w),layout_signature=kept_signature(w),
 		world=fields(w,WORLD),trains=trains,switches=switches,dispatcher=fields(w.dispatcher(),DISPATCH),
