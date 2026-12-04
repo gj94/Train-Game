@@ -1,23 +1,7 @@
 extends RefCounted
 ## Joined ribbons with connected grades, protected station envelopes and
 ## actual bridge decks. Presentation reconstruction, not drivable road physics.
-## Carriageway widths by road class (Kerala, 4 December 2026): national highways
-## two lanes with paved edges, state highways and major district roads 6-7.5 m,
-## other district roads about 5 m, and village lanes 3-3.6 m of tar between
-## red laterite edges. OSM India: trunk = NH, primary = SH, secondary = MDR.
-const WIDTHS:={"motorway":10.0,"trunk":9.0,"primary":7.5,"secondary":6.5,"tertiary":5.0,
-	"unclassified":3.6,"residential":3.6,"living_street":3.2,"service":3.0,"footway":1.5,"path":1.0,"track":2.6,
-	"trunk_link":6.5,"primary_link":6.0,"secondary_link":5.5,"tertiary_link":4.5}
-const DEFAULT_WIDTH:=3.6
-## A dashed centre line only on national and state highways and major district
-## roads; white edge lines on the national and state highways.
-const CENTRE_LINE:=["motorway","trunk","primary","secondary"]
-const EDGE_LINES:=["motorway","trunk","primary"]
-## Lanes with soft red laterite edges instead of a gravel shoulder.
-const EARTH_EDGES:=["tertiary","unclassified","residential","living_street","service","track"]
-
-static func width_of(tags: Dictionary) -> float:
-	return WIDTHS.get(tags.get("highway",""),DEFAULT_WIDTH)
+const WIDTHS:={"motorway":10.0,"trunk":9.0,"primary":8.0,"secondary":6.5,"tertiary":5.5,"residential":4.5,"service":3.6,"footway":1.5,"path":1.0,"track":2.8}
 const Support:=preload("res://game/geographic_road_support.gd")
 const Finishes:=preload("res://game/geographic_road_finishes.gd")
 
@@ -27,17 +11,14 @@ static func draw(c,feature: Dictionary) -> void:
 	if tags.get("highway","")=="steps" and tags.get("tunnel","no")=="no":
 		preload("res://game/geographic_road_steps.gd").draw(c,feature);return
 	if tags.get("highway","") in ["proposed","construction","steps"] or tags.get("tunnel","no")!="no" or tags.get("railway","")=="platform" or float(tags.get("layer","0"))<0:return
-	var highway: String=tags.get("highway","")
-	var width: float=width_of(tags)
+	var width: float=WIDTHS.get(tags.get("highway",""),4.0)
 	var profiles=c.geo.road_profiles
 	var finish: String=Finishes.classify(tags) if profiles==null else profiles.finishes.material(feature.id,tags)
 	# Existing station civil geometry supplies connected footbridges/stairs.
 	# Rendering the same OSM walkway as a raised road leaves duplicate decks.
 	if profiles!=null and profiles.station_walkways.has(feature.id):return
 	if c.road_water==null:c.road_water=preload("res://game/geographic_road_water.gd").new(c.tile_features)
-	var smooth: bool=profiles==null or not profiles.profile_ways.has(feature.id)
-	for source_line in c._lines(feature.geometry):
-		var line: Array=_rounded(c,feature,source_line) if smooth else source_line
+	for line in c._lines(feature.geometry):
 		var points: Array[Vector3]=[]
 		for i in range(1,line.size()):
 			var a:=Vector3(line[i-1][0],0,line[i-1][1]);var b:=Vector3(line[i][0],0,line[i][1])
@@ -115,11 +96,9 @@ static func draw(c,feature: Dictionary) -> void:
 			if bridge:
 				if full:_bridge(c,feature,p,q,left,right,phase,length,sample.get("bridge",false) or tags.get("bridge","no")!="no")
 			else:
-				var earth: bool=highway in EARTH_EDGES
-				var verge: float=.55 if earth else .65
 				for side in [-1,1]:
-					var outer_a:=left+left.normalized()*verge;var outer_b:=right+right.normalized()*verge
-					_surface(c,"road_earth" if earth else "road_shoulder",[p+left*side-Vector3.UP*.02,q+right*side-Vector3.UP*.02,q+outer_b*side-Vector3.UP*.03,p+outer_a*side-Vector3.UP*.03],p-Vector3.UP*.025,q-Vector3.UP*.025,Color.WHITE,false,drape,conform,feature.id,earth)
+					var outer_a:=left+left.normalized()*.65;var outer_b:=right+right.normalized()*.65
+					_surface(c,"road_shoulder",[p+left*side-Vector3.UP*.02,q+right*side-Vector3.UP*.02,q+outer_b*side-Vector3.UP*.03,p+outer_a*side-Vector3.UP*.03],p-Vector3.UP*.025,q-Vector3.UP*.025,Color.WHITE,false,drape,conform,feature.id)
 					# Retained approaches reach the ground, rather than hanging
 					# over a 5.8 m vertical step at the end of a bridge.
 					if full and maxf(p.y-ground[i-1],q.y-ground[i])>.2:
@@ -127,13 +106,7 @@ static func draw(c,feature: Dictionary) -> void:
 						var ga:=a;var gb:=b
 						ga.y=minf(a.y,c._ground(a.x,a.z));gb.y=minf(b.y,c._ground(b.x,b.z))
 						c.batch.quad("concrete",ga,gb,b,a,outer_a.normalized()*side)
-			if highway in EDGE_LINES and Finishes.marked(finish):
-				var edge_a:=Vector3.UP*.015;var span:=horizontal.normalized().cross(Vector3.UP)
-				for side in [-1,1]:
-					var off: Vector3=span*side*(width*.5-.30)
-					var half_line: Vector3=span*.06
-					_surface(c,"paint",[p+off-half_line+edge_a,q+off-half_line+edge_a,q+off+half_line+edge_a,p+off+half_line+edge_a],p+edge_a,q+edge_a,Color(.74,.72,.62),bridge,drape,conform,feature.id)
-			if highway in CENTRE_LINE and Finishes.marked(finish):
+			if width>5.0 and Finishes.marked(finish):
 				# Continuous dash phase along the mapped line, not one dash
 				# per arbitrary source segment or streaming subdivision.
 				var cursor:=phase
@@ -147,46 +120,6 @@ static func draw(c,feature: Dictionary) -> void:
 						_surface(c,"paint",[a-side,b-side,b+side,a+side],a,b,Color(.70,.67,.54),bridge,drape,marking_conform,feature.id)
 					cursor=stop
 	if c.get("road_supports")!=null:c.road_supports.flush(c)
-
-## Mapped lanes bend at their survey nodes; the real road rounds each corner.
-## Corners are cut by a quadratic curve that keeps within 1.2 m of both mapped
-## legs (inside the road's reserved strip), never at a node another road shares
-## (junction), on an elevation-profiled way (bridges/approaches) or near the
-## railway (level crossings keep their surveyed approach).
-const ROUND_MAX_CUT:=9.0
-const ROUND_DEVIATION:=1.2
-static func _rounded(c,feature: Dictionary,line: Array) -> Array:
-	if line.size()<3:return line
-	if not c.has_meta("road_nodes"):
-		var nodes:={}
-		for other in c.tile_features:
-			if other.kind!="road":continue
-			for other_line in c._lines(other.geometry):
-				for k in other_line.size():
-					var key:=Vector2i(roundi(other_line[k][0]*10),roundi(other_line[k][1]*10))
-					nodes[key]=nodes.get(key,0)+(2 if k==0 or k==other_line.size()-1 else 1)
-		c.set_meta("road_nodes",nodes)
-	var shared: Dictionary=c.get_meta("road_nodes")
-	var result:=[line[0]]
-	for i in range(1,line.size()-1):
-		var p:=Vector2(line[i][0],line[i][1])
-		var a:=Vector2(line[i-1][0],line[i-1][1]);var b:=Vector2(line[i+1][0],line[i+1][1])
-		var into:=p-a;var out:=b-p
-		var turn:=absf(into.angle_to(out))
-		var key:=Vector2i(roundi(p.x*10),roundi(p.y*10))
-		if turn<.18 or turn>2.4 or shared.get(key,0)>1 or into.length()<2 or out.length()<2:
-			result.append(line[i]);continue
-		if c.geo!=null and c.geo.has_method("nearest_rail") and c.geo.nearest_rail(p.x+c.origin.x,p.y+c.origin.z).distance<35:
-			result.append(line[i]);continue
-		var cut:=minf(minf(into.length()*.3,out.length()*.3),minf(ROUND_MAX_CUT,4.0*ROUND_DEVIATION/maxf(.05,sin(turn))))
-		var start:=p-into.normalized()*cut;var finish:=p+out.normalized()*cut
-		var steps:=clampi(ceili(turn*4.0),2,6)
-		for k in steps+1:
-			var t:=k/float(steps)
-			var q:=start.lerp(p,t).lerp(p.lerp(finish,t),t)
-			result.append([q.x,q.y])
-	result.append(line[-1])
-	return result
 
 const MAX_DRAPE_GRADE:=.45  # rise over run beyond which a ground-following road stops
 const MAX_CROSS_SLOPE:=.35  # fall across its width beyond which it is not drawn there
@@ -234,7 +167,7 @@ static func _miter(points: Array[Vector3],i: int) -> Vector3:
 	if bisector.length_squared()<.1:return normal
 	return bisector/maxf(.5,bisector.dot(normal))
 
-static func _surface(c,kind: String,corners: Array[Vector3],a: Vector3,b: Vector3,color: Color,over_water: bool=false,drape: bool=false,conform: Vector2=Vector2.ONE,way: String="",verge: bool=false) -> float:
+static func _surface(c,kind: String,corners: Array[Vector3],a: Vector3,b: Vector3,color: Color,over_water: bool=false,drape: bool=false,conform: Vector2=Vector2.ONE,way: String="") -> float:
 	var ring:=PackedVector2Array()
 	for p in corners:ring.append(Vector2(p.x,p.z))
 	if Geometry2D.is_polygon_clockwise(ring):ring.reverse()
@@ -255,7 +188,7 @@ static func _surface(c,kind: String,corners: Array[Vector3],a: Vector3,b: Vector
 			c.set_meta("level_crossings",level)
 	if c.geo.road_reservations!=null:pieces=c.geo.road_reservations.clip(ring,c.origin,minf(a.y,b.y)-.45,maxf(a.y,b.y)+.02,Vector2(b.x-a.x,b.z-a.z),crossings,level,way)
 	if not over_water and c.road_water!=null:pieces=c.road_water.clip(pieces)
-	if not pieces.is_empty() and not way.is_empty() and (verge or kind in ["road_shoulder","paint"]):
+	if not pieces.is_empty() and not way.is_empty() and kind in ["road_shoulder","paint"]:
 		pieces=junctions.clip(c,way,pieces,a,b)
 	var axis:=Vector2(b.x-a.x,b.z-a.z);var squared:=maxf(.000001,axis.length_squared())
 	var across:=Vector2(-axis.y,axis.x).normalized()
@@ -266,7 +199,7 @@ static func _surface(c,kind: String,corners: Array[Vector3],a: Vector3,b: Vector
 	for part in pieces:
 		var projected:=[]
 		if drape:
-			var lift:=.045 if (verge or kind=="road_shoulder") else (.085 if kind=="paint" else .07)
+			var lift:=.045 if kind=="road_shoulder" else (.085 if kind=="paint" else .07)
 			projected=preload("res://game/geographic_ground_ribbon.gd").project(c,part,lift)
 			if conform!=Vector2.ONE:
 				for index in projected.size():
@@ -390,7 +323,7 @@ static func _bridge_edge_joins_road(c,way: String,a: Vector3,b: Vector3) -> bool
 	if c.road_barrier_widths.is_empty():
 		for feature in c.tile_features:
 			if feature.kind!="road" or profiles.station_walkways.has(feature.id):continue
-			var width: float=width_of(feature.tags)
+			var width: float=WIDTHS.get(feature.tags.get("highway",""),4.0)
 			if width>=3:c.road_barrier_widths[feature.id]=width*.5
 	var offset:=Vector2(c.origin.x,c.origin.z)
 	var pa:=Vector2(a.x,a.z)+offset;var pb:=Vector2(b.x,b.z)+offset

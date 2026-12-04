@@ -4,10 +4,6 @@ global uniform float extreme_detail;
 #include "extreme_surface_detail.gdshaderinc"
 uniform sampler2D concrete_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D concrete_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
-// Painted station masonry: platform rear parapets and the track-facing platform
-// face. Vertex colour = the paint; UV2.x = height over the wall's foot, where
-// rain splashes red laterite soil and grime (vertex colour alpha is 8-bit, so
-// it cannot carry a height).
 varying vec3 local_position;
 varying vec3 local_normal;
 varying float above_foot;
@@ -25,19 +21,17 @@ float noise(vec2 p) {
 }
 void vertex() {
  local_position=VERTEX;local_normal=NORMAL;
- above_foot=UV2.x;
+ above_foot=VERTEX.y-COLOR.a;
 }
 void fragment() {
  vec3 n=abs(normalize(local_normal));
  vec2 uv=n.y>n.x && n.y>n.z ? local_position.xz : (n.x>n.z ? local_position.zy : local_position.xy);
  float streak=noise(vec2((local_position.x+local_position.z)*8.0,above_foot*.37));
- float low=1.0-smoothstep(.05,.75+noise(local_position.xz*1.3)*.5,above_foot);
- float age=noise(local_position.xz*.5)*.10+smoothstep(.55,.90,streak)*.16;
+ float low=1.0-smoothstep(.05,1.15,above_foot);
+ float age=noise(local_position.xz*.5)*.30+smoothstep(.44,.84,streak)*.40;
  vec3 concrete=texture(concrete_albedo,uv*.85).rgb;
- vec3 paint=COLOR.rgb*mix(vec3(.84),vec3(1.06),concrete);
- // Laterite splash at the foot, a little grey grime in rain streaks above.
- paint=mix(paint,paint*vec3(.62,.42,.32),low*.65);
- ALBEDO=paint*mix(vec3(1),vec3(.55,.55,.50),clamp(age,0.0,.5));
+ vec3 paint=COLOR.rgb*mix(vec3(.78),vec3(1.08),concrete);
+ ALBEDO=paint*mix(vec3(1),vec3(.29,.34,.21),clamp(low*.58+age,0.0,.8));
  NORMAL_MAP=texture(concrete_normal,uv*.85).rgb;
  NORMAL_MAP_DEPTH=.30;
  ROUGHNESS=.94;

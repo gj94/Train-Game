@@ -49,7 +49,9 @@ static func departure_committed(w: RailWorld,t: Train) -> bool:
 ## Fast path (RailWorld.native_core): hands the track mirror what an arrival
 ## estimate needs for every active train, so that `conflict` can ask for all of
 ## them against one station in a single call. Only valid while no train moves:
-## `update` builds it for its own pass and nothing else uses it.
+## `update` builds it for its own pass and nothing else uses it. The table also
+## lists each direction's trains not yet complete (conflict's lanes) and keeps
+## the pass's dwell_left answers (_dwell_left_in).
 static func arrival_table(w: RailWorld) -> Dictionary:
 	const Prediction:=preload("res://sim/dispatch_prediction.gd")
 	var trains: Array=w.active_trains()
@@ -61,7 +63,18 @@ static func arrival_table(w: RailWorld) -> Dictionary:
 	var rows:=PackedFloat64Array();rows.resize(trains.size()*8)
 	var offsets:=PackedInt32Array([0]);var places:=PackedFloat64Array();var adds:=PackedFloat64Array()
 	var k:=0
+	# Each direction's trains not yet complete, as [index, train] in this order, and
+	# their dispatch priorities (see conflict).
+	var up:=[];var down:=[];var index:=0
+	var up_priority:=PackedInt32Array();var down_priority:=PackedInt32Array()
 	for other: Train in trains:
+		if not other.service_complete:
+			var dir=other.path[0].dir
+			if dir==1:
+				up.append([index,other]);up_priority.append(other.dispatch_priority)
+			elif dir==-1:
+				down.append([index,other]);down_priority.append(other.dispatch_priority)
+		index+=1
 		var at:=Prediction.chainage(w,other)
 		var limit:=Prediction.cruise(other)
 		rows[k]=at;rows[k+1]=chainage(w,other);rows[k+2]=other.path[0].dir;rows[k+3]=other.length
@@ -74,7 +87,7 @@ static func arrival_table(w: RailWorld) -> Dictionary:
 			places.append_array(calls.places);adds.append_array(calls.adds)
 		offsets.append(places.size());k+=8
 	w._core.set_arrivals(rows,offsets,places,adds,frame)
-	return {count=trains.size()}
+	return {count=trains.size(),up=up,down=down,up_priority=up_priority,down_priority=down_priority,dwell={}}
 
 static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) -> Dictionary:
 	if st.is_empty() or st.through_halt:return {}
@@ -123,9 +136,33 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 	# Station searches that do not depend on the other train, made once (perf).
 	var crossing_next:={};var crossing_known:=false
 	var catch_next:={};var catch_slow:=INF;var catch_known:=false
-	var i:=-1
-	for other: Train in w.active_trains():
-		i+=1
+	# Perf (exact): where it is known up front that no opposing train is a candidate
+	# (see above), and the table of this pass is in use, only this direction's
+	# trains not yet complete are looked at, in the same order (arrival_table): every
+	# other train's turn ends at the first two tests below, which change nothing.
+	var trains: Array=w.active_trains()
+	var lane: Array=[]
+	var laned: bool=not batch.is_empty() and single_known and not single_beyond and table.has("up")
+	var priorities:=PackedInt32Array()
+	if laned:
+		lane=table.up if direction==1 else (table.down if direction==-1 else [])
+		priorities=table.up_priority if direction==1 else (table.down_priority if direction==-1 else PackedInt32Array())
+	var end: int=lane.size() if laned else trains.size()
+	# Perf (exact): in a lane, once `settled`, a train whose dispatch priority is
+	# not above this one's ends its turn at the first tests below, and so does
+	# every train once this one's budget is used up, so they are passed over by
+	# their priorities alone. The train itself is one of them; `settled` never
+	# turns back to false.
+	var priority: int=t.dispatch_priority
+	var n:=-1
+	while true:
+		n+=1
+		if laned and settled:
+			if waited>=budget:break
+			while n<end and priorities[n]<=priority:n+=1
+		if n>=end:break
+		var i: int=lane[n][0] if laned else n
+		var other: Train=trains[i]
 		if other==t or other.service_complete:continue
 		var opposing: bool=other.path[0].dir!=direction
 		if opposing and single_known and not single_beyond:continue
@@ -177,7 +214,7 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 			# its departure, not its arrival (Thiruvananthapuram North: L042 held 13
 			# minutes on the main for M062, parked beside it for a 13-minute call).
 			var other_leaves: float=other_eta
-			if w.dispatcher().rules.get("overtake_departs",false):other_leaves+=dwell_left(w,other,st)
+			if w.dispatcher().rules.get("overtake_departs",false):other_leaves+=_dwell_left_in(w,other,st,table)
 			if waited+maxf(0,other_leaves-own_eta)>budget:continue
 			# Sideline here when the faster train would otherwise catch this one
 			# before it can reach the next passing loop, not only when it is close.
@@ -205,9 +242,36 @@ static func dwell_left(w: RailWorld,t: Train,st: Dictionary) -> float:
 	var tt=t.timetable
 	if tt==null or t.service_complete:return 0.0
 	if tt.at_stop and station(w,t.path[0].edge).get("code","")==st.code:return maxf(0.0,tt.release_time()-w.clock_seconds())
-	for i in range(tt.index+(1 if tt.at_stop else 0),tt.stops.size()):
-		if str(tt.stops[i].block).get_slice("_P",0)==st.code:return float(tt.stops[i].dwell_minutes)*60.0
+	var code: String=st.code
+	if code.contains("_P"):
+		for i in range(tt.index+(1 if tt.at_stop else 0),tt.stops.size()):
+			if str(tt.stops[i].block).get_slice("_P",0)==st.code:return float(tt.stops[i].dwell_minutes)*60.0
+		return 0.0
+	# Perf (exact): for a code without "_P", a block's text before its first "_P"
+	# (all of it when it has none) is the code exactly when the block is the code
+	# or starts with the code and "_P" (the first "_P" cannot begin earlier: the
+	# code has none, and the character after it is "_"); no slice is made.
+	var prefix: String=code+"_P"
+	var stops: Array=tt.stops
+	for i in range(tt.index+(1 if tt.at_stop else 0),stops.size()):
+		var block: String=str(stops[i].block)
+		if block==code or block.begins_with(prefix):return float(stops[i].dwell_minutes)*60.0
 	return 0.0
+
+## dwell_left, kept for the length of one scan in its table (perf, exact: scan
+## changes no timetable, train or clock, only holds, which it does not read).
+static func _dwell_left_in(w: RailWorld,t: Train,st: Dictionary,table: Dictionary) -> float:
+	var memo=table.get("dwell")
+	if memo==null:return dwell_left(w,t,st)
+	var by_train=memo.get(st.code)
+	if by_train==null:
+		by_train={}
+		memo[st.code]=by_train
+	var kept=by_train.get(t)
+	if kept==null:
+		kept=dwell_left(w,t,st)
+		by_train[t]=kept
+	return kept
 
 ## Rule stopper_loop (Job C, 1 Dec 2026): a higher-category train that does not
 ## call at st is due through it before t, stopping there, would leave. Then t's
@@ -222,10 +286,16 @@ static func through_due(w: RailWorld,t: Train,st: Dictionary,stop: Dictionary) -
 		if other==t or other.service_complete or other.path[0].dir!=direction:continue
 		if not Precedence.outranks(other.dispatch_priority,t.dispatch_priority):continue
 		if (at-Frames.seen(frames,chainage(w,other),at))*direction<=0:continue # not behind
+		# Perf (exact): the arrival test before the two walks over the other train's
+		# calls (string work for every call left), not after them. The answer is
+		# whether ANY train passes all four tests, and none of them changes anything
+		# (an estimate only keeps its train's table of calls, Train.eta_calls, the
+		# one a later estimate would make), so their order cannot change it.
+		if not (eta(w,other,st.s)<leaves):continue
 		if dwell_left(w,other,st)>0.0:continue # it calls here too
 		var tt=other.timetable
 		if tt!=null and range(tt.index,tt.stops.size()).any(func(i):return str(tt.stops[i].block).get_slice("_P",0)==st.code):continue
-		if eta(w,other,st.s)<leaves:return true
+		return true
 	return false
 
 static func next_loop(w: RailWorld,st: Dictionary,direction: int) -> Dictionary:
@@ -283,7 +353,12 @@ static func maintain(w: RailWorld) -> void:
 		var hold: Dictionary=w.dispatch_holds[id]
 		var t: Train=w.trains[id]
 		var other: Train=w.trains[hold.other]
-		if w.dispatcher().predictive.enabled and w.dispatcher().predictive.can_defer(w,t,hold):
+		# The held train's forecast plan, looked up once for both questions below
+		# (perf, exact: nothing between them changes what the check reads, and a
+		# second check could not refresh the gate's claims, see _no_road).
+		var planned:={}
+		if w.dispatcher().predictive.enabled:planned=w.dispatcher().predictive.plan(w,t)
+		if w.dispatcher().predictive.enabled and w.dispatcher().predictive.can_defer_plan(w,hold,planned):
 			w.dispatch_holds.erase(id)
 			continue
 		if hold.kind=="overtake" and departure_committed(w,t):
@@ -296,7 +371,7 @@ static func maintain(w: RailWorld) -> void:
 			hold.arrived=hold.get("arrived",false) or station(w,other.path[0].edge).get("code","")==hold.station
 		var passed: bool=(chainage(w,other)-Frames.seen(w.scenery.get("frames",[]),hold.chainage,chainage(w,other)))*other.path[0].dir>other.length+500
 		var withdrawn: bool=eta(w,other,hold.chainage)>maxf(MAX_HOLD_ETA,hold.get("window",0.0)+60.0)
-		if hold.kind=="overtake" and w.dispatcher().predictive.enabled and w.dispatcher().predictive.maintains(w,t,hold):withdrawn=false
+		if hold.kind=="overtake" and w.dispatcher().predictive.enabled and w.dispatcher().predictive.maintains_plan(planned,hold):withdrawn=false
 		# Rule overtake_departs: an overtaker standing here on a long booked call
 		# does not keep the held train waiting, unless it would leave in time to
 		# catch it before the next loop.
@@ -498,6 +573,29 @@ static func _highest_platform(w: RailWorld,t: Train,options: Array,stop: Diction
 		return {option=entry.option,stop=goal,hold={}}
 	return {}
 
+## Whether choose_platform's walk over the options would pass over every one before
+## its score: none at this station, with a platform face when stopping, that the
+## interlocking would grant now (route_reason). The walk then returns {} whatever
+## conflict(), through_due() and the forecast road would say, so they need not be
+## asked, when asking them changes nothing: no train moves and nothing is written
+## in a dispatcher slice (only while RailWorld.dispatch_memo is on; route_reason
+## answers from its memo, and the walk asks it again for the same signal and
+## destination), the arrival estimates only keep each train's table of calls (the
+## one a later estimate would make), and the one write they can make, the
+## forecast gate's claims refreshed by its first valid() after a route was set
+## (predictive_dispatch.gd), cannot happen while those claims are current, nor
+## when no forecast plan is this train's own or has it as the overtaker (only
+## those plans are checked for this train). Otherwise they are asked as before.
+static func _no_road(w: RailWorld,t: Train,options: Array,st: Dictionary,stopping: bool,signal_id: String) -> bool:
+	var predictive=w.dispatcher().predictive
+	if predictive.enabled and predictive._claims_dirty and predictive.involves(t.id):return false
+	for option in options:
+		var last: Dictionary=option.edges[-1]
+		if station(w,last.edge).get("code","")!=st.code:continue
+		if stopping and st.platform_details[last.edge].platform_width<=0:continue
+		if w.route_reason(signal_id,option.destination)=="":return false
+	return true
+
 static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionary,signal_id: String="") -> Dictionary:
 	if not w.scenery.get("geographic",false) or options.is_empty():return {}
 	# Advance preparation can be several automatic signals beyond next_signal.
@@ -512,6 +610,10 @@ static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionar
 	if t.depot.get("phase","")=="positioning":return _highest_platform(w,t,options,stop,st,signal_id,true) if stopping else {}
 	# Finished services keep their allocated terminal road clear of the main.
 	if stopping and t.timetable.index>=t.timetable.stops.size()-1:return _highest_platform(w,t,options,stop,st,signal_id,false)
+	# Perf (exact): with no road here that the interlocking would grant now, no
+	# option is chosen, whatever the questions below would answer (_no_road).
+	if w._memo_on and _no_road(w,t,options,st,stopping,signal_id):
+		return {}
 	var decision:=conflict(w,t,st)
 	var keep_main: bool=stopping and decision.is_empty() and through_due(w,t,st,stop)
 	var forecast_road: String=w.dispatcher().predictive.road(w,t,st.code) if w.dispatcher().predictive.enabled else ""

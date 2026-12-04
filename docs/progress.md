@@ -1,12 +1,4 @@
-## 4 December 2026, morning - main PC: second step cut merged, R99
-Merged `perf/round-the-clock-step-2` (other PC, READY). Railcore rebuilt; day re-made with snapshots:
-SAME DAY on both days (0 of 11,888 calls differ), restore check 382 + 356, installed, tests 1350 passed.
-**R99 built** (local, `D:/Games/TrainGame-Kerala-Coast-R99-Windows`). Against R98: views unchanged;
-x16 reaches x13.5 (was x11.9) at about 16 fps (63 ms frames, was 75), step median 14.8 ms (was 23.9);
-x8 p99 frame 69 ms (was 90). The rest of an x16 frame (about 48 ms) is outside the step: next to profile
-on this PC (scenery streaming at 16x distance; lineside builds on the main thread).
-**Playtest:** as R98, plus x16 fast-forward.
-## 4 December 2026, morning - other PC: the step cut by a further ~28% (exact)
+## 4 December 2026, morning - other PC: the step cut by a further ~30% (exact)
 On `perf/round-the-clock-step-2` (backup), from `3e38c63a`, so it includes the entry below. **Status:
 READY for the main PC to merge, instead of `perf/round-the-clock-step`.** The changes are exact again:
 the re-made day is the same as the installed one, call for call. **The main PC** does the same as last
@@ -20,11 +12,11 @@ night:
 
 | Check | Result |
 |---|---|
-| Normal day re-made (native core and driver), compared with `round_the_clock/audit.json` | 356/356 services, 11,888 call times, **0 differing**, SAME DAY |
-| Delayed day (`--delay=600 --delay-at=27000`), compared with `disturbed-audit.json` | 356/356 services, 11,888 call times, **0 differing**, SAME DAY |
-| A/B against `3e38c63a`: a SHA of every train and of the world after every 0.05 s slice, over 300 s. Run for each agent's stages, for each commit, and for all three together | IDENTICAL at 08:00 and at 22:00, every time. The policy commit was also IDENTICAL at 05:30 and 17:00 |
+| Normal day re-made (native core and driver), compared with `round_the_clock/audit.json`; done twice, after the third and after the fourth commit | 356/356 services, 11,888 call times, **0 differing**, SAME DAY (both times) |
+| Delayed day (`--delay=600 --delay-at=27000`), compared with `disturbed-audit.json`; done twice | 356/356 services, 11,888 call times, **0 differing**, SAME DAY (both times) |
+| A/B against `3e38c63a`: a SHA of every train and of the world after every 0.05 s slice, over 300 s. Run for each agent's stages, for each commit, and for all four together | IDENTICAL at 08:00 and at 22:00, every time. The policy commit was also IDENTICAL at 05:30 and 17:00 |
 | Full suite, native core, run after each commit | 1337 passed |
-| Making the day on this PC (normal and delayed side by side, machine busy with other runs) | 53 → 46 min |
+| Making the day on this PC (normal and delayed side by side, machine busy with other runs) | 53 → 43 min |
 
 **Speed.** Measured headless at ×16 on the same prepared states, 2 simulated minutes, 3 rounds,
 `3e38c63a` and this branch interleaved. Other runs were on the machine, so the absolute figures are
@@ -32,14 +24,15 @@ about 1.5× what a quiet machine gives.
 
 | Clock | `3e38c63a`: step, ms per simulated second | Now | Change |
 |---|---:|---:|---:|
-| 08:00 | 53.2 | 39.0 | −27% |
-| 22:00 | 59.5 | 42.5 | −29% |
+| 08:00 | 48.4 | 33.8 | −30% |
+| 22:00 | 56.9 | 39.3 | −31% |
 
-Last night's quiet figures were 28.3 at 08:00 and 34.1 at 22:00, so roughly 21 and 24 are to be
-expected now. Against R97 (56.3 / 71.0), that is about −63%.
+Last night's quiet figures were 28.3 at 08:00 and 34.1 at 22:00, so roughly 20 and 24 are to be
+expected now. Against R97 (56.3 / 71.0), that is about −65%.
 
-**What changed.** Three Opus agents did the work, each in its own copy of the code with an A/B
-harness against the base. I reviewed every change; the argument for each one being exact is in its
+**What changed.** Four Opus agents did the work, each in its own copy of the code with an A/B
+harness against its base. The fourth was a second round on the dispatcher, working from the first
+two agents' commits. I reviewed every change; the argument for each one being exact is in its
 commit message.
 - **Dispatcher policy** (`6ba7393e`, about 8% of the step):
   - `overtaker_has_road` looks only at the signals whose routes can hold each of the station's
@@ -71,13 +64,22 @@ commit message.
     mirror's trains in one pass. `stamp_and_list` stamps and relists the routes in one pass.
   - In service entry, the same pass is used, and `lifecycle_scan` visits only the trains `update()`
     could change.
+- **Dispatcher round two** (`da6be512`, about 5% at 22:00 and 1% at 08:00):
+  - `choose_platform` returns at once when the interlocking would grant no road at the station
+    (`route_reason`, answered from the slice memo). Its other questions are not asked then, since
+    they cannot change the answer.
+  - The forecast gate's `valid()` makes each train's own tests once per `update()`.
+  - `maintain` looks up the held train's plan once.
+  - `through_due` makes its arrival test first.
+  - `conflict` walks only its own direction's trains in the scan pass and skips them by priority
+    once settled. It also keeps `dwell_left` for the pass.
 
 **Where the step goes now.** Measured at 22:00, under load, in ms per simulated second; the whole step
-is 38.9 against 52.8 for `3e38c63a` in the same run.
-- Dispatcher and signals: 19.3. Of that, evaluate 4.9 (candidates 3.7), prepare approach 3.4,
-  predictive 2.9, policy scan 2.8, automatic blocks 1.4, states 1.2, policy update 1.2.
-- Fused train turn: 12.4.
-- Step trains 2.0, route release 1.7, prelude 1.5, service entry 0.9, native begin 0.6.
+is 35.3.
+- Dispatcher and signals: 17.3. Of that, evaluate 4.8 (candidates 3.0), predictive 2.7, policy scan
+  2.5, prepare approach 2.4, automatic blocks 1.4, states 1.1, policy update 0.9.
+- Fused train turn: 11.3.
+- Step trains 1.8, prelude 1.5, route release 1.5, service entry 0.8, native begin 0.6.
 
 **Leads not taken**, worth a decision:
 - **Signal-write trust on dirty steps.** The step prelude's scan of all 1,521 signals, about
@@ -91,52 +93,6 @@ an agent's A/B, Windows event log, 05:34). It did not happen again in the rerun 
 other runs since. If it recurs, it is worth a look.
 
 **Playtest:** the same as last night's list below. Fast-forward should be smoother still at busy hours.
-## 4 December 2026, night - main PC: world graphics pass by six agents, fast-forward merged, R98
-**Merged** `perf/round-the-clock-step` (other PC, READY): native driver, dispatcher a third cheaper,
-frame pacing. Railcore rebuilt. Day re-made here with snapshots: SAME DAY (11,888 calls, 0 differing,
-normal and delayed), restore check 382 + 356, installed and verified.
-**Night graphics pass** (the user asked: fix the survey's remaining items, opinionated calls, keep GPU
-cost in check, Opus agents supervised). Six agents in the same checkout, separate file sets, rules in
-`.local/night/RULES.md`, supervisor log `.local/night/SUPERVISOR.md`. `tools/look.gd --gpu` (new) prints
-GPU/CPU render ms, draw calls and primitives per picture.
-- **Canopy** (survey 1): billboards beyond 70 m, canopy to the horizon and on far patches, homestead
-  groves 17-70 m (palms, banana, rain trees, hedges; no tall crowns within 22/40 m), paddy tracts and
-  backwater flats open, tree-line skyline, dark night foliage, green understorey floor. `docs/kerala-canopy.md`.
-- **Platforms** (5): coping with yellow strip, set-back darker face, floors by class (slate-blue fixed:
-  vertex colours were linear), cream parapets, painted sheds with one roof sheet per station; platform
-  triangles -74%.
-- **Station buildings** (6): GDScript-built halt / roadside / large / heritage (TVC buff granite, arcade,
-  clock tower) on maroon plinths with Mangalore tiles; forecourts with autos, tea shop, palms inside cream
-  compound walls; footbridge roofs; lit coach-position boards. Imported station glbs no longer loaded
-  (`TRAIN_GAME_IMPORTED_STATIONS=1` restores them). `docs/station-buildings.md`.
-- **Towns** (10, no traffic): continuous shop-house rows in town cores (`game/kerala_towns.gd`), Kerala
-  house colours, roads by class (lanes 3.6 m, laterite edges, centre lines only NH/SH/MDR), rounded kinks,
-  dark backwaters with drawn treeline reflection and hyacinth, revetments, bent-bund paddy.
-- **Polish** (11): IRS point machines, cast crossings, weathered sleepers, signal black backplate with white
-  border and small day lenses, cess grass, cable markers, 236 gradient posts, fades.
-- **OHE and boards** (leftovers): floating registrations under overbridges 454 -> 0 (drop tubes, two-track
-  cantilevers), mast plates km/n (Up odd, Down even), speed boards retro-reflect only in a headlight,
-  shared masts 1,346 -> 1,327.
-- Road surfaces regenerated and settled. Tests 1350 passed (native).
-**R98 built** (local, `D:/Games/TrainGame-Kerala-Coast-R98-Windows`). Benchmark vs R97, same scene: GPU
-lower in every view (cab standing 9.9 vs 13.2 ms, wide views 25-35% lower). x8 p99 frame 77 vs 145 ms;
-x16 about 14 fps (was 5) reaching x12.0 (pacing; was x13.8). About 50 ms of an x16 frame is outside the
-step: not profiled yet (scenery streaming, lineside builds on the main thread are suspects).
-**Needs the user:**
-- Shed length by station size is built but off (`SIZED_SHEDS:=false` in `station_platform_civil.gd`);
-  turning it on needs six small patches in station lighting/furniture/screens/crowd/navigation
-  (`.local/night/platforms/patches/`, pictures `sized_demo/`). An automatic check blocked the agent's
-  lighting edit as outside its brief, so it waits for the user's word.
-- Rail joints every 39 m stay (tied to the approved sound).
-**Open:** roads lifted to rail+10 m alongside the line at Ambalappuzha and Kollam (road-height tool);
-coconut frond shape (model); headlight floods near palms green; grass ends at 125 m
-(`coastal_groundcover.gd`); building clearances in `geographic_scenery_chunk.gd` still on old wider road
-widths; cab-far canopy views +11..+19% GPU at three places in look.gd (the package benchmark is lower
-overall).
-**Playtest R98:** start K1; from the cab look at the land between stations (canopy, groves, paddy),
-stations arriving (platform edge, sheds, buildings; Kottayam, Thrissur, Ezhupunna, Thiruvananthapuram
-from the forecourt), a town (Ernakulam, Kozhikode), the backwater bridges near Alappuzha; at 22:00 the
-speed boards in the headlight (dark otherwise); x8 and x16 fast-forward smoothness.
 ## 4 December 2026, early morning - other PC: fast-forward on Round the Clock (step halved, frame pacing)
 On `perf/round-the-clock-step` (backup), from `e3e24baf` (the R97 handover). **Status: READY for the
 main PC to merge.** The simulation changes are exact: the re-made day is the same as the installed one
