@@ -518,10 +518,15 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 		if not route_trains or (not t.automatic and t.id != manual_service): return state
 		var result: Dictionary = w.set_route(ns.id,best.destination)
 		if result.ok:
+			# The junction route onto a single line ahead, set with this one (Planner.gates).
+			if best.has("gate"):
+				var junction: Dictionary=w.set_route(best.gate.at,best.gate.destination)
+				_record(w,"junction_route",t.id,("Set " if junction.ok else "Could not set ")+best.gate.at+" → "+best.gate.destination+("" if junction.ok else ": "+junction.reason))
 			if predictive.enabled:predictive.routes_changed()
 			if not best.stop.is_empty():
 				var stop: Dictionary = t.timetable.stop_ahead()
 				stop.block=best.stop.block; stop.s=best.stop.s
+				preload("res://sim/reversal.gd").moved(stop,t)
 				t.eta_calls={} # its next call moved: arrival estimates start afresh
 				t.forecast_calls={}
 				platform_preferences.erase(t.id)
@@ -640,6 +645,7 @@ func request_route(source: String, destination: String) -> Dictionary:
 			var t: Train=w.trains[preview.train]
 			var stop: Dictionary=t.timetable.stop_ahead()
 			stop.block=preview.stop.block;stop.s=preview.stop.s
+			preload("res://sim/reversal.gd").moved(stop,t)
 			t.eta_calls={};t.forecast_calls={}
 			platform_preferences.erase(t.id)
 	_record(w,"operator","",("Set " if result.ok else "Refused ")+source+" → "+destination+("" if result.ok else ": "+result.reason))
