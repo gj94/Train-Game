@@ -22,6 +22,7 @@
 #include <godot_cpp/variant/packed_int64_array.hpp>
 #include <godot_cpp/variant/packed_string_array.hpp>
 #include <godot_cpp/variant/string.hpp>
+#include <godot_cpp/variant/variant.hpp>
 
 #include <cstdint>
 #include <functional>
@@ -34,6 +35,19 @@
 namespace godot {
 
 class TrainView; // rail_track.cpp: one train's properties during its turn
+
+// One train's properties kept from one turn to the next (TrainView, perf): the
+// first COUNT slots of a TrainView, as read while the train's core_revision was
+// `revision` (`known`: those read so far). Train.core_revision grows with every
+// assignment of these properties, so while it holds each is still the value
+// read (a Dictionary, Array or object held is the same one, changed in place or
+// not). Kept by the train's instance id; on the stepping thread only.
+struct TrainKept {
+	static constexpr int COUNT = 18;
+	int64_t revision = -1;
+	uint64_t known = 0;
+	Variant values[COUNT];
+};
 
 // The passenger-exchange status text, kept by the half-second interval of the
 // seconds left and the count aboard (rail_track.cpp, door_hold).
@@ -304,6 +318,10 @@ private:
 	void step_view(TrainView &p_train, int p_index, double p_dt, bool p_moving, bool p_protection, bool p_geographic, Dictionary p_occupancy, std::vector<double> &r_out);
 	int32_t mirror_index(TrainView &p_train) const;
 	void view_head(TrainView &p_train) const;
+	// The train's kept properties, current for its core_revision (emptied when
+	// that changed), or null for an object without one (then all is read).
+	std::unordered_map<uint64_t, TrainKept> train_kept;
+	TrainKept *kept_for(Object *p_train, const Variant &p_self);
 	std::vector<double> step_scratch; // run_train's step_view result
 	std::vector<int32_t> step_held; // step_view's edges held before the move
 	// RouteDistances.distance for drive_tail, in the script's own cache.

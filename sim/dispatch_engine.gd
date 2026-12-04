@@ -194,21 +194,46 @@ func _cycle_slice(w, whole: bool) -> void:
 	# Publish the whole cycle at once: the desk never sees half of one.
 	states.clear()
 	for id in pending: states[id] = pending[id]
-	for t: Train in w.trains.values():
-		# Each train's id and lifecycle read once, and an unchanged idle state taken
-		# here without a call (perf; the same tests as _idle_state, the same result).
-		var tid: String = t.id
-		var lifecycle: String = t.lifecycle
-		if lifecycle == "active":
-			if states.has(tid): continue
-			# Entered service while this cycle was in flight: decided next cycle.
-			states[tid] = {id=tid,name=t.service_name,priority=t.dispatch_priority,status="running",reason="",signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[]}
-			continue
-		var kept = _idle_states.get(tid)
-		if kept != null and kept.name == t.service_name and kept.priority == t.dispatch_priority and kept.status == ("scheduled" if lifecycle == "scheduled" else "complete") and kept.reason == t.status:
+	var trains: Array = w.trains.values()
+	var published: Array = _published_idle
+	# The services off the map as the last publish put them, while nothing they
+	# were made from has changed (perf; see _published_idle).
+	var unchanged: bool = not published.is_empty() and trains == published[0] and pending.has_all(published[3])
+	if unchanged:
+		var revisions: PackedInt64Array = published[1]
+		var i := 0
+		for t: Train in trains:
+			if t.state_revision != revisions[i]:
+				unchanged = false
+				break
+			i += 1
+	if unchanged:
+		states.merge(published[2], true)
+	else:
+		var revisions := PackedInt64Array()
+		revisions.resize(trains.size())
+		var idle := {}
+		var active: Array = []
+		var i := 0
+		for t: Train in trains:
+			revisions[i] = t.state_revision
+			i += 1
+			# Each train's id and lifecycle read once, and an unchanged idle state taken
+			# here without a call (perf; the same tests as _idle_state, the same result).
+			var tid: String = t.id
+			var lifecycle: String = t.lifecycle
+			if lifecycle == "active":
+				active.append(tid)
+				if states.has(tid): continue
+				# Entered service while this cycle was in flight: decided next cycle.
+				states[tid] = {id=tid,name=t.service_name,priority=t.dispatch_priority,status="running",reason="",signal_id="",signal_distance=INF,destination="",effective_priority=t.dispatch_priority,hold={},wait_seconds=0.0,blockers=[],alternatives=[]}
+				continue
+			var kept = _idle_states.get(tid)
+			if not (kept != null and kept.name == t.service_name and kept.priority == t.dispatch_priority and kept.status == ("scheduled" if lifecycle == "scheduled" else "complete") and kept.reason == t.status):
+				kept = _idle_state(t)
 			states[tid] = kept
-		else:
-			states[tid] = _idle_state(t)
+			idle[tid] = kept
+		_published_idle = [trains, revisions, idle, active]
 	if w.profile_enabled:stamp=w._profile_phase("d.states",stamp)
 	# Only this cycle's own decisions can wait, block, hold or need attention:
 	# every other state published above is scheduled, complete or running (just
@@ -233,6 +258,23 @@ func _cycle_slice(w, whole: bool) -> void:
 ## published state; each is read, copied or saved, and a kept one holds exactly
 ## what a new one would.
 var _idle_states := {}
+
+## What the last publish put after the cycle's own states (perf: that loop read
+## five fields of each of the 356 trains every cycle): [the trains, in the order
+## of w.trains, each one's state_revision then, the states it published for the
+## services off the map {id: state}, in that order, and the active ones' ids].
+## The loop's outcome depends on nothing else: the train objects and their order,
+## their id, lifecycle, service_name and dispatch_priority, the status of those
+## off the map (Train.state_revision grows with each change of these), whether
+## each active one was decided in this cycle, and the states kept in
+## _idle_states, which only the loop writes. So while the same trains in the
+## same order have the same revisions and every active one is among this cycle's
+## decisions, the loop would put the same states in the same order: each one off
+## the map taken as kept (its fields still match), no active one placed. Those
+## states are merged in instead, overwriting in place as the loop's assignments
+## do. Main thread only (the step's), like the rest of the cycle.
+var _published_idle: Array = []
+
 func _idle_state(t: Train) -> Dictionary:
 	var status: String="scheduled" if t.lifecycle=="scheduled" else "complete"
 	# No empty default made for every lookup (perf): a kept state is never empty.

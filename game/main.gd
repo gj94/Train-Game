@@ -499,12 +499,7 @@ func _physics_process(delta: float) -> void:
 	# ticks, whose time would be cut anyway (game/step_pacer.gd MAX_TICKS).
 	var ticks: int=step_pacer.ticks_per_frame(time_scale,_project_ticks)
 	if Engine.max_physics_steps_per_frame!=ticks:Engine.max_physics_steps_per_frame=ticks
-	if time_scale>1:step_pacer.ticks+=1
-	if paused:
-		if time_scale>1:step_pacer.paused_ticks+=1
-		return
-	if geographic_drive and wv.loading:
-		step_pacer.held(delta*time_scale,time_scale)
+	if paused or (geographic_drive and wv.loading):
 		return
 	var began:=Time.get_ticks_usec() if profiling else 0
 	var dir := 0.0
@@ -531,7 +526,6 @@ func _physics_process(delta: float) -> void:
 	var amount: float=step_pacer.grant(delta*time_scale,time_scale,Engine.get_process_frames())
 	var left: float=step_pacer.step_ms_left()
 	var spent: bool=time_scale>1 and (amount<=0.0 or left<=0.0) # the frame has stepped all it can afford
-	if spent:step_pacer.spent_ticks+=1
 	if step_in_draw:
 		# Run while this frame is drawn (_step_before_draw), not here.
 		if not spent:
@@ -568,9 +562,7 @@ func _run_steps(amounts: Array, deadline_usec: int = 0) -> float:
 			remaining-=chunk
 			world.step(chunk) # The simulation owns dispatch timing, even with the desk closed.
 			advanced+=chunk
-			if train.lifecycle=="exited":
-				step_pacer.exited_returns+=1
-				return advanced
+			if train.lifecycle=="exited":return advanced
 			if deadline_usec>0 and Time.get_ticks_usec()>=deadline_usec:return advanced
 	return advanced
 
@@ -622,9 +614,6 @@ func _step_before_draw() -> void:
 		if not _step_running:simulation_ms=0.0
 		return
 	if paused or (geographic_drive and wv.loading):
-		if time_scale>1:
-			step_pacer.dropped_steps+=1
-			for amount: float in _step_due:step_pacer.dropped_seconds+=amount
 		_step_due=[];simulation_ms=0.0;return
 	_step_ticking=_ticking_motions()
 	for motion in _step_ticking: motion.begin_tick()

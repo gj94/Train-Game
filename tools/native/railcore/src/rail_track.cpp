@@ -1876,6 +1876,7 @@ struct Driver {
 	StringName horn_pending_at = StringName("horn_pending_at");
 	StringName horn_emitted_at = StringName("horn_emitted_at");
 	StringName horn_ready_at = StringName("horn_ready_at");
+	StringName core_revision = StringName("core_revision");
 	// Timetable properties.
 	StringName at_stop = StringName("at_stop");
 	StringName missed_stop = StringName("missed_stop");
@@ -2038,12 +2039,23 @@ namespace godot {
 // holding the train (`self`): for an object both are Object::get / Object::set
 // with the same name and value, as the method binds Object::get and Object::set
 // call them, without the binds' Variant copies; the value is made in place.
+// The first KEPT slots are also kept from turn to turn (`kept`, RailTrack's
+// TrainKept for the train, current for its core_revision when the view is
+// made): one read there is the value a read of the train gives, so it is read
+// once while the train's core_revision holds (perf). A write of one of them (its
+// setter grows core_revision) ends that for the rest of the turn and for the
+// next: the kept entry is left as it is for the reads it already answered.
 class TrainView {
 public:
 	enum Slot {
-		ID, PATH, SPEED, CONTROLLER, EMERGENCY, MAX_SPEED, MASS, MAX_POWER, MAX_ACCEL, SERVICE_DECEL, EMERGENCY_DECEL, DRAG_FACTOR, LENGTH, ODOMETER, HEAD_S, STATUS, LOOKAHEAD_CACHE, STATION_APPROACH, SERVICE_COMPLETE, DEPOT, DESTINATION, AUTOMATIC, TIMETABLE, COMPLETED_TIMETABLE, PASSENGERS, HORN_SEQUENCE, HORN_PENDING_AT, HORN_EMITTED_AT, HORN_READY_AT, PASSENGER_EVENTS_SEEN, PASSENGER_ORDERED, PASSENGER_NEXT_DUE, PASSENGER_LANES, PASSENGER_BEGUN, PASSENGER_ENDED,
+		ID, PATH, EMERGENCY, AUTOMATIC, TIMETABLE, COMPLETED_TIMETABLE, SERVICE_COMPLETE, DEPOT, PASSENGERS, DESTINATION, MAX_SPEED, MASS, MAX_POWER, MAX_ACCEL, SERVICE_DECEL, EMERGENCY_DECEL, DRAG_FACTOR, LENGTH,
+		SPEED, CONTROLLER, ODOMETER, HEAD_S, STATUS, LOOKAHEAD_CACHE, STATION_APPROACH, HORN_SEQUENCE, HORN_PENDING_AT, HORN_EMITTED_AT, HORN_READY_AT, PASSENGER_EVENTS_SEEN, PASSENGER_ORDERED, PASSENGER_NEXT_DUE, PASSENGER_LANES, PASSENGER_BEGUN, PASSENGER_ENDED,
 		SLOT_COUNT
 	};
+	// The slots kept from turn to turn: Train's fields whose setters grow its
+	// core_revision (see sim/train.gd).
+	static constexpr int KEPT = LENGTH + 1;
+	static_assert(KEPT == TrainKept::COUNT, "TrainKept holds the kept slots");
 	static constexpr int32_t UNKNOWN = -2;
 	// The train's mirror index (RailTrack::mirror_index) and, while the path is
 	// unchanged, its head edge and direction (RailTrack::view_head).
@@ -2051,8 +2063,8 @@ public:
 	int32_t head = UNKNOWN;
 	int32_t head_dir = 0;
 
-	TrainView(Object *p_object, const Variant *p_self) :
-			object(p_object), self(p_self) {}
+	TrainView(Object *p_object, const Variant *p_self, TrainKept *p_kept) :
+			object(p_object), self(p_self), kept(p_kept) {}
 	const Variant &holder() const { return *self; }
 	Object *owner() const { return object; }
 	~TrainView() {
@@ -2068,9 +2080,16 @@ public:
 	const Variant &get(Slot p_slot) {
 		const uint64_t bit = uint64_t(1) << p_slot;
 		if (!(known & bit)) {
+			if (p_slot < KEPT && kept != nullptr && (kept->known & bit)) {
+				return kept->values[p_slot];
+			}
 			GDExtensionBool valid;
 			gdextension_interface::variant_get_named(self->_native_ptr(), name(p_slot)._native_ptr(), &storage[p_slot * sizeof(Variant)], &valid);
 			known |= bit;
+			if (p_slot < KEPT && kept != nullptr) {
+				kept->values[p_slot] = slot(p_slot);
+				kept->known |= bit;
+			}
 		}
 		return slot(p_slot);
 	}
@@ -2078,6 +2097,10 @@ public:
 		GDExtensionBool valid;
 		gdextension_interface::variant_set_named(self->_native_ptr(), name(p_slot)._native_ptr(), p_value._native_ptr(), &valid);
 		const uint64_t bit = uint64_t(1) << p_slot;
+		if (p_slot < KEPT && kept != nullptr) {
+			kept->revision = -1;
+			kept = nullptr;
+		}
 		if (p_value.get_type() == kept_type(p_slot)) {
 			if (known & bit) {
 				slot(p_slot) = p_value;
@@ -2090,10 +2113,21 @@ public:
 			known &= ~bit;
 		}
 	}
+	// set(STATUS, p_value), but text equal to the text the train holds is not
+	// written again: Train.status is a String, so the write would leave the same
+	// text (and its setter does nothing for equal text).
+	void set_status(const Variant &p_value) {
+		const Variant &current = get(STATUS);
+		if (current.get_type() == Variant::STRING && p_value.get_type() == Variant::STRING && current == p_value) {
+			return;
+		}
+		set(STATUS, p_value);
+	}
 
 private:
 	Object *object;
 	const Variant *self;
+	TrainKept *kept;
 	uint64_t known = 0;
 	alignas(Variant) unsigned char storage[SLOT_COUNT * sizeof(Variant)];
 	Variant &slot(int p_slot) { return *reinterpret_cast<Variant *>(&storage[p_slot * sizeof(Variant)]); }
@@ -2102,9 +2136,14 @@ private:
 		static const StringName *const names[SLOT_COUNT] = {
 		&k.id,
 		&k.path,
-		&k.speed,
-		&k.controller,
 		&k.emergency,
+		&k.automatic,
+		&k.timetable,
+		&k.completed_timetable,
+		&k.service_complete,
+		&k.depot,
+		&k.passengers,
+		&k.destination,
 		&k.max_speed,
 		&k.mass,
 		&k.max_power,
@@ -2113,18 +2152,13 @@ private:
 		&k.emergency_decel,
 		&k.drag_factor,
 		&k.length,
+		&k.speed,
+		&k.controller,
 		&k.odometer,
 		&k.head_s,
 		&k.status,
 		&k.lookahead_cache,
 		&k.station_approach,
-		&k.service_complete,
-		&k.depot,
-		&k.destination,
-		&k.automatic,
-		&k.timetable,
-		&k.completed_timetable,
-		&k.passengers,
 		&k.horn_sequence,
 		&k.horn_pending_at,
 		&k.horn_emitted_at,
@@ -2196,6 +2230,35 @@ void RailTrack::view_head(TrainView &p_train) const {
 		p_train.head = edge_of(String(head_segment.get(driver().edge, driver().no_text)));
 		p_train.head_dir = (int)head_segment.get(driver().dir, driver().zero);
 	}
+}
+
+// What is kept of the train from its earlier turns (TrainKept), emptied when its
+// core_revision changed since, keyed by its instance id (a restore makes new
+// trains); null when it has no core_revision. Made before its view, when no
+// view holds anything of the map (all are made and gone within one call).
+TrainKept *RailTrack::kept_for(Object *p_train, const Variant &p_self) {
+	if (p_train == nullptr) {
+		return nullptr;
+	}
+	alignas(Variant) unsigned char storage[sizeof(Variant)];
+	GDExtensionBool valid = false;
+	gdextension_interface::variant_get_named(p_self._native_ptr(), driver().core_revision._native_ptr(), storage, &valid);
+	Variant &revision_value = *reinterpret_cast<Variant *>(storage);
+	const bool tracked = valid && revision_value.get_type() == Variant::INT;
+	const int64_t revision = tracked ? (int64_t)revision_value : -1;
+	revision_value.~Variant();
+	if (!tracked) {
+		return nullptr;
+	}
+	if (train_kept.size() >= 4096) {
+		train_kept.clear(); // trains long gone: kept by id, never reused
+	}
+	TrainKept &kept = train_kept[(uint64_t)gdextension_interface::object_get_instance_id(p_train->_owner)];
+	if (kept.revision != revision) {
+		kept.known = 0;
+		kept.revision = revision;
+	}
+	return &kept;
 }
 
 namespace {
@@ -2307,7 +2370,7 @@ int RailTrack::drive_tail(Object *p_train, double p_dt, int p_reuse_slices, doub
 		return 0;
 	}
 	const Variant self(p_train);
-	TrainView view(p_train, &self);
+	TrainView view(p_train, &self, kept_for(p_train, self));
 	return drive_view(view, p_dt, p_reuse_slices, p_decide_within, p_stop, p_call, p_timetable, p_signal_range, p_distances);
 }
 
@@ -2364,7 +2427,7 @@ int RailTrack::drive_view(TrainView &p_train, double p_dt, int p_reuse_slices, d
 			const double reused_station = (double)c.get(k.c_station_distance, k.zero_real) - moved;
 			if (decide_rarely(speed, reused_stop, reused_station, p_decide_within, p_reuse_slices)) {
 				c[k.c_slices] = (int64_t)c.get(k.c_slices, k.zero) + 1;
-				p_train.set(TrainView::STATUS, c.get(k.c_status, k.no_text));
+				p_train.set_status(c.get(k.c_status, k.no_text));
 				// Hold the decision, but keep moving the handle at its normal rate.
 				controller = move_toward(controller, (double)c.get(k.c_request, k.zero_real), HANDLE_RATE * p_dt);
 				if (hold_brake) {
@@ -2448,7 +2511,7 @@ int RailTrack::drive_view(TrainView &p_train, double p_dt, int p_reuse_slices, d
 		}
 		if (std::isinf(to_stop)) {
 			p_train.set(TrainView::CONTROLLER, -1.0);
-			p_train.set(TrainView::STATUS, String("Cannot reach stop: ") + block_id);
+			p_train.set_status(String("Cannot reach stop: ") + block_id);
 			return 8;
 		}
 		if (String(p_stop.get(k.boundary, k.no_text)) != k.text_exit) {
@@ -2499,7 +2562,7 @@ int RailTrack::drive_view(TrainView &p_train, double p_dt, int p_reuse_slices, d
 		cache[k.c_call] = (int64_t)p_call;
 		p_train.set(TrainView::LOOKAHEAD_CACHE, cache);
 	}
-	p_train.set(TrainView::STATUS, status);
+	p_train.set_status(status);
 
 	// AutomaticControl.drive with the scanned envelope.
 	const bool station_is_nearest = std::isfinite(station_distance) && absf(stop_at - station_distance) < .01;
@@ -2587,7 +2650,7 @@ PackedFloat64Array RailTrack::step_train(Object *p_train, int p_index, double p_
 		out.push_back(-1.0);
 	} else {
 		const Variant self(p_train);
-		TrainView view(p_train, &self);
+		TrainView view(p_train, &self, kept_for(p_train, self));
 		step_view(view, p_index, p_dt, p_moving, p_protection, p_geographic, p_occupancy, out);
 	}
 	return packed(out);
@@ -3204,7 +3267,7 @@ void door_hold(TrainView &p_train, const Dictionary &p_passengers, const DoorSli
 			keyed = true;
 			const auto found = p_texts.find(key);
 			if (found != p_texts.end()) {
-				p_train.set(TrainView::STATUS, found->second);
+				p_train.set_status(found->second);
 				return;
 			}
 		}
@@ -3221,7 +3284,7 @@ void door_hold(TrainView &p_train, const Dictionary &p_passengers, const DoorSli
 		}
 		p_texts.emplace(key, String(text));
 	}
-	p_train.set(TrainView::STATUS, text);
+	p_train.set_status(text);
 }
 
 } // namespace
@@ -3248,7 +3311,7 @@ bool RailTrack::released_wait(TrainView &p_train, double p_now, double p_signal_
 		}
 		if (!String(reason).is_empty()) {
 			cancel_horns(p_train);
-			p_train.set(TrainView::STATUS, reason);
+			p_train.set_status(reason);
 			p_train.set(TrainView::CONTROLLER, -1.0);
 			return true;
 		}
@@ -3281,7 +3344,7 @@ bool RailTrack::released_wait(TrainView &p_train, double p_now, double p_signal_
 	const int32_t starter = tl_signal;
 	if (starter < 0 || red(starter)) {
 		cancel_horns(p_train);
-		p_train.set(TrainView::STATUS, starter < 0 ? k.awaiting_route : Variant(k.waiting_for + signal_ids[starter]));
+		p_train.set_status(starter < 0 ? k.awaiting_route : Variant(k.waiting_for + signal_ids[starter]));
 		p_train.set(TrainView::CONTROLLER, -1.0);
 		return true;
 	}
@@ -3307,7 +3370,7 @@ bool RailTrack::released_wait(TrainView &p_train, double p_now, double p_signal_
 			p_train.set(TrainView::HORN_PENDING_AT, -1.0);
 		}
 	}
-	p_train.set(TrainView::STATUS, k.horns_status);
+	p_train.set_status(k.horns_status);
 	p_train.set(TrainView::CONTROLLER, -1.0);
 	return true;
 }
@@ -3444,7 +3507,7 @@ void RailTrack::run_train(TrainView &p_train, int p_index, double p_dt, int p_re
 				return;
 			}
 			cancel_horns(p_train);
-			p_train.set(TrainView::STATUS, status);
+			p_train.set_status(status);
 			p_train.set(TrainView::CONTROLLER, -1.0);
 		} else if (!released_wait(p_train, p_now, p_signal_range, p_holds, p_hold_status, true)) {
 			r_out.push_back(-1.0);
@@ -3466,7 +3529,7 @@ void RailTrack::run_train(TrainView &p_train, int p_index, double p_dt, int p_re
 				return;
 			}
 			cancel_horns(p_train);
-			p_train.set(TrainView::STATUS, status);
+			p_train.set_status(status);
 			p_train.set(TrainView::CONTROLLER, -1.0);
 		} else if (!released_wait(p_train, p_now, p_signal_range, p_holds, p_hold_status, false)) {
 			r_out.push_back(-1.0);
@@ -3486,7 +3549,7 @@ void RailTrack::run_train(TrainView &p_train, int p_index, double p_dt, int p_re
 		if (slice.open) {
 			door_hold(p_train, passengers, slice, exchange_texts);
 		} else {
-			p_train.set(TrainView::STATUS, status);
+			p_train.set_status(status);
 			p_train.set(TrainView::CONTROLLER, -1.0);
 		}
 	} else {
@@ -3530,7 +3593,7 @@ void RailTrack::run_train(TrainView &p_train, int p_index, double p_dt, int p_re
 				door_hold(p_train, passengers, slice, exchange_texts);
 			} else {
 				if (unloading) {
-					p_train.set(TrainView::STATUS, (bool)depot.get(k.waiting, k.no) ? k.waiting_status : k.unloading_status);
+					p_train.set_status((bool)depot.get(k.waiting, k.no) ? k.waiting_status : k.unloading_status);
 				}
 				p_train.set(TrainView::CONTROLLER, -1.0);
 			}
@@ -3605,7 +3668,7 @@ PackedFloat64Array RailTrack::run_trains(Array p_trains, int p_from, double p_dt
 		if (object == nullptr) {
 			one.push_back(-1.0);
 		} else {
-			TrainView view(object, &train);
+			TrainView view(object, &train, kept_for(object, train));
 			run_train(view, (int)i, p_dt, p_reuse_slices, p_decide_within, p_signal_range, p_distances, p_protection, p_geographic, p_occupancy, p_stats, p_now, p_dwell_status, p_depots, p_holds, p_hold_status, one);
 		}
 		// Done here: nothing for the script.

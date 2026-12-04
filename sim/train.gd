@@ -6,9 +6,33 @@ extends RefCounted
 ## `head_s` is the head's distance along path[0].edge. The train always moves
 ## towards its head; reversing swaps head and tail (driving from the other cab).
 
-var id: String
-var length: float
-var path: Array = []
+## Write tracking (perf, exact). `state_revision` grows with every write of the
+## id, lifecycle, service_name or dispatch_priority, and with every change of the
+## status while the train is not active: all that DispatchEngine's publish reads
+## of a train (_published_idle). `core_revision` grows with every assignment of a
+## field the native turn keeps between turns (RailTrack's train cache: identity,
+## controls, services, physics; with every change of service_complete). Each is
+## bumped by its fields' setters, which GDScript runs for every assignment (but
+## the default values at construction, the counters' own start), from scripts and
+## from Object.set alike (the native turn's writes); the fields are written
+## nowhere else. A Dictionary or Array field changed in place is the same value
+## (a reference): only a new one is a change. Not saved; kept with the object
+## itself, so a cache must key on the object too (a restore makes new trains).
+var state_revision := 0
+var core_revision := 0
+var id: String:
+	set(value):
+		id = value
+		state_revision += 1
+		core_revision += 1
+var length: float:
+	set(value):
+		length = value
+		core_revision += 1
+var path: Array = []:
+	set(value):
+		path = value
+		core_revision += 1
 var head_s := 0.0
 var speed := 0.0            # m/s, >= 0, towards the head
 var odometer := 0.0         # metres travelled in total (for sound: rail joints, etc.)
@@ -16,26 +40,64 @@ var odometer := 0.0         # metres travelled in total (for sound: rail joints,
 ## Combined power/brake handle, like an EMU master controller:
 ## +1 full power, 0 coast, -1 full service brake.
 var controller := 0.0
-var emergency := false
+var emergency := false:
+	set(value):
+		emergency = value
+		core_revision += 1
 var automatic := false:
 	set(value):
 		# Input can change ownership while paused, before the next sim tick.
 		# Cancel here so a quick hand-back cannot revive half a departure pair.
 		if automatic and not value:cancel_departure_horns()
 		automatic=value
-var service_name := "MEMU local"
+		core_revision += 1
+var service_name := "MEMU local":
+	set(value):
+		service_name = value
+		state_revision += 1
 var stock_kind := "memu"       # simulation identity; rendering resolves its own assets
 var rake_profile := ""         # shared formation identity for geometry, mass, views and audio
 var cab_end := 1               # physical driving end, preserved when the head reverses
 var can_change_ends := true    # a single locomotive + coaches needs a run-round instead
-var destination := ""
-var service_complete := false
-var lifecycle := "active" # scheduled off-network / active physical train / stored in depot
-var status := "Manual driving"
-var timetable = null          # optional pure-sim timetable working
-var completed_timetable = null # passenger result retained during empty-stock working
-var depot: Dictionary = {}     # unloading / working / stabled, separate from passenger completion
-var passengers: Dictionary = {} # journey destinations and timed platform exchanges
+var destination := "":
+	set(value):
+		destination = value
+		core_revision += 1
+## Rewritten on most timetable turns, mostly with the value it holds: an equal
+## bool is no change (perf).
+var service_complete := false:
+	set(value):
+		if value != service_complete:
+			service_complete = value
+			core_revision += 1
+var lifecycle := "active": # scheduled off-network / active physical train / stored in depot
+	set(value):
+		lifecycle = value
+		state_revision += 1
+## Rewritten on every turn of a train, mostly with the text it holds: equal text
+## is no change (perf). Only the status of a train off the map (not active) is
+## in its published state.
+var status := "Manual driving":
+	set(value):
+		if value != status:
+			status = value
+			if lifecycle != "active":state_revision += 1
+var timetable = null:          # optional pure-sim timetable working
+	set(value):
+		timetable = value
+		core_revision += 1
+var completed_timetable = null: # passenger result retained during empty-stock working
+	set(value):
+		completed_timetable = value
+		core_revision += 1
+var depot: Dictionary = {}:     # unloading / working / stabled, separate from passenger completion
+	set(value):
+		depot = value
+		core_revision += 1
+var passengers: Dictionary = {}: # journey destinations and timed platform exchanges
+	set(value):
+		passengers = value
+		core_revision += 1
 var journey: Dictionary = {} # optional full off-map identity; not route authority
 ## Transient look-ahead reuse for a cruising AI train (not saved); see
 ## RailWorld._drive_automatic. Empty means recompute on the next slice.
@@ -56,7 +118,10 @@ var passenger_ordered := false
 ## The earliest exchange time at which a lane has an event to begin or finish
 ## (-INF: not known). Before it, a pass over the lanes would change nothing.
 var passenger_next_due := -INF
-var dispatch_priority := 50   # larger number gets the earliest available route
+var dispatch_priority := 50:   # larger number gets the earliest available route
+	set(value):
+		dispatch_priority = value
+		state_revision += 1
 var station_approach: Dictionary = {} # persistent arrival speed ceiling
 var horn_sequence := 0
 var horn_pending_at := -1.0
@@ -71,13 +136,34 @@ func cancel_departure_horns() -> void:
 	horn_ready_at = -1.0
 
 # Performance — defaults roughly an 8-car Indian Railways MEMU.
-var mass := 400000.0            # kg
-var max_power := 2400000.0      # W at the wheel
-var max_accel := 0.55           # m/s², traction limit at low speed
-var drag_factor := 1.0          # aerodynamic share of running resistance (streamlined units < 1)
-var max_speed := 105.0 / 3.6    # m/s
-var service_decel := 0.9        # m/s² at full service brake
-var emergency_decel := 1.3      # m/s²
+var mass := 400000.0:            # kg
+	set(value):
+		mass = value
+		core_revision += 1
+var max_power := 2400000.0:      # W at the wheel
+	set(value):
+		max_power = value
+		core_revision += 1
+var max_accel := 0.55:           # m/s², traction limit at low speed
+	set(value):
+		max_accel = value
+		core_revision += 1
+var drag_factor := 1.0:          # aerodynamic share of running resistance (streamlined units < 1)
+	set(value):
+		drag_factor = value
+		core_revision += 1
+var max_speed := 105.0 / 3.6:    # m/s
+	set(value):
+		max_speed = value
+		core_revision += 1
+var service_decel := 0.9:        # m/s² at full service brake
+	set(value):
+		service_decel = value
+		core_revision += 1
+var emergency_decel := 1.3:      # m/s²
+	set(value):
+		emergency_decel = value
+		core_revision += 1
 
 
 func _init(train_id: String, train_length: float) -> void:
