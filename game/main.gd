@@ -414,6 +414,11 @@ func _ready() -> void:
 	save_load=preload("res://game/save_load.gd").new(self)
 	journey_tools=preload("res://game/journey_tools.gd").new();journey_tools.game=self;add_child(journey_tools)
 	# TRAIN_GAME_FRAME_TRACE=<csv>: a row per frame for tracing stutters (game/frame_trace.gd).
+	# The game picks with its own ray on a click (_pick, intersect_ray). The viewport's
+	# automatic object picking ray-cast the mouse every physics tick, and after a chunk
+	# added collision objects that cast waited for the broadphase to rebuild: 10-14 ms
+	# physics ticks as scenery streamed in (4 Dec 2026). Nothing uses its input events.
+	get_viewport().physics_object_picking=false
 	if not preload("res://game/frame_trace.gd").path().is_empty():
 		var trace=preload("res://game/frame_trace.gd").new();trace.game=self;add_child(trace)
 	interior_sound=preload("res://game/interior_audio.gd").new();interior_sound.game=self;add_child(interior_sound)
@@ -505,8 +510,11 @@ func _ticking_motions() -> Array:
 
 func _physics_process(delta: float) -> void:
 	var physics_began:=Time.get_ticks_usec() if profiling else 0
+	if profiling and not frame_costs.has("physics_main_start"):frame_costs.physics_main_start=physics_began
 	_physics_tick(delta)
-	if profiling:frame_costs.physics_main=float(frame_costs.get("physics_main",0.0))+(Time.get_ticks_usec()-physics_began)*.001
+	if profiling:
+		frame_costs.physics_main=float(frame_costs.get("physics_main",0.0))+(Time.get_ticks_usec()-physics_began)*.001
+		frame_costs.physics_main_end=Time.get_ticks_usec()
 
 func _physics_tick(delta: float) -> void:
 	hang_watch.at("physics")
