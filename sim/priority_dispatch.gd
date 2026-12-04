@@ -67,6 +67,8 @@ static func arrival_table(w: RailWorld) -> Dictionary:
 	# their dispatch priorities (see conflict).
 	var up:=[];var down:=[];var index:=0
 	var up_priority:=PackedInt32Array();var down_priority:=PackedInt32Array()
+	# The clock, read once: nothing here moves it.
+	var now: float=w.clock_seconds()
 	for other: Train in trains:
 		if not other.service_complete:
 			var dir=other.path[0].dir
@@ -75,14 +77,23 @@ static func arrival_table(w: RailWorld) -> Dictionary:
 			elif dir==-1:
 				down.append([index,other]);down_priority.append(other.dispatch_priority)
 		index+=1
-		var at:=Prediction.chainage(w,other)
+		# Perf (exact): on a road with both chainages (every road of a geographic
+		# layout), Prediction.chainage and chainage() are the same lerp of the same
+		# values: it is made once, here, as Prediction.chainage makes it.
+		var road: Dictionary=w.graph.edges[other.path[0].edge]
+		var at: float
+		var along: float
+		if road.has("chainage_start") and road.has("chainage_end"):
+			at=lerpf(road.chainage_start,road.chainage_end,other.head_s/road.length);along=at
+		else:
+			at=Prediction.chainage(w,other);along=chainage(w,other)
 		var limit:=Prediction.cruise(other)
-		rows[k]=at;rows[k+1]=chainage(w,other);rows[k+2]=other.path[0].dir;rows[k+3]=other.length
+		rows[k]=at;rows[k+1]=along;rows[k+2]=other.path[0].dir;rows[k+3]=other.length
 		rows[k+4]=other.speed;rows[k+5]=limit;rows[k+6]=other.max_accel
 		var tt=other.timetable
 		if tt==null:rows[k+7]=-1.0
 		else:
-			rows[k+7]=maxf(0,tt.release_time()-w.clock_seconds()) if tt.at_stop else 0.0
+			rows[k+7]=maxf(0,tt.release_time()-now) if tt.at_stop else 0.0
 			var calls:=Prediction.remaining_calls(w,other,at,frames,limit)
 			places.append_array(calls.places);adds.append_array(calls.adds)
 		offsets.append(places.size());k+=8

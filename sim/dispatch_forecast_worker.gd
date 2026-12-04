@@ -11,9 +11,28 @@ class Job extends RefCounted:
 	var frame: Dictionary
 	var results: Array=[]
 	var began: int
-	func _init(network: Dictionary,snapshot: Dictionary) -> void:
-		topology=network;frame=snapshot.duplicate(true)
-		frame.trains.sort_custom(func(a,b):return a.id<b.id)
+	func _init(network: Dictionary,snapshot: Dictionary,handed_over: bool=false) -> void:
+		topology=network
+		if handed_over:
+			# Perf (exact): a frame its owner never touches again (the live dispatcher's
+			# forecast, PredictiveDispatch.update) needs no deep copy. Its train items,
+			# their current call and tail lists and its occupancy and holds are made for
+			# this frame alone; a train's list of calls is shared with the train
+			# (DispatchForecastInput.train) but is only ever replaced, never changed;
+			# and the solver and the owner's accept() only read their input. So workers
+			# read data nobody writes while they run. The claims may be the owner's own
+			# table, which it clears in place: they are copied. The list is put in id
+			# order as below (ids are unique, so any sort gives the same order).
+			frame=snapshot.duplicate();frame.claims=snapshot.claims.duplicate()
+			var rows:=[]
+			for i in snapshot.trains.size():rows.append([snapshot.trains[i].id,i])
+			rows.sort()
+			var ordered:=[]
+			for row: Array in rows:ordered.append(snapshot.trains[row[1]])
+			frame.trains=ordered
+		else:
+			frame=snapshot.duplicate(true)
+			frame.trains.sort_custom(func(a,b):return a.id<b.id)
 		results.resize(frame.trains.size());began=Time.get_ticks_usec()
 	func calculate(index: int) -> void:
 		var start:=Time.get_ticks_usec()
@@ -35,9 +54,10 @@ func _init(topology: Dictionary) -> void:
 	# One native forecast for every solver made from this copy (native core only).
 	preload("res://sim/dispatch_forecast.gd").prepare_native(_topology)
 
-func submit(frame: Dictionary,threads: int=2) -> bool:
+## `handed_over`: the caller never reads or writes `frame` again (see Job).
+func submit(frame: Dictionary,threads: int=2,handed_over: bool=false) -> bool:
 	if _group>=0 or frame.trains.is_empty():return false
-	_job=Job.new(_topology,frame)
+	_job=Job.new(_topology,frame,handed_over)
 	_group=WorkerThreadPool.add_group_task(_job.calculate,_job.results.size(),clampi(threads,1,4),false,"Predictive dispatcher forecasts")
 	return true
 

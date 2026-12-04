@@ -1094,8 +1094,9 @@ func _update_automatic_blocks() -> void:
 		if not section.is_empty() and directions.get(section,0)!=auto.dir:continue
 		var options = _route_options_cache.get(sid) if kept_options else null
 		if options == null:options = route_options(sid)
-		var judged: Array = _automatic_eligible.get(sid, [])
-		if judged.is_empty() or not is_same(judged[0], options):
+		# Perf (exact): no default list made for every signal; an entry is never empty.
+		var judged = _automatic_eligible.get(sid)
+		if judged == null or not is_same(judged[0], options):
 			judged = [options, options.size() == 1 and not options[0].edges.any(func(r): return r.switch != "")]
 			_automatic_eligible[sid] = judged
 		if not judged[1]:

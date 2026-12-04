@@ -52,7 +52,7 @@ func update(w: RailWorld,engine) -> void:
 	var began:=Time.get_ticks_usec();var frame:=InputData.frame(w,_road_owners if RailWorld.native_core and not _claims_dirty else null)
 	frame.generation=_generation
 	metrics.capture_usec=Time.get_ticks_usec()-began
-	if asynchronous:_worker.submit(frame,worker_count)
+	if asynchronous:_worker.submit(frame,worker_count,true)
 	else:accept(w,engine,_worker.parallel_complete(frame,offline_workers) if offline_workers>0 else _worker.synchronous(frame))
 
 func accept(w: RailWorld,engine,result: Dictionary) -> void:

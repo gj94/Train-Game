@@ -232,6 +232,9 @@ func _departure_committed(w,t: Train,section: String) -> bool:
 	return not ns.is_empty() and w.signals[ns.id].route.any(func(seg):return w.single_line_sections.get(seg.edge,"")==section)
 
 func _participant(id: String) -> bool:
+	# Perf (exact): with no plan no train takes part; any() of an empty list is
+	# false without a call, but the test was a new lambda on every call.
+	if plans.is_empty():return false
 	return plans.any(func(p):return id in [p.incoming,p.opponent,p.vacater])
 
 func controls_order(id: String) -> bool:
