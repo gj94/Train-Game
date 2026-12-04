@@ -16,6 +16,10 @@ extends Node
 
 var game
 var _file: FileAccess
+## Rows are kept in memory and written when the trace ends: a write while the game runs
+## could block (a growing file is scanned) and was measured as part of the frame.
+var _rows := PackedStringArray()
+var _light := OS.get_environment("TRAIN_GAME_FRAME_TRACE_LIGHT")=="1"
 var _iteration_start := 0
 var _physics_start := 0
 var _physics_end := 0
@@ -65,14 +69,12 @@ func _begin_iteration(now: int) -> void:
 	_physics_start=0;_physics_end=0;_first_physics=0;_process_start=0;_process_end=0;_pre_draw=0;_post_draw=0
 
 func _on_physics_frame() -> void:
-	var now:=Time.get_ticks_usec()
-	_begin_iteration(now)
-	if _physics_start==0:_physics_start=now
+	_begin_iteration(Time.get_ticks_usec())
+	if _physics_start==0:_physics_start=Time.get_ticks_usec()
 
 func _on_process_frame() -> void:
-	var now:=Time.get_ticks_usec()
-	_begin_iteration(now)
-	_process_start=now
+	_begin_iteration(Time.get_ticks_usec())
+	_process_start=Time.get_ticks_usec()
 
 func _physics_process(_delta: float) -> void:
 	_physics_end=Time.get_ticks_usec()
@@ -86,7 +88,10 @@ func _span(a: int, b: int) -> float:
 func _write(next_start: int) -> void:
 	var nodes:=int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))
 	var pipelines:=0
-	for monitor in _monitors:pipelines+=int(Performance.get_monitor(monitor))
+	# TRAIN_GAME_FRAME_TRACE_LIGHT=1 leaves out the renderer queries (pipeline counters, GPU
+	# time): they can make the main thread wait for the render thread.
+	if not _light:
+		for monitor in _monitors:pipelines+=int(Performance.get_monitor(monitor))
 	var completed:=0;var activating:=0;var queue:=0;var loading:=false
 	var costs: Dictionary={}
 	var clock:=0.0;var scale:=1;var paused:=false;var speed:=0.0;var step_wait:=0.0;var step:=0.0
@@ -98,8 +103,8 @@ func _write(next_start: int) -> void:
 		step_wait=game.simulation_ms;step=game.step_ms
 		if game.wv!=null and "completed_jobs" in game.wv:
 			completed=game.wv.completed_jobs;activating=game.wv._activating.size();queue=game.wv.queue.size();loading=game.wv.loading
-	var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
-	_file.store_line(",".join(PackedStringArray([str(_frame),"%.2f" % clock,str(scale),str(int(paused)),
+	var gpu:=0.0 if _light else RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+	_rows.append(",".join(PackedStringArray([str(_frame),"%.2f" % clock,str(scale),str(int(paused)),
 		"%.2f" % _span(_iteration_start,next_start),"%.2f" % _span(_physics_start,_first_physics),"%.2f" % _span(_physics_start,int(costs.get("physics_main_start",0))),"%.2f" % _span(int(costs.get("physics_main_end",0)),_physics_end),_sound_state(),"%.2f" % float(costs.get("physics_main",0.0)),"%.2f" % float(costs.get("settle",0.0)),"%.2f" % _audio_ms(),_audio_parts(),
 		"%.2f" % _span(_physics_start,_physics_end),"%.2f" % _span(_process_start,_process_end),
 		"%.2f" % _span(_process_end,_pre_draw),"%.2f" % _span(_pre_draw,_post_draw),"%.2f" % _span(_post_draw,next_start),
@@ -168,4 +173,6 @@ func _audio_ms() -> float:
 	return total
 
 func _exit_tree() -> void:
-	if _file!=null:_file.flush();_file.close();_file=null
+	if _file!=null:
+		for row in _rows:_file.store_line(row)
+		_file.flush();_file.close();_file=null
