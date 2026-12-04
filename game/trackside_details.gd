@@ -46,7 +46,9 @@ static func add(c) -> void:
 		_cess(c,piece,counts)
 		for side in [-1.0,1.0]:_boundary(c,piece,side,homes,counts)
 	for crossing in _road_crossings(c,pieces):
-		if _hut(c,crossing):counts.huts+=1
+		if _hut(c,crossing):
+			counts.huts+=1
+			_where("hut",crossing.s,crossing.piece)
 	c.root.set_meta("trackside_details",counts)
 	if OS.get_environment("TRAIN_GAME_TRACKSIDE_DEBUG")=="1":
 		print("TRACKSIDE tile %s %s refused %s in %.1f ms" % [c.root.name,counts,c.root.get_meta("trackside_refusals",{}),(Time.get_ticks_usec()-began)/1000.0])
@@ -160,6 +162,12 @@ static func _culverts(c,piece: Dictionary,streams: Array,counts: Dictionary) -> 
 				print("TRACKSIDE culvert s=%.0f xz:%.0f,%.0f" % [s,p.x,p.z])
 
 ## One culvert: both headwalls, or none if either side is blocked.
+## Debug: where a detail was built (TRAIN_GAME_TRACKSIDE_DEBUG=1), for look.gd's xz: places.
+static func _where(kind: String,s: float,piece: Dictionary) -> void:
+	if OS.get_environment("TRAIN_GAME_TRACKSIDE_DEBUG")!="1":return
+	var p: Vector3=piece.a+(piece.b-piece.a)*((s-piece.s)/(piece.e-piece.s))
+	print("TRACKSIDE %s s=%.0f xz:%.0f,%.0f" % [kind,s,p.x,p.z])
+
 ## Debug tally of why a culvert site was refused (TRAIN_GAME_TRACKSIDE_DEBUG=1).
 static func _no(c,reason: String) -> bool:
 	if OS.get_environment("TRAIN_GAME_TRACKSIDE_DEBUG")=="1":
@@ -214,6 +222,7 @@ static func _culvert(c,piece: Dictionary,s: float) -> bool:
 			c.batch.box(KIND,_lv(c,Vector3(plate.x-f.right.x*side*.012,top-.33,plate.z-f.right.z*side*.012)),Vector3(.02,.18,.5),_c(.06,.06,.06,PLAIN),basis)
 		# A high bank: wing walls splay down it and the culvert mouth shows at the toe.
 		if rail_y-outer_ground>1.3:
+			if OS.get_environment("TRAIN_GAME_TRACKSIDE_DEBUG")=="1":print("TRACKSIDE high culvert bank %.1f m xz:%.0f,%.0f" % [rail_y-outer_ground,face.x,face.z])
 			for end in [-1.0,1.0]:
 				var root: Vector3=face+f.along*end*length*.5
 				var tip: Vector3=root+(f.right*side*2.2+f.along*end*1.2)
@@ -309,11 +318,13 @@ static func _wall(c,points: Array,style: int,run: int) -> void:
 	var laterite:=style==0
 	var colour: Color
 	if laterite:colour=[_c(.60,.40,.30,PLAIN),_c(.54,.36,.27,PLAIN),_c(.64,.45,.34,PLAIN)][posmod(run,3)]
-	else:colour=[_c(.80,.78,.72,DISTEMPER),_c(.70,.70,.66,DISTEMPER),_c(.80,.74,.60,DISTEMPER),_c(.62,.64,.62,DISTEMPER)][posmod(run,4)]
-	var cap:=Color(colour.r*.92,colour.g*.92,colour.b*.92,colour.a) if laterite else _c(.62,.62,.60,DISTEMPER)
+	else:colour=[_c(.78,.74,.64,DISTEMPER),_c(.70,.67,.58,DISTEMPER),_c(.80,.72,.56,DISTEMPER),_c(.64,.63,.58,DISTEMPER)][posmod(run,4)]
+	var cap:=Color(colour.r*.92,colour.g*.92,colour.b*.92,colour.a) if laterite else _c(.58,.56,.52,DISTEMPER)
 	var plinth:=_c(.24,.22,.17,PLAIN)
 	var height:=1.3+.4*_hash01(run,311)
-	var path:=_split(points,3.0)
+	# Level panels 6 m long (the run's own points), a pillar at each end and one between:
+	# pillars every 3 m for half the geometry of 3 m panels.
+	var path:=_split(points,6.0)
 	var ground:=[]
 	for p: Vector3 in path:ground.append(_h(c,p.x-c.origin.x,p.z-c.origin.z))
 	for i in range(1,path.size()):
@@ -331,6 +342,8 @@ static func _wall(c,points: Array,style: int,run: int) -> void:
 		var post_top:=top+.12
 		var post_low: float=ground[i]-.25
 		c.batch.box(KIND,Vector3(b.x,(post_low+post_top)*.5,b.z),Vector3(.3,post_top-post_low,.3),cap,basis)
+		var mid_low: float=(ground[i-1]+ground[i])*.5-.25
+		c.batch.box(KIND,Vector3(mid.x,(mid_low+post_top)*.5,mid.z),Vector3(.3,post_top-mid_low,.3),cap,basis)
 	var first: Vector3=_lv(c,path[0])
 	var start_top: float=ground[0]+height+.12
 	c.batch.box(KIND,Vector3(first.x,(ground[0]-.25+start_top)*.5,first.z),Vector3(.3,start_top-ground[0]+.25,.3),cap)
@@ -438,8 +451,12 @@ static func _cess(c,piece: Dictionary,counts: Dictionary) -> void:
 			var f:=_frame(piece,s)
 			var side:=-1.0 if _hash01(k,421+item)<.5 else 1.0
 			if item==0:
-				if _stack(c,f,side,s):counts.stacks+=1
-			elif _rails(c,f,side,s):counts.rails+=1
+				if _stack(c,f,side,s):
+					counts.stacks+=1
+					_where("stack",s,piece)
+			elif _rails(c,f,side,s):
+				counts.rails+=1
+				_where("rails",s,piece)
 
 ## A stack of concrete sleepers (2.75 m, laid along the track) on timber packing.
 static func _stack(c,f: Dictionary,side: float,s: float) -> bool:
