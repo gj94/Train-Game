@@ -2020,8 +2020,6 @@ struct Driver {
 	Variant direction = StringName("direction");
 	Variant s = StringName("s");
 	Variant boundary = StringName("boundary");
-	Variant reverse = StringName("reverse"); // sim/reversal.gd
-	Variant reversed = StringName("reversed");
 	Variant phase = StringName("phase");
 	Variant name = StringName("name");
 	Variant c_odometer = StringName("odometer");
@@ -3487,15 +3485,6 @@ void RailTrack::run_train(TrainView &p_train, int p_index, double p_dt, int p_re
 	const Dictionary stop = stop_value;
 	const bool at_stop = named(timetable_value, k.at_stop);
 	const bool complete = at_stop && call == stops.size() - 1; // Timetable.complete
-	// At a reversing call whose change of ends is still to come (sim/reversal.gd:
-	// the player's train handed to the AI there), the script's turn changes ends.
-	if (at_stop) {
-		const Variant reverse = stop.get(k.reverse, k.nil);
-		if (reverse.get_type() == Variant::BOOL && (bool)reverse && !(bool)stop.get(k.reversed, k.no)) {
-			r_out.push_back(-1.0);
-			return;
-		}
-	}
 	enum Kind {
 		RUNNING, // between its calls, from its depot to its origin, or empty stock to its stabling road
 		DWELLING, // at a call before its release, doors shut
