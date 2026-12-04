@@ -35,7 +35,7 @@ void fragment() {
  float room=fract(sin(dot(cell,vec3(12.9898,78.233,37.719))+home_seed*91.7)*43758.5453);
  float lit=window_night*inhabited*step(.32,room)*mix(.55,1.0,room);
  // About half the lit rooms show cool-white tube light, the rest a warm bulb.
- vec3 warmth=mix(vec3(1.0,.64,.30),vec3(.72,.85,1.0),step(.5,fract(home_seed*5.71+room*3.17)));
+ vec3 warmth=mix(vec3(1.0,.64,.30),vec3(.86,1.02,1.2),step(.5,fract(home_seed*5.71+room*3.17)));
  ALBEDO=glass.rgb;
  ROUGHNESS=glass_roughness; METALLIC=glass_metallic; SPECULAR=glass_specular;
  if(has_normal) { NORMAL_MAP=texture(glass_normal,uv).rgb; NORMAL_MAP_DEPTH=normal_depth; }

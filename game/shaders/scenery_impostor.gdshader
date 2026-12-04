@@ -131,8 +131,8 @@ void fragment() {
   // the lit ones cool-white tube light, as on the drawn houses.
   vec2 cell=floor(UV*vec2(3.0,2.0));
   float room=fract(sin(dot(cell,vec2(12.9898,78.233))+home_seed*91.7)*43758.5453);
-  lit*=step(.18,room)*mix(.7,1.0,room);
-  vec3 warmth=mix(vec3(1.0,.64,.30),vec3(.72,.85,1.0),step(.5,fract(home_seed*5.71+room*3.17)));
+  lit*=step(.18,room)*mix(.85,1.2,room);
+  vec3 warmth=mix(vec3(1.0,.64,.30),vec3(.86,1.02,1.2),step(.5,fract(home_seed*5.71+room*3.17)));
   EMISSION=warmth*lit*2.8*mask;
  }
  ALPHA=colour.a;

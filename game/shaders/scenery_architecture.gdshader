@@ -98,9 +98,9 @@ void fragment() {
 	 // their own level, and each lit room a cool-white tube or a warm bulb, about
 	 // half and half as Kerala homes and shops show at night.
 	 float lamp=hash(floor(vec2(uv.x/3.2,local_pos.y/3.15))+vec2(floor(home_seed*997.0),613.0));
-	 lit*=step(.28,lamp)*mix(.6,1.0,fract(lamp*7.31));
+	 lit*=step(.28,lamp)*mix(.8,1.25,fract(lamp*7.31));
 	 float cool=step(.5,fract(home_seed*5.71+lamp*3.17));
-	 vec3 warmth=mix(vec3(1.0,.64,.30),vec3(.72,.85,1.0),cool);
+	 vec3 warmth=mix(vec3(1.0,.64,.30),vec3(.86,1.02,1.2),cool);
 	 EMISSION=warmth*lit*2.8;
   metal=.16; rough=.20; weather=.04;
   float room=hash(floor(vec2(uv.x/1.6,local_pos.y/3.15)));
