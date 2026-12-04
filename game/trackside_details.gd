@@ -35,6 +35,7 @@ static func add(c) -> void:
 	# Before/after pictures and measurements: TRAIN_GAME_NO_TRACKSIDE_DETAILS=1 leaves them out.
 	if OS.get_environment("TRAIN_GAME_NO_TRACKSIDE_DETAILS")=="1":
 		c.root.set_meta("trackside_details",counts);return
+	var began:=Time.get_ticks_usec()
 	var pieces: Array=_alignment(c)
 	if pieces.is_empty():
 		c.root.set_meta("trackside_details",counts);return
@@ -48,7 +49,7 @@ static func add(c) -> void:
 		if _hut(c,crossing):counts.huts+=1
 	c.root.set_meta("trackside_details",counts)
 	if OS.get_environment("TRAIN_GAME_TRACKSIDE_DEBUG")=="1":
-		print("TRACKSIDE tile %s %s refused %s" % [c.root.name,counts,c.root.get_meta("trackside_refusals",{})])
+		print("TRACKSIDE tile %s %s refused %s in %.1f ms" % [c.root.name,counts,c.root.get_meta("trackside_refusals",{}),(Time.get_ticks_usec()-began)/1000.0])
 
 ## Running-line alignment pieces whose chainage start lies in this tile (so each
 ## piece belongs to exactly one tile): {a, b (absolute Vector3), s, e}.
@@ -91,6 +92,12 @@ static func _frame(piece: Dictionary,s: float) -> Dictionary:
 
 static func _local(c,p: Vector3) -> Vector2:
 	return Vector2(p.x-c.origin.x,p.z-c.origin.z)
+
+## Ground height at a tile-local point. The chunk's own _ground also tests every water
+## polygon of the tile (milliseconds a call in the backwaters); these details keep off
+## water by the land-cover mask, where the two heights are the same.
+static func _h(c,x: float,z: float) -> float:
+	return c.geo.ground_at(c.origin.x+x,c.origin.z+z)
 
 ## Tile-local position of an absolute point (the tile's geometry is local).
 static func _lv(c,p: Vector3) -> Vector3:
@@ -188,8 +195,8 @@ static func _culvert(c,piece: Dictionary,s: float) -> bool:
 		var basis:=Basis(f.right*side,Vector3.UP,(f.right*side).cross(Vector3.UP))
 		var face: Vector3=f.p+f.right*side*(d+.18)
 		var local:=_local(c,face)
-		var ground: float=c._ground(local.x,local.y)
-		var outer_ground: float=c._ground(local.x+f.right.x*side*2.5,local.y+f.right.z*side*2.5)
+		var ground: float=_h(c,local.x,local.y)
+		var outer_ground: float=_h(c,local.x+f.right.x*side*2.5,local.y+f.right.z*side*2.5)
 		var top:=rail_y+.75
 		var bottom:=minf(ground,outer_ground)-.35
 		if top-bottom>6.0:bottom=top-6.0
@@ -211,7 +218,7 @@ static func _culvert(c,piece: Dictionary,s: float) -> bool:
 				var root: Vector3=face+f.along*end*length*.5
 				var tip: Vector3=root+(f.right*side*2.2+f.along*end*1.2)
 				var tip_local:=_local(c,tip)
-				var tip_ground: float=c._ground(tip_local.x,tip_local.y)
+				var tip_ground: float=_h(c,tip_local.x,tip_local.y)
 				c.batch.beam(KIND,_lv(c,Vector3(root.x,(top-.4+bottom)*.5+.2,root.z)),_lv(c,Vector3(tip.x,tip_ground+.25,tip.z)),.3,stone,maxf(.6,(top-bottom)*.55))
 			var mouth: Vector3=face+f.right*side*.2
 			var mouth_y:=outer_ground+.35
@@ -219,7 +226,7 @@ static func _culvert(c,piece: Dictionary,s: float) -> bool:
 			# Damp, dark ground of the outfall channel.
 			var channel: Vector3=face+f.right*side*2.4
 			var channel_local:=_local(c,channel)
-			c.batch.box(KIND,_lv(c,Vector3(channel.x,c._ground(channel_local.x,channel_local.y)+.03,channel.z)),Vector3(4.2,.06,1.0),_c(.12,.13,.10,PLAIN),basis)
+			c.batch.box(KIND,_lv(c,Vector3(channel.x,_h(c,channel_local.x,channel_local.y)+.03,channel.z)),Vector3(4.2,.06,1.0),_c(.12,.13,.10,PLAIN),basis)
 	return true
 
 # --- railway land boundary --------------------------------------------------
@@ -278,12 +285,10 @@ static func _boundary_ok(c,p: Vector3,s: float) -> bool:
 	if not _track_clear(geo,p,3.0):return false
 	var lx:=clampf(local.x,0,511.9);var lz:=clampf(local.y,0,511.9)
 	if c._class_at(lx,lz) in [2,4,5,6,7,8]:return false
-	for water in c.water_levels:
-		if c._inside(Vector2(lx,lz),water.geometry):return false
 	if c._near_mapped_rail(local,6):return false
 	if not c.occupancy.clear(local,1.4):return false
 	# Not down a steep bank or a cutting face.
-	var g: float=c._ground(local.x,local.y)
+	var g: float=_h(c,local.x,local.y)
 	if absf(g-p.y)>3.5:return false
 	return true
 
@@ -310,7 +315,7 @@ static func _wall(c,points: Array,style: int,run: int) -> void:
 	var height:=1.3+.4*_hash01(run,311)
 	var path:=_split(points,3.0)
 	var ground:=[]
-	for p: Vector3 in path:ground.append(c._ground(p.x-c.origin.x,p.z-c.origin.z))
+	for p: Vector3 in path:ground.append(_h(c,p.x-c.origin.x,p.z-c.origin.z))
 	for i in range(1,path.size()):
 		var a: Vector3=_lv(c,path[i-1]);var b: Vector3=_lv(c,path[i])
 		var low: float=minf(ground[i-1],ground[i])-.25
@@ -348,7 +353,7 @@ static func _fence(c,points: Array) -> void:
 	var feet:=[]
 	for p: Vector3 in _split(points,3.0):
 		var local:=Vector3(p.x-c.origin.x,0,p.z-c.origin.z)
-		local.y=c._ground(local.x,local.z)
+		local.y=_h(c,local.x,local.z)
 		c.batch.box(KIND,local+Vector3(0,.6,0),Vector3(.12,1.5,.12),post)
 		feet.append(local)
 	for i in range(1,feet.size()):
@@ -380,6 +385,8 @@ static func _road_crossings(c,pieces: Array) -> Array:
 					var hit=Geometry2D.segment_intersects_segment(a,b,pa,pb)
 					if hit==null:continue
 					var s: float=lerpf(piece.s,piece.e,(hit as Vector2).distance_to(pa)/maxf(.01,pa.distance_to(pb)))
+					# A road through the joint of two pieces hits both: one crossing.
+					if out.any(func(o):return absf(o.s-s)<10.0):continue
 					out.append({s=s,piece=piece})
 	return out
 
@@ -405,7 +412,7 @@ static func _hut(c,crossing: Dictionary) -> bool:
 		var q: Vector3=centre+f.along*corner.x+f.right*corner.y
 		if not _track_clear(geo,q,2.0) or not c.occupancy.clear(_local(c,q),1.0):return false
 	if c._class_at(local.x,local.y) in [4,5,8]:return false
-	var g: float=c._ground(local.x,local.y)
+	var g: float=_h(c,local.x,local.y)
 	if absf(g-f.p.y)>2.5:return false
 	var basis:=Basis(f.right*side,Vector3.UP,(f.right*side).cross(Vector3.UP))
 	var o:=_lv(c,Vector3(centre.x,g,centre.z))
@@ -445,7 +452,7 @@ static func _stack(c,f: Dictionary,side: float,s: float) -> bool:
 	var local:=_local(c,centre)
 	if local.x<3 or local.y<3 or local.x>509 or local.y>509 or not c.occupancy.clear(local,2.0):return false
 	if c._class_at(local.x,local.y) in [4,5]:return false
-	var g: float=minf(c._ground(local.x,local.y),f.p.y+.1)
+	var g: float=minf(_h(c,local.x,local.y),f.p.y+.1)
 	var basis:=Basis(f.right,Vector3.UP,f.right.cross(Vector3.UP))
 	var layers:=4+int(5*_hash01(s,431))
 	var wide:=4+int(4*_hash01(s,432))
@@ -481,6 +488,6 @@ static func _rails(c,f: Dictionary,side: float,s: float) -> bool:
 		var b: Vector3=f.p+f.right*side*offset+f.along*(shift+6.5)
 		var la:=_local(c,a);var lb:=_local(c,b)
 		if la.x<0 or la.y<0 or la.x>512 or la.y>512:return false
-		var ya: float=minf(c._ground(la.x,la.y),f.p.y)+.08;var yb: float=minf(c._ground(lb.x,lb.y),f.p.y)+.08
+		var ya: float=minf(_h(c,la.x,la.y),f.p.y)+.08;var yb: float=minf(_h(c,lb.x,lb.y),f.p.y)+.08
 		c.batch.beam(KIND,Vector3(la.x,ya,la.y),Vector3(lb.x,yb,lb.y),.14,_c(.33,.20,.13,PLAIN),.16)
 	return true
