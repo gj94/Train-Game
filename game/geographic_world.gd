@@ -483,7 +483,7 @@ func _remove(id: String) -> void:
 		signal_feathers.erase(id.trim_prefix("signal:"))
 	for label in chunk.get("labels",[]): labels.erase(label)
 	level_crossings.erase(id)
-	chunk.node.queue_free()
+	_retire(chunk.node)
 	loaded.erase(id)
 	_warm.erase(id)
 
@@ -591,6 +591,35 @@ func _activate() -> void:
 		completed_jobs+=1
 		if collect_timing:job_trace.append({id=id,event="activated",ticks_usec=Time.get_ticks_usec()})
 
+## A removed chunk is hidden and stopped at once, then freed a child at a time within
+## RETIRE_USEC a frame (4 Dec 2026: freeing a whole chunk in one queue_free cost up to
+## 21 ms in the frame's flush, a stutter at line speed).
+const RETIRE_USEC := 1000
+var _retiring: Array[Node] = []
+var retired_frees := 0
+## Builder results taken so far (the frame trace counts them per frame).
+var builds_taken := 0
+
+func _retire(node: Node) -> void:
+	if node==null or not is_instance_valid(node):return
+	if node is Node3D:node.visible=false
+	node.process_mode=Node.PROCESS_MODE_DISABLED
+	_retiring.append(node)
+
+func _free_retired() -> void:
+	if _retiring.is_empty():return
+	var began:=Time.get_ticks_usec()
+	while not _retiring.is_empty() and Time.get_ticks_usec()-began<RETIRE_USEC:
+		var node: Node=_retiring[-1]
+		if not is_instance_valid(node):
+			_retiring.pop_back();continue
+		var count:=node.get_child_count()
+		if count==0:
+			_retiring.pop_back();node.free()
+		else:
+			node.get_child(count-1).free()
+		retired_frees+=1
+
 func _trim_warm() -> void:
 	if _warm.is_empty():return
 	var id: String=_warm.keys()[0]
@@ -655,6 +684,7 @@ func _stream_step() -> void:
 	for worker in workers:
 		var finished: Dictionary=worker.runner.take()
 		if not finished.is_empty():
+			builds_taken+=1
 			_trace_job(finished,"geometry")
 			var result: Dictionary=finished.result
 			var id: String=finished.job.id
@@ -705,6 +735,7 @@ func update() -> void:
 			OS.delay_usec(200)
 	if hang_watch!=null:hang_watch.at("stream_trim")
 	_trim_warm()
+	_free_retired()
 	if hang_watch!=null:hang_watch.at("stream_points")
 	for id in loaded:
 		if not loaded[id].node.visible:continue
@@ -802,5 +833,6 @@ func _shutdown() -> void:
 	for pending in _activating.values():pending.result.node.free()
 	_activating.clear()
 	loaded.clear()
+	_retiring.clear() # still children of the root, freed with it
 	track_template=null
 	assets=null

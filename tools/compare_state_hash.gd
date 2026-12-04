@@ -3,7 +3,7 @@ extends SceneTree
 ## world state with step-time statistics. Two code paths give the same hash only if
 ## they leave the railway bit-identical.
 ##   <godot> --headless --path . --script res://tools/compare_state_hash.gd --
-##     --clock=13:00 --minutes=15 --label=flag-off --sync [--fine | --hz=30] [--workers=N] [--dir=<states>]
+##     --clock=13:00 --minutes=15 --label=flag-off --sync [--fine | --hz=30] [--workers=N] [--dir=<states>] [--warm]
 ## --sync computes dispatcher forecasts in step (never by wall time): required for
 ## a meaningful comparison. --fine uses 1/60 s steps instead of 2 s calls;
 ## --hz=30 uses the game's own step (main.SIMULATION_HZ, 1/30 s since R78).
@@ -31,6 +31,8 @@ func run() -> void:
 	if "--sync" in OS.get_cmdline_user_args():
 		w.dispatcher().predictive.asynchronous = false
 		w.dispatcher().predictive.offline_workers = 4
+	# --warm: the game's warm-up before play (game/simulation_warmup.gd) must not change anything.
+	if "--warm" in OS.get_cmdline_user_args():print("WARM ", label, " ", preload("res://game/simulation_warmup.gd").warm(w))
 	print("LOADED ", label, " ", text)
 	var began := Time.get_ticks_msec()
 	var samples := PackedFloat64Array()

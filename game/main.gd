@@ -261,6 +261,10 @@ func _ready() -> void:
 			PortedStock.configure(service,"lhb")
 			world.place_train(service,service.path[0].edge,service.head_s,service.path[0].dir)
 	StartupTrace.mark("railway built or restored")
+	# Build the simulation's cold starts now, behind the loading screen, not in the
+	# first steps of play (game/simulation_warmup.gd; identical results).
+	if geographic_drive:print("Simulation warmed: ",preload("res://game/simulation_warmup.gd").warm(world))
+	StartupTrace.mark("simulation warmed")
 	train = world.trains.values()[0]
 	if not _prepared.is_empty():
 		train=world.trains[_prepared.service]
@@ -320,6 +324,8 @@ func _ready() -> void:
 	if contacts.is_started():traffic_presentation.shared_contacts=contacts.wait_to_finish()
 	for id in train_views: traffic_presentation.ensure_audio(id)
 	audio = train_audio[train.id]
+	# Your train's clack routes are built now, not in the first frame of play (game/platform_audio.gd).
+	if audio.has_method("prepare_routes"):audio.prepare_routes()
 	# Rail-joint markers: yellow bars that flash red whenever an axle hits them (J toggles).
 	wv.build_joints(TrainAudio.JOINT_SPACING, TrainAudio.JOINT_OFFSET)
 	wv.set_joints_visible(false)
@@ -403,6 +409,9 @@ func _ready() -> void:
 	if not _service_error.is_empty(): hud.toast("Service file could not start: "+_service_error,true)
 	save_load=preload("res://game/save_load.gd").new(self)
 	journey_tools=preload("res://game/journey_tools.gd").new();journey_tools.game=self;add_child(journey_tools)
+	# TRAIN_GAME_FRAME_TRACE=<csv>: a row per frame for tracing stutters (game/frame_trace.gd).
+	if not preload("res://game/frame_trace.gd").path().is_empty():
+		var trace=preload("res://game/frame_trace.gd").new();trace.game=self;add_child(trace)
 	interior_sound=preload("res://game/interior_audio.gd").new();interior_sound.game=self;add_child(interior_sound)
 	passenger_bookmark=preload("res://game/passenger_bookmark.gd").new(self)
 	StartupTrace.mark("crowd, graphics, saves, sound")
@@ -490,11 +499,19 @@ func _ticking_motions() -> Array:
 	return result
 
 func _physics_process(delta: float) -> void:
+	var physics_began:=Time.get_ticks_usec() if profiling else 0
+	_physics_tick(delta)
+	if profiling:frame_costs.physics_main=float(frame_costs.get("physics_main",0.0))+(Time.get_ticks_usec()-physics_began)*.001
+
+func _physics_tick(delta: float) -> void:
 	hang_watch.at("physics")
 	# On the main thread a frame's step is the sum of its ticks' steps.
 	if not step_in_draw and _simulation_frame!=Engine.get_process_frames():
 		simulation_ms=0.0;_simulation_frame=Engine.get_process_frames()
+	var settling:=Time.get_ticks_usec() if profiling else 0
 	_settle_step()
+	# Frame trace: the step taken up (or run late) in this tick (game/frame_trace.gd).
+	if profiling:frame_costs.settle=float(frame_costs.get("settle",0.0))+(Time.get_ticks_usec()-settling)*.001
 	# While fast-forward is paced a slow frame is not followed by a pile of catch-up
 	# ticks, whose time would be cut anyway (game/step_pacer.gd MAX_TICKS).
 	var ticks: int=step_pacer.ticks_per_frame(time_scale,_project_ticks)
@@ -1561,6 +1578,7 @@ func _select_train(id: String) -> void:
 	train = world.trains[id]
 	tv = train_views[id]
 	audio = train_audio[id]
+	if audio.has_method("prepare_routes"):audio.prepare_routes()
 	cam.cab_transform = tv.cab_transform
 	cam.head_out_transform = tv.head_out_transform
 	cam.follow_point = tv.overview_position

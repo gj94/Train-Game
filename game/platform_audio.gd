@@ -226,7 +226,11 @@ func reset_positions() -> void:
 	for voice in _squeals: _stop_squeal(voice)
 	_squeals.clear(); active_squeal.clear()
 
+const RESUME_STEP := 1.0/30.0
+var _resumed := false
+
 func set_paused(value: bool) -> void:
+	if _paused and not value:_resumed=true
 	_paused=value
 	reset_positions()
 	if value:
@@ -362,6 +366,11 @@ func _update(delta: float) -> void:
 	if _pending_frames<update_interval(): return
 	var step := _pending_delta
 	_pending_delta=0.0;_pending_frames=0
+	# The first update after a pause (the loading screen lifting) takes one frame, not
+	# the length of the frame that ended the pause (0.4 s: a look-ahead that scheduled
+	# hundreds of clacks at once, 19 ms a frame to work through; 4 Dec 2026).
+	if _resumed:
+		_resumed=false;step=minf(step,RESUME_STEP)
 	_track_sound(train.speed,train.speed*3.6,step)
 	if ranged() and nearest_distance>SILENT_DISTANCE: _sleep()
 	last_process_ms=(Time.get_ticks_usec()-started)*.001
@@ -684,6 +693,32 @@ func _route_cutoff(source: Vector3,heavy: bool) -> float:
 	cutoff=minf(cutoff,18000.0/(1+far/OUTSIDE_TREBLE_FALL_M))
 	return minf(cutoff,LOCO_OUTSIDE_CUTOFF) if heavy else cutoff
 
+## A joint route: its own bus (low-pass, then the locomotive EQ) and a polyphonic player.
+func _new_route() -> Dictionary:
+	var filter := AudioEffectLowPassFilter.new()
+	# Web Audio low-pass Q is decibels: Q=.5 -> linear 10^(.5/20).
+	filter.resonance=pow(10,.5/20); filter.db=AudioEffectFilter.FILTER_6DB
+	var bus := _make_filter_bus("joint%d"%_routes.size(),filter)
+	AudioServer.add_bus_effect(AudioServer.get_bus_index(bus),_loco_eq())
+	var player := _poly_player(32)
+	player.bus=bus
+	var slot:={bus=bus,filter=filter,player=player,playback=player.get_stream_playback(),until=0.0,priority=0.0}
+	_routes.append(slot)
+	return slot
+
+## The listener's own train builds all its joint routes and its locomotive body bus
+## before play (4 Dec 2026): made on first use, they were all made in the first frame
+## of play, 79 ms of mixer bus changes. A route made here waits as an expired one does
+## (stopped, `until` 0) and taking a route resets its filter either way, so what is
+## heard is unchanged.
+func prepare_routes() -> void:
+	while _routes.size()<MAX_JOINT_ROUTES:
+		var slot:=_new_route()
+		slot.key="";slot.player.stop();slot.playback=null
+	if _body_bus_player==null:
+		_loco_body()
+		_body_bus_player.stop();_body_bus_pb=null;_loco_body_until=-INF
+
 func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=false) -> Dictionary:
 	# A locomotive's clacks at a joint take routes of their own (another cut-off).
 	var key: String=contact.key+("/heavy" if heavy else "")
@@ -693,15 +728,7 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	for route in _routes:
 		if route.until<_time: slot=route; break
 	if slot.is_empty() and _routes.size()<MAX_JOINT_ROUTES:
-		var filter := AudioEffectLowPassFilter.new()
-		# Web Audio low-pass Q is decibels: Q=.5 -> linear 10^(.5/20).
-		filter.resonance=pow(10,.5/20); filter.db=AudioEffectFilter.FILTER_6DB
-		var bus := _make_filter_bus("joint%d"%_routes.size(),filter)
-		AudioServer.add_bus_effect(AudioServer.get_bus_index(bus),_loco_eq())
-		var player := _poly_player(32)
-		player.bus=bus
-		slot={bus=bus,filter=filter,player=player,playback=player.get_stream_playback(),until=0.0,priority=0.0}
-		_routes.append(slot)
+		slot=_new_route()
 	if slot.is_empty():
 		for route in _routes:
 			if slot.is_empty() or route.priority<slot.priority: slot=route
