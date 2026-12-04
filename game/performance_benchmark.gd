@@ -328,6 +328,16 @@ func _operating_day() -> void:
 				var step:=float(ablate.get_slice("=",1).get_slice("@",0).get_slice(",",0))
 				cab_seconds=step*preload("res://game/sound_ablation.gd").KINDS.size()+2
 				report.sound_ablation=[];_ablate_cycle(step)
+		# `--benchmark-drive=210` (with `--benchmark-service=V011 --benchmark-only=CAB`):
+		# the standard driving stretch, counted from the moment the train starts
+		# moving, not from boarding. Waits for the departure first (15 minutes at most).
+		for drive in OS.get_cmdline_user_args():
+			if drive.begins_with("--benchmark-drive="):
+				cab_seconds=float(drive.get_slice("=",1))
+				var waiting:=Time.get_ticks_msec()
+				while absf(game.train.speed)<.5 and Time.get_ticks_msec()-waiting<900000:await get_tree().process_frame
+				report.drive={service=game.train.id,seconds=cab_seconds,waited_s=(Time.get_ticks_msec()-waiting)/1000.0,
+					moving=absf(game.train.speed)>=.5,clock=game.world.clock_text()}
 		await _capture("day_live_cab",cab_seconds)
 		game._set_paused(true)
 	var placement:=preload("res://game/coastal_station_placement.gd")
