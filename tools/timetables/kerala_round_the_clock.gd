@@ -15,6 +15,34 @@ extends RefCounted
 ## ("kottayam", "kottayam_sf") is the time at Kayamkulam; the generator moves its
 ## Ernakulam departure earlier by the running time over the Kottayam line.
 ## The first local row's first southbound train is K1, the default playable service.
+## Terminals whose platforms the planner fills (4 Dec 2026): code -> most trains
+## on its platforms at once, counting a starting rake from 12 minutes before it
+## leaves and an arriving one for 8 minutes after (path_planner.gd
+## terminal_capacity). Thiruvananthapuram Central has five platforms but in the
+## made day its depot rakes waited (up to an hour) whenever four were booked at
+## once; Ernakulam's starters waited at five or six.
+const TERMINALS := {"TVC": 3, "ERS": 4}
+## Where each planned hold is booked as time in hand before its call rather than
+## as dwell (kerala_overtakes.gd holds_as_slack): a train on time still stands
+## until its booked departure, but a late one leaves after its passenger dwell
+## instead of standing a hold whose crossing or overtake has already gone by.
+## "coast_line" and "nagercoil_line": calls with single line on either side,
+## Ernakulam-Ambalappuzha and Thiruvananthapuram Central southwards, where the
+## holds are crossings: in the made day late trains stood 177 such holds
+## (16.7 h). "double_line": the overtake loops, where a late train standing its
+## hold was still overtaken in 144 of 259 such stands.
+## All off (4 Dec 2026): in trial days slack on every line took 66 overtakes
+## away; with slack on both single lines the normal day stopped at 00:12 in a
+## standoff at Thiruvananthapuram Central (S019 waiting for the single line
+## south, which L078 held while it waited for a platform there); and with slack
+## on the coast line K1's ten-minute delay at 07:30 was absorbed at Ezhupunna,
+## so the delayed day was the normal day again from 08:58.
+const HOLDS_AS_SLACK := {"coast_line": false, "nagercoil_line": false, "double_line": false}
+## Planner settings for this day, set by name on the path planner
+## (kerala_overtakes.gd planner_tuning), e.g. {"face_limits": true} to count
+## every booked stop, technical ones included, against the platform faces.
+## Empty: as every day was planned before.
+const PLANNER := {}
 const PATTERN := [
 	# Vande Bharat: daytime, whole map, both ends beyond the railway.
 	["vb","NORTH","SOUTH",["05:15","07:55","10:25","13:05","15:35","18:05","20:15"],["04:55","07:25","09:45","12:35","15:05","17:35","20:05"]],

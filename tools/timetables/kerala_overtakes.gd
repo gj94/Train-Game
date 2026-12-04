@@ -147,6 +147,24 @@ const PATTERN := [
 
 ## Another day's pattern in the same row form (kerala_round_the_clock.gd); empty: PATTERN.
 static var pattern_override: Array = []
+## Terminal stations whose platforms the planner fills (code -> most trains at
+## once; see path_planner.gd terminal_capacity). Empty: as before.
+static var terminals: Dictionary = {}
+## Book each planned hold as time in hand before its call instead of as dwell
+## there (see service()). False: as before.
+static var holds_as_slack := false
+## With holds_as_slack, where: at calls with single line on either side, on the
+## coast line (Ernakulam-Ambalappuzha) or on the Nagercoil line (Thiruvananthapuram
+## Central southwards), where the holds are crossings and a late train's crossing
+## has usually gone by; and at calls with double line both sides, where the holds
+## are overtakes, which a late train standing its hold often still gets. False
+## keeps that kind as dwell.
+static var slack_coast_line := true
+static var slack_nagercoil_line := true
+static var slack_double_line := true
+## Planner settings for this day, set by name on the path planner (path_planner.gd
+## face_limits, terminal_lead, terminal_clear). Empty: as before.
+static var planner_tuning: Dictionary = {}
 
 static func definitions() -> Array:
 	var rows := []
@@ -267,6 +285,9 @@ static func planner_for(w) -> Planner:
 		speeds.append(line * (RUNNING_SHARE.single if tracks == 1 else RUNNING_SHARE.double))
 	var planner := Planner.new(world_stations(w), single, speeds, lines)
 	if not Frames.of(w).is_empty():planner.axis_limit = float(Frames.of(w)[0].base) - 20000.0
+	for i in w.stations.size():
+		if terminals.has(w.stations[i].code):planner.terminal_capacity[i] = int(terminals[w.stations[i].code])
+	for key in planner_tuning:planner.set(key, planner_tuning[key])
 	# Curves restrict both directions; a work site only its own line.
 	for z in w.scenery.get("curve_zones", []):
 		for d in [1, -1]:planner.restrictions[d].append([z.from, z.to, z.limit / 3.6])
@@ -633,6 +654,17 @@ static func north_pack(w, base: Dictionary) -> Dictionary:
 	data.services = services; data.layout_signature = Pack.signature(w)
 	return {ok=true, data=data, legs=legs.size(), late=late, overtakes=planner.overtakes(), unresolved=planner.unresolved, log=planner.log}
 
+## Which kind of hold a call has (see slack_coast_line): "coast" or "nagercoil" at a
+## station with single line on either side (its holds are crossings), north of
+## Thiruvananthapuram Central or from it southwards; "double" elsewhere.
+static func _hold_line(w, station: int, direction: int) -> String:
+	if station < 0:return "double"
+	var st: Dictionary = w.stations[station]
+	if Frames.tracks_beyond(w, st, direction) != 1 and Frames.tracks_beyond(w, st, -direction) != 1:return "double"
+	for other in w.stations:
+		if other.code == "TVC" and not st.has("line"):return "nagercoil" if st.s >= other.s else "coast"
+	return "coast"
+
 static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 	var row: Dictionary = e.row; var t: Train = e.train
 	var nodes: Array = p.nodes
@@ -677,6 +709,13 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 		var name: String = Network.station_name(w, c.code) if c.boundary.is_empty() else ("Enters railway north of %s" % w.stations[0].code if c.code == "NORTH" and c.boundary == "entry" else ("Continues north beyond %s" % w.stations[0].code if c.code == "NORTH" else ("Enters railway south of NCJ" if c.boundary == "entry" else "Continues south beyond NCJ")))
 		var stop := {name=name, block=road, direction=here, position_m=marker, minutes_from_origin=minutes, dwell_minutes=dwell}
 		if held >= 60.0 and i > 0:stop.booked_wait_minutes = snappedf(held / 60.0, .1)
+		if holds_as_slack and stop.has("booked_wait_minutes") and {coast=slack_coast_line, nagercoil=slack_nagercoil_line, double=slack_double_line}[_hold_line(w, n.station, here)]:
+			# The hold is booked as time in hand before the call, not as dwell:
+			# the departure is unchanged and a train on time still stands until
+			# it (the overtake or crossing happens as planned), but a late train
+			# leaves after its normal dwell instead of standing the whole hold.
+			var hold: float = minf(stop.booked_wait_minutes, dwell)
+			stop.minutes_from_origin = snappedf(minutes + hold, .1); stop.dwell_minutes = snappedf(dwell - hold, .1)
 		if n.get("technical", false):stop.technical = true
 		if not c.boundary.is_empty():stop.boundary = c.boundary
 		stops.append(stop); previous = {block=road, position_m=marker, direction=here}
