@@ -31,9 +31,11 @@ banks of the 1 in 100 profile, the teak and paddy land cover, the terminus.
   1.25 % cap in 50 places across the laterite hills. Rail 23-66 m; at the cap over 18 % of the line;
   deepest cutting 18 m, highest bank 14 m against the SRTM surface (which includes trees).
   Beside the coast line the coast's rail heights are used.
-- **Bridges** (mapped, OSM `bridge=yes`): 9, the longest 162 m at 37.9 km, 153 m at 14.6 km, 151 m
-  at 61.8 km, 121 m at 42.7 km, 81 m at 26.9 km. Rivers: see the table below. Types were not
-  researched (none added to `data/terrain/bridge_types.json`).
+- **Bridges** (mapped, OSM `bridge=yes`): 9. Over 40 m, with the waterway OSM names under them:
+  Kunthi (Kunthipuzha) 153 m at 14.6 km; Ramanchadi canal 49 m at 18.0; Cheriya Puzha 81 m at 27.0;
+  63 m at 28.7 (Koodi Thodu, 400 m off); Velliyar 162 m at 38.0; Olippuzha 121 m at 42.7;
+  Kuthirapuzha 151 m at 61.9 km. Types were not researched (none added to
+  `data/terrain/bridge_types.json`).
 - **Terminus.** `{kind: buffer, depot: true}` at Nilambur Road. The mapped track ends 647 m beyond the
   station node (platform 1 is 685 m long, the node at its south end); the builder's throat (620 m)
   and buffer stops 300 m beyond it need 273 m more: the alignment runs on 300 m as a reconstructed
@@ -81,9 +83,17 @@ the coast continuation's and the mapped Palakkad line's corridors (within 4.5 km
 the chord), so a tile that replaces a kerala_north or kerala_palakkad tile of the same key holds
 every corridor's features. The overlapping keys are listed in `index.json` -> `overlaps`.
 
+Built 4 Dec: 90 elevation tiles (50 more are held by other roots), **1094 scenery tiles** (19 MB):
+7,566 buildings, 6,644 road pieces, 469 water bodies, 389 streams, 1,036 land areas. **119 keys
+overlap kerala_north** (x -14..-1, z -179..-167) and **60 overlap kerala_palakkad** (x -8..0,
+z -175..-168): the lists are in `index.json` -> `overlaps`; ours must load after both.
+
 The line is known for its shaded stations: teak and banyan, canopy over the platforms (Wikipedia via
-the research). Land cover comes from OSM as on the other lines. *(Land-cover counts and the mask
-classes: see below once the tiles are built.)*
+the research). **OSM barely maps it**: in the corridor 268 farmland (paddy) areas, 171 residential,
+only 15 `natural=wood`, 10 `landuse=forest`, 2 orchards, and no `landuse=plantation` or paddy tags
+(the generator would class those as wood and paddy). Teak plantations are therefore not on the map
+as such; the game's default for unmapped land (home-garden canopy: coconut, areca, jackfruit, mango)
+covers most of the corridor. Getting real teak needs a land-cover source beyond OSM (not done).
 
 ## Code needed from core
 
