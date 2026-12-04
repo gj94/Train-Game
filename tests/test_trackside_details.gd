@@ -6,6 +6,7 @@ const Chunk:=preload("res://game/geographic_scenery_chunk.gd")
 const Occupancy:=preload("res://game/geographic_scenery_occupancy.gd")
 const RAIL_Z:=200.0
 const TRACKS:=[RAIL_Z-2.65,RAIL_Z+2.65]
+const ROADS_X:=[600.0,800.0,950.0]
 
 class Land:
 	var station_sites:={}
@@ -34,6 +35,12 @@ func _chunk(tile_x: int,land: Land) -> Chunk:
 	c.mask.resize(4096);c.mask.fill(1)
 	c.root=Node3D.new()
 	c.batch=preload("res://game/geographic_mesh.gd").new()
+	# Three lanes cross the line at grade in tile 1 (level crossings).
+	if tile_x==1:
+		for x in ROADS_X:
+			var lx: float=x-c.origin.x
+			c.tile_features.append({kind="road",id="lane%d" % x,tags={"highway":"residential"},geometry={type="LineString",coordinates=[[lx,0.0],[lx,511.0]]}})
+		c._register_occupied(c.tile_features)
 	# Homesteads along the north side of the first 300 m of tile 0 only.
 	if tile_x==0:
 		for x in range(20,300,30):
@@ -67,6 +74,14 @@ func test_culverts_walls_and_cess_material_appear():
 	if a.walls<1:return "No compound wall beside 300 m of homesteads: %s" % a
 	if b.walls>0:return "Compound walls with no homes behind them: %s" % b
 	if a.stacks+b.stacks+a.rails+b.rails<1:return "No permanent-way material on 1 km of cess: %s %s" % [a,b]
+	return true
+
+func test_relay_huts_by_level_crossings_keep_off_the_road():
+	var built:=_build(1)
+	if built.counts.huts<1:return "No relay hut at three level crossings: %s" % built.counts
+	for v: Vector3 in built.vertices:
+		for x in ROADS_X:
+			if absf(v.x+512.0-x)<2.25+.5 and absf(v.z-RAIL_Z)<40 and v.y>2.5:return "Something stands on the crossing road at %s" % v
 	return true
 
 func test_same_place_shows_the_same_things():

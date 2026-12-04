@@ -31,7 +31,7 @@ const CULVERT_CLEAR := 1.05 # parapet face this far beyond the track envelope (3
 ## (the chunk's planting is one random sequence; any change there reshuffles every tree).
 ## Walls stand nearer the line than full-size trees are planted (14 m).
 static func add(c) -> void:
-	var counts:={culverts=0,walls=0,fences=0,stacks=0,rails=0}
+	var counts:={culverts=0,walls=0,fences=0,stacks=0,rails=0,huts=0}
 	# Before/after pictures and measurements: TRAIN_GAME_NO_TRACKSIDE_DETAILS=1 leaves them out.
 	if OS.get_environment("TRAIN_GAME_NO_TRACKSIDE_DETAILS")=="1":
 		c.root.set_meta("trackside_details",counts);return
@@ -44,6 +44,8 @@ static func add(c) -> void:
 		_culverts(c,piece,streams,counts)
 		_cess(c,piece,counts)
 		for side in [-1.0,1.0]:_boundary(c,piece,side,homes,counts)
+	for crossing in _road_crossings(c,pieces):
+		if _hut(c,crossing):counts.huts+=1
 	c.root.set_meta("trackside_details",counts)
 	if OS.get_environment("TRAIN_GAME_TRACKSIDE_DEBUG")=="1":
 		print("TRACKSIDE tile %s %s refused %s" % [c.root.name,counts,c.root.get_meta("trackside_refusals",{})])
@@ -175,7 +177,8 @@ static func _culvert(c,piece: Dictionary,s: float) -> bool:
 			if not _track_clear(geo,f.p+f.right*side*d+f.along*e,CULVERT_CLEAR-.1):return _no(c,"ends")
 		var local:=_local(c,f.p+f.right*side*(d+.2))
 		if local.x<1 or local.y<1 or local.x>511 or local.y>511:return _no(c,"tile")
-		if not c.occupancy.clear(local,1.0):return _no(c,"occupied")
+		for e in [-length*.5-1.0,0.0,length*.5+1.0]:
+			if not c.occupancy.clear(_local(c,f.p+f.right*side*(d+.2)+f.along*e),1.0):return _no(c,"occupied")
 		sides.append([side,d])
 	var rail_y: float=f.p.y
 	var stone:=_c(.86,.85,.80,PLAIN) if white else _c(.50,.50,.47,PLAIN)
@@ -356,6 +359,66 @@ static func _fence(c,points: Array) -> void:
 			c.batch.quad(KIND,a+lift,b+lift,b+lift+w,a+lift+w,n,wire)
 			c.batch.quad(KIND,b+lift,a+lift,a+lift+w,b+lift+w,-n,wire)
 
+# --- relay huts at level crossings -------------------------------------------
+
+const ROAD_CLASSES := ["trunk","primary","secondary","tertiary","residential","unclassified","service","living_street"]
+
+## Roads that cross the running line at grade in this tile: {s, piece}.
+static func _road_crossings(c,pieces: Array) -> Array:
+	var out:=[]
+	for feature in c.tile_features:
+		if feature.kind!="road":continue
+		var tags: Dictionary=feature.tags
+		if tags.get("highway","") not in ROAD_CLASSES:continue
+		if tags.get("bridge","no")!="no" or tags.get("tunnel","no")!="no" or float(tags.get("layer","0"))!=0:continue
+		for line in c._lines(feature.geometry):
+			for i in range(1,line.size()):
+				var a:=Vector2(line[i-1][0],line[i-1][1])+Vector2(c.origin.x,c.origin.z)
+				var b:=Vector2(line[i][0],line[i][1])+Vector2(c.origin.x,c.origin.z)
+				for piece in pieces:
+					var pa:=Vector2(piece.a.x,piece.a.z);var pb:=Vector2(piece.b.x,piece.b.z)
+					var hit=Geometry2D.segment_intersects_segment(a,b,pa,pb)
+					if hit==null:continue
+					var s: float=lerpf(piece.s,piece.e,(hit as Vector2).distance_to(pa)/maxf(.01,pa.distance_to(pb)))
+					out.append({s=s,piece=piece})
+	return out
+
+## An interlocked crossing's relay hut: a small flat-roofed brick hut beside the line,
+## 22-34 m along from the road, cream with a brown dado, steel door, louvred vent.
+static func _hut(c,crossing: Dictionary) -> bool:
+	var geo=c.geo
+	var s0: float=crossing.s
+	if _hash01(s0,501)>.7 or _on_bridge(geo,s0,30) or _near_station(geo,crossing.piece.a,40):return false
+	var along:=(1.0 if _hash01(s0,502)<.5 else -1.0)*(22.0+12.0*_hash01(s0,503))
+	var s:=s0+along
+	var piece: Dictionary=crossing.piece
+	var f:=_frame(piece,s)
+	# The piece's line, extended past its ends (the hut may stand beyond them).
+	f.p=piece.a+(piece.b-piece.a)*((s-piece.s)/(piece.e-piece.s))
+	var side:=-1.0 if _hash01(s0,504)<.5 else 1.0
+	var d:=_outer(geo,f,side,2.4,16.0)
+	if d==INF:return false
+	var centre: Vector3=f.p+f.right*side*(d+1.4)
+	var local:=_local(c,centre)
+	if local.x<4 or local.y<4 or local.x>508 or local.y>508:return false
+	for corner in [Vector2(1.6,1.3),Vector2(-1.6,1.3),Vector2(1.6,-1.3),Vector2(-1.6,-1.3)]:
+		var q: Vector3=centre+f.along*corner.x+f.right*corner.y
+		if not _track_clear(geo,q,2.0) or not c.occupancy.clear(_local(c,q),1.0):return false
+	if c._class_at(local.x,local.y) in [4,5,8]:return false
+	var g: float=c._ground(local.x,local.y)
+	if absf(g-f.p.y)>2.5:return false
+	var basis:=Basis(f.right*side,Vector3.UP,(f.right*side).cross(Vector3.UP))
+	var o:=_lv(c,Vector3(centre.x,g,centre.z))
+	var wall:=_c(.86,.80,.62,DISTEMPER);var dado:=_c(.45,.27,.18,PLAIN)
+	c.batch.box(KIND,o+Vector3(0,.15,0),Vector3(2.9,.5,3.5),_c(.55,.55,.52,PLAIN),basis)       # plinth
+	c.batch.box(KIND,o+Vector3(0,1.75,0),Vector3(2.6,2.7,3.2),wall,basis)                     # walls
+	c.batch.box(KIND,o+Vector3(0,.85,0),Vector3(2.62,.9,3.22),dado,basis)                     # dado
+	c.batch.box(KIND,o+Vector3(0,3.18,0),Vector3(3.1,.16,3.7),_c(.62,.61,.58,PLAIN),basis)    # roof slab
+	# Door on the side away from the track, a louvred vent towards it.
+	c.batch.box(KIND,o+basis*Vector3(1.31,1.2,.4),Vector3(.04,2.0,.95),_c(.30,.33,.33,PLAIN),basis)
+	c.batch.box(KIND,o+basis*Vector3(-1.31,2.3,0),Vector3(.04,.45,.8),_c(.18,.18,.17,PLAIN),basis)
+	return true
+
 # --- material on the cess ---------------------------------------------------
 
 static func _cess(c,piece: Dictionary,counts: Dictionary) -> void:
@@ -408,6 +471,9 @@ static func _rails(c,f: Dictionary,side: float,s: float) -> bool:
 		var a: Vector3=f.p+f.right*side*offset-f.along*6.5
 		var b: Vector3=f.p+f.right*side*offset+f.along*6.5
 		if not _track_clear(geo,a,.6) or not _track_clear(geo,b,.6):return false
+		for q: Vector3 in [a,(a+b)*.5,b]:
+			var lq:=_local(c,q)
+			if lq.x<0 or lq.y<0 or lq.x>512 or lq.y>512 or not c.occupancy.clear(lq,1.0):return false
 	for k in count:
 		var offset:=d+.25+k*.32
 		var shift:=(_hash01(s+k,442)-.5)*2.0
