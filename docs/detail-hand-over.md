@@ -53,5 +53,27 @@ Nothing that hands over fades through the engine, so nothing leaves the opaque p
 - Kinds with no billboard (rice tufts, grass, small furniture) still fade out through
   the engine at the end of their range: small, soft, and a hard edge would show.
 
+- The pattern: with a temporal anti-aliasing (TAA, or FSR 2) the band in the
+  `detail_hand_over` global is negative and the billboard's pattern moves every frame
+  (`scenery_lod.gd` `set_distance` reads the viewport once the settings are applied),
+  so the anti-aliasing blends it into a cross-fade; a pattern fixed to the screen
+  stayed a faint screen door the crown slid behind. With no temporal AA the pattern
+  stays fixed (a moving one would sparkle).
+
+## Tree looks across the hand-over (5 December 2026)
+
+- Coconut fronds (`scenery_frond.gdshader`, set in `scenery_library.gd` `tune_mesh`):
+  each 6 cm leaflet is widened across its screen direction to about a pixel beyond
+  ~40 m. Sub-pixel leaflets made the crowns half transparent and smeared against the
+  sky under TAA.
+- Billboards and the scanned broadleaf leaves (rain tree, mango, `tree_small_02`)
+  take no sun shadows: their level leaf layers shadowed each other through a shadow
+  map coarser than a leaf (dark horizontal streaks), and on a flat card the casters'
+  bands lay across the picture. Broadleaf leaves and their billboards also lean the
+  normal out of the crown (`crown_share` .6), so leaf layers do not read as stripes.
+- Billboard normals face the eye (the bake stored leaf fronts seen from behind).
+- The banana billboard keeps its true colour and takes the model's waxy blade
+  response (roughness .51, specular .5): the model read pale beside a flat green card.
+
 Tests: `tests/test_detail_hand_over.gd`. To see it in motion:
 `tools/look.gd -- --at=between:KYJ-OCR --views=cab --aa --film=120`.
