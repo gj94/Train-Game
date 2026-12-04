@@ -1,3 +1,10 @@
+## 4 December 2026, late morning - main PC: dispatcher round two merged, R100
+Merged round two of `perf/round-the-clock-step-2` (other PC, READY). Day re-made with snapshots: SAME
+DAY on both days, installed, tests 1350 passed. **R100 built** (local). Against R99: views unchanged;
+x16 x14.0 (was x13.7) at 62 ms frames (66), step median 14.9 ms (15.8). Against R97 (yesterday): x16
+frame 202 -> 62 ms, step 159 -> 15 ms, cab GPU 13.2 -> 9.8 ms. Old builds R81-R97 deleted (user's word).
+**Next on this PC:** profile the x16 frame outside the step (about 47 ms: scenery streaming at 16x,
+lineside builds on the main thread).
 ## 4 December 2026, morning - main PC: second step cut merged, R99
 Merged `perf/round-the-clock-step-2` (other PC, READY). Railcore rebuilt; day re-made with snapshots:
 SAME DAY on both days (0 of 11,888 calls differ), restore check 382 + 356, installed, tests 1350 passed.

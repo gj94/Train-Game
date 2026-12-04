@@ -1,3 +1,9 @@
+## R100 — R99 with the other PC's dispatcher round two (local, 4 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R100-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R100-Windows` (pack audit: 356 service starts and 382 time states load from the package). `perf/round-the-clock-step-2` round two merged (other PC, READY, exact; GDScript only); `round_the_clock` re-made here with snapshots: SAME DAY (11,888 calls, 0 differing, normal and delayed; restore check 382 + 356), installed (`6ad48d97`). Tests 1350 passed (native). Built at the user's standing word (hourly check). Builds R81-R97 deleted from `export/` and `D:/Games` at the user's word (disk space).
+
+- Benchmark, back to back, 1440p, same scene (Documents/TrainGame-Benchmark-20261204-103959 R100, -104553 R99). Views unchanged (cab standing GPU 9.83 / 9.88). x8: frame median 12.2 / 12.5, p99 73 / 79 ms. x16: achieved x14.0 / x13.7, frame median 62 / 66 ms, step median 14.9 / 15.8 ms. The step is now a quarter of an x16 frame; the rest (about 47 ms) is outside the simulation.
+
 ## R99 — R98 with the other PC's second step cut (local, 4 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R99-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R99-Windows` (pack audit: 356 service starts and 382 time states load from the package). `perf/round-the-clock-step-2` merged (other PC, READY, exact); railcore rebuilt; `round_the_clock` re-made here with snapshots: SAME DAY (11,888 calls, 0 differing, normal and delayed; restore check 382 + 356), installed (`97296518`), variants verified. Tests 1350 passed (native). Built at the user's standing word (hourly check). Release notes: R98's (`docs/r98-release-notes.md`); the world is unchanged.
