@@ -32,7 +32,17 @@ var _monitors := []
 static func path() -> String:
 	return OS.get_environment("TRAIN_GAME_FRAME_TRACE")
 
+var _first_physics := 0
+var _census_done := false
+## Runs first among the physics callbacks (priority -1000000): where the phase starts.
+class First extends Node:
+	var trace
+	func _ready() -> void:process_physics_priority=-1000000
+	func _physics_process(_d: float) -> void:
+		if trace._first_physics==0:trace._first_physics=Time.get_ticks_usec()
+
 func _ready() -> void:
+	var first:=First.new();first.trace=self;add_child(first)
 	process_priority=1000000
 	process_physics_priority=1000000
 	_file=FileAccess.open(path(),FileAccess.WRITE)
@@ -40,7 +50,7 @@ func _ready() -> void:
 		push_error("Frame trace: cannot write "+path());queue_free();return
 	for name in ["PIPELINE_COMPILATIONS_CANVAS","PIPELINE_COMPILATIONS_MESH","PIPELINE_COMPILATIONS_SURFACE","PIPELINE_COMPILATIONS_DRAW","PIPELINE_COMPILATIONS_SPECIALIZATION"]:
 		if name in Performance:_monitors.append(Performance.get(name))
-	_file.store_line("frame,clock,time_scale,paused,frame_ms,physics_before_main_ms,physics_after_main_ms,sound_events,sound_latency_ms,sound_mix_ms,physics_main_ms,settle_ms,audio_ms,audio_parts,physics_ms,process_ms,flush_ms,draw_ms,present_ms,step_wait_ms,step_ms,main_ms,trains_ms,world_ms,journey_ms,hud_ms,crowd_ms,gpu_ms,nodes_added,pipelines,chunks_activated,builds_taken,retired_frees,activating,queue,loading,speed")
+	_file.store_line("frame,clock,time_scale,paused,frame_ms,physics_to_first_ms,physics_before_main_ms,physics_after_main_ms,sound_events,sound_latency_ms,sound_mix_ms,physics_main_ms,settle_ms,audio_ms,audio_parts,physics_ms,process_ms,flush_ms,draw_ms,present_ms,step_wait_ms,step_ms,main_ms,trains_ms,world_ms,journey_ms,hud_ms,crowd_ms,gpu_ms,nodes_added,pipelines,chunks_activated,builds_taken,retired_frees,activating,queue,loading,speed")
 	get_tree().physics_frame.connect(_on_physics_frame)
 	get_tree().process_frame.connect(_on_process_frame)
 	RenderingServer.frame_pre_draw.connect(func():_pre_draw=Time.get_ticks_usec())
@@ -52,7 +62,7 @@ func _begin_iteration(now: int) -> void:
 	if _frame>=0 and _iteration_start>0:_write(now)
 	_frame=Engine.get_process_frames()
 	_iteration_start=now
-	_physics_start=0;_physics_end=0;_process_start=0;_process_end=0;_pre_draw=0;_post_draw=0
+	_physics_start=0;_physics_end=0;_first_physics=0;_process_start=0;_process_end=0;_pre_draw=0;_post_draw=0
 
 func _on_physics_frame() -> void:
 	var now:=Time.get_ticks_usec()
@@ -90,13 +100,15 @@ func _write(next_start: int) -> void:
 			completed=game.wv.completed_jobs;activating=game.wv._activating.size();queue=game.wv.queue.size();loading=game.wv.loading
 	var gpu:=RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
 	_file.store_line(",".join(PackedStringArray([str(_frame),"%.2f" % clock,str(scale),str(int(paused)),
-		"%.2f" % _span(_iteration_start,next_start),"%.2f" % _span(_physics_start,int(costs.get("physics_main_start",0))),"%.2f" % _span(int(costs.get("physics_main_end",0)),_physics_end),_sound_state(),"%.2f" % float(costs.get("physics_main",0.0)),"%.2f" % float(costs.get("settle",0.0)),"%.2f" % _audio_ms(),_audio_parts(),
+		"%.2f" % _span(_iteration_start,next_start),"%.2f" % _span(_physics_start,_first_physics),"%.2f" % _span(_physics_start,int(costs.get("physics_main_start",0))),"%.2f" % _span(int(costs.get("physics_main_end",0)),_physics_end),_sound_state(),"%.2f" % float(costs.get("physics_main",0.0)),"%.2f" % float(costs.get("settle",0.0)),"%.2f" % _audio_ms(),_audio_parts(),
 		"%.2f" % _span(_physics_start,_physics_end),"%.2f" % _span(_process_start,_process_end),
 		"%.2f" % _span(_process_end,_pre_draw),"%.2f" % _span(_pre_draw,_post_draw),"%.2f" % _span(_post_draw,next_start),
 		"%.2f" % step_wait,"%.2f" % step,"%.2f" % float(costs.get("total",0.0)),"%.2f" % float(costs.get("trains",0.0)),
 		"%.2f" % float(costs.get("world",0.0)),"%.2f" % float(costs.get("journey",0.0)),"%.2f" % float(costs.get("hud",0.0)),"%.2f" % float(costs.get("crowd",0.0)),
 		"%.2f" % gpu,str(nodes-_nodes),str(pipelines-_pipelines),str(completed-_completed),str(_delta_of("builds_taken")),str(_delta_of("retired_frees")),str(activating),str(queue),str(int(loading)),"%.1f" % speed])))
 	_nodes=nodes;_pipelines=pipelines;_completed=completed
+	if not _census_done and _span(_physics_start,_physics_end)>8.0 and game!=null and not game.paused:
+		_census_done=true;_census()
 	if game!=null:
 		game.frame_costs.settle=0.0;game.frame_costs.physics_main=0.0
 		game.frame_costs.erase("physics_main_start");game.frame_costs.erase("physics_main_end")
@@ -131,6 +143,21 @@ func _audio_parts() -> String:
 	var text:=PackedStringArray()
 	for row in rows.slice(0,4):text.append("%s %.1f" % [row[1],row[0]])
 	return " ".join(text)
+
+## Once, at the first slow physics phase: every node type that does physics-tick work.
+func _census() -> void:
+	var counts:={}
+	var stack:=[get_tree().root]
+	while not stack.is_empty():
+		var n: Node=stack.pop_back()
+		if n.is_physics_processing() or n.is_physics_processing_internal():
+			var key:="%s%s%s p=%d" % [n.get_class(),(" script" if n.is_physics_processing() else ""),(" internal" if n.is_physics_processing_internal() else ""),n.process_physics_priority]
+			counts[key]=int(counts.get(key,0))+1
+		for c in n.get_children():stack.append(c)
+	var file:=FileAccess.open(path().get_basename()+"-physics-census.txt",FileAccess.WRITE)
+	if file!=null:
+		for key in counts:file.store_line("%6d  %s" % [counts[key],key])
+		file.close()
 
 ## The train sounds' control work this frame (game/platform_audio.gd last_process_ms).
 func _audio_ms() -> float:
