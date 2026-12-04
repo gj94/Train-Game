@@ -1,3 +1,30 @@
+## 5 December 2026, 1-2 am - main PC: "fix all our frame spikes before anything else" (in progress)
+The user's order after the hitch trace. Nothing built; the other PC's newer `route/rest-of-map`
+(Guruvayur, Ernakulam chord, reversing) is seen but **not merged**: spikes first, and its re-make
+would spoil the measuring runs. The hourly check will find it again.
+- **Builder bursts, fixed:** frames of 33-54 ms about every 12 s were all eight scenery builders
+  working at once (a burst each 220 m): everything on the main thread ran 2-5 times slower for
+  half a second. Scenery well ahead is now built two at a time in play (`play_workers`,
+  `geographic_world.gd _builders_allowed`); all eight for work near the camera, faster time, loading.
+- **Measuring as played:** `--benchmark-as-played` (the player's V-sync and cap, no round trips to
+  the renderer) and `<trace>.present.csv` (when each frame left the renderer). The ordinary
+  benchmark asks the renderer about ten things a frame; with the separate render thread each is a
+  round trip and disturbs the pacing.
+- **Pacing, found, not fixed:** as played (4K, 144 Hz "TCL Beyond TV" on the RTX 4090, V-sync on,
+  no cap) frames leave the renderer 8-27 ms apart round a 16 ms median, a third of neighbouring
+  gaps differ by over 5 ms. Caps of 60, 55, 48 do not cure it (48, a third of 144, is calm for
+  seconds and uneven for seconds: the limiter drifts against the display's refresh). GI, fog and
+  screen-space lighting off: no difference. The GPU takes 15-17 ms a frame at these settings, so
+  it cannot hold 72 fps and frames are shown for two refreshes, then three. **Needs the user:**
+  which screen they play on and whether variable refresh (G-Sync) is on.
+- **V011 standard drive** (`.local/drive-v011.sh`, 210 s from the moment it moves; it waits 125 s
+  for the departure): median 17.5 ms, p99 29-31, GPU 17.2 ms. One stall of 338 ms at +116 s on
+  the first visit: pipelines compiled at draw for scenery first seen; not on the second visit
+  (cached). **Trying:** the export's shader baker (`shader_baker/enabled`, off until now) in a
+  test package under `export/`.
+- Left after that: frames of 40-50 ms where the main thread only waits for the renderer (a few
+  a minute, GPU-bound); pacing as above.
+
 ## 5 December 2026, small hours - main PC: hitches on V011 traced (slot 5, one minute); not built
 The user judged the tree fix in the dev build ("the flicker is gone") and asked for frame times
 from their slot 5 save (V011, 60 trains, 4K, DX12, separate render thread, their graphics), then
