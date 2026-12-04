@@ -14,8 +14,10 @@ Same railway and day as R104 (Kerala Round the Clock with terminal limits).
   started at once and everything else ran two to five times slower for half a second
   (frames of 33-54 ms). Scenery well ahead is now built two at a time.
 - **Distant hills** are made on a worker (they cost 30-60 ms on the main thread now and then).
-- **Shaders are compiled when the game is built**, not the first time you see a thing
-  (new in this build; it should remove the one-off 300-400 ms stalls on first passing a place).
+- The first time you pass a place after a new build, the renderer may still stall once for
+  300-400 ms while it compiles shaders for what it has not drawn before; the second time it
+  does not (the game keeps its shader cache). The export now asks the engine to compile
+  shaders at build time, but in this build's benchmark that made no measurable difference.
 - Measured on your slot 5 save (V011, 4K): frames over 33 ms in a minute 36 -> 7, the
   longest game hitch 412 -> under 50 ms.
 
@@ -27,4 +29,5 @@ Known:
 - At 4K with everything on, the graphics card needs 15-17 ms a frame, so on a 144 Hz
   screen frames arrive unevenly (two refreshes, then three). Graphics > 3D render scale 85%
   gives it room; variable refresh (G-Sync) on the screen hides it. Being worked on.
-- Fast-forward x16 is about 12 fps (as R104).
+- Fast-forward x16 is about 10 fps (R104 about 12, measured back to back); its worst
+  frames are the train sound, as before.

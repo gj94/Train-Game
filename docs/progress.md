@@ -1,3 +1,16 @@
+## 5 December 2026, 2 am - main PC: R105 built at the user's word
+"Ship a build. Let me try later." R105 is in `D:/Games/TrainGame-Kerala-Coast-R105-Windows`
+(`docs/builds.md`, `docs/r105-release-notes.md`): tree flicker fix, the three hitch fixes,
+the Shoranur/Palakkad merge (switches off, same day). Tests 1410 passed; day sealed.
+- **For the user to try:** lineside trees as they come towards the cab (no blinking, a brief
+  stipple at 150-175 m); V011 from slot 5 past Kuzhithurai (no freeze beside the bridge);
+  whether the ten-second stutter is gone; then say which screen they play on and whether
+  G-Sync / variable refresh is on (pacing at 4K, next round). UI tweaks were to go in before a
+  build: the user asked for this build themselves; the tweaks are still to be named.
+- **Next:** pacing (needs the user's answer); first-visit shader compiles; train sound at x16
+  (130-240 ms frames, and x16 is about 10 fps); then merge the other PC's `691bf8e5`
+  (needs railcore rebuilt and a day re-make).
+
 ## 5 December 2026, 1-2 am - main PC: "fix all our frame spikes before anything else" (in progress)
 The user's order after the hitch trace. Nothing built; the other PC's newer `route/rest-of-map`
 (Guruvayur, Ernakulam chord, reversing) is seen but **not merged**: spikes first, and its re-make
