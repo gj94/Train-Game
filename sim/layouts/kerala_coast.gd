@@ -43,6 +43,7 @@ var depot_exits: Dictionary = DEPOT_EXITS
 var northern := {} # the continuation north of Ernakulam, when built
 var depot_rules := {} # station code -> {no_depot, setback, exits} from its override (merged().depot_rules)
 var yards: Array = [] # mapped yards (merged().yards), built by _yard
+var links: Array = [] # links of further lines (merged().links), built by _links
 var lines_by_id := {} # further line id -> its merged().extras entry
 var fan_junctions := {} # station code -> {throat+lane: junction spec} for junctions with `anchor: "fan"`
 var line_zones: Array = [] # fixed speed zones of further lines: {from, to, lane ("" all), limit km/h}
@@ -301,6 +302,8 @@ static func _merge_extras(all: Dictionary, paths: Array) -> void:
 	# Mapped yards a line brings (`yards`: Ernakulam Jn's, docs/ernakulam-chord.md).
 	all.yards=[]
 	for l: Dictionary in lines:all.yards.append_array(l.get("yards",[]))
+	all.links=[]
+	for l: Dictionary in lines:all.links.append_array(l.get("links",[]))
 	var line_of:={}
 	for st: Dictionary in stations:line_of[st.code]=str(st.get("line",""))
 	for l: Dictionary in lines:
@@ -580,6 +583,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 				depot_exits=depot_exits.duplicate();depot_exits[code]=end.get("exits",[side+"D",side+"U"])
 			depot_rules=all.get("depot_rules",{})
 			yards=all.get("yards",[])
+			links=all.get("links",[])
 			for code: String in depot_rules:
 				if depot_rules[code].exits!=null:
 					depot_exits=depot_exits.duplicate();depot_exits[code]=depot_rules[code].exits
@@ -658,6 +662,8 @@ func _build(boundary_network: bool=false) -> RailWorld:
 		st.yard_half=maxf(520.0+ladder_length,station_operations[i].get("minimum_yard_half",0.0))
 		# A cabin's two roads end where its file says (docs/rest-of-map.md: yard_half + 245 m of room).
 		if station_operations[i].has("cabin_yard_half"):st.yard_half=float(station_operations[i].cabin_yard_half)
+		# A station whose fans an override sets (yard_half_fixed, Ernakulam Jn with the chord).
+		if station_operations[i].has("yard_half_fixed"):st.yard_half=float(station_operations[i].yard_half_fixed)
 		st.platform_details={}
 		st.adjacent_tracks=adjacent[st.code]
 		w.stations.append(st)
@@ -693,6 +699,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 			_edge(w,st.code+"_END_"+lane,buffer if i==0 else station_node,station_node if i==0 else buffer,30)
 	for line: Dictionary in extras:_terminus(w,line,boundary_network)
 	for yard: Dictionary in yards:_yard(w,yard)
+	if not links.is_empty():_links(w)
 	_register_crossovers(w)
 	_register_junctions(w)
 	if not throats.is_empty():_register_throats(w)
@@ -1194,7 +1201,17 @@ func _road_junction(w: RailWorld, spec: Dictionary, line: Dictionary) -> void:
 	var point_node: String=c+"_"+tag+"S"
 	_node(w,point_node,float(line.base)+(0.0 if start else float(line.length)),0)
 	w.graph.nodes[point_node].alias={s=float(spec.other_s),lateral=float(spec.other_lateral)}
-	_edge_between_alias(w,c+"_"+tag+"LEAD",point_node,c+"_"+str(spec.throat)+str(spec.lane),float(spec.get("lead_kmh",60.0)))
+	var lead: String=c+"_"+tag+"LEAD"
+	var fan_node: String=c+"_"+str(spec.throat)+str(spec.lane)
+	if spec.has("profile"):
+		# The lead follows the mapped track's lateral ([s, lateral], host-local s; D cabin's).
+		var host_base: float=float(spec.get("host_base",0.0))
+		var profile: Array=spec.profile.map(func(k):return [float(k[0])+host_base,float(k[1])])
+		var pair:=_pair_s(w,point_node,fan_node)
+		if pair[0]<=pair[1]:_edge(w,lead,point_node,fan_node,float(spec.get("lead_kmh",60.0)),0,INF,pair+[profile])
+		else:_edge(w,lead,fan_node,point_node,float(spec.get("lead_kmh",60.0)),0,INF,[pair[1],pair[0],pair[3],pair[2],profile])
+		w.graph.edges[lead].profile=profile
+	else:_edge_between_alias(w,lead,point_node,fan_node,float(spec.get("lead_kmh",60.0)))
 	var ends: Dictionary=line_ends.get(line.id,{})
 	line_ends[line.id]=ends
 	ends["start" if start else "end"]={M=point_node}
@@ -1777,11 +1794,27 @@ func _cut_edge(w: RailWorld, id: String, node: String, s: float, piece: String) 
 	var e: Dictionary=w.graph.edges[id]
 	var a: String=e.a;var b: String=e.b
 	var pair:=_pair_s(w,a,b)
-	_node(w,node,s,lerpf(pair[2],pair[3],smoothstep(pair[0],pair[1],s)))
+	var profile: Array=e.get("profile",[])
+	_node(w,node,s,lerpf(pair[2],pair[3],smoothstep(pair[0],pair[1],s)) if profile.is_empty() else _profile_at(profile,s))
 	var speed: float=float(e.speed_limit)*3.6;var dir: int=int(e.allowed_dir)
 	w.graph.nodes[a].edges.erase(id);w.graph.nodes[b].edges.erase(id);w.graph.edges.erase(id)
-	_edge(w,piece,a,node,speed,dir,INF,pair)
-	_edge(w,id,node,b,speed,dir,INF,pair)
+	var parent: Array=pair if profile.is_empty() else pair+[profile]
+	_edge(w,piece,a,node,speed,dir,INF,parent)
+	_edge(w,id,node,b,speed,dir,INF,parent)
+	if not profile.is_empty():
+		w.graph.edges[piece].profile=profile;w.graph.edges[id].profile=profile
+
+## Links a line file adds once every track exists (`links`, docs/rest-of-map.md;
+## D cabin's west end): `cut` an edge at s (on the axis of `slot`) with a new node,
+## an `edge` between two nodes, or a `crossover` (a diagonal whose ends become
+## crossover switches).
+func _links(w: RailWorld) -> void:
+	for k: Dictionary in links:
+		if k.has("cut"):_cut_edge(w,str(k.cut),str(k.node),LINE_BASE*float(k.get("slot",0))+float(k.s),str(k.piece))
+		elif k.has("crossover"):
+			_edge_between(w,str(k.crossover),str(k.a),str(k.b),float(k.get("kmh",30.0)))
+			crossover_diagonals.append([str(k.a),str(k.b),str(k.crossover)])
+		elif k.has("edge"):_edge_between(w,str(k.edge),str(k.a),str(k.b),float(k.get("kmh",30.0)))
 
 func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: String, through_speed: float, lane_offset: float=INF) -> String:
 	if st.code not in depot_stations:return start

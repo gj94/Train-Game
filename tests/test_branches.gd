@@ -9,14 +9,17 @@ const Snapshot := preload("res://sim/world_snapshot.gd")
 const Trial := preload("res://sim/trial_services.gd")
 const COMBINATIONS := {G = ["guruvayur_line"], E = ["ernakulam_chord"], GE = ["guruvayur_line", "ernakulam_chord"],
 	ALL = ["palakkad_line", "nilambur_line", "shoranur_chord", "guruvayur_line", "ernakulam_chord"]}
-const GE_SIGNATURE := "5e8154f2f880c858b63e40f5e7c16300d5492b402168baa5516b42fb978d1ce0"
-const ALL_SIGNATURE := "b21d558bd792014a0f68f58befca25a76dc9c6f2e076f7c98b9bacc3e0bbc71e"
+const GE_SIGNATURE := "08436aa27550623fc62864c136d5709f2f13ef40e12c3ea6703af8e62fffd553"
+const ALL_SIGNATURE := "57fa5a71282cabc33d402141a51f4dbbee51f7004daf8a29e9e8affcd237372e"
 ## Mapped points (OSM, Geofabrik Southern Zone 1 October 2026; world x, z).
 const MAPPED := {
 	pnq_turnout = Vector2(-9730.041, -63365.458), pnq_xover_up = Vector2(-9727.515, -63343.283), pnq_xover_down = Vector2(-9700.491, -63208.764),
 	guv_nw_join = Vector2(-28060.82, -70325.586), guv_buffer = Vector2(-28092.408, -70368.919), node_AMLR = Vector2(-13750.744, -65800.253),
 	c1_turnout = Vector2(-794.907, -1883.652), c2_turnout = Vector2(-755.059, -1687.551), xover_east = Vector2(-782.491, -1820.431),
-	xover_west = Vector2(-800.498, -1886.494), leg_turnout = Vector2(-617.243, -1049.411), node_ERSD = Vector2(738.733, -1476.469)}
+	xover_west = Vector2(-800.498, -1886.494), leg_turnout = Vector2(-617.243, -1049.411), node_ERSD = Vector2(738.733, -1476.469),
+	x664_up = Vector2(135.901, -1561.909), x664_leg = Vector2(48.267, -1555.184), x670_up = Vector2(195.71, -1554.679), x670_down = Vector2(287.353, -1548.492)}
+## Ernakulam Jn's roads as mapped (station_overrides/ERS.json): road -> [lateral, platform number (0 none)].
+const ERS_ROADS := {1: [0.0, 1], 2: [-14.1, 2], 3: [-8.5, 0], 4: [-30.3, 3], 5: [-34.7, 4], 6: [-48.7, 5], 7: [-66.1, 6]}
 static var _worlds := {}
 static var _errors := {}
 
@@ -115,11 +118,11 @@ func test_ernakulam_positions_are_the_mapped_ones():
 	# D cabin at its mapped node (the node is in the yard, 68 m south of the line).
 	var dk := Vector2(ersd.origin.x, ersd.origin.z).distance_to(MAPPED.node_ERSD)
 	if dk < 60.0 or dk > 75.0: return "D cabin %.1f m from its node" % dk
-	# The Kottayam line beyond the re-laid end is today's line, 313.2 m nearer.
+	# The Kottayam line beyond the re-laid end is today's line, 312.7 m nearer.
 	var today := world("")
 	for code in ["TRTR", "KTYM", "MVLK"]:
 		var a := Frames.by_code(today, code); var b := Frames.by_code(w, code)
-		if absf(float(b.s) - float(a.s) + 313.248) > .05 or b.origin.distance_to(a.origin) > .05: return "%s moved: %.3f m along, %.3f m in space" % [code, float(b.s) - float(a.s), b.origin.distance_to(a.origin)]
+		if absf(float(b.s) - float(a.s) + 312.662) > .05 or b.origin.distance_to(a.origin) > .05: return "%s moved: %.3f m along, %.3f m in space" % [code, float(b.s) - float(a.s), b.origin.distance_to(a.origin)]
 	# The leg is single and Ernakulam's reconstructed north stabling fans (east: across
 	# the chord; west: on the real main line) are gone.
 	if not w.single_line_sections.has("ERS_ERSD_M0") or w.graph.edges.has("ERS_DEPOT_LU_ROAD1") or w.graph.edges.has("ERS_DEPOT_LD_ROAD1"): return "Leg or north fans"
@@ -218,6 +221,31 @@ func test_terminating_trains_at_ernakulam_use_the_yard():
 		if not road.begins_with("ERS_DEPOT_LY_ROAD_"): return "%s stabled on %s" % [id, road]
 		if not r.edges[id].has("ERS_DEPOT_LY_LEAD0"): return id + " never ran on the yard line"
 	if not r.edges.Y4.keys().any(func(e): return str(e).begins_with("ERS_DEPOT_LY_ROAD_")): return "Y4 did not come out of the yard: " + str(r.edges.Y4.keys().slice(0, 6))
+	return true
+
+## D cabin's west end as mapped: the leg joins the Up track through crossover
+## 640487664, crossover 640487670 takes the Up track to the Down just east of where
+## the tracks meet (both within 1.5 m of their mapped ends); the cabin's roads begin
+## beyond it. Ernakulam Jn's roads at their mapped laterals with the real platform
+## numbers (today's are 8 m apart).
+func test_d_cabin_and_ernakulam_roads_are_the_mapped_ones():
+	var w := world("E")
+	for c in [["ERSD_X664", MAPPED.x664_up], ["ERSD_LM", MAPPED.x664_leg], ["ERSD_X670U", MAPPED.x670_up], ["ERSD_X670D", MAPPED.x670_down]]:
+		var d: float = _at(w, c[0]).distance_to(c[1])
+		if d > 1.5: return "%s %.2f m from the mapped point" % [c[0], d]
+	for e in ["ERSD_LJOIN", "ERSD_XOVER_C"]:
+		if not w.graph.edges.has(e): return "No " + e
+	for n in ["ERSD_X664", "ERSD_X670U", "ERSD_X670D"]:
+		if not w.graph.switches.has(n): return n + " is not a switch"
+	if w.graph.edges.has("ERSD_LLEAD_U"): return "The leg still runs into D cabin's fan"
+	if float(w.graph.nodes.ERSD_LU.chainage) < float(w.graph.nodes.ERSD_X670D.chainage) + 20.0: return "D cabin's roads begin before the crossover"
+	var ers := Frames.by_code(w, "ERS")
+	for road: int in ERS_ROADS:
+		var detail: Dictionary = ers.platform_details.get("ERS_P%d" % road, {})
+		if detail.is_empty() or absf(float(detail.offset) - float(ERS_ROADS[road][0])) > .05: return "ERS road %d %s" % [road, detail]
+		var pf: int = ERS_ROADS[road][1]
+		if (pf == 0) != (float(detail.platform_width) <= 0.0) or (pf > 0 and Array(detail.get("platform_numbers", [])).map(func(v): return int(v)) != [pf]): return "ERS road %d platform %s" % [road, detail]
+	if Frames.by_code(world(""), "ERS").platform_tracks.size() != 6: return "Today's Ernakulam Jn changed"
 	return true
 
 func _route(w: RailWorld, a: Array, b: Array) -> Array:
