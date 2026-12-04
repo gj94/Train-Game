@@ -9,8 +9,8 @@ const Snapshot := preload("res://sim/world_snapshot.gd")
 const Trial := preload("res://sim/trial_services.gd")
 const COMBINATIONS := {G = ["guruvayur_line"], E = ["ernakulam_chord"], GE = ["guruvayur_line", "ernakulam_chord"],
 	ALL = ["palakkad_line", "nilambur_line", "shoranur_chord", "guruvayur_line", "ernakulam_chord"]}
-const GE_SIGNATURE := "b79107b6392ccaa6c18b8e7bfa958a9bca3e4cb60c85641294189ddba93d338d"
-const ALL_SIGNATURE := "1d24b4fa4146f1147760d706265008f5d16a97f6e82b91e9ec86e78c30dd6927"
+const GE_SIGNATURE := "c6595944b39807add65ce6524744228ef5986da75a2873ac415a2ba548f5b407"
+const ALL_SIGNATURE := "96168c59d835ef1e957bd96c0afe8e3ef2a7bb0b532859101c0e826ce1e7106e"
 ## Mapped points (OSM, Geofabrik Southern Zone 1 October 2026; world x, z).
 const MAPPED := {
 	pnq_turnout = Vector2(-9730.041, -63365.458), pnq_xover_up = Vector2(-9727.515, -63343.283), pnq_xover_down = Vector2(-9700.491, -63208.764),
