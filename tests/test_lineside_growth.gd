@@ -60,7 +60,7 @@ func test_far_ground_has_no_strip_and_keeps_its_side():
 func test_rank_grass_is_tall_tussocks_inside_the_budget_and_footprint():
 	for level: Array in [[384,1.0],[96,2.0],[24,4.0]]:
 		var mesh:=Grass.mesh(null,level[0],level[1])
-		if mesh.get_faces().size()!=level[0]*9:return "Grass triangle budget changed"
+		if mesh.get_faces().size()!=level[0]*Grass.RANK_SHARE/4*9:return "Grass triangle budget changed"
 		for p in mesh.get_faces():
 			if Vector2(p.x,p.z).length()>1.9:return "Grass outside its clearance footprint"
 	var faces:=Grass.mesh(null).get_faces()

@@ -71,7 +71,8 @@ void fragment(){
  if(strip_data>0.0){
   float r=abs(UV2.x)-max(UV2.y-1000.0,0.0); // metres beyond the outer track centre
   float side=step(0.0,UV2.x);
-  float walk=texture(macro_noise,uv/26.0+mix(vec2(.63,.09),vec2(.17,.41),side)).r;
+  // Each side its own walked width, from the 45 m and 290 m noise already sampled.
+  float walk=mix(patches,1.0-patches*.55-broad*.45,side)+(detail-.5)*.25;
   float tuft=texture(macro_noise,uv*1.3+vec2(.27,.51)).r;
   float width=mix(.15,2.9,smoothstep(.36,.68,walk));
   float edge=3.25+width+(detail-.5)*1.1+(tuft-.5)*.5;

@@ -291,20 +291,22 @@ const STRIP_PROBE := 25.0
 const STRIP_NEAR := 60.0
 var strip_uv2:=PackedVector2Array()
 var _strip_edges:={}
-func _strip_at(p: Vector2) -> Vector2:
+func _strip_at(p: Vector2,candidates=null) -> Vector2:
 	var at:=p+Vector2(origin.x,origin.z)
 	var best:=INF;var lateral:=0.0;var foot:=Vector2.ZERO;var normal:=Vector2.ZERO;var key:=-1
-	var segments: Array=geo.segments
-	for index: int in geo.rail_bins.get(Vector2i(floori(at.x/geo.CELL),floori(at.y/geo.CELL)),[]):
-		var segment: Dictionary=segments[index]
-		var a:=Vector2(segment.a.x,segment.a.z);var b:=Vector2(segment.b.x,segment.b.z)
-		var ab:=b-a;var length_squared:=ab.length_squared()
-		if length_squared<.0001:continue
-		var t:=clampf((at-a).dot(ab)/length_squared,0,1)
-		var d:=at.distance_to(a+ab*t)
-		if d<best:
-			best=d;normal=Vector2(-ab.y,ab.x).normalized();lateral=(at-a).dot(normal)
-			foot=a+ab*t;key=index*1000+roundi(t*sqrt(length_squared)/8.0)
+	if candidates==null:candidates=_strip_candidates(geo.rail_bins.get(Vector2i(floori(at.x/geo.CELL),floori(at.y/geo.CELL)),[]))
+	var starts: PackedVector2Array=candidates.a;var spans: PackedVector2Array=candidates.ab
+	var lengths: PackedFloat32Array=candidates.ls;var indices: PackedInt32Array=candidates.index
+	var best_t:=0.0;var best_k:=-1
+	for k in starts.size():
+		var a:=starts[k];var ab:=spans[k]
+		var t:=clampf((at-a).dot(ab)/lengths[k],0,1)
+		var d:=at.distance_squared_to(a+ab*t)
+		if d<best:best=d;best_k=k;best_t=t
+	if best_k>=0:
+		var a:=starts[best_k];var ab:=spans[best_k]
+		best=sqrt(best);normal=Vector2(-ab.y,ab.x).normalized();lateral=(at-a).dot(normal)
+		foot=a+ab*best_t;key=indices[best_k]*1000+roundi(best_t*sqrt(lengths[best_k])/8.0)
 	# Beyond the strip: no data (y 0), but the offset keeps its sign, so a triangle
 	# between a near and a far vertex never interpolates through the line.
 	if key<0:return Vector2(STRIP_DATA,0)
@@ -321,6 +323,17 @@ func _strip_at(p: Vector2) -> Vector2:
 	var edges: Vector2=_strip_edges[key]
 	return Vector2(lateral-edges.x,edges.y+STRIP_DATA)
 
+## Alignment segments as packed arrays for _strip_at's inner loop.
+func _strip_candidates(chosen: Array) -> Dictionary:
+	var starts:=PackedVector2Array();var spans:=PackedVector2Array();var lengths:=PackedFloat32Array();var indices:=PackedInt32Array()
+	var segments: Array=geo.segments
+	for index: int in chosen:
+		var segment: Dictionary=segments[index]
+		var a:=Vector2(segment.a.x,segment.a.z);var ab:=Vector2(segment.b.x,segment.b.z)-a
+		if ab.length_squared()<.0001:continue
+		starts.append(a);spans.append(ab);lengths.append(ab.length_squared());indices.append(index)
+	return {a=starts,ab=spans,ls=lengths,index=indices}
+
 ## UV2 of a point inside the tile, bilinear over the lattice (exact for a straight line).
 func _strip_uv2_at(p: Vector2) -> Vector2:
 	if strip_uv2.size()!=65*65:return Vector2.ZERO
@@ -332,11 +345,32 @@ func _strip_uv2_at(p: Vector2) -> Vector2:
 	return top.lerp(bottom,fz)
 
 func _terrain(size: float,steps: int,far_tile: bool) -> void:
-	if not far_tile and steps==64 and geo!=null and OS.get_environment("TRAIN_GAME_OLD_LINESIDE")!="1":
+	if not far_tile and steps==64 and geo!=null and not OS.get_environment("TRAIN_GAME_OLD_LINESIDE") in ["1","ground"]:
 		var began:=Time.get_ticks_usec()
 		strip_uv2.resize(65*65)
-		for z in 65:
-			for x in 65:strip_uv2[z*65+x]=_strip_at(Vector2(x*8.0,z*8.0))
+		# Per 64 m block, only the alignment segments that can be nearest to one of
+		# its vertices (within the nearest's distance from the block centre plus the
+		# block's diagonal): a full bin scan for each vertex took 90 ms a tile.
+		var segments: Array=geo.segments
+		for bz in 8:
+			for bx in 8:
+				var centre:=Vector2(bx*64.0+32.0,bz*64.0+32.0)+Vector2(origin.x,origin.z)
+				var near:=[];var distances:=[];var least:=INF;var nearest:=-1
+				for index: int in geo.rail_bins.get(Vector2i(floori(centre.x/geo.CELL),floori(centre.y/geo.CELL)),[]):
+					var segment: Dictionary=segments[index]
+					var d:=Geometry2D.get_closest_point_to_segment(centre,Vector2(segment.a.x,segment.a.z),Vector2(segment.b.x,segment.b.z)).distance_to(centre)
+					near.append(index);distances.append(d)
+					if d<least:least=d;nearest=index
+				var chosen:=[]
+				# A block wholly beyond the strip only needs the side of its nearest segment.
+				if least>STRIP_NEAR+48.0:chosen=[nearest] if nearest>=0 else []
+				else:
+					for k in near.size():
+						if distances[k]<=least+92.0:chosen.append(near[k])
+				var candidates:=_strip_candidates(chosen)
+				for z in range(bz*8,bz*8+9 if bz==7 else bz*8+8):
+					for x in range(bx*8,bx*8+9 if bx==7 else bx*8+8):
+						strip_uv2[z*65+x]=_strip_at(Vector2(x*8.0,z*8.0),candidates)
 		if OS.get_environment("TRAIN_GAME_STRIP_DEBUG")=="1":print("STRIP tile %s %.1f ms" % [str(origin),(Time.get_ticks_usec()-began)*.001])
 	var vertices:=PackedVector3Array()
 	var colors:=PackedColorArray()

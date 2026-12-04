@@ -11,9 +11,14 @@ extends RefCounted
 ## agreed budget (3 a blade); every detail level keeps all tussocks (blade i belongs to
 ## tussock i % TUSSOCKS), so the hand-over at 50 and 90 m keeps the same clumps.
 const TUSSOCKS := 5
+## Blades per patch, in quarters of the lawn's count (384 / 96 / 24 by detail level).
+const RANK_SHARE := 3
 const TONES := [Color(.060,.125,.026),Color(.095,.160,.034),Color(.150,.170,.046),Color(.235,.205,.090)]
 static func mesh(material: Material,blades: int=384,width_scale: float=1.0) -> ArrayMesh:
-	if OS.get_environment("TRAIN_GAME_OLD_LINESIDE")=="1":return lawn_mesh(material,blades,width_scale)
+	if OS.get_environment("TRAIN_GAME_OLD_LINESIDE") in ["1","grass"]:return lawn_mesh(material,blades,width_scale)
+	# Three quarters of the lawn's blades, a little wider: the tall blades cover more
+	# of the screen, and the triangles saved pay for that fill (docs/lineside-growth.md).
+	blades=blades*RANK_SHARE/4
 	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var rng:=RandomNumberGenerator.new();rng.seed=90613
 	var tussocks:=[]
@@ -42,7 +47,7 @@ static func mesh(material: Material,blades: int=384,width_scale: float=1.0) -> A
 		var angle:=rng.randf()*TAU
 		var direction:=(outward*.8+Vector3(cos(angle),0,sin(angle))*.6).normalized()
 		var height: float=tussock_height*rng.randf_range(.55,1.15)
-		var width:=rng.randf_range(.009,.022)*width_scale
+		var width:=rng.randf_range(.010,.025)*width_scale
 		var lean:=rng.randf_range(.18,.45)
 		var colour: Color=tussock.tone*rng.randf_range(.80,1.18)
 		if scattered:
