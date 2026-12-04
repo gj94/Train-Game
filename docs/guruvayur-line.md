@@ -79,6 +79,13 @@ AMLR -> GUV`, `ERS -> TCR -> GUV` and back (tests and trial). A train that turns
 Guruvayur as one working needs the reversing work (`docs/reversing.md`, rest/shoranur); today
 the arrival stands on its road and the next departure appears on its platform.
 
+The branch is one block section (no crossing loop, as mapped): one train at a time. A train off
+the branch is admitted against Punkunnam's roads (`plain_junction`: the halt receives its single
+line; Thrissur, 2.6 km on across the main line, gridlocked with a main-line train between).
+Trials (`tools/trial_new_lines.gd`): 18 services over all five new lines from 22:00 and 16 over
+the branch and the chord every 10 minutes from 08:00 all finish with no event; 24 every 4
+minutes (6 Guruvayur trains in 48 minutes, against 7 a day each way in reality) jam Thrissur.
+
 ## Still departs from the map
 
 | What | Game | Mapped | By |
