@@ -417,6 +417,7 @@ func _capture(label: String,seconds: float,start: Vector3=Vector3.ZERO,direction
 	if _cancelled:report.cases[-1].cut_short=true
 	if DisplayServer.get_name()!="headless" and not _home:
 		await RenderingServer.frame_post_draw
+		if preload("res://game/render_thread.gd").separate():await get_tree().process_frame # back on the main thread
 		var captured:=get_viewport().get_texture().get_image()
 		report.cases[-1].captured_pixels=[captured.get_width(),captured.get_height()]
 		report.cases[-1].window_pixels=[get_window().size.x,get_window().size.y]
@@ -582,6 +583,7 @@ func _capture_frames() -> void:
 			var n:=int(argument.trim_prefix("--benchmark-frames="))
 			for i in n:
 				await RenderingServer.frame_post_draw
+				if preload("res://game/render_thread.gd").separate():await get_tree().process_frame # back on the main thread
 				var image:=get_viewport().get_texture().get_image()
 				var w:=image.get_width();var h:=image.get_height()
 				image.get_region(Rect2i(w*3/8,h*2/9,w/4,h/4)).save_png(output.get_basename()+"-f%03d-a.png" % i)

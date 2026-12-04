@@ -101,6 +101,7 @@ func _save_engine_overrides() -> void:
 		return
 	var overrides:=ConfigFile.new()
 	overrides.set_value("rendering","driver/threads/thread_model",1)
+	overrides.set_value("rendering","driver/threads/thread_model.template",1)
 	overrides.save(ENGINE_OVERRIDES)
 
 func label_for(key: String) -> String:
