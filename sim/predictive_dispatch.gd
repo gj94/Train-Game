@@ -36,15 +36,11 @@ func update(w: RailWorld,engine) -> void:
 	if not enabled or not w.scenery.get("geographic",false):return
 	_claims_dirty=true
 	if _worker==null:_worker=Worker.new(InputData.topology(w))
-	# Every plan is checked here, and any new ones: the newcomer test of valid()
-	# from rows made once for this update (see _newcomer_rows).
-	_rows_on=true;_rows_built=false
 	if asynchronous:
 		var completed: Dictionary=_worker.take()
 		if not completed.is_empty():accept(w,engine,completed)
 	for id: String in plans.keys():
 		if not valid(w,engine,plans[id]):plans.erase(id)
-	_rows_on=false;_rows_built=false;_rows_up=[];_rows_down=[]
 	if w.time+0.000001<_next_refresh or _worker.busy():return
 	_next_refresh=w.time+REFRESH_SECONDS
 	# Fast path: the claims a plan was just checked against, in this same call,
@@ -139,34 +135,13 @@ func valid(w: RailWorld,engine,p: Dictionary) -> bool:
 	var slow_id: String=slow.id
 	var slow_priority: int=slow.dispatch_priority
 	var frames: Array=w.scenery.get("frames",[])
-	# Perf (exact): valid() is false if ANY train passes all the tests below, so the
-	# order they are made in cannot change the answer, and none of them changes
-	# anything. The position test, which turns away nearly every train the first
-	# tests let through, now comes before the hold and crossing-plan lookups, and
-	# with no crossing plan no train is asked about one (none can be in one).
-	if _rows_on:
-		# The same test from the update's rows: the trains that pass the tests of the
-		# train alone, by direction, each with its chainage.
-		if not _rows_built:_newcomer_rows(w,engine)
-		var rows: Array=_rows_up if direction==1 else (_rows_down if direction==-1 else [])
-		for row: Array in rows:
-			if row[0]<=slow_priority:continue
-			var id: String=row[1]
-			if id==slow_id or inputs.has(id):continue
-			var behind: float=(slow_chainage-Frames.seen(frames,row[2],slow_chainage))*direction
-			if behind>=0 and behind<Solver.MAX_AHEAD:return false
-	else:
-		var future=engine.future_clearances
-		var crossings: bool=not future.plans.is_empty()
-		var held: Dictionary=engine.operator_holds
-		for newcomer: Train in w.active_trains():
-			if newcomer.dispatch_priority<=slow_priority or newcomer.path[0].dir!=direction:continue
-			if newcomer.id==slow_id or inputs.has(newcomer.id):continue
-			if newcomer.service_complete or newcomer.timetable==null or newcomer.emergency or newcomer.timetable.missed_stop:continue
-			var behind: float=(slow_chainage-Frames.seen(frames,InputData.chainage(w,newcomer),slow_chainage))*direction
-			if not (behind>=0 and behind<Solver.MAX_AHEAD):continue
-			if held.has(newcomer.id) or (crossings and future.controls_order(newcomer.id)):continue
-			return false
+	for newcomer: Train in w.active_trains():
+		if newcomer.dispatch_priority<=slow_priority or newcomer.path[0].dir!=direction:continue
+		if newcomer.id==slow_id or inputs.has(newcomer.id):continue
+		if newcomer.service_complete or newcomer.timetable==null or newcomer.emergency or newcomer.timetable.missed_stop:continue
+		if engine.operator_holds.has(newcomer.id) or engine.future_clearances.controls_order(newcomer.id):continue
+		var behind: float=(slow_chainage-Frames.seen(frames,InputData.chainage(w,newcomer),slow_chainage))*direction
+		if behind>=0 and behind<Solver.MAX_AHEAD:return false
 	if (slow_chainage-Frames.seen(frames,p.chainage,slow_chainage))*direction>600:return false
 	if fast.path[0].dir==direction:
 		var fast_chainage:=InputData.chainage(w,fast)
@@ -190,34 +165,6 @@ func valid(w: RailWorld,engine,p: Dictionary) -> bool:
 
 func routes_changed() -> void:_claims_dirty=true
 
-## Perf (exact): update() checks every plan (and every new proposal) in one go,
-## at one instant, and nothing it does in between changes what valid()'s
-## newcomer test reads of a train alone (priority, direction, chainage,
-## completion, timetable, emergency, missed stop, operator hold, planned
-## crossing). So the trains that pass the tests of the train alone are listed
-## once there, by direction, with their chainage, on the first check that needs
-## them; each check then makes only the tests that involve its plan. valid() is
-## false if ANY train passes them all, so the order trains are looked at in
-## cannot change its answer, and none of the tests changes anything.
-var _rows_on := false
-var _rows_built := false
-var _rows_up: Array = []
-var _rows_down: Array = []
-
-func _newcomer_rows(w: RailWorld,engine) -> void:
-	_rows_up=[];_rows_down=[]
-	var future=engine.future_clearances
-	var crossings: bool=not future.plans.is_empty()
-	var held: Dictionary=engine.operator_holds
-	for t: Train in w.active_trains():
-		if t.service_complete or t.timetable==null or t.emergency or t.timetable.missed_stop:continue
-		if held.has(t.id) or (crossings and future.controls_order(t.id)):continue
-		var dir=t.path[0].dir
-		if dir==1:_rows_up.append([t.dispatch_priority,t.id,InputData.chainage(w,t)])
-		elif dir==-1:_rows_down.append([t.dispatch_priority,t.id,InputData.chainage(w,t)])
-	_rows_built=true
-
-
 func services_changed() -> void:
 	# Commands also run while automatic dispatch is off or the game is paused.
 	# Drop saved references immediately and invalidate in-flight work even if an
@@ -230,14 +177,6 @@ static func overlap(a: Dictionary,b: Dictionary) -> bool:
 	if maxf(a.slow_clear,b.slow_clear)>minf(a.fast_clear,b.fast_clear)+60:return false
 	for road: String in [a.road,a.passing_road]:
 		if road in [b.road,b.passing_road]:return true
-	return false
-
-## Whether any plan is this train's own or has it as the overtaker: the only
-## plans that plan() and road() check (valid()) when asked about this train.
-func involves(id: String) -> bool:
-	if plans.has(id):return true
-	for p: Dictionary in plans.values():
-		if p.get("other","")==id:return true
 	return false
 
 func plan(w: RailWorld,t: Train) -> Dictionary:
@@ -263,10 +202,7 @@ func choice_from(p: Dictionary,other: Train,st: Dictionary) -> int:
 	return -1
 
 func can_defer(w: RailWorld,t: Train,hold: Dictionary) -> bool:
-	return can_defer_plan(w,hold,plan(w,t))
-
-## can_defer for a plan already looked up (plan(w,t) of the held train).
-func can_defer_plan(w: RailWorld,hold: Dictionary,p: Dictionary) -> bool:
+	var p:=plan(w,t)
 	if p.is_empty() or hold.get("kind","")!="overtake" or hold.get("arrived",false):return false
 	if hold.other not in p.get("participants",[p.other]):return false
 	var onward: float=(p.chainage-hold.chainage)*p.direction
@@ -280,10 +216,7 @@ func can_defer_plan(w: RailWorld,hold: Dictionary,p: Dictionary) -> bool:
 	return true
 
 func maintains(w: RailWorld,t: Train,hold: Dictionary) -> bool:
-	return maintains_plan(plan(w,t),hold)
-
-## maintains for a plan already looked up (plan(w,t) of the held train).
-func maintains_plan(p: Dictionary,hold: Dictionary) -> bool:
+	var p:=plan(w,t)
 	return not p.is_empty() and p.get("action","pass")=="pass" and p.station==hold.station and p.other==hold.other
 
 func road(w: RailWorld,t: Train,station: String) -> String:
