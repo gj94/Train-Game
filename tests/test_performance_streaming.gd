@@ -162,3 +162,18 @@ func test_loading_activation_is_bounded_prioritises_nearby_and_keeps_partial_chu
 	for value in view.loaded.values():ok=ok and value.node.visible and value.node.get_child_count()==120
 	for value in view._activating.values():value.result.node.free()
 	view.root.free();return ok
+
+func test_scenery_well_ahead_is_built_by_a_few_at_a_time_in_play_and_by_all_when_it_matters():
+	var view:=View.new()
+	view.performance={play_workers=2}
+	for i in 8:view.workers.append({})
+	view.loading=false;view._travel_scale=1
+	view.queue=[{priority=5000000.0}]
+	var calm: int=view._builders_allowed()
+	view._travel_scale=4
+	var faster: int=view._builders_allowed()
+	view._travel_scale=1;view.queue=[{priority=300.0*300.0},{priority=5000000.0}]
+	var near: int=view._builders_allowed()
+	view.queue=[{priority=5000000.0}];view.loading=true
+	var behind_screen: int=view._builders_allowed()
+	return calm==2 and faster==8 and near==8 and behind_screen==8 and preload("res://game/performance_profile.gd").for_adapter("NVIDIA GeForce RTX 4090 Laptop GPU",32).play_workers==2

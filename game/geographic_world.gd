@@ -726,6 +726,20 @@ func _refresh_loading() -> void:
 
 ## One pass of the loader: collect finished builds, hand out new ones, attach
 ## what is ready.
+## How many builders may work at once. All of them behind the loading screen and
+## for anything near the camera. In play, scenery well ahead is built by a few at a
+## time: with all eight busy at once (a burst each 220 m of travel) everything on
+## the main thread ran two to five times slower for half a second, sound, trains and
+## the simulation step alike (frames of 33-54 ms about every 12 s on V011, 5 Dec
+## 2026). Two at a time took three times as long over the same work and left no
+## such frames; one at a time was no better than two. Faster time needs them back.
+const URGENT_PRIORITY := 600.0*600.0 # squared metres from the camera, as jobs are ordered
+static var _play_workers_override := int(OS.get_environment("TRAIN_GAME_PLAY_WORKERS")) if OS.has_environment("TRAIN_GAME_PLAY_WORKERS") else 0
+func _builders_allowed() -> int:
+	if loading or queue.is_empty() or float(queue[0].priority)<URGENT_PRIORITY:return workers.size()
+	var calm:=_play_workers_override if _play_workers_override>0 else int(performance.get("play_workers",2))
+	return clampi(calm*maxi(1,_travel_scale),1,workers.size())
+
 func _stream_step() -> void:
 	if hang_watch!=null:hang_watch.at("stream_take")
 	var prepared: Dictionary=_asset_worker.take()
@@ -735,6 +749,9 @@ func _stream_step() -> void:
 		# Asset preparation parks station jobs at the back. Restore proximity order
 		# once ready so a large nearby station does not wait behind far scenery.
 		queue.sort_custom(func(a,b):return a.priority<b.priority)
+	var busy:=0
+	for worker in workers:
+		if not worker.runner.job.is_empty():busy+=1
 	for worker in workers:
 		var finished: Dictionary=worker.runner.take()
 		if not finished.is_empty():
@@ -746,7 +763,8 @@ func _stream_step() -> void:
 				if wanted.has(id):
 					_stage(id,result)
 				else: result.node.free()
-		if worker.runner.job.is_empty() and not queue.is_empty() and _activating.size()<(LOADING_BACKLOG if loading else workers.size()*2):
+		if not finished.is_empty():busy-=1
+		if worker.runner.job.is_empty() and not queue.is_empty() and busy<_builders_allowed() and _activating.size()<(LOADING_BACKLOG if loading else workers.size()*2):
 			var job: Dictionary=_next_job()
 			if job.kind in ["signal","speed_board","lineside"]:
 				if hang_watch!=null:hang_watch.at("stream_build",job.id)
@@ -764,7 +782,8 @@ func _stream_step() -> void:
 				if job.kind=="station" and not _station_prepared(job):
 					if _asset_worker.job.is_empty():_asset_worker.submit(job)
 					queue.append(job)
-				else:worker.runner.submit(job)
+				else:
+					worker.runner.submit(job);busy+=1
 	var activate_began:=Time.get_ticks_usec()
 	_activate()
 	_part("activate",activate_began)
