@@ -1,3 +1,22 @@
+## 4 December 2026, evening - main PC: day seal, browser sorts and depot starts, doors, stutter hunt; handover
+Not built yet (R102 waits for the user). On `route/lines-and-kottayam`:
+- **Speed round four** merged (other PC); day re-made with snapshots: SAME DAY, installed (`8f7e83c4`).
+- **Behaviour seal** (`docs/day-seal.md`): the day stays valid after exact `sim/`/native changes,
+  proven by 64 replays (`node tools/reseal-day.mjs`, about 5 min). Only behaviour changes need a re-make.
+- **Service browser:** sorts by traffic met, overtakes, overtaken (`service-traffic.json`,
+  `tools/service-traffic.mjs`); **Start in the depot** for 295 of 356 services (`game/depot_start.gd`).
+- **Doors** for the train you drive (O / controller A; a call counts after 20 s open; `docs/doors.md`);
+  AI trains bit-identical, day resealed.
+- **Stutters** (frame tracer `TRAIN_GAME_FRAME_TRACE`, `game/frame_trace.gd`): first frame of play
+  172 -> 37 ms (simulation warm-up behind the loading screen, identical state hash; clack routes and
+  shortened clack copies made before play); the train sound's arrival solver reads a per-frame ear
+  track (15-42 ms frames -> 1-3 ms); retired chunks queued for deletion a few children a frame; no
+  viewport object picking; 3D sound players skip area queries. Open: physics-tick spikes of 10-15 ms
+  as scenery arrives (engine-side, before main.gd's callback; census in progress) and render-thread
+  spikes of 15-46 ms (about 6 a minute).
+- **Handover to the other PC:** build the rest of the researched map,
+  `docs/handover-2026-12-04-rest-of-map.md` (SRTM downloads approved by the user).
+
 ## 4 December 2026, afternoon - other PC: speed round four (exact): train write tracking and the forecast hand-over
 On `perf/round-the-clock-step-3` (backup), from `4d343c40` (R101), so it includes the entry below.
 **Status: READY for the main PC to merge.** The changes are exact: the re-made day is the same as the
