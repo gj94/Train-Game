@@ -281,6 +281,24 @@ func reverse(graph: TrackGraph) -> bool:
 	return true
 
 
+## Turn back at a stand for a reversing call (sim/reversal.gd): the tail
+## becomes the head. `change_cab`: the driver changes ends (cab_end flips); a
+## locomotive run-round keeps the leading cab, the locomotive now at the new front.
+func turn_back(graph: TrackGraph, change_cab: bool) -> bool:
+	if speed > 0.01:
+		return false
+	var tail := locate_behind(graph, length)
+	var new_path := []
+	for i in range(path.size() - 1, -1, -1):
+		new_path.append({edge = path[i].edge, dir = -path[i].dir})
+	path = new_path
+	head_s = tail.s
+	if change_cab:
+		cab_end = 3 - cab_end
+	controller = minf(controller, 0.0)
+	return true
+
+
 func occupies(edge_id: String) -> bool:
 	for seg in path:
 		if seg.edge == edge_id:
