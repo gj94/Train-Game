@@ -1,3 +1,18 @@
+## 4 December 2026, late night - main PC: R104 (autosave, sound over joints, several-lines merge)
+**R104 built** (local), tests 1385 passed, benchmark complete without a crash. In it: the autosave capture
+reuses trains that are not running (the stutter grew through the day: half a second by 20:00, now
+about 110 ms); the sound hitch over runs of joints (route filters kept); a lost clack restored; the
+other PC's M0 (several lines, none added: resealed, all 64 replays match).
+**Measured:** shader-compile hitches are first-session only (a second run on a kept cache had none).
+**For the other PC:** the step reads about 8% dearer at x16 after M0 (one run; check with your A/B);
+the four `game/` edits you listed for further lines wait for the first line's data, to be checked
+in pictures. Finished trains keep all their passenger exchange events (37,700 at 08:00, more by
+evening): dropping the events of completed visits in the sim would shrink saves and the capture.
+**Open (perf):** the scenery request rebuilt every 220 m (7-9 ms); a train model built as it comes
+into view (11-18 ms); x16 at about 12 fps.
+**Playtest R104:** as R102's list; also let it autosave late in a long session (20:00 onwards) and
+see whether the save hitch is acceptable.
+
 ## 4 December 2026, night - other PC: the rest of the researched map (in progress)
 On `route/rest-of-map` (backup), from `route/lines-and-kottayam` at `21ef86f1`. Plan, schema and
 agent rules: `docs/rest-of-map.md`. Research: `docs/walayar-ghat.md`, `docs/rest-of-map-stations.md`.
