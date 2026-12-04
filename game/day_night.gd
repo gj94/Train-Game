@@ -13,6 +13,7 @@ var _wall:=-1000000
 var _sky_clock:=-INF
 var light_updates:=0
 var weather:=preload("res://game/weather.gd").preset("clear")
+var far_lamps: Node3D
 
 func _init(env: Environment, daylight: DirectionalLight3D, parent: Node3D) -> void:
 	environment=env;sun=daylight
@@ -22,6 +23,10 @@ func _init(env: Environment, daylight: DirectionalLight3D, parent: Node3D) -> vo
 	moon.shadow_enabled=false
 	moon.set_meta("no_night_shadow",true)
 	parent.add_child(moon)
+	# The lamps of trains too far away to be drawn (one batch; it binds itself
+	# to the running game).
+	far_lamps=preload("res://game/far_train_lights.gd").new()
+	parent.add_child(far_lamps)
 
 func update(clock: float,force: bool=false) -> bool:
 	if not force and clock==_clock:return false

@@ -356,8 +356,7 @@ private:
 	PackedFloat64Array arrival_rows, arrival_places, arrival_adds, arrival_frame;
 	PackedInt32Array arrival_offsets;
 	double frame_seen(double p_x, double p_from) const;
-	static double network_seen(const double *p_net, int64_t p_size, double p_x, double p_from);
-	static double network_links(const double *p_net, double p_x, double p_from);
+	static double network_seen(const double *p_net, double p_x, double p_from);
 };
 
 } // namespace godot
