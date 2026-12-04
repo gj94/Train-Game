@@ -1,3 +1,24 @@
+## 4 December 2026, midnight - main PC: Shoranur/Palakkad merge (switches off), tree flicker fix; not built
+On `route/lines-and-kottayam`, after R104. **No build yet: the user evaluates the tree fix in the dev
+build first, and wants UI tweaks in before the next build.**
+- **Merged `route/rest-of-map` at `e352b3c7`** (other PC, READY first form): Shoranur junction, the
+  Palakkad Gap, Nilambur, Guruvayur and Ernakulam-chord data, all behind switches that stay off.
+  Both days re-made (normal 45 min with checkpoints, delayed 33 min): **SAME DAY** both, 11,888 call
+  times each, none differing; restore check 382 time states and 356 departures. Installed, traffic
+  data regenerated, resealed by replay (64 of 64 match; `--bootstrap` declines when the proof already
+  describes the day, so the plain reseal is the step after a same-day re-make). Full suite
+  1402 passed (the seal test failed before the reseal, as it should).
+- **Tree flicker** (the user, playing R104 on DX12: trackside trees flicker as they change between
+  billboard and model). Cause: Godot's visibility-range fade is alpha blending in the transparent
+  pass with no depth, on every renderer (`docs/detail-hand-over.md`). Fix in `game/scenery_lod.gd`,
+  `scenery_impostor.gdshader`: model levels switch outright, the billboard dithers in over its model
+  tree by tree in the opaque pass; short-range kinds keep models to their range. Seen in films
+  (`tools/look.gd --aa --film=N`, before/after in `.local/look/film-*`). **Cost not measured yet.**
+- **Performance tests of driving** are now on V011, the first 3-4 minutes after it starts moving
+  (the user, 4 Dec): `--benchmark-service=V011 --benchmark-only=CAB --benchmark-drive=210`.
+- Next: the user looks at the trees in the dev build; then measure the fix on V011; the four `game/`
+  edits the further lines need (see the other PC's entry below) when a line is switched on.
+
 ## 4 December 2026, late night - main PC: R104 (autosave, sound over joints, several-lines merge)
 **R104 built** (local), tests 1385 passed, benchmark complete without a crash. In it: the autosave capture
 reuses trains that are not running (the stutter grew through the day: half a second by 20:00, now
