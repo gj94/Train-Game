@@ -849,11 +849,6 @@ func request_signal_ahead(train_id: String) -> Dictionary:
 ## Swap cabs (train must be stopped).
 func reverse_train(train_id: String) -> Dictionary:
 	var t: Train = trains[train_id]
-	# A booked reversal (sim/reversal.gd): the timetable carries on the other way.
-	if preload("res://sim/reversal.gd").pending(t.timetable):
-		if not preload("res://sim/reversal.gd").change_ends(self,t):
-			return {ok = false, reason = "Stop at the booked call before changing ends"}
-		return {ok = true, reason = ""}
 	if not t.can_change_ends:
 		return {ok = false, reason = "This LHB rake needs a locomotive run-round. Restart the service for another trip."}
 	if t.timetable != null and not t.timetable.complete():
@@ -866,16 +861,6 @@ func reverse_train(train_id: String) -> Dictionary:
 	t.service_complete = false
 	t.timetable = null # completed working stays complete; return movement is unscheduled
 	return {ok = true, reason = ""}
-
-
-## After a train changed ends in place (sim/reversal.gd): the same edges, the
-## other way round. The step's occupancy is unchanged; the native mirror's copy
-## of the train's path is brought up to date while it answers.
-func reversed_train(t: Train) -> void:
-	# (RailTrack.move_train keeps a path with the same head edge and length as it
-	# was, directions included: a train on one road turned round would keep them.)
-	if _native_live and _core != null:_core.sync_trains(_active_trains)
-	elif _core != null:native_invalidate()
 
 
 func release_emergency(train_id: String) -> Dictionary:
@@ -1245,9 +1230,6 @@ func _drive_automatic(t: Train, dt: float = .05, prepared: Dictionary = {}) -> v
 			t.controller = -1.0
 			return
 		if tt.at_stop:
-			# A train handed to the AI at a reversing call before its driver changed
-			# ends: the AI does (sim/reversal.gd).
-			if tt.stops[tt.index].get("reverse",false):preload("res://sim/reversal.gd").change_ends(self,t)
 			var release: float = tt.release_time()
 			if clock_seconds() + 0.000001 < release:
 				Cues.cancel(t)
@@ -1599,10 +1581,6 @@ func _hold_status(t: Train) -> String:
 func _timetable_turn(t: Train, moved: bool) -> void:
 	if t.timetable != null:
 		t.timetable.observe(t, clock_seconds(), moved, 1.1, arrival_window(t))
-		# An AI train changes ends on arriving at a reversing call (sim/reversal.gd);
-		# the player's train when its driver does (reverse_train).
-		if t.automatic and t.timetable.at_stop and t.timetable.stops[t.timetable.index].get("reverse",false):
-			preload("res://sim/reversal.gd").change_ends(self,t)
 	if t.timetable != null:
 		t.service_complete = t.completed_timetable!=null or t.timetable.complete()
 		if t.service_complete and t.depot.is_empty():
