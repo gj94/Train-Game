@@ -410,6 +410,9 @@ func _select(index: int) -> void:
 		description.text="%s · %d vehicles\n%d passenger calls · %dh %02dm on this map · %.1f km\n%s → %s\nRepresentative game service. Boundary times mark entry/exit here; the distant part of the journey is outside the map." % [STOCK.get(selected.stock,selected.stock),selected.cars,selected.passenger_calls,duration/60,duration%60,selected.distance_m/1000.0,selected.journey.origin,selected.journey.destination]
 	if facts.has(selected.id):
 		description.text+="\nAI baseline: %d trains met · %d you overtake · %d overtake you" % [selected.traffic,selected.overtakes,selected.overtaken]
+	var depot:=depot_of(selected)
+	if not depot.is_empty():
+		description.text+="\nIn the depot from %s, %d min before departure: wait for the exit signal, then bring the empty rake into the platform." % [Briefing.time_text(depot.spawned),roundi((float(selected.departure)-depot.spawned)/60.0)]
 	for heading in ["SCHEDULED STOPS","ARR","DEP"]:_label(calls_grid,heading,13,preload("res://game/menu_theme.gd").ACCENT)
 	for i in selected.calls.size():
 		var call: Dictionary=selected.calls[i]
@@ -418,9 +421,6 @@ func _select(index: int) -> void:
 		_label(calls_grid,"—" if i==0 else Briefing.time_text(call.arrival),16)
 		_label(calls_grid,"—" if i==selected.calls.size()-1 else Briefing.time_text(call.departure),16)
 	briefing.text="Drive starts paused at the controls. Ride starts in a passenger seat with AI driving. Earlier traffic and delays are preserved."
-	var depot:=depot_of(selected)
-	if not depot.is_empty():
-		briefing.text+="\n\nStart in the depot: your empty rake comes out at %s at about %s, %d min before departure. Wait for the exit signal, then drive it into the platform." % [selected.origin,Briefing.time_text(depot.spawned),roundi((float(selected.departure)-depot.spawned)/60.0)]
 	if not selected.get("departure_advice","").is_empty():briefing.text+="\n\nDispatcher at departure\n"+selected.departure_advice
 	briefing.text+="\n\nCrossings and overtakes are decided dynamically; the signals and dispatcher give current instructions as you drive."
 	traffic_rows=Traffic.for_service(traffic_data,selected.id)
