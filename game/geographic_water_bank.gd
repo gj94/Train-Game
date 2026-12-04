@@ -38,7 +38,7 @@ static func road_clear(c,a: Vector2,b: Vector2) -> bool:
 				var features: Array=c.geo.tile(tile+Vector2i(dx,dz)).get("features",[]) if c.geo.has_method("tile") else (c.tile_features if dx==0 and dz==0 else [])
 				for feature in features:
 					if feature.kind!="road" or feature.tags.get("tunnel","no")!="no" or feature.tags.get("highway","") in ["proposed","construction"]:continue
-					var width: float=preload("res://game/geographic_road_surface.gd").width_of(feature.tags)*.5+.65
+					var width: float=preload("res://game/geographic_road_surface.gd").WIDTHS.get(feature.tags.get("highway",""),4.0)*.5+.65
 					for line in c._lines(feature.geometry):
 						for i in range(1,line.size()):
 							var offset:=Vector2(dx*512,dz*512)
@@ -46,48 +46,7 @@ static func road_clear(c,a: Vector2,b: Vector2) -> bool:
 		c.water_bank_roads=index
 	return c.water_bank_roads.clear((a+b)*.5,a.distance_to(b)*.5+.15)
 
-## Kerala canal and backwater banks are faced: dressed laterite blocks
-## (kalkettu) or coir and coconut-log revetment. A low face along the
-## waterline, about 30 cm proud of the water, with a darker capping. Only near
-## the railway (where it is seen), never at a station, road or the formation.
-const EDGE_REACH:=320.0
-const EDGE_PIECE:=4.0
-static func edging(c,feature: Dictionary) -> int:
-	var water:={geometry=feature.geometry,height=feature.get("water_height",0.0)}
-	var h: float=water.height
-	var count:=0
-	for segment in Shores.segments([water]):
-		var length: float=segment.a.distance_to(segment.b)
-		if length<.5:continue
-		var side: Vector2=(segment.b-segment.a).normalized().orthogonal()
-		if c._inside((segment.a+segment.b)*.5+side*.1,water.geometry):side=-side
-		var mid: Vector2=(segment.a+segment.b)*.5+Vector2(c.origin.x,c.origin.z)
-		var coir: bool=posmod(hash(Vector2i(roundi(mid.x/40),roundi(mid.y/40))),5)<2
-		var face:=Color(.30,.25,.18,9.0/15.0) if coir else Color(.62,.40,.28,9.0/15.0)
-		var cap:=Color(.24,.22,.18,9.0/15.0) if coir else Color(.46,.42,.36,9.0/15.0)
-		var pieces:=maxi(1,ceili(length/EDGE_PIECE))
-		for i in pieces:
-			var a: Vector2=segment.a.lerp(segment.b,i/float(pieces));var b: Vector2=segment.a.lerp(segment.b,(i+1)/float(pieces))
-			var centre: Vector2=(a+b)*.5+Vector2(c.origin.x,c.origin.z)
-			var rail_distance: float=c.geo.nearest_rail(centre.x,centre.y).distance
-			if rail_distance>EDGE_REACH or rail_distance<12.0:continue
-			if Stations.contains(c.geo.station_sites,centre.x,centre.y,4.0):continue
-			if not road_clear(c,a,b):continue
-			var ground_a: float=c._ground(a.x+side.x*.8,a.y+side.y*.8);var ground_b: float=c._ground(b.x+side.x*.8,b.y+side.y*.8)
-			# Steep or high banks keep their earth slope (or the retaining face above).
-			if not (is_finite(ground_a) and is_finite(ground_b)) or maxf(ground_a,ground_b)>h+1.6 or minf(ground_a,ground_b)<h-.2:continue
-			var top_a:=maxf(h+.32,minf(ground_a+.08,h+.9));var top_b:=maxf(h+.32,minf(ground_b+.08,h+.9))
-			var lo_a:=Vector3(a.x,h-.45,a.y);var lo_b:=Vector3(b.x,h-.45,b.y)
-			var hi_a:=Vector3(a.x,top_a,a.y);var hi_b:=Vector3(b.x,top_b,b.y)
-			var out:=Vector3(-side.x,0,-side.y)
-			c.batch.quad("architecture",lo_a,lo_b,hi_b,hi_a,out,face)
-			var back:=Vector3(side.x,0,side.y)*.35
-			c.batch.quad("architecture",hi_a,hi_b,hi_b+back,hi_a+back,Vector3.UP,cap)
-			count+=1
-	return count
-
 static func draw(c,feature: Dictionary) -> void:
-	edging(c,feature)
 	for face in faces(c,feature):
 		var a:=Vector3(face.a.x,face.low_a,face.a.y);var b:=Vector3(face.b.x,face.low_b,face.b.y)
 		var top_a:=Vector3(a.x,face.top,a.z);var top_b:=Vector3(b.x,face.top,b.z)

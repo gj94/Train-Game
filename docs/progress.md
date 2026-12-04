@@ -1,11 +1,102 @@
-## 4 December 2026, morning - main PC: second step cut merged, R99
-Merged `perf/round-the-clock-step-2` (other PC, READY). Railcore rebuilt; day re-made with snapshots:
-SAME DAY on both days (0 of 11,888 calls differ), restore check 382 + 356, installed, tests 1350 passed.
-**R99 built** (local, `D:/Games/TrainGame-Kerala-Coast-R99-Windows`). Against R98: views unchanged;
-x16 reaches x13.5 (was x11.9) at about 16 fps (63 ms frames, was 75), step median 14.8 ms (was 23.9);
-x8 p99 frame 69 ms (was 90). The rest of an x16 frame (about 48 ms) is outside the step: next to profile
-on this PC (scenery streaming at 16x distance; lineside builds on the main thread).
-**Playtest:** as R98, plus x16 fast-forward.
+## 4 December 2026, late morning - other PC: Round the Clock with terminal limits (shorter longest waits)
+On `timetable/round-the-clock-waits` (backup), from `8690f070` (the speed-ups in the entry below).
+**Status: a new timetable, ready for the main PC to make and install.** The user approved re-making
+the day with timetable changes. The installed day (`data/timetables/round_the_clock`) is not re-made
+here, since this PC makes no snapshot runs. Until the main PC installs it, this branch's pack is ahead
+of the installed day, so don't build from the branch before that. **The main PC**:
+1. Merge `perf/round-the-clock-step-2` first and prove it as its entry says: the re-made day must be
+   the same as the installed one, call for call.
+2. Merge this branch. `author_round_the_clock_timetable.gd -- --check` must print REPRODUCED: the
+   source makes the committed pack byte for byte. This was checked here.
+3. Make both days with `--snapshots` (normal, and delayed with `--delay=600 --delay-at=27000`),
+   verify the checkpoints and install with `tools/install_overtake_day.mjs
+   --pack=art/timetables/kerala-round-the-clock.json`. Then run verify-timetable-variants and the
+   tests, and build. The made days should match the table below exactly: same finished count,
+   events, longest waits with their service ids, and overtakes.
+
+**What changed.** Only how the day is planned; the requested departures are unchanged. The path
+planner now books the terminals' platforms: at most 3 trains at once on Thiruvananthapuram
+Central's (TVC) five platforms, and 4 on Ernakulam's (ERS).
+- A starting train holds a platform from 12 min before it leaves, while its rake comes out to board.
+- A terminating train holds one for 8 min after it arrives.
+- When a terminal is full, the planner moves the start, or holds the arriving train further back.
+
+Source:
+- `tools/timetables/path_planner.gd`: `terminal_capacity`, and `face_limits`, which is off.
+- `kerala_overtakes.gd`: the settings, and holds as arrival slack, which is off.
+- `kerala_round_the_clock.gd`: `TERMINALS := {"TVC": 3, "ERS": 4}`.
+- `author_round_the_clock_timetable.gd`: reads the settings. A new `--plan=<file>` writes the
+  planner's booked overtakes.
+
+With every new setting off, the planner is unchanged: Coastal Overtakes authors byte-identical.
+
+Effect on the timetable:
+- 64 departures moved: 60 locals and 4 mails starting at TVC (M052 +20, M104 +15, M025 +7,
+  M031 +5 min). No Vande Bharat or superfast moved.
+- 33 moved by 15 min or less and 17 by more than 45 min (L010 -120, L005 -100, L058 +80). Most are
+  knock-on in the greedy re-plan.
+- K1 now leaves Ernakulam at 07:10, not 06:55. At 07:30, when the delayed day holds it, it is
+  between Aroor and Ezhupunna, so the delayed day is still a real test: 6,633 of 11,888 calls differ.
+- Booked holds: 637 calls, 90.0 h (646, 92.2 h before). Planned overtakes: 588 at 66 places
+  (598 before).
+
+**Why.** Every long depot-rake wait on the installed day fell in the 54 minutes a day when the plan
+had 4 or 5 trains on TVC's platforms. TVC has 99 starts, 99 terminations and 36 through trains a
+day. That includes the longest wait of each day: S034 52.4 min, S028 60.1 min.
+
+**Results** (made days, native core and driver; delayed = K1 held 600 s at 07:30):
+
+| Day | Timetable | Finished | Safety events | Longest wait | Calls over 10 min | Waits over 20 / 30 min | Unbooked wait (h) | Stood beyond dwell (h) | Mean arrival delay | K1 late | Overtakes (places, overnight) | Crossings |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| normal | installed | 356/356 | 0 | 52.4 (S034) | 47 | 11 / 3 | 71.1 | 187.4 | 14.8 | 84 | 506 (48, 113) | 2783 |
+| normal | **this branch** | 356/356 | 0 | **33.7** (V011 at TVC) | 52 | 9 / 2 | 72.6 | 186.3 | 15.4 | 81 | 505 (45, 112) | 2791 |
+| delayed | installed | 356/356 | 0 | 60.1 (S028) | 62 | 22 / 6 | 81.0 | 197.1 | 17.1 | 83 | 505 (45, 119) | 2823 |
+| delayed | **this branch** | 356/356 | 0 | **32.3** (L012 at SRTL) | 61 | **12 / 3** | **72.7** | **186.2** | 15.5 | 91 | 498 (48, 107) | 2788 |
+
+All times are in minutes except where marked (h).
+- Unbooked wait: the audit's total, time stood after the booked release.
+- Stood beyond dwell: all standing beyond the passengers' needs, booked holds included.
+- K1 late: its arrival delay at Nagercoil.
+
+In short:
+- Every wait is under the 45-min target on both days.
+- The delayed day is clearly better. The normal day's totals are level.
+- Overtakes are kept.
+
+**Caveat: part of the shorter longest wait is luck.** Two other trials with the same TVC limit still
+had depot rakes wait 52-62 min at TVC. Rakes for later departures went to the platforms first, and
+once a platform was held by a train waiting for the single line south. Until the dispatcher brings
+TVC rakes out in departure order and handles the single line south better, the 45-min target won't
+hold reliably. Prototypes of both fixes are being trialled for a separate dispatcher proposal
+(`proposal/dispatcher-waits`).
+
+**Tried and not taken** (the timetable agent's six trials):
+- **Holds booked as arrival slack.** A late train then leaves once its passengers are done, instead of
+  standing a hold whose crossing or overtake has gone by.
+  - Gains: K1 arrives 2-8 min late instead of about 85, and standing falls by 6-25 h.
+  - Costs: up to 66 overtakes fewer. Every slack trial's normal day had a knot at TVC: a deadlock at
+    00:12 once, a 64.6-min wait, and 61.9-min depot rakes. Slack on the coast line also absorbed the
+    delayed day's disturbance.
+  - Worth retrying after the dispatcher fixes.
+- **Platform-face limits in the planner.** Technical stops counted against platform roads. The re-plan
+  was worse: delayed day 86.3 h unbooked, and a 52-min wait.
+
+**Dispatcher-caused waits found** (cases A-H, for the user's decision):
+- A. The TVC depot-rake order.
+- B. Late trains standing booked holds after their crossing or overtake has gone by: 45 h on the
+  normal day, and the main reason K1 ends 80-90 min late.
+- C. Origin holds for overtakes booked further on.
+- D. Single-line standoffs.
+- E. The dispatcher's catch rule disagreeing with the planner's booked overtakes.
+- F. Technical stops that need a platform road. Its message reads "Formation is too long for this
+  road's clear platform length" where it should say "No passenger platform on this road".
+- G. A deadlock guard on the TVC single line.
+- H. The single line south of TVC: the largest waits left.
+
+**Playtest** (after the main PC installs it):
+- K1 now leaves at 07:10.
+- The TVC evening (22:00-24:00) should no longer have rakes waiting in the depot for most of an hour.
+- Watch the single line south of TVC: V011 can still wait about half an hour at 23:30.
 ## 4 December 2026, morning - other PC: the step cut by a further ~30% (exact)
 On `perf/round-the-clock-step-2` (backup), from `3e38c63a`, so it includes the entry below. **Status:
 READY for the main PC to merge, instead of `perf/round-the-clock-step`.** The changes are exact again:
@@ -101,52 +192,6 @@ an agent's A/B, Windows event log, 05:34). It did not happen again in the rerun 
 other runs since. If it recurs, it is worth a look.
 
 **Playtest:** the same as last night's list below. Fast-forward should be smoother still at busy hours.
-## 4 December 2026, night - main PC: world graphics pass by six agents, fast-forward merged, R98
-**Merged** `perf/round-the-clock-step` (other PC, READY): native driver, dispatcher a third cheaper,
-frame pacing. Railcore rebuilt. Day re-made here with snapshots: SAME DAY (11,888 calls, 0 differing,
-normal and delayed), restore check 382 + 356, installed and verified.
-**Night graphics pass** (the user asked: fix the survey's remaining items, opinionated calls, keep GPU
-cost in check, Opus agents supervised). Six agents in the same checkout, separate file sets, rules in
-`.local/night/RULES.md`, supervisor log `.local/night/SUPERVISOR.md`. `tools/look.gd --gpu` (new) prints
-GPU/CPU render ms, draw calls and primitives per picture.
-- **Canopy** (survey 1): billboards beyond 70 m, canopy to the horizon and on far patches, homestead
-  groves 17-70 m (palms, banana, rain trees, hedges; no tall crowns within 22/40 m), paddy tracts and
-  backwater flats open, tree-line skyline, dark night foliage, green understorey floor. `docs/kerala-canopy.md`.
-- **Platforms** (5): coping with yellow strip, set-back darker face, floors by class (slate-blue fixed:
-  vertex colours were linear), cream parapets, painted sheds with one roof sheet per station; platform
-  triangles -74%.
-- **Station buildings** (6): GDScript-built halt / roadside / large / heritage (TVC buff granite, arcade,
-  clock tower) on maroon plinths with Mangalore tiles; forecourts with autos, tea shop, palms inside cream
-  compound walls; footbridge roofs; lit coach-position boards. Imported station glbs no longer loaded
-  (`TRAIN_GAME_IMPORTED_STATIONS=1` restores them). `docs/station-buildings.md`.
-- **Towns** (10, no traffic): continuous shop-house rows in town cores (`game/kerala_towns.gd`), Kerala
-  house colours, roads by class (lanes 3.6 m, laterite edges, centre lines only NH/SH/MDR), rounded kinks,
-  dark backwaters with drawn treeline reflection and hyacinth, revetments, bent-bund paddy.
-- **Polish** (11): IRS point machines, cast crossings, weathered sleepers, signal black backplate with white
-  border and small day lenses, cess grass, cable markers, 236 gradient posts, fades.
-- **OHE and boards** (leftovers): floating registrations under overbridges 454 -> 0 (drop tubes, two-track
-  cantilevers), mast plates km/n (Up odd, Down even), speed boards retro-reflect only in a headlight,
-  shared masts 1,346 -> 1,327.
-- Road surfaces regenerated and settled. Tests 1350 passed (native).
-**R98 built** (local, `D:/Games/TrainGame-Kerala-Coast-R98-Windows`). Benchmark vs R97, same scene: GPU
-lower in every view (cab standing 9.9 vs 13.2 ms, wide views 25-35% lower). x8 p99 frame 77 vs 145 ms;
-x16 about 14 fps (was 5) reaching x12.0 (pacing; was x13.8). About 50 ms of an x16 frame is outside the
-step: not profiled yet (scenery streaming, lineside builds on the main thread are suspects).
-**Needs the user:**
-- Shed length by station size is built but off (`SIZED_SHEDS:=false` in `station_platform_civil.gd`);
-  turning it on needs six small patches in station lighting/furniture/screens/crowd/navigation
-  (`.local/night/platforms/patches/`, pictures `sized_demo/`). An automatic check blocked the agent's
-  lighting edit as outside its brief, so it waits for the user's word.
-- Rail joints every 39 m stay (tied to the approved sound).
-**Open:** roads lifted to rail+10 m alongside the line at Ambalappuzha and Kollam (road-height tool);
-coconut frond shape (model); headlight floods near palms green; grass ends at 125 m
-(`coastal_groundcover.gd`); building clearances in `geographic_scenery_chunk.gd` still on old wider road
-widths; cab-far canopy views +11..+19% GPU at three places in look.gd (the package benchmark is lower
-overall).
-**Playtest R98:** start K1; from the cab look at the land between stations (canopy, groves, paddy),
-stations arriving (platform edge, sheds, buildings; Kottayam, Thrissur, Ezhupunna, Thiruvananthapuram
-from the forecourt), a town (Ernakulam, Kozhikode), the backwater bridges near Alappuzha; at 22:00 the
-speed boards in the headlight (dark otherwise); x8 and x16 fast-forward smoothness.
 ## 4 December 2026, early morning - other PC: fast-forward on Round the Clock (step halved, frame pacing)
 On `perf/round-the-clock-step` (backup), from `e3e24baf` (the R97 handover). **Status: READY for the
 main PC to merge.** The simulation changes are exact: the re-made day is the same as the installed one

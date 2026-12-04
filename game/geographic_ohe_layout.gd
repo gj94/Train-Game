@@ -12,7 +12,7 @@ extends RefCounted
 ## tension length and starts the next: the two wires run side by side for one
 ## span and each rises to an anchor mast carrying a balance-weight stack.
 ## Supports never stand under a road overbridge or a station footbridge.
-const SPACING := 55.0 # tunnel crown hangers keep this grid (geographic_tunnels.gd)
+const SPACING := 55.0 # nominal span; mast numbers (geographic_railway_chunk.gd) count with it
 const SPANS := [72.0,67.5,63.0,58.5,54.0,49.5,45.0,40.5,36.0,31.5,27.0]
 const MAX_SAG := .45 # track centre from the chord of a span
 const MIN_SPAN := 13.5 # a support moved off a structure never leaves a shorter span
@@ -30,11 +30,6 @@ const ROADS := "res://assets/models/scenery/road-surfaces.json"
 const REACH := 14.0 # a raised road this close to a track has its deck checked against supports
 const DECK_HALF := 4.5 # half a deck with its parapets; supports keep outside
 const UNDER := 3.5 # a track this close to a deck centreline runs under the carriageway
-const HANG := 3.8 # a drop tube hangs from a deck whose centreline passes this close
-const DROP_OFFSET := 1.45 # drop tube beside the contact wire it registers
-const GIRDER := 1.15 # road deck surface to girder soffit over the railway (geographic_road_surface.gd)
-const BOOM_REACH := 15.0 # a two-track cantilever boom reaches at most this far from its mast
-const HEADROOM := .6 # a mast under a high deck: soffit over the mast top
 const Clearance := preload("res://game/scenery_clearance.gd")
 const Tunnels := preload("res://game/geographic_tunnels.gd")
 var graph: TrackGraph
@@ -46,10 +41,6 @@ var blocks: Array[Vector2] = [] # chainage intervals where no support may stand 
 var overlaps := {} # row -> first row of its overlap (four rows, three spans)
 var soffit := {} # rows under a wide or skewed overbridge: wire hung from the deck
 var decks := {} # 64 m cell -> overbridge deck centrelines [a, b, ya, yb] near the railway
-var lines: Array = [] # world.scenery.lines: a branch's chainage base and its km from Ernakulam
-var numbers := PackedInt32Array() # each row's place in its route kilometre, counted outwards
-var _clear_cache := {} # while the rows are laid out: chainage (quarter metres) -> row clear of decks
-var _unheld_cache := {} # ... -> registrations a hung row there leaves without support
 
 ## `road_bridges`: false lays the supports out without regard to the road overbridges.
 ## The road-surface context (tools/export_scenery_context.gd) needs that: the road tool lifts
@@ -59,7 +50,6 @@ var _unheld_cache := {} # ... -> registrations a hung row there leaves without s
 func _init(world: RailWorld, road_bridges: bool=true) -> void:
 	graph=world.graph
 	stations=world.stations
-	lines=world.scenery.get("lines",[])
 	clearance=Clearance.new(graph)
 	for eid in graph.edges:
 		var e: Dictionary=graph.edges[eid]
@@ -73,50 +63,7 @@ func _init(world: RailWorld, road_bridges: bool=true) -> void:
 	if road_bridges and world.scenery.get("geographic",false):_structure_zones()
 	blocks=_merged(blocks)
 	_build_rows()
-	_clear_cache.clear();_unheld_cache.clear()
 	_choose_overlaps()
-	_number_rows()
-
-# --- Mast numbers -------------------------------------------------------------
-
-## Route metres from Ernakulam: a branch counts its own kilometres, not its
-## chainage base; north of Ernakulam the coast axis runs below zero and counts
-## outwards.
-func route_metres(chain: float) -> float:
-	for line: Dictionary in lines:
-		if chain>=float(line.base)-20000.0:chain=chain-float(line.base)+float(line.get("km_offset",0.0))
-	return absf(chain)
-
-func _branch(chain: float) -> bool:
-	return not lines.is_empty() and chain>=float(lines[0].base)-20000.0
-
-## Each row's place within its route kilometre, from the kilometre's start.
-func _number_rows() -> void:
-	numbers.resize(rows.size())
-	var k:=0
-	while k<rows.size():
-		var km:=floori(route_metres(rows[k])/1000.0)
-		var j:=k
-		while j+1<rows.size() and floori(route_metres(rows[j+1])/1000.0)==km and (rows[j+1]<0.0)==(rows[k]<0.0) and _branch(rows[j+1])==_branch(rows[k]):
-			j+=1
-		var outwards:=route_metres(rows[j])>=route_metres(rows[k])
-		for i in range(k,j+1):numbers[i]=(i-k+1) if outwards else (j-i+1)
-		k=j+1
-
-## The plate on a mast, as on Indian Railways: "km/n", n the structure's place
-## in that kilometre. Where two or more tracks run, masts on the Up side (the
-## right of rising chainage: Up trains run north, on the left in their own
-## direction) take odd numbers and the Down side even ones.
-func mast_number(plan: Dictionary,post: Vector3) -> String:
-	var chain: float=plan.chainage
-	var k:=row_at(chain)
-	var n:=numbers[k] if k<numbers.size() and absf(rows[k]-chain)<.01 else 1
-	if _edges_between(chain-.01,chain+.01).size()>1:
-		var centre:=Vector3.ZERO
-		for p: Vector3 in plan.points:centre+=p
-		centre/=plan.points.size()
-		n=n*2-1 if (post-centre).dot(plan.right)>0.0 else n*2
-	return "%d/%d" % [floori(route_metres(chain)/1000.0),n]
 
 # --- Row grid ---------------------------------------------------------------
 
@@ -142,71 +89,24 @@ func _build_rows() -> void:
 			# Stop short of a footbridge, or step clean across it.
 			if blocks[bi].x-c>=MIN_SPAN:next=blocks[bi].x
 			else:next=maxf(next,blocks[bi].y)
-		elif not _clear_at(next):
-			var placed:=_around_deck(c,next)
-			next=placed.x
-			if placed.y>0:soffit[rows.size()]=true
+		elif _near_deck(next) and not _row_clear(next):
+			# Near a road overbridge: the nearest place, shorter span first, where
+			# no mast, cantilever or portal girder enters the deck or its piers.
+			# Failing that, the wire hangs from the soffit where a deck is over
+			# the track, with masts only where they stand clear.
+			var found:=-1.0
+			var x:=next-4.5
+			while x>=maxf(c+MIN_SPAN,next-18.0) and found<0:
+				if not _near_deck(x) or _row_clear(x):found=x
+				x-=4.5
+			x=next+4.5
+			while found<0 and x-next<=9.0 and x-c<=SPANS[0]+.01 and _sag(_edges_between(c,x),c,x)<=MAX_SAG+.1:
+				if not _near_deck(x) or _row_clear(x):found=x
+				x+=4.5
+			if found>=0:next=found
+			else:soffit[rows.size()]=true
 		rows.append(next)
 		c=next
-
-## Whether an ordinary support row can stand here (no road deck in the way).
-func _clear_at(chain: float) -> bool:
-	var key:=roundi(chain*4.0)
-	if _clear_cache.has(key):return _clear_cache[key]
-	var clear:=not _near_deck(chain) or _row_clear(chain)
-	_clear_cache[key]=clear
-	return clear
-
-## Whether one span can run from a to b: at most the longest IR span, the track
-## near enough the chord.
-func _fits(a: float,b: float) -> bool:
-	return b-a<=SPANS[0]+.01 and _sag(_edges_between(a,b),a,b)<=MAX_SAG+.1
-
-## Near a road overbridge, where no mast, cantilever or portal girder may enter
-## the deck or stand under it: the stretch of track where an ordinary row cannot
-## stand is found, and the wire steps across it in one span, from this row or
-## from a row stopped short of it, as on IR (masts either side of the bridge).
-## A stretch longer than a span (a long skewed deck) gets rows hung from the
-## deck, where the most wires find a support (see _hung). Returns (chainage,
-## 1 for a hung row).
-func _around_deck(c: float,next: float) -> Vector2:
-	# Places on a fixed 3 m grid, so the rows of a long deck share their checks.
-	const STEP := 3.0
-	var before:=floorf(next/STEP)*STEP
-	while before>c and not _clear_at(before):before-=STEP
-	# Only a stretch that ends within a span of here can be stepped across.
-	var reach:=maxf(c,before)+SPANS[0]
-	var after:=ceilf(next/STEP)*STEP
-	while after<=reach and not _clear_at(after):after+=STEP
-	if after<=reach:
-		if _fits(c,after):return Vector2(after,0)
-		if before-c>=MIN_SPAN and _fits(before,after):return Vector2(before,0)
-	# A stretch no span crosses: the best hung row within this span.
-	var best:=next;var fewest:=1<<30
-	var x:=floorf((c+_span_from(c))/4.5)*4.5
-	while x>=c+MIN_SPAN:
-		if _clear_at(x):return Vector2(x,0)
-		var bare:=_unheld(x)
-		if bare<fewest:fewest=bare;best=x
-		if bare==0:break
-		x-=4.5
-	return Vector2(best,1)
-
-## Registrations a hung row at this chainage would leave without a support.
-func _unheld(chain: float) -> int:
-	var key:=roundi(chain*4.0)
-	if _unheld_cache.has(key):return _unheld_cache[key]
-	var count:=0
-	var done:={}
-	for eid: String in _edges_between(chain-.01,chain+.01):
-		if done.has(eid):continue
-		var plan:=_plan(eid,chain,Vector3.ZERO,false,true)
-		if plan.is_empty():continue
-		for anchor in plan.anchors:
-			done[anchor.road]=true
-			if not anchor.get("held",true):count+=1
-	_unheld_cache[key]=count
-	return count
 
 func _merged(list: Array[Vector2]) -> Array[Vector2]:
 	list.sort_custom(func(a,b):return a.x<b.x)
@@ -484,8 +384,13 @@ func _bare(eid: String,k: int) -> bool:
 	if not soffit.has(k):return false
 	var plan:=_support(eid,rows[k],Vector3.ZERO,false)
 	if not plan.get("soffit",false):return false
-	for anchor: Dictionary in plan.anchors:
-		if anchor.road==eid:return not anchor.held
+	for i in plan.anchors.size():
+		var anchor: Dictionary=plan.anchors[i]
+		if anchor.road!=eid:continue
+		if anchor.has("deck"):return false
+		for j in plan.masts:
+			if (j==0 and i==0) or (j==1 and i==plan.anchors.size()-1):return false
+		return true
 	return false
 
 ## A lone unsupported soffit row that the wire spans across, where the
@@ -552,11 +457,6 @@ func section(eid: String,chain: float,origin: Vector3) -> Dictionary:
 ## The support of the roads grouped with eid at a chainage. With `owned`, only
 ## the group's first road returns it (exactly one owner, also across chunks).
 func _support(eid: String,chain: float,origin: Vector3,owned: bool) -> Dictionary:
-	var row:=row_at(chain)
-	return _plan(eid,chain,origin,owned,soffit.has(row) and absf(rows[row]-chain)<.001)
-
-## A support at a chainage; `under`: a row that may hang from an overbridge deck.
-func _plan(eid: String,chain: float,origin: Vector3,owned: bool,under: bool) -> Dictionary:
 	# Inside a bore the wire hangs from the crown (geographic_tunnels.gd).
 	if not Tunnels.at(chain,4.0).is_empty():return {}
 	var roads: Array=[]
@@ -585,6 +485,16 @@ func _plan(eid: String,chain: float,origin: Vector3,owned: bool,under: bool) -> 
 		anchors.append({road=road,centre=centre,contact=attachment(road,chain,row,origin)})
 	points.sort_custom(func(a,b):return a.dot(right)<b.dot(right))
 	anchors.sort_custom(func(a,b):return a.centre.dot(right)<b.centre.dot(right))
+	var hung:={}
+	if soffit.has(row) and absf(rows[row]-chain)<.001:
+		# Under the deck: drop tubes from the soffit instead of masts, unless an
+		# ordinary support of this group stands clear of every deck.
+		for anchor: Dictionary in anchors:
+			var at: Vector3=anchor.centre+origin
+			var deck:=deck_over(Vector2(at.x,at.z),at.y)
+			if not is_nan(deck):anchor.deck=deck-origin.y
+		hung={chainage=chain,points=points,anchors=anchors,posts=[],right=right,forward=forward,
+			portal=false,soffit=true,masts=[]}
 	var left: float=(points[0]-p).dot(right)-3.6
 	var rightmost: float=(points[-1]-p).dot(right)+3.6
 	# Place yard foundations outside the passenger platforms as well.
@@ -598,7 +508,6 @@ func _plan(eid: String,chain: float,origin: Vector3,owned: bool,under: bool) -> 
 			var far: float=offset+detail.platform_side*(2.02+detail.platform_width+.9)
 			left=minf(left,far);rightmost=maxf(rightmost,far)
 	var posts: Array=[]
-	var standing:=true
 	for side in [-1,1]:
 		if points.size()==1 and side==-1:continue
 		var offset: float=left if side==-1 else rightmost
@@ -607,14 +516,14 @@ func _plan(eid: String,chain: float,origin: Vector3,owned: bool,under: bool) -> 
 		for attempt in 80:
 			if clearance.clear_point(base+origin,CLEARANCE):break
 			offset+=side*.5;base=p+right*offset
-		if not clearance.clear_point(base+origin,CLEARANCE):standing=false;break
+		if not clearance.clear_point(base+origin,CLEARANCE):return hung
 		posts.append(base)
 	var portal:=points.size()>2
 	for i in posts.size():
 		var delta: Vector3=anchors[0 if i==0 else -1].contact-posts[i]
 		delta.y=0
 		if delta.length()>MAX_CANTILEVER_REACH:portal=true
-	if standing and portal and posts.size()==1:
+	if portal and posts.size()==1:
 		# A single road beside a wide platform also needs a real second leg;
 		# do not substitute an implausibly long unsupported station cantilever.
 		var offset:=left
@@ -622,105 +531,22 @@ func _plan(eid: String,chain: float,origin: Vector3,owned: bool,under: bool) -> 
 		for attempt in 80:
 			if clearance.clear_point(base+origin,CLEARANCE):break
 			offset-=.5;base=p+right*offset
-		if not clearance.clear_point(base+origin,CLEARANCE):standing=false
-		else:posts.push_front(base)
+		if not clearance.clear_point(base+origin,CLEARANCE):return hung
+		posts.push_front(base)
 	var plan:={chainage=chain,points=points,anchors=anchors,posts=posts,right=right,forward=forward,
 		portal=portal}
-	if under and not (standing and _clear_of_decks(plan,origin)):
-		return _hung(plan,origin)
-	if not standing:return {}
+	if not hung.is_empty() and not _clear_of_decks(plan,origin):
+		# Roads beside the deck keep their own cantilever mast where it is clear.
+		if not portal:
+			for i in posts.size():
+				var anchor: Dictionary=anchors[0 if i==0 else -1]
+				if anchor.has("deck"):continue
+				var single:={posts=[posts[i]],anchors=[anchor],portal=false}
+				if _clear_of_decks(single,origin):hung.masts.append(i);hung.posts.append(posts[i])
+		return hung
+
 	if overlaps.has(row) and absf(rows[row]-chain)<.001 and not portal:_overlap_fittings(plan,row,origin)
 	return plan
-
-## A row by an overbridge where the ordinary support would enter the deck. Every
-## registration finds the nearest real support, in this order: a drop tube from
-## the deck soffit over it; its own cantilever mast where that stands clear; a
-## two-track cantilever (IR "TTC": one mast, a boom over the tracks, a drop tube
-## to each wire) from a mast that stands clear; a mast under a deck high enough
-## to clear it. Fixtures: {kind: "mast" | "boom" | "drop", post, anchor, end}.
-## Anchors still without one have held=false: wire_spans spans across them.
-func _hung(plan: Dictionary,origin: Vector3) -> Dictionary:
-	var anchors: Array=plan.anchors
-	var right: Vector3=plan.right
-	var hung:={chainage=plan.chainage,points=plan.points,anchors=anchors,posts=[],right=right,
-		forward=plan.forward,portal=false,soffit=true,fixtures=[]}
-	var need:=[]
-	for i in anchors.size():
-		var anchor: Dictionary=anchors[i]
-		anchor.held=true
-		var at: Vector3=anchor.contact+origin
-		var rail: float=anchor.centre.y+origin.y
-		for side in [-1.0,1.0]:
-			var q: Vector3=at+right*side*DROP_OFFSET
-			var deck:=deck_over(Vector2(q.x,q.z),rail,HANG)
-			if is_nan(deck):continue
-			anchor.deck=deck-origin.y;anchor.drop_side=side
-			hung.fixtures.append({kind="drop",anchor=i})
-			break
-		if not anchor.has("deck"):need.append(i)
-	# The outer posts the ordinary support would have used, each facing its road.
-	var bases:=[]
-	for i in plan.posts.size():bases.append({post=plan.posts[i],anchor=0 if i==0 else anchors.size()-1})
-	for base: Dictionary in bases:
-		var a: int=base.anchor
-		if not need.has(a) or _flat(anchors[a].contact-base.post).length()>MAX_CANTILEVER_REACH:continue
-		if _clear_of_decks({posts=[base.post],anchors=[anchors[a]],portal=false},origin):
-			hung.fixtures.append({kind="mast",post=base.post,anchor=a});need.erase(a)
-	for base: Dictionary in bases:
-		if need.is_empty():break
-		if not _line_clear(base.post,base.post,origin):continue
-		for a: int in need.duplicate():
-			var toward:=signf((anchors[a].contact-base.post).dot(right))
-			var end: Vector3=anchors[a].contact-right*toward*DROP_OFFSET
-			if _flat(end-base.post).length()>BOOM_REACH or not _line_clear(base.post,end,origin):continue
-			hung.fixtures.append({kind="boom",post=base.post,anchor=a,end=end});need.erase(a)
-	for base: Dictionary in bases:
-		var a: int=base.anchor
-		if need.has(a) and _flat(anchors[a].contact-base.post).length()<=MAX_CANTILEVER_REACH and _under_high_deck(base.post,anchors[a].contact,origin):
-			hung.fixtures.append({kind="mast",post=base.post,anchor=a});need.erase(a)
-	# A mast of its own nearer the track, on a platform or between wider-spaced
-	# roads, as in IR yards, where the outer posts cannot serve it.
-	for a: int in need.duplicate():
-		var centre: Vector3=anchors[a].centre
-		var found:=false
-		for d in range(0,9):
-			for side in [-1.0,1.0]:
-				var post: Vector3=centre+right*side*(CLEARANCE+.4*d)
-				if not clearance.clear_point(post+origin,CLEARANCE):continue
-				if _line_clear(post,anchors[a].contact,origin) or _under_high_deck(post,anchors[a].contact,origin):
-					hung.fixtures.append({kind="mast",post=post,anchor=a});need.erase(a);found=true;break
-			if found:break
-	for a: int in need:anchors[a].held=false
-	for fixture: Dictionary in hung.fixtures:
-		if fixture.has("post") and not hung.posts.has(fixture.post):hung.posts.append(fixture.post)
-	return hung
-
-## Whether a mast at a and a boom or cantilever from a to b stay out of every deck.
-func _line_clear(a: Vector3,b: Vector3,origin: Vector3) -> bool:
-	var p:=a+origin;var q:=b+origin
-	var steps:=maxi(1,ceili(p.distance_to(q)/2.0))
-	for j in steps+1:
-		var x:=p.lerp(q,float(j)/steps)
-		if not is_nan(deck_over(Vector2(x.x,x.z),p.y,DECK_HALF)):return false
-	return true
-
-## A mast and its cantilever under a deck whose girders pass at least HEADROOM
-## over the mast top (the road tool lifts decks clear of the supports, so a long
-## elevated road beside the railway can have masts beneath it).
-func _under_high_deck(post: Vector3,contact: Vector3,origin: Vector3) -> bool:
-	var p:=post+origin;var q:=contact+origin
-	var top:=p.y+MAST
-	var flat_q:=Vector3(q.x,p.y,q.z)
-	var steps:=maxi(1,ceili(p.distance_to(flat_q)/2.0))
-	for j in steps+1:
-		var x:=p.lerp(flat_q,float(j)/steps)
-		for item: Array in decks.get(Vector2i(floori(x.x/64),floori(x.z/64)),[]):
-			var a: Vector2=item[0];var b: Vector2=item[1]
-			var closest:=Geometry2D.get_closest_point_to_segment(Vector2(x.x,x.z),a,b)
-			if closest.distance_to(Vector2(x.x,x.z))>DECK_HALF+1.0:continue
-			var y: float=lerpf(item[2],item[3],clampf(a.distance_to(closest)/maxf(.001,a.distance_to(b)),0,1))
-			if y-GIRDER-top<HEADROOM:return false
-	return true
 
 ## Second registrations and wire terminations of an overlap at this support.
 func _overlap_fittings(plan: Dictionary,row: int,origin: Vector3) -> void:
@@ -785,56 +611,21 @@ static func draw(batch,plan: Dictionary) -> void:
 	var right: Vector3=plan.right
 	var forward: Vector3=plan.forward
 	if plan.get("soffit",false):
-		var top: float=points.map(func(p):return p.y).max()+8.6
-		var booms:={} # post -> farthest boom end
-		for fixture: Dictionary in plan.fixtures:
-			var anchor: Dictionary=plan.anchors[fixture.anchor]
+		for anchor: Dictionary in plan.anchors:
+			if not anchor.has("deck"):continue
 			var contact: Vector3=anchor.contact
-			match fixture.kind:
-				"drop":
-					# A drop tube on a base plate bolted under the deck girders.
-					var side: float=anchor.get("drop_side",-1.0)
-					var drop:=_flat(contact)+right*side*DROP_OFFSET
-					drop.y=anchor.deck-GIRDER
-					var foot:=drop;foot.y=contact.y-.3
-					batch.box("ohe_steel",drop-Vector3.UP*.03,Vector3(.36,.06,.36),Color.WHITE,Basis.looking_at(forward))
-					_tube(batch,"ohe_steel",drop,foot,.045)
-					_cantilever(batch,foot+Vector3.UP*.3-right*side*.05,contact,anchor.centre,forward,3)
-				"mast":
-					var toward:=_flat(contact-fixture.post).normalized()
-					if not booms.has(fixture.post):booms[fixture.post]=null
-					_cantilever(batch,fixture.post+toward*.11,contact,anchor.centre,forward)
-				"boom":
-					var post: Vector3=fixture.post
-					var end: Vector3=fixture.end
-					var far: Variant=booms.get(post)
-					if far==null or _flat(end-post).length()>_flat(far-post).length():booms[post]=end
-					var drop:=_flat(end);drop.y=top
-					var foot:=drop;foot.y=contact.y-.3
-					_tube(batch,"ohe_steel",drop,foot,.045)
-					var toward:=_flat(contact-end).normalized()
-					_cantilever(batch,foot+Vector3.UP*.3-toward*.05,contact,anchor.centre,forward,3)
-		for post: Vector3 in booms:
-			var end: Variant=booms[post]
-			var nearest: Vector3=plan.anchors[0].contact
-			for anchor: Dictionary in plan.anchors:
-				if _flat(anchor.contact-post).length()<_flat(nearest-post).length():nearest=anchor.contact
-			var toward:=_flat(nearest-post).normalized()
-			if end==null:
-				_mast(batch,post,toward,forward,MAST);continue
-			# A two-track cantilever: a taller mast and a laced boom over the tracks.
-			_mast(batch,post,toward,forward,top-post.y+.85)
-			var a: Vector3=post;a.y=top
-			var b: Vector3=_flat(end)+_flat(end-post).normalized()*.3;b.y=top
-			for offset in [-.2,.2]:
-				var depth: Vector3=forward*offset
-				batch.beam("ohe_steel",a+depth,b+depth,.09)
-				batch.beam("ohe_steel",a+depth+Vector3.UP*.6,b+depth+Vector3.UP*.6,.07)
-				var bays:=ceili(a.distance_to(b)/2.0)
-				for j in bays:
-					batch.beam("ohe_steel",a.lerp(b,float(j)/bays)+depth,a.lerp(b,float(j+1)/bays)+depth+Vector3.UP*.6,.04)
-			# Tie rod from the mast top to the boom's outer third.
-			batch.beam("ohe_steel",a+Vector3.UP*.85,a.lerp(b,.66)+Vector3.UP*.6,.035)
+			var drop:=_flat(contact)-right*1.45
+			drop.y=anchor.deck-1.1
+			var foot:=drop;foot.y=contact.y-.3
+			batch.box("ohe_steel",drop,Vector3(.3,.05,.3),Color.WHITE,Basis.looking_at(forward))
+			_tube(batch,"ohe_steel",drop,foot,.045)
+			_cantilever(batch,foot+Vector3.UP*.3+right*.05,contact,anchor.centre,forward)
+		for j in plan.masts.size():
+			var anchor: Dictionary=plan.anchors[0 if plan.masts[j]==0 else -1]
+			var base: Vector3=posts[j]
+			var toward:=_flat(anchor.contact-base).normalized()
+			_mast(batch,base,toward,forward,MAST)
+			_cantilever(batch,base+toward*.11,anchor.contact,anchor.centre,forward)
 		return
 	if not plan.portal:
 		for i in posts.size():

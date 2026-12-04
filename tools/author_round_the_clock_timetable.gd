@@ -2,7 +2,7 @@ extends SceneTree
 ## Author the Kerala Round the Clock day (356 services, predictive V2) from
 ## tools/timetables/kerala_round_the_clock.gd, planned from scratch on the whole
 ## map by kerala_overtakes.gd's path planner in free mode, and print the plan.
-## <godot> --headless --path . --script res://tools/author_round_the_clock_timetable.gd [-- --output=res://... --check --log]
+## <godot> --headless --path . --script res://tools/author_round_the_clock_timetable.gd [-- --output=res://... --check --log --plan=res://...json]
 var PATH := "res://art/timetables/kerala-round-the-clock.json"
 func _initialize() -> void:call_deferred("run")
 func run() -> void:
@@ -10,6 +10,13 @@ func run() -> void:
 		if arg.begins_with("--output="):PATH = arg.trim_prefix("--output=")
 	var Gen = load("res://tools/timetables/kerala_overtakes.gd")
 	Gen.pattern_override = load("res://tools/timetables/kerala_round_the_clock.gd").PATTERN
+	Gen.terminals = load("res://tools/timetables/kerala_round_the_clock.gd").TERMINALS
+	var slack: Dictionary = load("res://tools/timetables/kerala_round_the_clock.gd").HOLDS_AS_SLACK
+	Gen.holds_as_slack = slack.values().has(true)
+	Gen.slack_coast_line = slack.get("coast_line", false)
+	Gen.slack_nagercoil_line = slack.get("nagercoil_line", false)
+	Gen.slack_double_line = slack.get("double_line", false)
+	Gen.planner_tuning = load("res://tools/timetables/kerala_round_the_clock.gd").PLANNER
 	Gen.pinned = false
 	Gen.via_kottayam = true
 	Gen.north_services = true
@@ -38,6 +45,9 @@ func run() -> void:
 	for u in day.unresolved:print("UNRESOLVED ", u.train, " ", u.conflict)
 	if "--log" in OS.get_cmdline_user_args():
 		for l in day.log:print("LOG ", l)
+	for arg in OS.get_cmdline_user_args():
+		# --plan=<file>: the planner's booked overtakes and resolved conflicts, for reports.
+		if arg.begins_with("--plan="):FileAccess.open(arg.trim_prefix("--plan="), FileAccess.WRITE).store_string(JSON.stringify({overtakes=day.overtakes, unresolved=day.unresolved, log=day.log}, " "))
 	var text := JSON.stringify(checked.data, "\t") + "\n"
 	if "--check" in OS.get_cmdline_user_args():
 		if JSON.parse_string(FileAccess.get_file_as_string(PATH)) != JSON.parse_string(JSON.stringify(checked.data)):
