@@ -25,10 +25,6 @@ extends SceneTree
 ##                             LOOKGPU line: GPU and CPU render ms (median, p95), draw calls,
 ##                             primitives. Draw calls and primitives are exact; the ms are noisy
 ##                             when other programs use the GPU, so compare back-to-back runs.
-##   --aa                      the game's default anti-aliasing (TAA, 2x MSAA, FXAA); without it none
-##   --film=<frames>           after each cab picture, drive the camera on along the track and save
-##                             every frame (film-<place>-<view>-NNN.png), for things that only show
-##                             in motion: shimmer, detail hand-overs. --speed=<m/s> (default 25)
 ##   --stay                    keep the window open after the pictures with a free camera:
 ##                             right mouse drag looks, WASD moves, Q/E down/up, Shift fast, Esc quits
 ## Prints one LOOK line per picture with the file it wrote and what stands nearest.
@@ -111,8 +107,6 @@ func run() -> void:
 	NightLights.headlight(lamp_car,0.0,false)
 	var streamer:=Streamer.new();streamer.wv=wv;stage.add_child(streamer)
 	print("LOOK scenery set up in %d ms" % (Time.get_ticks_msec()-began))
-	if args.has("aa"):
-		root.use_taa=true;root.msaa_3d=Viewport.MSAA_2X;root.screen_space_aa=Viewport.SCREEN_SPACE_AA_FXAA
 	if args.has("gpu"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 		RenderingServer.viewport_set_measure_render_time(root.get_viewport_rid(),true)
@@ -128,30 +122,11 @@ func run() -> void:
 			root.get_texture().get_image().save_png(file)
 			print("LOOK %s %s -> %s  (%d ms)" % [place.tag,view,ProjectSettings.globalize_path(file),Time.get_ticks_msec()-began])
 			if args.has("gpu"):await _measure("%s %s" % [place.tag,view])
-			if args.has("film") and view.begins_with("cab"):await _film(place,view,out)
 	if args.has("stay"):
 		cam.flying=true
 		print("LOOK staying: right drag looks, WASD/QE moves, Shift fast, Esc quits")
 		return
 	quit()
-
-## Drives the cab camera on from where the picture was taken, one sixtieth of a
-## second of travel per frame, and saves every frame.
-func _film(place: Dictionary, view: String, out: String) -> void:
-	var g: TrackGraph=world.graph
-	var dir: int=int(place.get("dir",int(str(args.get("dir","1")).to_int())))
-	var back: float=450.0 if view=="cab-far" else (view.trim_prefix("cab@").to_float() if view.begins_with("cab@") else float(args.get("back","60")))
-	var speed: float=float(args.get("speed","25"))
-	var origin: Vector3=wv.coordinate_origin
-	for i in int(args.film):
-		var at:=_along(place.edge,place.s,dir,-back+speed*float(i+1)/60.0)
-		var rail: Vector3=g.position(at.edge,at.s)
-		var ahead: Vector3=g.tangent(at.edge,at.s,at.dir)
-		var eye:=rail+Vector3.UP*(RAIL_TOP+CAB_HEIGHT)
-		cam.aim(eye-origin,eye+ahead*50.0-Vector3.UP*1.5-origin)
-		await RenderingServer.frame_post_draw
-		root.get_texture().get_image().save_png("%s/film-%s-%s-%03d.png" % [out,place.tag,view.replace("@",""),i])
-	print("LOOK film %s %s: %d frames at %.0f m/s" % [place.tag,view,int(args.film),speed])
 
 ## Renders 120 frames where the picture was taken and prints what they cost.
 func _measure(label: String) -> void:

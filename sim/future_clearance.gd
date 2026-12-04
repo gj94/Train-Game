@@ -49,6 +49,11 @@ func update(w, engine, discover: bool) -> void:
 			engine._record(w,"crossing_complete",p.incoming,"Planned platform succession completed at "+p.station)
 			plans.erase(p)
 	if not enabled or not discover or w.time < _next_search: return
+	# Not with several lines: there a train enters a single line only with a road
+	# kept for it at the far end (dispatch_planner keep_crossing_road and admission),
+	# and a planned succession let one enter behind a vacater that was itself waiting
+	# for a third train to arrive (Vaniyambalam, 20 minutes in the section).
+	# (The coast's own single lines keep them: dispatch_planner.old_coast_section.)
 	_next_search = w.time + 10.0
 	var trains: Array = w.active_trains().duplicate()
 	trains.sort_custom(func(a,b):return a.id<b.id)
@@ -124,6 +129,7 @@ func propose(w, engine, t: Train) -> Dictionary:
 			# due to leave that way. Ordinary admission can serve that queue.
 			if _waiting_departure(w,st,actors,v.path[0].dir):continue
 			var sections: Array=[approach.section,escape.section]
+			if Planner._network(w) and not (Planner.old_coast_section(w,approach.section) and Planner.old_coast_section(w,escape.section)):continue
 			if not _exclusive(w,sections,actors):continue
 			if plans.any(func(p):return p.station==st.code or p.escape_station==st.code or p.station==escape.station.code or p.escape_station==escape.station.code or p.approach_section in sections or p.escape_section in sections):continue
 			if _departure_committed(w,o,approach.section):continue

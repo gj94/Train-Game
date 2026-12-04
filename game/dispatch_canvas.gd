@@ -88,6 +88,7 @@ func _strip_at(x: float) -> Dictionary:
 	const Frames:=preload("res://sim/line_frames.gd")
 	var found:={}
 	for f: Dictionary in _frames:
+		if f.has("split"):continue # line B is drawn on its host line's strip
 		var k:=Frames.slot(float(f.base))
 		var start:=Frames.strip_start(_frames,_coast_end,k)
 		if x<start-1.0:break

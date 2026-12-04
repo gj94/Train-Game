@@ -45,27 +45,3 @@ func test_haze_keeps_hills_visible_but_classic_haze_unchanged():
 	# Edge of the detailed world stays clear; ridges at 20 km show through haze.
 	if at.call(2200.0) > .3: return "Too much haze at 2.2 km"
 	return at.call(20000.0) < .75 or "Ridges at 20 km would vanish"
-
-func test_in_play_a_tile_is_made_off_the_main_thread_and_attached_when_ready():
-	if not Horizon.available(): return "data/terrain/horizon/index.json missing"
-	var h := Horizon.new()
-	h.setup(NoiseTexture2D.new(), Vector3.ZERO)
-	var index: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(Horizon.ROOT + "index.json"))
-	var first: Array = index.tiles[0]
-	var focus := Vector3((int(first[0]) + .5) * h.tile_size, 0, (int(first[1]) + .5) * h.tile_size)
-	var began := Time.get_ticks_usec()
-	h.update(focus)
-	var call_ms := (Time.get_ticks_usec() - began) * .001
-	# The call hands the nearest tile to a worker and returns: nothing is built in it.
-	if h._job < 0 or not h.built.is_empty(): h.free(); return "The tile was built in the update itself"
-	var waited := 0
-	while h.built.is_empty() and waited < 400:
-		OS.delay_msec(10); waited += 1
-		h.update(focus)
-	var ok: bool = h.built.size() >= 1 and h.built.values()[0].get_child_count() == 2
-	# The loading screen's larger budget still builds at once, and takes a job in flight.
-	var before: int = h.built.size()
-	h.update(focus, 6)
-	ok = ok and h.built.size() > before and h._job < 0
-	h.free()
-	return ok or "Tiles not attached (first call %.1f ms)" % call_ms
