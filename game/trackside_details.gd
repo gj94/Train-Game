@@ -20,7 +20,7 @@ const PLAIN := 0.0          # vertex colour with the shader's damp and dirt
 const DISTEMPER := 10.0/15.0 # plastered and painted (scenery_architecture.gdshader category 10)
 const STEP := 6.0           # boundary pieces (m of chainage)
 const RUN := 150.0          # boundary runs: one choice per run and side
-const CULVERT_BIN := 420.0  # about one synthetic culvert per bin
+const CULVERT_BIN := 320.0  # about one synthetic culvert per bin (some 2.5 a km)
 const CESS_BIN := 700.0     # sleeper stacks and released rails
 const WALL_FROM := 12.0     # boundary distance from the alignment, plus 0-1.6 m per run (planting starts at 14 m)
 const CULVERT_CLEAR := 1.05 # parapet face this far beyond the track envelope (3.15 m)
@@ -164,8 +164,8 @@ static func _culvert(c,piece: Dictionary,s: float) -> bool:
 	if _on_bridge(geo,s,25):return _no(c,"bridge")
 	var f:=_frame(piece,s)
 	if _near_station(geo,f.p,60):return _no(c,"station")
-	var length:=3.6+2.4*_hash01(s,73)
-	var white:=_hash01(s,74)<.45
+	var length:=4.5+3.0*_hash01(s,73)
+	var white:=_hash01(s,74)<.3
 	var sides:=[]
 	for side in [-1.0,1.0]:
 		var d:=_outer(geo,f,side,CULVERT_CLEAR)
@@ -187,7 +187,7 @@ static func _culvert(c,piece: Dictionary,s: float) -> bool:
 		var local:=_local(c,face)
 		var ground: float=c._ground(local.x,local.y)
 		var outer_ground: float=c._ground(local.x+f.right.x*side*2.5,local.y+f.right.z*side*2.5)
-		var top:=rail_y+.85
+		var top:=rail_y+.75
 		var bottom:=minf(ground,outer_ground)-.35
 		if top-bottom>6.0:bottom=top-6.0
 		# The headwall (its body runs down the bank to the stream bed) and its coping.
@@ -300,9 +300,10 @@ static func _emit(c,points: Array,style: int,counts: Dictionary,run: int) -> voi
 static func _wall(c,points: Array,style: int,run: int) -> void:
 	var laterite:=style==0
 	var colour: Color
-	if laterite:colour=[_c(.50,.29,.20,PLAIN),_c(.44,.26,.18,PLAIN),_c(.56,.34,.24,PLAIN)][posmod(run,3)]
+	if laterite:colour=[_c(.60,.40,.30,PLAIN),_c(.54,.36,.27,PLAIN),_c(.64,.45,.34,PLAIN)][posmod(run,3)]
 	else:colour=[_c(.80,.78,.72,DISTEMPER),_c(.70,.70,.66,DISTEMPER),_c(.80,.74,.60,DISTEMPER),_c(.62,.64,.62,DISTEMPER)][posmod(run,4)]
 	var cap:=Color(colour.r*.92,colour.g*.92,colour.b*.92,colour.a) if laterite else _c(.62,.62,.60,DISTEMPER)
+	var plinth:=_c(.24,.22,.17,PLAIN)
 	var height:=1.3+.4*_hash01(run,311)
 	var path:=_split(points,3.0)
 	var ground:=[]
@@ -315,6 +316,9 @@ static func _wall(c,points: Array,style: int,run: int) -> void:
 		var basis:=Basis.looking_at(along.normalized(),Vector3.UP)
 		var mid:=(a+b)*.5
 		c.batch.box(KIND,Vector3(mid.x,(low+top)*.5,mid.z),Vector3(.2,top-low,along.length()),colour,basis)
+		# Damp, moss-dark foot (splashback of the monsoon).
+		var foot: float=minf(ground[i-1],ground[i])+.35
+		c.batch.box(KIND,Vector3(mid.x,(low+foot)*.5,mid.z),Vector3(.22,foot-low,along.length()),plinth,basis)
 		c.batch.box(KIND,Vector3(mid.x,top+.04,mid.z),Vector3(.28,.08,along.length()),cap,basis)
 		var post_top:=top+.12
 		var post_low: float=ground[i]-.25
