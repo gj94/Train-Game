@@ -7,7 +7,8 @@ build first, and wants UI tweaks in before the next build.**
   times each, none differing; restore check 382 time states and 356 departures. Installed, traffic
   data regenerated, resealed by replay (64 of 64 match; `--bootstrap` declines when the proof already
   describes the day, so the plain reseal is the step after a same-day re-make). Full suite
-  1402 passed (the seal test failed before the reseal, as it should).
+  1401 passed, 1 failed: the seal test, run before the reseal (stale sources, as it should say);
+  it passes after the reseal (not a second full run).
 - **Tree flicker** (the user, playing R104 on DX12: trackside trees flicker as they change between
   billboard and model). Cause: Godot's visibility-range fade is alpha blending in the transparent
   pass with no depth, on every renderer (`docs/detail-hand-over.md`). Fix in `game/scenery_lod.gd`,
