@@ -74,6 +74,19 @@ var last_seconds := 0.0
 var frames := 0
 var cut_frames := 0
 var cut_seconds := 0.0
+## Fast-forward ticks the railway did not step because scenery around the train was still
+## loading (main.gd holds the railway then), and the railway time they asked for.
+var held_ticks := 0
+var held_seconds := 0.0
+## Diagnostics (4 Dec 2026, x8 reaching x5.2): fast-forward physics ticks seen, ticks
+## skipped while paused, ticks with nothing left to grant, steps dropped before the draw
+## (loading began after the tick), and steps cut short because the observed train left.
+var ticks := 0
+var paused_ticks := 0
+var spent_ticks := 0
+var dropped_steps := 0
+var dropped_seconds := 0.0
+var exited_returns := 0
 var _cost_ms := 0.0
 var _cost_s := 0.0
 var _frame := -1
@@ -189,10 +202,19 @@ func shown_rate() -> int:
 func ticks_per_frame(time_scale: int, normal: int) -> int:
 	return mini(MAX_TICKS,normal) if enabled and time_scale>1 else normal
 
+## A fast-forward tick held while scenery loads (main.gd).
+func held(wanted: float, time_scale: int) -> void:
+	if time_scale<=1:return
+	held_ticks+=1;held_seconds+=maxf(wanted,0.0)
+
 func reset_stats() -> void:
-	frames=0;cut_frames=0;cut_seconds=0.0
+	frames=0;cut_frames=0;cut_seconds=0.0;held_ticks=0;held_seconds=0.0
+	ticks=0;paused_ticks=0;spent_ticks=0;dropped_steps=0;dropped_seconds=0.0;exited_returns=0
 
 ## What a benchmark report keeps.
 func stats() -> Dictionary:
 	return {enabled=enabled,budget_ms=budget_ms,cost_ms_per_s=snappedf(cost_ms_per_s,.1),frames=frames,
-		cut_frames=cut_frames,cut_share=snappedf(float(cut_frames)/maxi(1,frames),.001),cut_seconds=snappedf(cut_seconds,.01)}
+		cut_frames=cut_frames,cut_share=snappedf(float(cut_frames)/maxi(1,frames),.001),cut_seconds=snappedf(cut_seconds,.01),
+		held_ticks=held_ticks,held_seconds=snappedf(held_seconds,.01),
+		ticks=ticks,paused_ticks=paused_ticks,spent_ticks=spent_ticks,dropped_steps=dropped_steps,
+		dropped_seconds=snappedf(dropped_seconds,.01),exited_returns=exited_returns}

@@ -354,6 +354,10 @@ func _operating_day() -> void:
 		_write();return
 	game._pilot_camera()
 	if not await _settle("day_cab_return"):return
+	# "Return to x1 when a signal clears" would end the measurement early when the observed
+	# train waits at a red signal (R101's day at 08:00: x8 measured x5.2), so it is off here.
+	var normal_on_clear: bool=game.journey_tools.normal_on_clear
+	game.journey_tools.normal_on_clear=false
 	for rate: int in [8,16]:
 		if _cancelled:break
 		game._set_time_scale(rate);game.hud.show_modal("");game._set_paused(false)
@@ -366,7 +370,9 @@ func _operating_day() -> void:
 		# frames stay short; `pacing` says how often a frame's railway time was cut.
 		case.fast_forward={requested=rate,achieved=simulated/maxf(.001,wall),simulated_seconds=simulated,wall_seconds=wall,active_trains=game.world.active_trains().size(),
 			paced=game.step_pacer.enabled,pacing=game.step_pacer.stats()}
+		case.fast_forward.ended_at=game.time_scale
 		game._set_paused(true)
+	game.journey_tools.normal_on_clear=normal_on_clear
 	game._set_time_scale(1);game.hud.show_modal("")
 	_write()
 
