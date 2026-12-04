@@ -9,6 +9,17 @@ class Ground:
 	func nearest_rail(_x: float,_z: float) -> Dictionary:return {distance=100.0}
 class RecordedMesh:
 	var points:=[]
+	# The ground is written through the batch's SurfaceTool (it carries the railway
+	# strip in UV2): a real one, read back with what the quad calls recorded.
+	var tool:=SurfaceTool.new()
+	var begun:=false
+	func surface(_kind) -> SurfaceTool:
+		if not begun:tool.begin(Mesh.PRIMITIVE_TRIANGLES);begun=true
+		return tool
+	func all_points() -> Array:
+		var out:=points.duplicate()
+		if begun:out.append_array(Array(tool.commit_to_arrays()[Mesh.ARRAY_VERTEX]))
+		return out
 	func quad(_kind,a,b,c,d,_normal,_colour=Color.WHITE,_uv=[]):points.append_array([a,b,c,d])
 	func quad_normals(_kind,quad_points,_normals,_colour,_uv):points.append_array(Array(quad_points))
 func bank():
@@ -51,7 +62,7 @@ func test_road_projection_and_shore_mesh_share_every_triangle_vertex():
 	var c=bank();c.batch=RecordedMesh.new();var a:=Vector2(64,64)
 	c._shore_cell(a,8,Array(corners(c,a)))
 	var vertices:={}
-	for p in c.batch.points:vertices[Vector2(p.x,p.z)]=p.y
+	for p in c.batch.all_points():vertices[Vector2(p.x,p.z)]=p.y
 	for cell in Ribbon._cell(c,a):
 		for p in cell.plane:
 			if not vertices.has(Vector2(p.x,p.z)) or vertices[Vector2(p.x,p.z)]!=p.y:return "Road and bank use different surface heights"

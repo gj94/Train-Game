@@ -5,7 +5,15 @@ extends RefCounted
 ## geometry; no worker/scene searches.
 const MAX_LIGHTS := 48
 const MAX_FIXTURES := 640
-const MAX_GLOWS := 1400
+const MAX_GLOWS := 1700
+## Street lights: glow points only (no pole, no light), on the roads at level
+## crossings and on station forecourts and access roads. Most of Kerala's street
+## lights are cool-white LED now (KSEB's LED drive); about one in four is still a
+## warm sodium or old tube fitting.
+const STREET_LED := Color(.80,.90,1.0,.62)
+const STREET_SODIUM := Color(1.0,.62,.30,.55)
+const PLATFORM_LAMP := Color(1.0,.9,.72,1.0)
+const STREET_HEIGHT := 6.8   # lamp head over the road
 const RADIUS := 1300.0 # fittings and posts drawn
 const GLOW_RADIUS := 2800.0
 const LIGHT_RADIUS := 210.0
@@ -93,9 +101,9 @@ func _init(w: RailWorld,parent: Node3D) -> void:
 	lenses=_instances("StationLightLenses",box,lens_material,MAX_FIXTURES)
 	posts=_instances("StationLampPosts",_post_mesh(),galvanised,MAX_FIXTURES)
 	post_lenses=_instances("StationLampPostLenses",_post_lens_mesh(),lens_material,MAX_FIXTURES)
-	glow_material=ShaderMaterial.new();glow_material.shader=preload("res://game/shaders/lamp_glow.gdshader")
+	glow_material=ShaderMaterial.new();glow_material.shader=preload("res://game/shaders/night_point_glow.gdshader")
 	var quad:=QuadMesh.new();quad.size=Vector2(1,1)
-	glows=_instances("StationLampGlows",quad,glow_material,MAX_GLOWS)
+	glows=_instances("StationLampGlows",quad,glow_material,MAX_GLOWS,true)
 	glows.custom_aabb=AABB(Vector3(-1e5,-1e4,-1e5),Vector3(2e5,2e4,2e5))
 	for i in MAX_LIGHTS:
 		# Downward spots, as the LED fittings are: an omni light hugging the
@@ -173,12 +181,52 @@ func add_forecourts(w: RailWorld,station_sites: Dictionary) -> void:
 			for k in bays+1:
 				var x: float=lerpf(-width*.5+4,width*.5-4,float(k)/float(bays)) if bays>0 else 0.0
 				_add_site(groups[i].sites,plan.building+plan.basis*Vector3(x,5.6,plan.front-1.4),plan.basis,"facade")
+			# Street lights along the forecourt's outer edge and down the access roads.
+			var row: float=plan.outer-1.5
+			var lamps:=maxi(2,ceili(plan.half*2.0/24.0))
+			for k in lamps+1:
+				var x: float=lerpf(-plan.half,plan.half,float(k)/float(lamps))
+				_street(groups[i].sites,plan.building+plan.basis*Vector3(x,STREET_HEIGHT-.3,row))
+			for connection in plan.get("access",[]):
+				var a: Vector3=connection[0];var b: Vector3=connection[1]
+				var run:=Vector3(b.x-a.x,0,b.z-a.z)
+				if run.length()<8.0:continue
+				var side:=run.normalized().cross(Vector3.UP)*4.2
+				for k in range(0,int(run.length()/30.0)+1):
+					var at:=a.lerp(b,minf(1.0,(k*30.0+6.0)/run.length()))
+					_street(groups[i].sites,at+side*(1.0 if k%2==0 else -1.0)+Vector3.UP*STREET_HEIGHT)
+	add_crossings()
 
-func _instances(label: String,mesh: Mesh,material: Material,count: int) -> MultiMeshInstance3D:
+## Street lights at level crossings: one by the gate lodge and a few along each
+## approach road, alternating sides, as a crossing on a village road at night.
+## The crossings file is read once, when the railway is built.
+func add_crossings() -> void:
+	for job: Dictionary in preload("res://game/level_crossing_view.gd").jobs():
+		if job.item!="level_crossing":continue
+		var point: Vector3=job.point
+		var basis:=Basis.looking_at(job.forward,Vector3.UP)
+		var sites:=[]
+		var seed:=absf(sin(point.x*.0173+point.z*.0291))*43758.0
+		var busy: bool=fposmod(seed,1.0)<.55
+		# By the lodge (gate keeper's cabin) side of the road, past the gate.
+		_street(sites,point+basis.x*4.0+basis.z*9.0+Vector3.UP*(STREET_HEIGHT-.6))
+		for side in [-1.0,1.0]:
+			var reach:=[16.0,48.0,80.0] if busy else [22.0]
+			for k in reach.size():
+				var along: float=reach[k]*side
+				var across:=(4.0 if (k%2==0)==(side>0) else -4.0)
+				_street(sites,point+basis.z*along+basis.x*across+Vector3.UP*(STREET_HEIGHT-.8))
+		groups.append({code="",origin=point,sites=sites})
+
+static func _street(sites: Array,position: Vector3) -> void:
+	var h:=fposmod(absf(sin(position.x*12.9898+position.z*78.233))*43758.5453,1.0)
+	sites.append({position=position,basis=Basis.IDENTITY,kind="street",colour=STREET_SODIUM if h<.25 else STREET_LED})
+
+func _instances(label: String,mesh: Mesh,material: Material,count: int,colours: bool=false) -> MultiMeshInstance3D:
 	if mesh is ArrayMesh:mesh.surface_set_material(0,material)
 	else:mesh.set("material",material)
 	var node:=MultiMeshInstance3D.new();node.name=label
-	var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.mesh=mesh
+	var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_colors=colours;mm.mesh=mesh
 	mm.instance_count=count;mm.visible_instance_count=0;node.multimesh=mm
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_parent.add_child(node)
@@ -192,7 +240,7 @@ func update(observer: Vector3,origin: Vector3,night: float,available: Callable=C
 	var far:=[]
 	for group in groups:
 		if group.origin.distance_squared_to(observer)>(GLOW_RADIUS+900)*(GLOW_RADIUS+900):continue
-		if available.is_valid() and not available.call(group.code):continue
+		if available.is_valid() and not str(group.code).is_empty() and not available.call(group.code):continue
 		for site in group.sites:
 			var distance: float=site.position.distance_squared_to(observer)
 			if distance<RADIUS*RADIUS:candidates.append({site=site,distance=distance})
@@ -203,6 +251,8 @@ func update(observer: Vector3,origin: Vector3,night: float,available: Callable=C
 	for i in shown:
 		var site: Dictionary=candidates[i].site
 		var pose:=Transform3D(site.basis,site.position-origin)
+		if site.get("kind","")=="street":
+			_glow(pose.origin,site.colour);continue
 		var post: bool=site.get("kind","canopy")=="post"
 		if post:
 			posts.multimesh.set_instance_transform(visible_posts,pose)
@@ -224,11 +274,15 @@ func update(observer: Vector3,origin: Vector3,night: float,available: Callable=C
 			var facade: bool=site.get("kind","")=="facade"
 			light.spot_range=26.0 if post else (22.0 if facade else 20.0)
 			light.spot_angle=88.0 if facade else 84.0
-			light.light_energy=(8.0 if post else (7.0 if facade else 6.0))*_lamp_level(night);light.visible=true
+			# The open platform beyond the shed is dimmer than under it, as on any
+			# Indian Railways platform at night (posts were the brightest at 8).
+			light.light_energy=(4.5 if post else (7.0 if facade else 6.0))*_lamp_level(night);light.visible=true
 			active_lights+=1
 	for site in far:
 		if visible_glows>=MAX_GLOWS:break
-		if site.get("kind","canopy")=="post":
+		var kind: String=site.get("kind","canopy")
+		if kind=="street":_glow(site.position-origin,site.colour)
+		elif kind=="post":
 			for x in [-ARM,ARM]:_glow(site.position-origin+site.basis.x*x)
 		else:_glow(site.position-origin-Vector3.UP*.12)
 	for i in range(active_lights,MAX_LIGHTS):lights[i].visible=false
@@ -237,14 +291,15 @@ func update(observer: Vector3,origin: Vector3,night: float,available: Callable=C
 	glows.multimesh.visible_instance_count=visible_glows if night>.02 else 0
 	glows.visible=night>.02
 	lens_material.emission_energy_multiplier=7.0*_lamp_level(night)
-	glow_material.set_shader_parameter("energy",2.4*night)
+	glow_material.set_shader_parameter("energy",2.4*_lamp_level(night))
 
 ## Lamps come on fully by mid-twilight, as station lighting is switched, rather
 ## than at half strength through dawn and dusk (survey ALLP 06:15 / 18:30).
 static func _lamp_level(night: float) -> float:
 	return smoothstep(0.0,.5,night)
 
-func _glow(at: Vector3) -> void:
+func _glow(at: Vector3,colour: Color=PLATFORM_LAMP) -> void:
 	if visible_glows>=MAX_GLOWS:return
 	glows.multimesh.set_instance_transform(visible_glows,Transform3D(Basis.IDENTITY,at))
+	glows.multimesh.set_instance_color(visible_glows,colour)
 	visible_glows+=1

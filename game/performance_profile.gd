@@ -16,4 +16,6 @@ static func for_adapter(adapter: String,cpus: int) -> Dictionary:
 	return {workers=worker_count(cpus),warm_chunks=96 if large else 32,
 		warm_seconds=120.0,gpu_cache_ceiling=(budget if large else 2.0)*GIB,
 		prefetch_metres=6000.0 if large else 3000.0,prefetch_jobs=600 if large else 260,
-		activation_usec=2000,activation_children=24}
+		activation_usec=2000,activation_children=24,
+		# Builders at once for scenery well ahead, in play at normal time (geographic_world.gd).
+		play_workers=2}

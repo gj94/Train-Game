@@ -100,8 +100,16 @@ func run(owner) -> void:
 	var csv_path:=output.get_basename()+"-frames.csv"
 	_csv=FileAccess.open(csv_path,FileAccess.WRITE)
 	if _csv==null:push_error("Cannot write benchmark frames: "+csv_path);get_tree().quit(1);return
-	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-	Engine.max_fps=0
+	# `--benchmark-as-played`: the player's own V-sync and frame cap stay, and nothing is
+	# asked of the renderer while measuring (each question is a round trip to the render
+	# thread and disturbs the pacing it is meant to measure). GPU time, draw calls and
+	# memory then read zero; frame pacing comes from the frame tracer's presentation times.
+	_as_played="--benchmark-as-played" in OS.get_cmdline_user_args()
+	if not _as_played:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps=0
+	# GPU and render CPU time are read on the render thread itself (render_telemetry.gd):
+	# no round trip, so they stay on as played.
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	DisplayServer.window_move_to_foreground()
 	for name in ClassDB.class_get_integer_constant_list("Performance"):
@@ -328,6 +336,16 @@ func _operating_day() -> void:
 				var step:=float(ablate.get_slice("=",1).get_slice("@",0).get_slice(",",0))
 				cab_seconds=step*preload("res://game/sound_ablation.gd").KINDS.size()+2
 				report.sound_ablation=[];_ablate_cycle(step)
+		# `--benchmark-drive=210` (with `--benchmark-service=V011 --benchmark-only=CAB`):
+		# the standard driving stretch, counted from the moment the train starts
+		# moving, not from boarding. Waits for the departure first (15 minutes at most).
+		for drive in OS.get_cmdline_user_args():
+			if drive.begins_with("--benchmark-drive="):
+				cab_seconds=float(drive.get_slice("=",1))
+				var waiting:=Time.get_ticks_msec()
+				while absf(game.train.speed)<.5 and Time.get_ticks_msec()-waiting<900000:await get_tree().process_frame
+				report.drive={service=game.train.id,seconds=cab_seconds,waited_s=(Time.get_ticks_msec()-waiting)/1000.0,
+					moving=absf(game.train.speed)>=.5,clock=game.world.clock_text()}
 		await _capture("day_live_cab",cab_seconds)
 		game._set_paused(true)
 	var placement:=preload("res://game/coastal_station_placement.gd")
@@ -417,6 +435,7 @@ func _capture(label: String,seconds: float,start: Vector3=Vector3.ZERO,direction
 	if _cancelled:report.cases[-1].cut_short=true
 	if DisplayServer.get_name()!="headless" and not _home:
 		await RenderingServer.frame_post_draw
+		if preload("res://game/render_thread.gd").separate():await get_tree().process_frame # back on the main thread
 		var captured:=get_viewport().get_texture().get_image()
 		report.cases[-1].captured_pixels=[captured.get_width(),captured.get_height()]
 		report.cases[-1].window_pixels=[get_window().size.x,get_window().size.y]
@@ -462,6 +481,10 @@ func _sound_probe(delay: float) -> void:
 	_phase_suffix=""
 
 var _census_at := 0
+var _as_played:=false
+func _render_monitor(id: int) -> float:
+	return 0.0 if _as_played else Performance.get_monitor(id)
+
 func _sample(phase: String) -> Array:
 	phase+=_phase_suffix
 	# `--benchmark-audio-census`: every 10 s, what is playing in the mixer.
@@ -478,7 +501,7 @@ func _sample(phase: String) -> Array:
 	var pipelines:=0
 	var compilation_counts:=[]
 	for monitor in _pipeline_monitors:
-		var count:=roundi(Performance.get_monitor(monitor.id))
+		var count:=0 if _as_played else roundi(Performance.get_monitor(monitor.id))
 		pipelines+=count;compilation_counts.append(count)
 	var camera: Vector3=game.cam.global_position+game.wv.coordinate_origin
 	var costs: Dictionary=game.frame_costs
@@ -491,8 +514,8 @@ func _sample(phase: String) -> Array:
 		render_times.x,render_times.y,
 		Performance.get_monitor(Performance.TIME_PROCESS)*1000,Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000,
 		costs.get("total",0),game.simulation_ms,costs.get("trains",0),costs.get("crowd",0),costs.get("world",0),costs.get("hud",0),audio_ms,
-		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
-		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED),Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED),Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED),
+		_render_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),_render_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+		_render_monitor(Performance.RENDER_VIDEO_MEM_USED),_render_monitor(Performance.RENDER_TEXTURE_MEM_USED),_render_monitor(Performance.RENDER_BUFFER_MEM_USED),
 		Performance.get_monitor(Performance.MEMORY_STATIC),Performance.get_monitor(Performance.OBJECT_NODE_COUNT),Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
 		active,game.wv.queue.size(),game.wv._activating.size(),game.wv.loaded.size(),game.wv._warm.size(),game.wv.cache_hits,game.wv.completed_jobs,
 		int(game.wv.loading),game.train_views.size(),game.world.trains.size(),game.world.time,game.train.speed,camera.x,camera.y,camera.z,pipelines]
@@ -582,6 +605,7 @@ func _capture_frames() -> void:
 			var n:=int(argument.trim_prefix("--benchmark-frames="))
 			for i in n:
 				await RenderingServer.frame_post_draw
+				if preload("res://game/render_thread.gd").separate():await get_tree().process_frame # back on the main thread
 				var image:=get_viewport().get_texture().get_image()
 				var w:=image.get_width();var h:=image.get_height()
 				image.get_region(Rect2i(w*3/8,h*2/9,w/4,h/4)).save_png(output.get_basename()+"-f%03d-a.png" % i)
