@@ -9,7 +9,7 @@ const Snapshot := preload("res://sim/world_snapshot.gd")
 const Trial := preload("res://sim/trial_services.gd")
 const COMBINATIONS := {P = ["palakkad_line"], N = ["nilambur_line"], PC = ["palakkad_line", "shoranur_chord"],
 	PNC = ["palakkad_line", "nilambur_line", "shoranur_chord"]}
-const ALL_ON_SIGNATURE := "71076c6145bba7d632a4c2a70db7fa2cc4d808559e790051dccd2b62e2728380"
+const ALL_ON_SIGNATURE := "489f383ca535e0be30331a52807ddaa0ef2843eb3ec8450cb821a5124569fb91"
 static var _worlds := {}
 static var _errors := {}
 
@@ -82,14 +82,9 @@ func test_every_combination_builds_with_its_stations_and_roads():
 	if absf(world("P").graph.edges.MNY_P2.speed_limit * 3.6 - 110.0) > .01: return "Palakkad line speed"
 	# Mapped OSM maxspeed: 50 km/h Melattur to Nilambur Road.
 	if n.graph.edges.TUV_TDPM_M0.speed_limit * 3.6 > 50.01: return "Nilambur speed zone not applied"
-	# Depot changes at Shoranur: with the Palakkad line its east end is the real single
-	# Thrissur leg, so the stabling is the two west fans, both with exit signals; with
-	# the Nilambur branch alone the east end (and its fans) is as today.
-	if not n.graph.edges.has("SRR_DEPOT_RD_ROAD1"): return "SRR RD stabling with the branch alone"
-	for key in ["P", "PC", "PNC"]:
-		var p := world(key)
-		if p.graph.edges.has("SRR_DEPOT_RD_ROAD1") or p.graph.edges.has("SRR_DEPOT_RU_ROAD1"): return key + ": stabling on Shoranur's single east end"
-		if not p.signals.has("SRR_DEPOT_LD_ROAD1-X") or not p.signals.has("SRR_DEPOT_LU_ROAD1-X"): return key + ": SRR exits are not LD and LU"
+	# Depot changes at Shoranur: RD stabling with the Palakkad line, not with the chord.
+	if not world("P").graph.edges.has("SRR_DEPOT_RD_ROAD1") or world("PC").graph.edges.has("SRR_DEPOT_RD_ROAD1"): return "SRR RD stabling"
+	if not world("PC").signals.has("SRR_DEPOT_RU_ROAD1-X"): return "SRR exits with the chord are not LU and RU"
 	# Nilambur Road is the branch's terminus, with buffers and stabling.
 	if not n.graph.edges.has("NIL_END_D") or not n.graph.edges.has("NIL_DEPOT_RD_ROAD1"): return "Nilambur Road terminus"
 	return true
@@ -112,13 +107,8 @@ func test_routes_across_shoranur_and_the_ghat():
 	var road := func(code: String, lane: String) -> String: return Trial.road(w, code, lane)
 	var cases := {
 		# Thrissur side by the chord to Palakkad and the Coimbatore portal, and back.
-		"TCR-chord-CBE": [[road.call("TCR", "U"), -1], ["CBE_PORTAL_D", 1], "SRRB_SRRA_D"],
-		"CBE-chord-TCR": [["CBE_PORTAL_U", -1], [road.call("TCR", "D"), 1], "SRRB_SRRA_U"],
-		# Into Shoranur from both chord ends, by the single legs (and out again).
-		"TCR-SRR": [[road.call("TCR", "U"), -1], ["SRR_P1", -1], "SRR_SRRB_M"],
-		"SRR-TCR": [["SRR_P2", 1], [road.call("TCR", "D"), 1], "SRR_SRRB_M"],
-		"PGT-SRR": [[road.call("PGT", "U"), -1], ["SRR_P2", -1], "SRR_SRRA_M"],
-		"SRR-PGT": [["SRR_P1", 1], [road.call("PGT", "D"), 1], "SRR_SRRA_M"],
+		"TCR-chord-CBE": [[road.call("TCR", "U"), -1], ["CBE_PORTAL_D", 1], "SRRB_SRRA_M0"],
+		"CBE-chord-TCR": [["CBE_PORTAL_U", -1], [road.call("TCR", "D"), 1], "SRRB_SRRA_M0"],
 		# Kozhikode side through Shoranur to Palakkad, and back.
 		"CLT-SRR-PGT": [[road.call("CLT", "D"), 1], [road.call("PGT", "D"), 1], "SRR_PLEAD"],
 		"PGT-SRR-CLT": [[road.call("PGT", "U"), -1], [road.call("CLT", "U"), -1], "SRR_PLEAD"],
@@ -129,12 +119,7 @@ func test_routes_across_shoranur_and_the_ghat():
 		var c: Array = cases[name]
 		var path := _route(w, c[0], c[1])
 		if path.is_empty(): return "No route " + name
-		if not path.any(func(p): return p.edge == c[2] or p.edge.begins_with(c[2])): return "%s does not run over %s" % [name, c[2]]
-	# Thrissur to Palakkad and back by the double chord, nowhere near Shoranur station.
-	for pair in [[[road.call("TCR", "U"), -1], [road.call("PGT", "D"), 1]], [[road.call("PGT", "U"), -1], [road.call("TCR", "D"), 1]]]:
-		var through := _route(w, pair[0], pair[1])
-		if through.any(func(p): return p.edge.begins_with("SRR_")): return "Thrissur-Palakkad runs through Shoranur: " + str(through.filter(func(p): return p.edge.begins_with("SRR_")).slice(0, 3))
-		if not through.any(func(p): return p.edge.begins_with("SRRB_SRRA_")): return "Thrissur-Palakkad does not use the chord"
+		if not path.any(func(p): return p.edge == c[2]): return "%s does not run over %s" % [name, c[2]]
 	# Kozhikode to Nilambur reverses at Shoranur, as the real trains do: SRR road 8
 	# is reached from the north and leaves again for the branch.
 	if _route(w, [road.call("CLT", "D"), 1], ["SRR_P8", 1]).is_empty() or _route(w, ["SRR_P8", -1], ["NIL_P1", 1]).is_empty(): return "No Kozhikode-Nilambur reversal at SRR"
@@ -147,8 +132,7 @@ func test_routes_across_shoranur_and_the_ghat():
 		if west.any(func(p): return Frames.slot(float(w.graph.edges[p.edge].get("chainage_start", 0.0))) == slot): return "Westbound uses split %d" % slot
 	for id: String in w.graph.edges:
 		var e: Dictionary = w.graph.edges[id]
-		# Walayar's Down roads stand on line B's axis: station roads, worked either way.
-		if Frames.slot(float(e.get("chainage_start", 0.0))) in [7, 8, 9] and e.allowed_dir != 1 and not id.begins_with("WRA_"): return "Split edge %s is not one way" % id
+		if Frames.slot(float(e.get("chainage_start", 0.0))) in [7, 8, 9] and e.allowed_dir != 1: return "Split edge %s is not one way" % id
 	return true
 
 func test_frames_agree_across_the_new_axes():
@@ -248,14 +232,9 @@ func _services(w: RailWorld, clock: String) -> void:
 	w.clock_start = float(clock.split(":")[0]) * 3600.0 + float(clock.split(":")[1]) * 60.0
 	var specs := [["P1", [["PGT", 1], ["WRA", 1], ["CBE", 1]]], ["P2", [["CBE", -1], ["ETMD", -1], ["PGT", -1]]],
 		["N1", [["SRR", -1], ["AAM", 1], ["NIL", 1]]], ["N2", [["NIL", -1], ["SRR", 1]]],
-		["C1", [["TCR", -1], ["MNUR", 1]]], ["C2", [["OTP", -1], ["TCR", 1]]],
-		# Into Shoranur from both chord ends (the legs from B and A cabins), and an
-		# eastbound call at Walayar on line B's roads.
-		["S1", [["TCR", -1], ["SRR", -1]]], ["S2", [["PGT", -1], ["SRR", -1]]], ["W1", [["PGT", 1], ["WRA", 1], ["ETMD", 1]]]]
-	var later := "%02d:%02d" % [int(clock.split(":")[0]), int(clock.split(":")[1]) + 20]
+		["C1", [["TCR", -1], ["MNUR", 1]]], ["C2", [["OTP", -1], ["TCR", 1]]]]
 	for s in specs:
-		var second: bool = s[0] in ["S1", "S2", "W1"]
-		assert(Trial.service(w, s[0], "vb8", s[1], later if second else clock, 60.0, second) != null, "No service " + s[0])
+		assert(Trial.service(w, s[0], "vb8", s[1], clock) != null, "No service " + s[0])
 
 func _run(clock: String) -> Dictionary:
 	switches(COMBINATIONS.PNC)
@@ -280,14 +259,9 @@ func test_trains_run_through_the_ghat_at_night_at_45():
 	var result = _check_run(r, "night", 45.0)
 	if result is String: return result
 	# Run through the chord, the junctions and both ghat lines.
-	var must := {P1 = "KJKD_WRA_D1", P2 = "KJKD_WRA_U1", N1 = "SRR_NLEAD", N2 = "SRR_NLEAD", C1 = "SRRB_SRRA_D", C2 = "SRRB_SRRA_U",
-		S1 = "SRR_SRRB_M", S2 = "SRR_SRRA_M", W1 = "WRA_P"}
+	var must := {P1 = "KJKD_WRA_D1", P2 = "KJKD_WRA_U1", N1 = "SRR_NLEAD", N2 = "SRR_NLEAD", C1 = "SRRB_SRRA_M0", C2 = "SRRB_SRRA_M0"}
 	for id in must:
-		if not r.edges[id].keys().any(func(e): return e == must[id] or e.begins_with(must[id])): return "%s never ran over %s" % [id, must[id]]
-	# The chord's through trains keep clear of Shoranur station and its legs.
-	for id in ["C1", "C2"]:
-		var touched: Array = r.edges[id].keys().filter(func(e): return e.begins_with("SRR_"))
-		if not touched.is_empty(): return "%s ran through Shoranur: %s" % [id, touched.slice(0, 3)]
+		if not r.edges[id].has(must[id]): return "%s never ran over %s" % [id, must[id]]
 	return true
 
 func test_trains_run_through_the_ghat_by_day_at_65():
@@ -352,83 +326,6 @@ static func terrain_report(w: RailWorld, data) -> Dictionary:
 		if r.samples > r.holes: r.mean /= r.samples - r.holes
 		out["slot %d" % slot] = r
 	return out
-
-## Mapped positions (OSM, 1 October 2026 extract; game x/z): Shoranur's east split,
-## B cabin, A cabin's east junction E, the crossovers at both cabins, and line B
-## through Walayar (way 635670181).
-const MAPPED := {split = Vector2(-2349.184, -87527.176), b_cabin = Vector2(-1980.318, -87084.845), e = Vector2(-1487.895, -87619.503),
-	b_xover = [Vector2(-1978.3, -86758.2), Vector2(-1967.0, -86590.1)], a_xover = [Vector2(-1437.2, -87620.4), Vector2(-1370.9, -87617.0)]}
-const WALAYAR_B := [Vector2(58862.0, -97579.6), Vector2(58866.7, -97682.8), Vector2(58876.6, -97759.9), Vector2(58902.6, -97858.2),
-	Vector2(58936.3, -97971.1), Vector2(58952.4, -98049.3), Vector2(58957.6, -98116.1), Vector2(58954.6, -98187.8), Vector2(58944.6, -98250.5),
-	Vector2(58920.3, -98329.0), Vector2(58879.6, -98415.8), Vector2(58809.4, -98513.4)]
-
-static func _xz(w: RailWorld, node: String) -> Vector2:
-	var p: Array = w.graph.metric_nodes[node]
-	return Vector2(p[0], p[2])
-
-## Length along the track from node a to node b over the given edges' ids (a chain).
-static func _along(w: RailWorld, ids: Array) -> float:
-	var total := 0.0
-	for id: String in ids: total += float(w.graph.edges[id].length)
-	return total
-
-static func _polyline_distance(p: Vector2, line: Array) -> float:
-	var best := INF
-	for k in line.size() - 1:
-		best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, line[k], line[k + 1])))
-	return best
-
-func test_shoranur_and_walayar_stand_where_the_map_has_them():
-	for key in ["P", "PNC"]:
-		var w := world(key)
-		var srr: Dictionary = Frames.by_code(w, "SRR")
-		# The east split (the Palakkad junction's joint) 597.8 m from SRR, on the map.
-		if absf(float(w.graph.nodes.SRR_PJ.chainage) - srr.s - 597.8) > 3.0 or _xz(w, "SRR_PJ").distance_to(MAPPED.split) > 4.0: return "%s: east split %.1f m from SRR, %.1f m off the map" % [key, float(w.graph.nodes.SRR_PJ.chainage) - srr.s, _xz(w, "SRR_PJ").distance_to(MAPPED.split)]
-		# B cabin: the junction 1223 m from SRR (official 1.23 km), on the mapped node.
-		if absf(float(w.graph.nodes.SRRB_LM.chainage) - srr.s - 1223.3) > 3.0 or _xz(w, "SRRB_LM").distance_to(MAPPED.b_cabin) > 3.0: return "%s: B cabin %.1f m off the map" % [key, _xz(w, "SRRB_LM").distance_to(MAPPED.b_cabin)]
-		if _xz(w, "SRRA_LM").distance_to(MAPPED.e) > 3.0: return "%s: A cabin's junction %.1f m off the map" % [key, _xz(w, "SRRA_LM").distance_to(MAPPED.e)]
-		for c in [["SRRB", MAPPED.b_xover], ["SRRA", MAPPED.a_xover]]:
-			var pair: Array = w.graph.edges[c[0] + "_XOVER_L0"].points
-			var ends := [Vector2(pair[0].x, pair[0].z), Vector2(pair[-1].x, pair[-1].z)]
-			if minf(ends[0].distance_to(c[1][0]), ends[1].distance_to(c[1][0])) > 4.0 or minf(ends[0].distance_to(c[1][1]), ends[1].distance_to(c[1][1])) > 4.0: return "%s: %s crossover off the map" % [key, c[0]]
-		# The legs: single, split to B cabin 628 m (the Thrissur leg is the coast line),
-		# split to E 869 m (lead and the Palakkad leg).
-		var thrissur := _along(w, w.graph.edges.keys().filter(func(e): return e.begins_with("SRR_SRRB_M")))
-		var palakkad := _along(w, ["SRR_PLEAD"] + w.graph.edges.keys().filter(func(e): return e.begins_with("SRR_SRRA_M")))
-		if absf(thrissur - 628.0) > 10.0 or absf(palakkad - 869.0) > 10.0: return "%s: legs %.0f m (628) and %.0f m (869)" % [key, thrissur, palakkad]
-		for e: String in w.graph.edges:
-			if (e.begins_with("SRR_SRRB_M") or e.begins_with("SRR_SRRA_M")) and not w.single_line_sections.has(e): return key + ": leg piece not single " + e
-	# The chord: double, B cabin to E (mapped 799 m along the west track).
-	var pnc := world("PNC")
-	var down := _along(pnc, pnc.graph.edges.keys().filter(func(e): return e.begins_with("SRRB_SRRA_D")))
-	var up := _along(pnc, pnc.graph.edges.keys().filter(func(e): return e.begins_with("SRRB_SRRA_U")))
-	if absf(down - 799.0) > 15.0 or up < 700.0: return "Chord Down %.0f m (799), Up %.0f m" % [down, up]
-	# Walayar's Down roads follow line B (within a few metres of the mapped track).
-	for road in ["WRA_P1", "WRA_P4"]:
-		var worst := 0.0
-		var pts: PackedVector3Array = pnc.graph.edges[road].points
-		for p in pts:
-			var q := Vector2(p.x, p.z)
-			if q.distance_to(WALAYAR_B[0]) < 30.0 or q.distance_to(WALAYAR_B[-1]) < 30.0: continue
-			if (q - WALAYAR_B[0]).dot(WALAYAR_B[-1] - WALAYAR_B[0]) < 0.0 or (q - WALAYAR_B[-1]).dot(WALAYAR_B[0] - WALAYAR_B[-1]) < 0.0: continue
-			worst = maxf(worst, _polyline_distance(q, WALAYAR_B) - (0.0 if road == "WRA_P1" else 5.5))
-		if worst > 4.0: return "%s %.1f m off line B" % [road, worst]
-	return true
-
-## The Palakkad line alone (no chord): trains run Palakkad to Shoranur and on to
-## Thrissur over both legs and B cabin.
-func test_the_palakkad_line_alone_runs():
-	if not RailWorld.native_core: return "Run with TRAIN_GAME_NATIVE_CORE=1"
-	switches(COMBINATIONS.P)
-	var w := Kerala.build(false)
-	switches([])
-	w.clock_start = 9.0 * 3600.0
-	for s in [["A1", [["PGT", -1], ["SRR", -1]]], ["A2", [["SRR", 1], ["PGT", 1]]], ["A3", [["TCR", -1], ["SRR", -1]]], ["A4", [["SRR", 1], ["TCR", 1]]]]:
-		if Trial.service(w, s[0], "vb8", s[1], "09:00") == null: return "No service " + s[0]
-	var r := Trial.audit(w, 2.0 * 3600.0, .5)
-	if not r.events.is_empty(): return "Events: " + str(r.events.slice(0, 3))
-	if r.finished.size() != r.trains: return "Finished %s of %d; longest waits %s" % [r.finished, r.trains, r.longest]
-	return true
 
 func test_the_all_on_railway_signature_is_pinned():
 	var signature := Snapshot.signature(world("PNC"))

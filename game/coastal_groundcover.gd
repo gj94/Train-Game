@@ -1,6 +1,84 @@
 extends RefCounted
 ## Shared low-cost, bent 3D blades; no billboard grass cards or flat planes.
+##
+## Rank railway grass (docs/lineside-growth.md): every photo of the Kerala lines shows
+## 0.6-1.5 m rank grass and weeds on railway land, not a mown lawn. The patch is a few
+## tussocks of tall arching blades (the patch's own vertical scale, .6-1.4, takes them
+## to about 1.4 m), each its own tone from deep green to yellowing and straw, a few dry
+## seed stalks over them, short blades between, and one broad-leaved weed (Chromolaena,
+## the commonest lineside shrub-weed in Kerala) as a whorl of leaves. Darker at the foot
+## than the tips, so a clump reads as dense from the cab. The triangle count is the
+## agreed budget (3 a blade); every detail level keeps all tussocks (blade i belongs to
+## tussock i % TUSSOCKS), so the hand-over at 50 and 90 m keeps the same clumps.
+const TUSSOCKS := 5
+const TONES := [Color(.060,.125,.026),Color(.095,.160,.034),Color(.150,.170,.046),Color(.235,.205,.090)]
 static func mesh(material: Material,blades: int=384,width_scale: float=1.0) -> ArrayMesh:
+	if OS.get_environment("TRAIN_GAME_OLD_LINESIDE")=="1":return lawn_mesh(material,blades,width_scale)
+	var st:=SurfaceTool.new();st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rng:=RandomNumberGenerator.new();rng.seed=90613
+	var tussocks:=[]
+	for t in TUSSOCKS:
+		var theta:=rng.randf()*TAU
+		var radius:=sqrt(rng.randf())*.85
+		var roll:=rng.randf()
+		var tone: Color=TONES[0 if roll<.36 else (1 if roll<.68 else (2 if roll<.87 else 3))]
+		tussocks.append({centre=Vector3(cos(theta)*radius,-.025,sin(theta)*radius),spread=rng.randf_range(.30,.55),
+			height=rng.randf_range(.40,.85),tone=tone*rng.randf_range(.85,1.12),weed=t==TUSSOCKS-1})
+	for i in blades:
+		var tussock: Dictionary=tussocks[i%TUSSOCKS]
+		var centre: Vector3=tussock.centre
+		var theta:=rng.randf()*TAU
+		var spread:=sqrt(rng.randf())
+		var weed: bool=tussock.weed
+		var spread_radius: float=tussock.spread
+		var tussock_height: float=tussock.height
+		var scattered:=i%4==3 and not weed
+		var base:=centre+Vector3(cos(theta),0,sin(theta))*spread*spread_radius
+		if scattered:
+			var a:=rng.randf()*TAU;var r:=sqrt(rng.randf())*1.45
+			base=Vector3(cos(a)*r,-.025,sin(a)*r)
+		# Blades fountain out of the tussock: outward from its centre, a little random.
+		var outward:=Vector3(cos(theta),0,sin(theta))
+		var angle:=rng.randf()*TAU
+		var direction:=(outward*.8+Vector3(cos(angle),0,sin(angle))*.6).normalized()
+		var height: float=tussock_height*rng.randf_range(.55,1.15)
+		var width:=rng.randf_range(.009,.022)*width_scale
+		var lean:=rng.randf_range(.18,.45)
+		var colour: Color=tussock.tone*rng.randf_range(.80,1.18)
+		if scattered:
+			height=rng.randf_range(.22,.50);colour=TONES[1 if i%3 else 2]*rng.randf_range(.8,1.15)
+		elif rng.randf()<.07:
+			# A dry seed stalk standing over the clump.
+			height*=1.25;lean=rng.randf_range(.06,.16);width*=.55;colour=TONES[3]*rng.randf_range(.95,1.2)
+		if weed:
+			# Broad leaves in whorls up a stem: lie out and droop a little.
+			var rise:=rng.randf_range(.08,.62)*tussock_height
+			base=centre+Vector3.UP*rise
+			height=rng.randf_range(.03,.10)*(1.0+rise)
+			lean=rng.randf_range(.22,.40)/maxf(height,.01)
+			width=rng.randf_range(.030,.055)*sqrt(width_scale)
+			colour=TONES[0]*rng.randf_range(.75,1.05)
+		colour.a=1
+		var bend:=direction*height*lean
+		var across:=direction.cross(Vector3.UP)*width
+		var middle: Vector3=base+Vector3.UP*height*.62+bend*.38
+		var tip: Vector3=base+Vector3.UP*height+bend
+		var normal: Vector3=direction.lerp(Vector3.UP,.45).normalized()
+		var foot:=colour*(.85 if weed else .42);foot.a=1
+		var waist:=colour*.82;waist.a=1
+		var top:=colour*1.08;top.a=1
+		var shoulder:=.55 if not weed else .9
+		for v: Array in [[base-across,foot],[base+across,foot],[middle-across*shoulder,waist],
+				[base+across,foot],[middle+across*shoulder,waist],[middle-across*shoulder,waist],
+				[middle-across*shoulder,waist],[middle+across*shoulder,waist],[tip,top]]:
+			st.set_normal(normal);st.set_color(v[1]);st.set_uv(Vector2(v[0].x,v[0].z));st.add_vertex(v[0])
+	st.index()
+	var result:=st.commit();result.surface_set_material(0,material)
+	return result
+
+## The mown-lawn patch before 5 Dec 2026, for paired measurements only
+## (TRAIN_GAME_OLD_LINESIDE=1, with the ground's railway strip left out).
+static func lawn_mesh(material: Material,blades: int=384,width_scale: float=1.0) -> ArrayMesh:
 	var batch=preload("res://game/geographic_mesh.gd").new()
 	var rng:=RandomNumberGenerator.new();rng.seed=90613
 	for i in blades:

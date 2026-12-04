@@ -125,6 +125,8 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 	Kerala.dress(self,tile_features)
 	root.set_meta("roadside",preload("res://game/kerala_roadside.gd").add(self))
 	preload("res://game/trackside_dressing.gd").add(self)
+	# Culverts, the railway's boundary walls and fences, material on the cess.
+	preload("res://game/trackside_details.gd").add(self)
 	batch.finish(root,materials,"Geography")
 	root.set_meta("homesteads",{infill=infill.size(),garden_trees=Homesteads.gardens(self)})
 	_planting()
@@ -276,7 +278,66 @@ func _inside(point: Vector2,geometry: Dictionary) -> bool:
 		if not hole: return true
 	return false
 
+## The railway's strip for the ground shader (docs/lineside-growth.md), as UV2 of
+## every detailed ground vertex: x = signed lateral offset from the middle of the
+## railway's formation (its outer track centres either side), y = half the formation's
+## width (outer track centre to outer track centre) + STRIP_DATA. The offset is linear
+## in position across a straight line, so the 8 m lattice (and the 2 m cells, which
+## interpolate it) carries it exactly; the shader takes |x| - (y - STRIP_DATA) as the
+## distance beyond the outer track and draws the worn cess path and the rank growth
+## of railway land from it. Far tiles carry no UV2 (reads 0: no strip).
+const STRIP_DATA := 1000.0
+const STRIP_PROBE := 25.0
+const STRIP_NEAR := 60.0
+var strip_uv2:=PackedVector2Array()
+var _strip_edges:={}
+func _strip_at(p: Vector2) -> Vector2:
+	var at:=p+Vector2(origin.x,origin.z)
+	var best:=INF;var lateral:=0.0;var foot:=Vector2.ZERO;var normal:=Vector2.ZERO;var key:=-1
+	var segments: Array=geo.segments
+	for index: int in geo.rail_bins.get(Vector2i(floori(at.x/geo.CELL),floori(at.y/geo.CELL)),[]):
+		var segment: Dictionary=segments[index]
+		var a:=Vector2(segment.a.x,segment.a.z);var b:=Vector2(segment.b.x,segment.b.z)
+		var ab:=b-a;var length_squared:=ab.length_squared()
+		if length_squared<.0001:continue
+		var t:=clampf((at-a).dot(ab)/length_squared,0,1)
+		var d:=at.distance_to(a+ab*t)
+		if d<best:
+			best=d;normal=Vector2(-ab.y,ab.x).normalized();lateral=(at-a).dot(normal)
+			foot=a+ab*t;key=index*1000+roundi(t*sqrt(length_squared)/8.0)
+	# Beyond the strip: no data (y 0), but the offset keeps its sign, so a triangle
+	# between a near and a far vertex never interpolates through the line.
+	if key<0:return Vector2(STRIP_DATA,0)
+	if best>STRIP_NEAR:return Vector2(lateral,0)
+	if not _strip_edges.has(key):
+		# Outer track centres either side of the reference alignment, from the
+		# actual running roads (geographic_formation_support.gd) probed beside it.
+		var support=geo.get("formation_support")
+		var right:=0.0;var left:=0.0
+		if support!=null:
+			right=STRIP_PROBE-minf(STRIP_PROBE,support.nearest(foot+normal*STRIP_PROBE).distance)
+			left=STRIP_PROBE-minf(STRIP_PROBE,support.nearest(foot-normal*STRIP_PROBE).distance)
+		_strip_edges[key]=Vector2((right-left)*.5,(right+left)*.5)
+	var edges: Vector2=_strip_edges[key]
+	return Vector2(lateral-edges.x,edges.y+STRIP_DATA)
+
+## UV2 of a point inside the tile, bilinear over the lattice (exact for a straight line).
+func _strip_uv2_at(p: Vector2) -> Vector2:
+	if strip_uv2.size()!=65*65:return Vector2.ZERO
+	var u:=clampf(p.x/8.0,0.0,64.0);var v:=clampf(p.y/8.0,0.0,64.0)
+	var x0:=mini(floori(u),63);var z0:=mini(floori(v),63)
+	var fx:=u-x0;var fz:=v-z0
+	var top:=strip_uv2[z0*65+x0].lerp(strip_uv2[z0*65+x0+1],fx)
+	var bottom:=strip_uv2[(z0+1)*65+x0].lerp(strip_uv2[(z0+1)*65+x0+1],fx)
+	return top.lerp(bottom,fz)
+
 func _terrain(size: float,steps: int,far_tile: bool) -> void:
+	if not far_tile and steps==64 and geo!=null and OS.get_environment("TRAIN_GAME_OLD_LINESIDE")!="1":
+		var began:=Time.get_ticks_usec()
+		strip_uv2.resize(65*65)
+		for z in 65:
+			for x in 65:strip_uv2[z*65+x]=_strip_at(Vector2(x*8.0,z*8.0))
+		if OS.get_environment("TRAIN_GAME_STRIP_DEBUG")=="1":print("STRIP tile %s %.1f ms" % [str(origin),(Time.get_ticks_usec()-began)*.001])
 	var vertices:=PackedVector3Array()
 	var colors:=PackedColorArray()
 	var normals:=PackedVector3Array()
@@ -330,6 +391,7 @@ func _terrain(size: float,steps: int,far_tile: bool) -> void:
 				if farmland:tint.a=Kerala.parcel_stage(Vector2((a.x+c.x)*.5+origin.x,(a.z+c.z)*.5+origin.z))
 				surface.set_color(tint)
 				surface.set_uv(Vector2(p.x+origin.x,p.z+origin.z)/3.5)
+				if not far_tile:surface.set_uv2(_strip_uv2_at(Vector2(p.x,p.z)))
 				surface.add_vertex(p)
 
 var _earth_normals
@@ -351,14 +413,14 @@ func _shore_cell(start: Vector2,width: float,corners: Array,terrain_normals=null
 			normals.append(terrain_normals.at(Vector2(p.x,p.z)))
 		if not earth:
 			if land_tints.is_empty():
-				batch.quad_normals("ground",points,normals,Color(.32,.44,.23,.18),uvs)
+				_ground_quad(points,normals,PackedColorArray([Color(.32,.44,.23,.18),Color(.32,.44,.23,.18),Color(.32,.44,.23,.18),Color(.32,.44,.23,.18)]),uvs)
 			else:
 				# The coarse lattice's land cover, not one flat grass tint: a
 				# grass-only 2 m band round rails and water drew yard pads
 				# and sand with 8 m saw-tooth edges.
 				var tints:=PackedColorArray()
 				for p in points:tints.append(_land_tint_at(Vector2(p.x,p.z)))
-				batch.quad_colours("ground",points,normals,tints,uvs)
+				_ground_quad(points,normals,tints,uvs)
 			continue
 		# Tint each corner from the slope over 8 m round it: one tint per 2 m
 		# quad drew the rock/grass line of every cut and bank as a staircase of
@@ -367,7 +429,14 @@ func _shore_cell(start: Vector2,width: float,corners: Array,terrain_normals=null
 		# corners for the interpolated rock line to run straight.
 		var colours:=PackedColorArray()
 		for p in points:colours.append(earthwork_tint(_tint_normal(Vector2(p.x,p.z))))
-		batch.quad_colours("ground",points,normals,colours,uvs)
+		_ground_quad(points,normals,colours,uvs)
+
+## As batch.quad_colours on the ground, with the railway strip's UV2 (_strip_at).
+func _ground_quad(points: PackedVector3Array,normals: PackedVector3Array,colours: PackedColorArray,uv: Array) -> void:
+	var st: SurfaceTool=batch.surface("ground")
+	for index in [0,1,2,0,2,3]:
+		st.set_normal(normals[index]);st.set_color(colours[index]);st.set_uv(uv[index])
+		st.set_uv2(_strip_uv2_at(Vector2(points[index].x,points[index].z)));st.add_vertex(points[index])
 
 var _tint_normals:={}
 func _tint_normal(p: Vector2) -> Vector3:

@@ -224,7 +224,9 @@ func update(observer: Vector3,origin: Vector3,night: float,available: Callable=C
 			var facade: bool=site.get("kind","")=="facade"
 			light.spot_range=26.0 if post else (22.0 if facade else 20.0)
 			light.spot_angle=88.0 if facade else 84.0
-			light.light_energy=(8.0 if post else (7.0 if facade else 6.0))*_lamp_level(night);light.visible=true
+			# The open platform beyond the shed is dimmer than under it, as on any
+			# Indian Railways platform at night (posts were the brightest at 8).
+			light.light_energy=(4.5 if post else (7.0 if facade else 6.0))*_lamp_level(night);light.visible=true
 			active_lights+=1
 	for site in far:
 		if visible_glows>=MAX_GLOWS:break

@@ -29,7 +29,11 @@ void fragment() {
  vec2 uv=UV*uv_scale.xy+uv_offset.xy;
  if(has_glass_texture) glass*=texture(glass_texture,uv);
  float inhabited=smoothstep(home_seed-.055,home_seed+.055,window_occupancy);
- float lit=window_night*inhabited;
+ // Not every room of a lived-in house is lit: rooms (3 m cells of the house
+ // model) are dark or lit to their own level, so a house is not a lantern.
+ vec3 cell=floor(pane_position/vec3(3.0,2.9,3.0));
+ float room=fract(sin(dot(cell,vec3(12.9898,78.233,37.719))+home_seed*91.7)*43758.5453);
+ float lit=window_night*inhabited*step(.32,room)*mix(.55,1.0,room);
  vec3 warmth=mix(vec3(1.0,.64,.30),vec3(.68,.83,1.0),step(.83,fract(home_seed*5.71)));
  ALBEDO=glass.rgb;
  ROUGHNESS=glass_roughness; METALLIC=glass_metallic; SPECULAR=glass_specular;
