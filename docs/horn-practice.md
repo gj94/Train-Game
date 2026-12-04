@@ -143,8 +143,15 @@ Measured with the shipped day (`tools/probe_horn_practice.gd`, every one of 70
 active trains treated as heard, the worst case): a walk of the way ahead
 0.08 ms (median) to 0.23 ms (worst); a poll of all 70 trains 0.6-1.0 ms mean, so
 about 10-15 µs a train. In play only the trains within 650 m are looked at (one
-to a few), ten times a second, with at most one walk a poll. The in-game numbers
-are in `.local/night2/horns/NOTES.md` (`tools/check_horn_practice.gd`).
+to a few), ten times a second, with at most one walk a poll. In the game (`tools/check_horn_practice.gd`): 44-100 µs a poll,
+worst 0.37 ms, 3-21 µs a frame averaged.
+
+The dear part is the horn's own start, about 0.65 ms a blast: the recording is Ogg
+Vorbis and every `play()` sets up a decoder (`instantiate_playback()` alone measured
+640-690 µs). The departure calls and the H key pay the same. Due blasts are therefore
+queued and started one a frame, never in a frame that polls, and the player is not
+moved when it already hangs on the driving cab. Storing the horn as WAV (the decoded
+recording, the same to the ear) would take that cost out of every horn.
 
 ## Whistle boards at the lineside
 

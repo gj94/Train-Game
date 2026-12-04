@@ -34,7 +34,7 @@ func run() -> void:
 	game.cam.set_mode(1)
 	if manual:game.train.automatic=false
 	var traffic=game.traffic_presentation
-	traffic.horn_cost_us=0;traffic.horn_polls=0;traffic.horn_worst_us=0
+	traffic.horn_cost_us=0;traffic.horn_polls=0;traffic.horn_worst_us=0;traffic.horns.walk_worst_us=0
 	var seen:=0
 	var start_clock:=w.clock_seconds();began=Time.get_ticks_msec()
 	var frames:=0
@@ -54,5 +54,5 @@ func run() -> void:
 			var heard: int=traffic._heard.values().filter(func(v):return v).size()
 			print("HORNSTAT ",w.clock_text()," audio_trains=",game.train_audio.size()," heard=",heard," polls=",traffic.horn_polls," mean_us=",traffic.horn_cost_us/maxi(1,traffic.horn_polls)," worst_us=",traffic.horn_worst_us)
 	var heard: int=traffic._heard.values().filter(func(v):return v).size()
-	print("HORNEND frames=",frames," polls=",traffic.horn_polls," mean_us=",traffic.horn_cost_us/maxi(1,traffic.horn_polls)," worst_us=",traffic.horn_worst_us," per_frame_us=",traffic.horn_cost_us/maxi(1,frames)," audio_trains=",game.train_audio.size()," heard=",heard)
+	print("HORNEND frames=",frames," polls=",traffic.horn_polls," mean_us=",traffic.horn_cost_us/maxi(1,traffic.horn_polls)," worst_us=",traffic.horn_worst_us," horn_calls=",traffic.horn_calls," horn_call_worst_us=",traffic.horn_call_worst_us," walk_worst_us=",traffic.horns.walk_worst_us," horn_call_us=",traffic.horn_call_us," per_frame_us=",traffic.horn_cost_us/maxi(1,frames)," audio_trains=",game.train_audio.size()," heard=",heard)
 	quit(0)

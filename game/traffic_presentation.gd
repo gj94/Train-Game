@@ -26,6 +26,10 @@ const HEARD_EVERY:=4
 var horn_cost_us:=0
 var horn_worst_us:=0
 var horn_polls:=0
+var horn_calls:=0
+var horn_call_worst_us:=0 # the horn's own start (reparent and play), the part your H key costs too
+var _horn_queue:=[] # blasts due, started one a frame between polls
+var horn_call_us:=PackedInt32Array() # the last horn starts, microseconds
 var horn_log:=[] # the last blasts sounded: {clock, train, kind, place}; kept short
 
 func ensure_view(id: String) -> void:
@@ -100,6 +104,7 @@ func update(delta: float) -> void:
 	if _horn_in<=0 and not hidden:
 		_horn_in=HORN_POLL
 		_sound_horns()
+	elif not _horn_queue.is_empty():_start_horn()
 	_check_in-=delta
 	if _check_in>0 and not hidden: return
 	_check_in=.5
@@ -154,11 +159,38 @@ func _poll_horns() -> void:
 		var heard: bool=_heard[id] and not sound._paused
 		var blast: Dictionary=horns.poll(game.world,t,heard,now)
 		if blast.is_empty() or not t.automatic:continue
-		sound.horn()
-		horn_log.append({clock=game.world.clock_text(),train=id,kind=blast.kind,place=blast.place})
-		if horn_log.size()>32:horn_log.pop_front()
-		if float(blast.length)>0.0 and is_instance_valid(sound.engine):
-			sound.engine._horn_end=game.world.clock_seconds()+float(blast.length)
+		_horn_queue.append({id=id,blast=blast})
+
+## Starts one queued blast, on a frame without a poll: a horn's start costs about
+## 0.65 ms (the recording is Ogg Vorbis; each play() sets up a decoder), so two
+## trains due in one poll sound one frame apart rather than in one longer frame.
+func _start_horn() -> void:
+	var entry: Dictionary=_horn_queue.pop_front()
+	var id: String=entry.id
+	var t: Train=game.world.trains.get(id)
+	var sound=game.train_audio.get(id)
+	if t==null or sound==null or not t.automatic or game.paused:return
+	var call_began:=Time.get_ticks_usec()
+	_horn(id,sound,t)
+	var spent:=Time.get_ticks_usec()-call_began
+	horn_calls+=1;horn_call_worst_us=maxi(horn_call_worst_us,spent);horn_call_us.append(spent)
+	if horn_call_us.size()>64:horn_call_us.remove_at(0)
+	horn_log.append({clock=game.world.clock_text(),train=id,kind=entry.blast.kind,place=entry.blast.place})
+	if horn_log.size()>32:horn_log.pop_front()
+	if float(entry.blast.length)>0.0 and is_instance_valid(sound.engine):
+		sound.engine._horn_end=game.world.clock_seconds()+float(entry.blast.length)
+
+## The train's horn, as platform_audio.horn() -> engine_audio.horn() starts it, but
+## without moving the player when it already hangs on the driving cab (the reparent
+## takes it out of the tree and back, which the audio server waits on).
+func _horn(id: String,sound,t: Train) -> void:
+	var engine=sound.engine
+	if not is_instance_valid(engine) or sound._paused:return
+	var view=game.train_views.get(id)
+	var player: AudioStreamPlayer3D=engine.horn_player
+	if view!=null and player!=null and player.get_parent()==view.cars[view.cars.size()-1 if t.cab_end==2 else 0]:
+		player.play();engine._horn_end=-1.0
+	else:sound.horn()
 
 func release(id: String) -> void:
 	horns.forget(id);_heard.erase(id)

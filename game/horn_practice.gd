@@ -55,6 +55,7 @@ var _walks := 0
 var _loading := -1
 var _loaded := {}
 var ready := false
+var walk_worst_us := 0         # for checks: the slowest walk so far
 
 class State:
 	var blasts: Array = []      # {at (odometer), key, kind, place, length, min_speed}, sorted by `at`
@@ -155,7 +156,9 @@ func poll(world: RailWorld, t: Train, heard: bool, now_ms: int) -> Dictionary:
 	var call := _call_key(t)
 	if (head.edge != state.head or int(head.dir) != state.head_dir or call != state.call or t.odometer - state.walked_at > REWALK) and _walks < WALKS_PER_POLL:
 		_walks += 1
+		var began := Time.get_ticks_usec()
 		_walk(world, t, state)
+		walk_worst_us = maxi(walk_worst_us, Time.get_ticks_usec() - began)
 		state.head = head.edge; state.head_dir = int(head.dir); state.call = call
 	# Forget places long behind.
 	if state.sounded.size() > 24:
