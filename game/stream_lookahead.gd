@@ -34,7 +34,11 @@ static func points(route: Dictionary, edge: Dictionary, head_s: float, direction
 	# Each line has its own chainage axis: stay on this one...
 	var low: float=float(route.chainage[0]);var high: float=float(route.chainage[-1])
 	var split: int=int(route.get("line_start",0))
-	if split>0:
+	var axis: Array=_axis_range(route,start)
+	if not axis.is_empty():
+		low=float(route.chainage[axis[0]]);high=float(route.chainage[axis[1]])
+		if axis[0]>0:split=axis[0]
+	elif split>0:
 		if start>=float(route.chainage[split])-20000.0:low=float(route.chainage[split])
 		else:high=float(route.chainage[split-1])
 	for i in range(1,ceili(ahead/STEP)+1):
@@ -43,7 +47,7 @@ static func points(route: Dictionary, edge: Dictionary, head_s: float, direction
 		if absf(next-last)<1:
 			# ...and where the second line ends at a junction, look on along the
 			# coast line towards the station it joins.
-			if split>0 and low>float(route.chainage[0]) and not route.get("frames",[]).is_empty():
+			if split>0 and low>float(route.chainage[0]) and not route.get("frames",[]).is_empty() and route.frames[0].has("north") and low<float(route.frames[0].base)+float(route.frames[0].length):
 				var frame: Dictionary=route.frames[0]
 				var over: float=absf(wanted-next)
 				result.append(position(route,(float(frame.south) if travel>0 else float(frame.north))+over))
@@ -51,3 +55,14 @@ static func points(route: Dictionary, edge: Dictionary, head_s: float, direction
 			break
 		result.append(position(route,next));last=next
 	return result
+
+## With further lines (route.axis_starts): the first and last alignment index of
+## the axis a chainage lies on; [] for the coast and Kottayam lines alone.
+static func _axis_range(route: Dictionary, s: float) -> Array:
+	var starts: Array=route.get("axis_starts",[])
+	if starts.is_empty():return []
+	var k: int=preload("res://sim/line_frames.gd").slot(s)
+	if k==0:return [0,int(starts[0][1])-1]
+	for i in starts.size():
+		if int(starts[i][0])==k:return [int(starts[i][1]),(int(starts[i+1][1]) if i+1<starts.size() else route.chainage.size())-1]
+	return []

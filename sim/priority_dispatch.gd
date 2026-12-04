@@ -56,10 +56,7 @@ static func arrival_table(w: RailWorld) -> Dictionary:
 	const Prediction:=preload("res://sim/dispatch_prediction.gd")
 	var trains: Array=w.active_trains()
 	var frames: Array=w.scenery.get("frames",[])
-	var frame:=PackedFloat64Array()
-	if not frames.is_empty():
-		var f: Dictionary=frames[0]
-		frame=PackedFloat64Array([float(f.base),float(f.length),float(f.north),float(f.south)])
+	var frame:=Frames.packed(frames)
 	var rows:=PackedFloat64Array();rows.resize(trains.size()*8)
 	var offsets:=PackedInt32Array([0]);var places:=PackedFloat64Array();var adds:=PackedFloat64Array()
 	var k:=0
