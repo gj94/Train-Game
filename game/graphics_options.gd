@@ -9,6 +9,7 @@ const OPTIONS := {
 	"fxaa": {group="display",label="FXAA",values=[false,true],labels=["Off","On"],default=true,help="A lightweight smoothing pass. Can soften small details; works alongside MSAA."},
 	"taa": {group="display",label="Temporal anti-aliasing",values=[false,true],labels=["Off","On"],default=true,help="Steadies shimmering foliage, fences and distant detail, and turns distance-based detail hand-overs into smooth blends instead of a sparkling dither. Slight softening in motion."},
 	"vsync": {group="display",label="V-sync",values=[false,true],labels=["Off","On"],default=true,help="Prevents screen tearing. Disable to measure uncapped performance."},
+	"render_thread": {group="display",label="Rendering thread",values=["separate","main"],labels=["Separate (smoother)","Main thread (fallback)"],default="separate",help="Separate: the renderer runs on its own thread, so uploading newly built scenery no longer holds up the game (4 Dec 2026: frames over 33 ms 25 -> 9 on the benchmark drive). Godot still calls this mode experimental: if you see crashes or flickering, choose Main thread. Applies when the game next starts."},
 	"fps": {group="display",label="Frame limit",values=[0,30,60,90,120,144],labels=["Unlimited","30 FPS","60 FPS","90 FPS","120 FPS","144 FPS"],default=0,help="Caps rendered frames to reduce heat and power use. Simulation speed is unchanged. V-sync may impose a lower limit."},
 	"shadows": {group="lighting",label="Shadow resolution",values=[0,2048,4096,8192],labels=["Off","2048 / Low","4096 / Medium","8192 / High"],default=8192,help="Higher resolution sharpens shadows but consumes more GPU time and memory. Off removes sun shadows."},
 	"shadow_distance": {group="lighting",label="Shadow distance",values=[100.0,200.0,300.0],labels=["100 m","200 m","300 m"],default=300.0,help="Shorter distances reduce the amount of scenery and rolling stock drawn into the sun shadow map."},
@@ -87,13 +88,28 @@ func save() -> Error:
 	var config:=ConfigFile.new()
 	for key in OPTIONS:config.set_value("graphics",key,values[key])
 	config.set_value("graphics","revision",REVISION)
+	_save_engine_overrides()
 	return config.save(settings_path)
+
+## Engine settings read at start-up, before any of the game runs, come from this file
+## (project.godot names it in application/config/project_settings_override). Only the
+## rendering thread is written there; the separate thread is the project's own default.
+const ENGINE_OVERRIDES := "user://engine-overrides.cfg"
+func _save_engine_overrides() -> void:
+	if values.get("render_thread","separate")=="separate":
+		if FileAccess.file_exists(ENGINE_OVERRIDES):DirAccess.remove_absolute(ProjectSettings.globalize_path(ENGINE_OVERRIDES))
+		return
+	var overrides:=ConfigFile.new()
+	overrides.set_value("rendering","driver/threads/thread_model",1)
+	overrides.set_value("rendering","driver/threads/thread_model.template",1)
+	overrides.save(ENGINE_OVERRIDES)
 
 func label_for(key: String) -> String:
 	return OPTIONS[key].labels[OPTIONS[key].values.find(values[key])]
 
 func apply() -> void:
 	EpicVisuals.set_surface_detail(values.surface_detail)
+	preload("res://game/scenery_lod.gd").set_distance(values.vegetation_distance,values.building_distance)
 	if game==null:return
 	var vp: Viewport=game.get_viewport()
 	var fsr2: bool=values.upscaler=="fsr2"
@@ -111,6 +127,9 @@ func apply() -> void:
 				var kv:=pair.split("=")
 				if kv.size()==2 and kv[0] in vp:vp.set(kv[0],str_to_var(kv[1]))
 	Engine.max_fps=values.fps
+	# Development: `--frame-cap=55` tries a limit the menu does not offer (pacing experiments).
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--frame-cap="):Engine.max_fps=int(argument.trim_prefix("--frame-cap="))
 	if DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values.vsync else DisplayServer.VSYNC_DISABLED)
 		RenderingServer.directional_shadow_atlas_set_size(maxi(2048,values.shadows),true)
@@ -190,6 +209,8 @@ func apply_geometry(node: GeometryInstance3D) -> void:
 	node.visibility_range_end=base.end if silhouette else base.end*factor
 	node.visibility_range_begin_margin=base.begin_margin*factor
 	node.visibility_range_end_margin=base.end_margin if silhouette else base.end_margin*factor
+	# The billboard follows the model batch it takes over from (scenery_lod.gd).
+	if node.has_meta("hand_over"):preload("res://game/scenery_lod.gd").hand_over(node,factor)
 	if node.get_meta("scenery_shadow",false):
 		# Tree shadows have their own cheap geometry and follow the shadow
 		# budget, not the changing distance of the visible foliage mesh.

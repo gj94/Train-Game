@@ -2,7 +2,6 @@ extends RefCounted
 ## One scheduled working. Offsets always reference the PLANNED origin time.
 ## A stop is acknowledged only at a stand in its block at its stopping marker.
 const Clock := preload("res://sim/world_clock.gd")
-const Reversal := preload("res://sim/reversal.gd")
 
 var departure := 0.0
 var stops: Array = []
@@ -32,19 +31,7 @@ func configure(definition: Dictionary, world, train: Train) -> Dictionary:
 			return _error("Each stop must be an object")
 		var block = raw.get("block", "")
 		var offset = raw.get("minutes_from_origin", -1)
-		# A call with `reverse: true` changes the train's direction there
-		# (docs/reversing.md): its dwell is at least the stock's reversal time.
-		var reverse = raw.get("reverse", false)
-		if not reverse is bool:
-			return _error("Stop reverse must be true or false")
-		var reverse_minutes = 0.0
-		if reverse:
-			if i == 0 or i == entries.size() - 1:
-				return _error("A train reverses only at an intermediate call: " + str(block))
-			reverse_minutes = raw.get("reverse_minutes", definition.get("reverse_minutes", Reversal.default_minutes(train)))
-			if not _number(reverse_minutes) or float(reverse_minutes) < 0:
-				return _error("Reversal minutes must be a finite non-negative number")
-		var dwell = raw.get("dwell_minutes", (maxf(1.0, float(reverse_minutes)) if reverse else 1.0) if i > 0 and i < entries.size() - 1 else 0.0)
+		var dwell = raw.get("dwell_minutes", 1.0 if i > 0 and i < entries.size() - 1 else 0.0)
 		var dir = raw.get("direction", train.path[0].dir)
 		if not block is String or not world.graph.edges.has(block):
 			return _error("Unknown stop block: " + str(block))
@@ -76,19 +63,6 @@ func configure(definition: Dictionary, world, train: Train) -> Dictionary:
 		stops.append({block = block, name = str(raw.get("name", block)), direction = int(dir), s = position,
 			minutes_from_origin = float(offset), dwell_minutes = float(dwell) if i > 0 else 0.0})
 		if raw.has("boundary"):stops[-1].boundary=raw.boundary
-		# The platforms the real train uses there (by the station's platform
-		# numbers); the dispatcher prefers them when it chooses the road.
-		if raw.has("platforms"):
-			var platforms = raw.platforms
-			if not platforms is Array or platforms.is_empty() or not platforms.all(func(n): return _number(n) and float(n) >= 1 and float(n) == floorf(float(n))):
-				return _error("Stop platforms must be a list of platform numbers")
-			stops[-1].platforms = platforms.map(func(n): return int(n))
-		if reverse:
-			if float(dwell) < float(reverse_minutes):
-				return _error("The reversal at %s needs a dwell of at least %.1f min" % [stops[-1].name, float(reverse_minutes)])
-			if not world.graph.allows(block, -int(dir)):
-				return _error("A train cannot reverse on one-way road " + block)
-			Reversal.mark(stops[-1], train, float(reverse_minutes))
 		previous_departure = float(offset) + stops[-1].dwell_minutes
 		actual_arrivals.append(-1.0)
 		actual_departures.append(-1.0)
@@ -99,13 +73,6 @@ static func _number(value) -> bool:
 
 func _error(reason: String) -> Dictionary:
 	return {ok = false, reason = reason}
-
-## Whether any call reverses (sim/reversal.gd). (No member caches it: a
-## timetable's members are what saves and the A/B digest read.)
-func reverses() -> bool:
-	for stop: Dictionary in stops:
-		if stop.has("reverse"): return true
-	return false
 
 func planned_arrival(i: int) -> float:
 	return departure + stops[i].minutes_from_origin * 60.0
@@ -137,8 +104,6 @@ func observe(train: Train, now: float, moved: bool, tolerance: float=1.1, window
 	if complete():
 		return
 	if at_stop and moved:
-		# A train that has not changed ends at its reversing call has not left it.
-		if Reversal.pending(self): return
 		actual_departures[index] = now
 		# Manual doors (passenger_service.gd): a call left without the doors open
 		# long enough is not served; it counts as skipped.

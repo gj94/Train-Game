@@ -15,6 +15,14 @@ uniform float window_occupancy = .7;
 // applied to green texels only so trunks keep their bark colour.
 uniform vec3 albedo_tint = vec3(1.0);
 uniform bool foliage = false;
+// Hand-over from the full model (scenery_lod.gd). Each billboard carries, in the
+// MultiMesh's per-instance data: g where its model batch ends, b how far a tree
+// stands from the point that batch is measured from, a which distance setting
+// scales the range (0: a billboard with no model, far canopy). The global holds
+// the player's distance factors (x vegetation, y building), the hysteresis of a
+// model level (z) and the band over which one billboard appears (w), in metres.
+global uniform vec4 detail_hand_over;
+varying flat float appear;
 varying flat float view_index;
 varying flat float next_view;
 varying flat float view_blend;
@@ -42,7 +50,23 @@ void vertex() {
  object_scale=vec3(scale_x,scale_y,scale_z);
  object_rotation=mat3(normalize(MODEL_MATRIX[0].xyz),normalize(MODEL_MATRIX[1].xyz),normalize(MODEL_MATRIX[2].xyz));
  MODELVIEW_MATRIX=VIEW_MATRIX*mat4(vec4(right*horizontal_scale,0),vec4(0,scale_y,0,0),vec4(to_camera*horizontal_scale,0),vec4(origin,1));
- VERTEX.y+=centre_y;
+ appear=1.0;
+ if(INSTANCE_CUSTOM.a>.5) {
+  float factor=INSTANCE_CUSTOM.a<1.5 ? detail_hand_over.x : (INSTANCE_CUSTOM.a<2.5 ? detail_hand_over.y : 1.0);
+  float margin=detail_hand_over.z*factor;
+  float whole=max(INSTANCE_CUSTOM.g*factor-margin-INSTANCE_CUSTOM.b,0.0);
+  float gone=INSTANCE_CUSTOM.g*factor+margin+INSTANCE_CUSTOM.b;
+  float eye_distance=length(CAMERA_POSITION_WORLD-origin);
+  if(whole>0.0) appear=smoothstep(max(whole-detail_hand_over.w,0.0),whole,eye_distance);
+  // While the model may still stand, the billboard is drawn a crown's radius
+  // nearer the eye at the same place on screen (a scaling about the eye), so it
+  // covers the model instead of slicing through its middle. Not yet appearing:
+  // scaled to nothing, no pixels at all.
+  float lead=abs(VERTEX.x)*horizontal_scale*(1.0-smoothstep(gone,gone+15.0,eye_distance));
+  float nearer=appear>0.0 ? 1.0-lead/max(eye_distance,lead+1.0) : 0.0;
+  MODELVIEW_MATRIX[0].xyz*=nearer;MODELVIEW_MATRIX[1].xyz*=nearer;
+  MODELVIEW_MATRIX[2].xyz*=nearer;MODELVIEW_MATRIX[3].xyz*=nearer;
+ }
 }
 vec2 atlas_uv(float index,vec2 coordinates,float palette,float count) {
  float rows=ceil(view_count/atlas_columns);
@@ -51,6 +75,9 @@ vec2 atlas_uv(float index,vec2 coordinates,float palette,float count) {
  return (clamp(coordinates,vec2(.0015),vec2(.9985))+tile)/vec2(atlas_columns,rows*count);
 }
 void fragment() {
+ // Appearing over the model: a fixed screen pattern (interleaved gradient
+ // noise) lets through the share of pixels the hand-over has reached.
+ if(appear<1.0 && appear<=fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(.06711056,.00583715))))) discard;
  vec2 uv=atlas_uv(view_index,UV,palette_index,palettes);
  vec4 first=texture(colour_atlas,uv);
  vec2 uv_next=atlas_uv(next_view,UV,palette_index,palettes);
