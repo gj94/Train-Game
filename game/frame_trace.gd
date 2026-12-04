@@ -160,7 +160,7 @@ func _audio_parts() -> String:
 	_parts_before=parts.duplicate()
 	rows.sort();rows.reverse()
 	var text:=PackedStringArray()
-	for row in rows.slice(0,4):text.append("%s %.1f" % [row[1],row[0]])
+	for row in rows.slice(0,7):text.append("%s %.1f" % [row[1],row[0]])
 	return " ".join(text)
 
 ## Once, at the first slow physics phase: every node type that does physics-tick work.

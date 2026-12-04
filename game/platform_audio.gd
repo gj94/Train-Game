@@ -465,6 +465,7 @@ func signature_now() -> String:
 
 func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if layout==null or _paused: return
+	_route_assignments=0
 	if game!=null:listening=game.audio_space
 	# Heard from outside, the track takes the voice matched to a recorded pass-by.
 	if enhanced():OutsideVoice.apply(Space.revised and not _onboard(),Space.revised)
@@ -624,6 +625,11 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	# screech, wind, brake hiss and horn, nothing else.
 	if arrival-_time<=_start_window: _start_event(event)
 
+const SETTLED := .05
+const MAX_ROUTE_ASSIGNMENTS := 2
+const DEFER_UNTIL := .05   # s before the sound must begin: no deferring later than this
+var _route_assignments := 0
+
 func _start_event(event: Dictionary) -> void:
 	var source: Vector3=event.source
 	var delay: float=event.arrival-_time-Data.KERNEL_LEAD
@@ -637,6 +643,15 @@ func _start_event(event: Dictionary) -> void:
 	# discard only exhausted kernels. Never restart an old clack at its attack.
 	if source.distance_to(_ear.position)>1600 or offset>=Data.PAD+Data.KERNEL_SECONDS or channels+2>MAX_IMPACT_CHANNELS:
 		event.virtual=true
+		return
+	# A clack that needs a route of its own costs two or three mixer calls, each waiting
+	# for the audio thread. Over a cluster of joints a dozen started in one frame (26-49 ms
+	# frames, 4 Dec 2026): at most MAX_ROUTE_ASSIGNMENTS take a new route per update, the
+	# rest start a frame or two later from the right place in the sample (the offset above
+	# is worked out when it starts), so what is heard and when is unchanged.
+	var route_key: String=str(event.contact.get("key",""))+("/heavy" if event.get("heavy",false) else "")
+	if _route_assignments>=MAX_ROUTE_ASSIGNMENTS and delay>DEFER_UNTIL and not _routes.any(func(r):return r.key==route_key):
+		event.started=false
 		return
 	var route := _route_for(event.contact,event.priority,event.bypass,event.get("heavy",false))
 	if route.is_empty():
@@ -760,13 +775,20 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	# A locomotive's clacks at a joint take routes of their own (another cut-off).
 	var key: String=contact.key+("/heavy" if heavy else "")
 	for route in _routes:
-		if route.key==key: return route
+		if route.key==key:
+			# Its player stops when the route has been idle (_stop_idle_players): start it
+			# again, or the clack would have nothing to play on (a joint hit again after
+			# more than half a second, as under a slow train).
+			route.playback=_playing(route.player,route.playback)
+			return route
 	var slot: Dictionary={}
+	var stolen:=false
 	for route in _routes:
 		if route.until<_time: slot=route; break
 	if slot.is_empty() and _routes.size()<MAX_JOINT_ROUTES:
 		slot=_new_route()
 	if slot.is_empty():
+		stolen=true
 		for route in _routes:
 			if slot.is_empty() or route.priority<slot.priority: slot=route
 		if priority<=slot.priority: return {}
@@ -774,12 +796,17 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 			if event.route==slot.bus:
 				for id in event.ids: event.playback.stop_stream(id)
 				event.ids=[]; event.virtual=true
+	_route_assignments+=1
 	var index := AudioServer.get_bus_index(slot.bus)
 	# Recreate the filter instance to prevent a previous joint's IIR tail leaking. A route
 	# that has never sounded has no tail: its filter is as new (4 Dec 2026: each of these
 	# mixer calls waits for the audio thread, and the first frames of play started dozens
 	# of clacks at once, about 20 ms a frame).
-	if slot.get("sounded",false):
+	# Nor has a route whose last sound ended a moment ago (SETTLED s: its low-pass has
+	# run on silence since, far longer than its memory): only a route taken while still
+	# sounding, or just ended, gets a new filter. Over a run of joints this was two
+	# mixer calls per joint, 9-21 ms a frame.
+	if slot.get("sounded",false) and (stolen or _time-float(slot.until)<SETTLED):
 		AudioServer.remove_bus_effect(index,0)
 		slot.filter=slot.filter.duplicate()
 		AudioServer.add_bus_effect(index,slot.filter,0)
@@ -838,32 +865,50 @@ func _update_events(delta: float) -> void:
 		receiver_travel=_owner_context.owner.train.speed*window+2*(absf(_owner_context.along)+absf(_owner_context.side))+1.0
 	for key in _recent.keys():
 		if _time-_recent[key]>5.5: _recent.erase(key)
+	# Profiling (frame trace): where this loop's time goes, in part_us as ev_*.
+	var timed: bool=game!=null and game.get("profiling")==true
+	var t_arrival:=0;var t_start:=0;var t_heard:=0;var t_stop:=0;var t_volume:=0;var mark:=0
 	for i in range(_events.size()-1,-1,-1):
 		var event: Dictionary=_events[i]
 		if not event.started:
+			if timed:mark=Time.get_ticks_usec()
 			if onboard:
 				if not Acoustics.impact_can_arrive(event.source,receiver,_time-event.contact_time,window,receiver_travel): continue
 				event.arrival=_time+Acoustics.curved_arrival(event.source,event.contact_time-_time,_receiver_track)
 				event.end=event.arrival-Data.KERNEL_LEAD+Data.KERNEL_SECONDS
+			if timed:
+				t_arrival+=Time.get_ticks_usec()-mark;mark=Time.get_ticks_usec()
 			if event.arrival-_time<=_start_window: _start_event(event)
+			if timed:t_start+=Time.get_ticks_usec()-mark
 		if not event.heard and event.arrival<=_time:
+			if timed:mark=Time.get_ticks_usec()
 			event.heard=true
 			contact_event.emit(event.duplicate())
 			if event.contact.id<100000: joint_hit.emit(event.contact.edge,event.contact.id,_sched.axles[event.axle].cls)
 			debug_events.append({axle=event.axle,contact=event.contact.key,physical=event.contact_time,arrival=event.arrival,variant=event.variant,virtual=event.virtual})
 			if debug_events.size()>2048: debug_events.pop_front()
+			if timed:t_heard+=Time.get_ticks_usec()-mark
 		if event.end<=_time:
+			if timed:mark=Time.get_ticks_usec()
 			for id in event.ids: event.playback.stop_stream(id)
 			_stop_body(event)
-			_events.remove_at(i); continue
+			_events.remove_at(i)
+			if timed:t_stop+=Time.get_ticks_usec()-mark
+			continue
 		if not event.ids.is_empty():
+			if timed:mark=Time.get_ticks_usec()
 			var gains: Vector2 = Acoustics.stereo(event.source,_ear.position,_ear.forward,_ear.up)*event.gain*received().x
 			for side in event.ids.size(): event.playback.set_stream_volume(event.ids[side],linear_to_db(maxf(.000001,gains[side])))
+			if timed:t_volume+=Time.get_ticks_usec()-mark
+	if timed:mark=Time.get_ticks_usec()
 	for route in _routes:
 		if route.until<_time: continue
 		var cutoff := _route_cutoff(route.source,route.get("heavy",false))
 		if enhanced() and game.audio_options.headphones:cutoff=minf(cutoff,Space.directional_cutoff(route.source,_ear.position,_ear.forward))
 		route.filter.cutoff_hz=lerpf(route.filter.cutoff_hz,cutoff,1-exp(-delta/.05))
+	if timed:
+		for row in [["ev_arrival",t_arrival],["ev_start",t_start],["ev_heard",t_heard],["ev_stop",t_stop],["ev_volume",t_volume],["ev_routes",Time.get_ticks_usec()-mark]]:
+			part_us[row[0]]=int(part_us.get(row[0],0))+int(row[1])
 
 func _update_rolling(v: float,delta: float) -> void:
 	var distances := []
