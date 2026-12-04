@@ -166,11 +166,23 @@ func arrival(train: Dictionary, road: String, at_s: float, stop: bool, cautious:
 	var target_chainage: float=preload("res://sim/line_frames.gd").seen(topology.get("frames",[]),lerpf(target.start,target.end,at_s/target.length),train.chainage)
 	# A passenger working terminates at its final call. Its eventual depot
 	# movement is a separate working, not continued progress along the corridor.
+	# `sense`: the way the train runs at each call; it turns at a reversing call
+	# (sim/reversal.gd), after which positions are measured from that call.
+	var sense:=direction
 	for call: Dictionary in train.calls:
-		if call.get("final",false) and (target_chainage-call.chainage)*direction>1:
+		if call.get("final",false) and (target_chainage-call.chainage)*sense>1:
 			if target.get("station","").is_empty() or call.get("code","")!=target.station:
 				return {ok=false,reason="Target is beyond the final booked call"}
+		if call.get("reverse",false):sense=-sense
 	var checkpoints:=[]
+	sense=direction
+	var reference: float=train.chainage
+	var beyond_turn:=false
+	if not target.get("station","").is_empty():
+		var turned:=false
+		for call: Dictionary in train.calls:
+			if turned and call.get("code","")==target.station:beyond_turn=true;break
+			if call.has("reverse"):turned=true
 	for call: Dictionary in train.calls:
 		if not target.get("station","").is_empty() and call.get("code","")==target.station:break
 		# A call within one metre is still pending until the arrival controller
@@ -178,10 +190,14 @@ func arrival(train: Dictionary, road: String, at_s: float, stop: bool, cautious:
 		# exactly at the marker; InputData already omits an acknowledged stop.
 		# Calls in this input are unserved. A manual overshoot cannot certify
 		# onward running by silently discarding that still-unacknowledged call.
-		if (call.chainage-train.chainage)*direction<-.01:
+		if (call.chainage-reference)*sense<-.01:
 			return {ok=false,reason="An unacknowledged call is behind the train"}
-		if (target_chainage-call.chainage)*direction<=1:break
+		# Before this call, unless the target is a call after a turn still to come
+		# (positions alone cannot tell: a line that leaves behind the train is seen there).
+		if (target_chainage-call.chainage)*sense<=1 and not beyond_turn:break
 		checkpoints.append(call)
+		if call.get("reverse",false):
+			sense=-sense;reference=call.chainage;beyond_turn=false
 	checkpoints.append({road=road,s=at_s,final=true})
 	var core:=_native_forecast()
 	if core!=null:
@@ -203,6 +219,9 @@ func arrival(train: Dictionary, road: String, at_s: float, stop: bool, cautious:
 				for i in range(0,tail.size(),2):limits.append({behind=tail[i],limit=tail[i+1]})
 				leg_train.tail_limits=limits
 			edge=checkpoint.road;from_s=checkpoint.s
+			# Out of a reversing call the other way, from a stand, its head where its tail was.
+			if checkpoint.get("reverse",false):
+				direction=-direction;from_s=float(checkpoint.depart_s);speed=0.0;tail=PackedFloat64Array();leg_train.tail_limits=[]
 		return {ok=true,arrival=clock,seconds=clock-train.clock,speed=speed,distance=distance}
 	for checkpoint: Dictionary in checkpoints:
 		var sections:=pieces(edge,direction,from_s,checkpoint.road,checkpoint.s)
@@ -214,4 +233,6 @@ func arrival(train: Dictionary, road: String, at_s: float, stop: bool, cautious:
 		if not sections.is_empty():direction=sections[-1].dir
 		leg_train.tail_limits=leg.get("tail_limits",[])
 		edge=checkpoint.road;from_s=checkpoint.s
+		if checkpoint.get("reverse",false):
+			direction=-direction;from_s=float(checkpoint.depart_s);speed=0.0;leg_train.tail_limits=[]
 	return {ok=true,arrival=clock,seconds=clock-train.clock,speed=speed,distance=distance}
