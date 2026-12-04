@@ -42,6 +42,7 @@ var depot_stations: Array = DEPOT_STATIONS
 var depot_exits: Dictionary = DEPOT_EXITS
 var northern := {} # the continuation north of Ernakulam, when built
 var depot_rules := {} # station code -> {no_depot, setback, exits} from its override (merged().depot_rules)
+var yards: Array = [] # mapped yards (merged().yards), built by _yard
 var lines_by_id := {} # further line id -> its merged().extras entry
 var fan_junctions := {} # station code -> {throat+lane: junction spec} for junctions with `anchor: "fan"`
 var line_zones: Array = [] # fixed speed zones of further lines: {from, to, lane ("" all), limit km/h}
@@ -103,6 +104,8 @@ static func merged() -> Dictionary:
 	if LINE_ROOT+"ernakulam_chord.json" in paths:line=_kottayam_north(line,LINE_ROOT+"ernakulam_chord.json")
 	# The northern continuation is already in coast order and coast chainage.
 	var north: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(LINE_ROOT+"kozhikode.json")) if north_line else {}
+	# With the chord the main line north of Ernakulam Jn is laid on the mapped track too.
+	if north_line and LINE_ROOT+"ernakulam_chord.json" in paths:north=_coast_north(north,LINE_ROOT+"ernakulam_chord.json")
 	var data:=route.duplicate(false)
 	var chain: Array=north.get("chainage",[])+route.chainage
 	for s in line.chainage:chain.append(float(s)+LINE_BASE)
@@ -175,6 +178,27 @@ static func _kottayam_north(line: Dictionary, path: String) -> Dictionary:
 	var junctions: Dictionary=line.junctions.duplicate(true)
 	junctions.north=o.junction.duplicate(true)
 	out.junctions=junctions
+	return out
+
+## The continuation north of Ernakulam with a stretch of its alignment re-laid
+## (docs/ernakulam-chord.md): the chord file's `coast_north` block replaces the
+## alignment points with chainage from_s..to_s by its own (the mapped Up main north
+## of Ernakulam Jn, where the game had a straight and a curve round its west
+## stabling fan). Its chainage keeps both ends, so every station, section and
+## junction keeps its chainage. Only with `ernakulam_chord` on.
+static func _coast_north(north: Dictionary, path: String) -> Dictionary:
+	var chord=JSON.parse_string(FileAccess.get_file_as_string(path))
+	if not chord is Dictionary or not chord.has("coast_north"):return north
+	var o: Dictionary=chord.coast_north
+	var lo: float=float(o.from_s);var hi: float=float(o.to_s)
+	var out:=north.duplicate(false)
+	var alignment:=[];var chainage:=[]
+	for i in north.chainage.size():
+		if float(north.chainage[i])<lo-.001:alignment.append(north.alignment[i]);chainage.append(north.chainage[i])
+	alignment.append_array(o.alignment);chainage.append_array(o.chainage)
+	for i in north.chainage.size():
+		if float(north.chainage[i])>hi+.001:alignment.append(north.alignment[i]);chainage.append(north.chainage[i])
+	out.alignment=alignment;out.chainage=chainage
 	return out
 
 ## Appends the further lines to merged data (docs/rest-of-map.md): each line's
@@ -274,6 +298,9 @@ static func _merge_extras(all: Dictionary, paths: Array) -> void:
 			for group in given.get("setback",{}):rule.setback[group]=float(given.setback[group])
 			if given.has("exits"):rule.exits=given.exits.duplicate()
 			all.depot_rules[code]=rule
+	# Mapped yards a line brings (`yards`: Ernakulam Jn's, docs/ernakulam-chord.md).
+	all.yards=[]
+	for l: Dictionary in lines:all.yards.append_array(l.get("yards",[]))
 	var line_of:={}
 	for st: Dictionary in stations:line_of[st.code]=str(st.get("line",""))
 	for l: Dictionary in lines:
@@ -552,6 +579,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 				depot_stations=depot_stations+[code]
 				depot_exits=depot_exits.duplicate();depot_exits[code]=end.get("exits",[side+"D",side+"U"])
 			depot_rules=all.get("depot_rules",{})
+			yards=all.get("yards",[])
 			for code: String in depot_rules:
 				if depot_rules[code].exits!=null:
 					depot_exits=depot_exits.duplicate();depot_exits[code]=depot_rules[code].exits
@@ -664,6 +692,7 @@ func _build(boundary_network: bool=false) -> RailWorld:
 			_node(w,buffer,w.graph.nodes[station_node].chainage+(-300 if i==0 else 300),st.operating_roads[0 if lane=="D" else 1].offset)
 			_edge(w,st.code+"_END_"+lane,buffer if i==0 else station_node,station_node if i==0 else buffer,30)
 	for line: Dictionary in extras:_terminus(w,line,boundary_network)
+	for yard: Dictionary in yards:_yard(w,yard)
 	_register_crossovers(w)
 	_register_junctions(w)
 	if not throats.is_empty():_register_throats(w)
@@ -1700,6 +1729,59 @@ func _single_line_groups(w: RailWorld) -> void:
 			if w.graph.edges.has(lead):w.single_line_sections[lead]=group
 		# Not a halt on another line where this line's junction is (Punkunnam's road).
 		if st.through_halt and str(st.get("line",""))==str(data.sections[i].get("line","")):w.single_line_sections[st.platform_tracks[0]]=group
+
+## A mapped yard (a line file's `yards`, docs/rest-of-map.md "Mapped yards";
+## Ernakulam Jn's, docs/ernakulam-chord.md): stabling roads on their mapped tracks,
+## hung off a running edge that is cut for its turnout (`cut`: {edge, s, piece};
+## the piece at the edge's b end keeps its id, the other is `piece`). `nodes`:
+## name -> [x, y, z, s, lateral] (s on the axis of slot `slot`, default 1); `edges`:
+## {id, a, b, points (a to b, ends included), kmh, road?}, every one from the far
+## end (a) to the near (b), so that each road is entered running -1 (towards a)
+## and its gates are switches whose trunk faces the station. Roads are depots of
+## `station`, group `group` (ids `<station>_DEPOT_<group>_ROAD_<n>`); `turn`: rakes
+## may change ends at their platform to reach them (sim/yard_turn.gd).
+func _yard(w: RailWorld, y: Dictionary) -> void:
+	var c: String=str(y.station)
+	var key: String=c+"_DEPOT_"+str(y.group)
+	var base: float=LINE_BASE*float(y.get("slot",1))
+	var names:={}
+	if y.has("cut"):
+		names.J=key+"_J"
+		_cut_edge(w,str(y.cut.edge),names.J,float(y.cut.s),str(y.cut.piece))
+	for n: String in y.nodes:
+		var p: Array=y.nodes[n]
+		names[n]=key+"_"+n
+		w.graph.add_metric_node(names[n],[float(p[0]),float(p[1]),float(p[2])])
+		w.graph.nodes[names[n]].chainage=base+float(p[3])
+		w.graph.nodes[names[n]].lateral=float(p[4])
+	var roads:=[]
+	for e: Dictionary in y.edges:
+		var id: String=key+"_"+str(e.id)
+		var pts: Array=e.points
+		w.graph.add_metric_edge(id,names[e.a],names[e.b],pts.slice(1,pts.size()-1),float(e.kmh)/3.6,0)
+		var na: Dictionary=w.graph.nodes[names[e.a]];var nb: Dictionary=w.graph.nodes[names[e.b]]
+		w.graph.edges[id].chainage_start=na.chainage;w.graph.edges[id].chainage_end=nb.chainage
+		w.graph.edges[id].lateral=(float(na.lateral)+float(nb.lateral))*.5 if absf(float(na.chainage)-float(nb.chainage))<LINE_BASE*.5 else float(na.lateral)
+		if not bool(e.get("road",false)):continue
+		roads.append(id)
+		w.depots[id]={name="%s · road %d" % [str(y.name),roads.size()],direction=-1,station=c,mapped=true}
+		w.graph.edges[id].depot=true
+	if bool(y.get("turn",false)):
+		if not w.scenery.has("turn_yards"):w.scenery.turn_yards={}
+		w.scenery.turn_yards[c]=w.scenery.turn_yards.get(c,[])+roads
+
+## Cuts edge `id` at chainage s (on the edge's own transition, as _edge lays it)
+## with a new node: the piece at the edge's b end keeps the id, the other is
+## `piece`. Same limit and direction.
+func _cut_edge(w: RailWorld, id: String, node: String, s: float, piece: String) -> void:
+	var e: Dictionary=w.graph.edges[id]
+	var a: String=e.a;var b: String=e.b
+	var pair:=_pair_s(w,a,b)
+	_node(w,node,s,lerpf(pair[2],pair[3],smoothstep(pair[0],pair[1],s)))
+	var speed: float=float(e.speed_limit)*3.6;var dir: int=int(e.allowed_dir)
+	w.graph.nodes[a].edges.erase(id);w.graph.nodes[b].edges.erase(id);w.graph.edges.erase(id)
+	_edge(w,piece,a,node,speed,dir,INF,pair)
+	_edge(w,id,node,b,speed,dir,INF,pair)
 
 func _depot_exit(w: RailWorld, st: Dictionary, start: String, dir: int, lane: String, through_speed: float, lane_offset: float=INF) -> String:
 	if st.code not in depot_stations:return start

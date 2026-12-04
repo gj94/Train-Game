@@ -9,8 +9,8 @@ const Snapshot := preload("res://sim/world_snapshot.gd")
 const Trial := preload("res://sim/trial_services.gd")
 const COMBINATIONS := {G = ["guruvayur_line"], E = ["ernakulam_chord"], GE = ["guruvayur_line", "ernakulam_chord"],
 	ALL = ["palakkad_line", "nilambur_line", "shoranur_chord", "guruvayur_line", "ernakulam_chord"]}
-const GE_SIGNATURE := "c6595944b39807add65ce6524744228ef5986da75a2873ac415a2ba548f5b407"
-const ALL_SIGNATURE := "96168c59d835ef1e957bd96c0afe8e3ef2a7bb0b532859101c0e826ce1e7106e"
+const GE_SIGNATURE := "5e8154f2f880c858b63e40f5e7c16300d5492b402168baa5516b42fb978d1ce0"
+const ALL_SIGNATURE := "b21d558bd792014a0f68f58befca25a76dc9c6f2e076f7c98b9bacc3e0bbc71e"
 ## Mapped points (OSM, Geofabrik Southern Zone 1 October 2026; world x, z).
 const MAPPED := {
 	pnq_turnout = Vector2(-9730.041, -63365.458), pnq_xover_up = Vector2(-9727.515, -63343.283), pnq_xover_down = Vector2(-9700.491, -63208.764),
@@ -102,12 +102,14 @@ func test_ernakulam_positions_are_the_mapped_ones():
 	var w := world("E")
 	# Chainage on the coast axis exactly; the game's tracks lie about 5 m east of
 	# the mapped ones here (its coast axis), Ernakulam Jn's east road 6 m.
-	var checks := [["ERS_C1J", -906.0, MAPPED.c1_turnout], ["ERS_C2J", -705.9, MAPPED.c2_turnout], ["ERS_C2X0", -841.6, MAPPED.xover_east],
-		["ERS_C2X1", -909.9, MAPPED.xover_west], ["ERS_KJ", -53.4, MAPPED.leg_turnout]]
+	# With the chord the coast axis north of Ernakulam Jn is the mapped Up main (its
+	# chainage scaled 0.4 % there), so C's turnouts and crossover are where mapped.
+	var checks := [["ERS_C1J", -909.2, MAPPED.c1_turnout, 1.0], ["ERS_C2J", -708.2, MAPPED.c2_turnout, 1.5], ["ERS_C2X0", -844.4, MAPPED.xover_east, 1.5],
+		["ERS_C2X1", -913.1, MAPPED.xover_west, 1.0], ["ERS_KJ", -53.4, MAPPED.leg_turnout, 7.0]]
 	for c in checks:
 		if absf(float(w.graph.nodes[c[0]].chainage) - c[1]) > .5: return "%s at %.1f, mapped %.1f" % [c[0], w.graph.nodes[c[0]].chainage, c[1]]
 		var d: float = _at(w, c[0]).distance_to(c[2])
-		if d > 7.0: return "%s %.2f m from the mapped point" % [c[0], d]
+		if d > c[3]: return "%s %.2f m from the mapped point" % [c[0], d]
 	var ersd := Frames.by_code(w, "ERSD")
 	if ersd.is_empty() or ersd.passenger_open or not ersd.get("cabin", false) or ersd.get("line", "") != "kottayam": return "D cabin"
 	# D cabin at its mapped node (the node is in the yard, 68 m south of the line).
@@ -118,10 +120,104 @@ func test_ernakulam_positions_are_the_mapped_ones():
 	for code in ["TRTR", "KTYM", "MVLK"]:
 		var a := Frames.by_code(today, code); var b := Frames.by_code(w, code)
 		if absf(float(b.s) - float(a.s) + 313.248) > .05 or b.origin.distance_to(a.origin) > .05: return "%s moved: %.3f m along, %.3f m in space" % [code, float(b.s) - float(a.s), b.origin.distance_to(a.origin)]
-	# The leg is single and Ernakulam's east stabling fan (across the chord) is gone.
-	if not w.single_line_sections.has("ERS_ERSD_M0") or w.graph.edges.has("ERS_DEPOT_LU_ROAD1"): return "Leg or east fan"
+	# The leg is single and Ernakulam's reconstructed north stabling fans (east: across
+	# the chord; west: on the real main line) are gone.
+	if not w.single_line_sections.has("ERS_ERSD_M0") or w.graph.edges.has("ERS_DEPOT_LU_ROAD1") or w.graph.edges.has("ERS_DEPOT_LD_ROAD1"): return "Leg or north fans"
 	for sid in ["ERN_ERS_D0-H", "ERN_ERS_U1-H", "ERSC_ERSD_U_M0-NH"]:
 		if not w.signals.has(sid) or w.is_automatic(sid): return sid + " is not a controlled signal"
+	return true
+
+## Mapped points (world x, z) of the main line north of Ernakulam Jn (OSM ways
+## 743768356 west/Up and 747371312 east/Down), abreast coast -1,000 .. -3,300, and
+## how far today's coast axis is from the Up main there.
+const NORTH_MAIN := [[Vector2(-818.73, -1974.74), Vector2(-813.97, -1975.7), 5.3], [Vector2(-975.96, -2759.14), Vector2(-971.26, -2760.09), 4.7],
+	[Vector2(-1192.58, -3306.27), Vector2(-1187.58, -3308.47), 90.5], [Vector2(-1366.11, -3513.1), Vector2(-1362.6, -3516.1), 125.1],
+	[Vector2(-1553.4, -3731.61), Vector2(-1549.93, -3735.29), 104.2], [Vector2(-1744.16, -3978.03), Vector2(-1740.22, -3981.31), 68.6]]
+## Mapped points of Ernakulam Jn's yard line (640487681, at 5/15/25/35 % of it from
+## D) and of the four D yard roads the game builds (49015814 at 85 %, 640533716,
+## 640533722, 640487692 at half way), with the tolerance (m).
+const YARD_LINE := [[Vector2(22.69, -1546.84), 2.0], [Vector2(-264.13, -1463.13), 1.0], [Vector2(-541.8, -1369.61), 1.0], [Vector2(-620.14, -1093.48), 4.5]]
+const YARD_ROADS := [Vector2(452.71, -1512.16), Vector2(793.82, -1478.55), Vector2(827.6, -1486.62), Vector2(891.47, -1493.29)]
+
+## Nearest distance (plan) from p to any of `edges`' polylines.
+static func _nearest(w: RailWorld, p: Vector2, edges: Array) -> float:
+	var best := INF
+	for id: String in edges:
+		var pts: PackedVector3Array = w.graph.edges[id].points
+		for k in pts.size() - 1:
+			var a := Vector2(pts[k].x, pts[k].z); var b := Vector2(pts[k + 1].x, pts[k + 1].z)
+			best = minf(best, p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, b)))
+	return best
+
+## The main line north of Ernakulam Jn on the mapped track (the Up line on the west
+## main, the Down line on the east main), where the game's curve round its west
+## stabling fan was up to 125 m off; Ernakulam Town on it; Idappally and beyond
+## where they were, in chainage and in space.
+func test_main_line_north_of_ernakulam_is_the_mapped_one():
+	var w := world("E")
+	var today := world("")
+	var running: Array = w.graph.edges.keys().filter(func(id): return "_DEPOT_" not in id and (id.begins_with("ERN_ERS_") or id.begins_with("IPL_ERN_") or id.begins_with("ERN_P")))
+	var old_running: Array = today.graph.edges.keys().filter(func(id): return "_DEPOT_" not in id and (id.begins_with("ERN_ERS_") or id.begins_with("IPL_ERN_") or id.begins_with("ERN_P")))
+	for row: Array in NORTH_MAIN:
+		for k in 2:
+			var d := _nearest(w, row[k], running)
+			if d > 1.3: return "%s main %.2f m from the mapped track at %s" % ["Up" if k == 0 else "Down", d, row[k]]
+		var before := _nearest(today, row[0], old_running)
+		if absf(before - float(row[2])) > 1.5 and before > 1.5: return "Today's Up main %.1f m from %s (expected %.1f)" % [before, row[0], row[2]]
+	for code in ["IPL", "KLMR", "AWY", "ERS"]:
+		var a := Frames.by_code(today, code); var b := Frames.by_code(w, code)
+		if float(a.s) != float(b.s) or a.origin.distance_to(b.origin) > .01: return "%s moved: %.3f m along, %.3f m in space" % [code, float(b.s) - float(a.s), b.origin.distance_to(a.origin)]
+	return true
+
+## Ernakulam Jn's yard (docs/ernakulam-chord.md, "The yard"): the yard line from a
+## turnout on the leg's lead along the leg to D and four roads of the marshalling
+## yard there, on the mapped tracks; stabling with exit signals; the reconstructed
+## north fans gone, the south (Kottayam line) fan kept.
+func test_the_yard_at_ernakulam_is_the_mapped_one():
+	var w := world("E")
+	var roads: Array = w.depots.keys().filter(func(r): return r.begins_with("ERS_DEPOT_LY_ROAD_"))
+	if roads.size() != 4: return "Yard roads %s" % [roads]
+	for r: String in roads:
+		if not w.depots[r].get("mapped", false) or int(w.depots[r].direction) != -1 or not w.signals.has(r + "-X"): return "Yard road " + r
+		if preload("res://sim/berth_clearance.gd").capacity(w, r, false) < 460.0: return "%s holds only %.0f m" % [r, preload("res://sim/berth_clearance.gd").capacity(w, r, false)]
+	for p: Vector2 in YARD_ROADS:
+		var d := _nearest(w, p, roads)
+		if d > 1.0: return "No yard road within 1 m of %s (%.2f m)" % [p, d]
+	var lead: Array = ["ERS_DEPOT_LY_LEAD0"]
+	for row: Array in YARD_LINE:
+		var d := _nearest(w, row[0], lead)
+		if d > float(row[1]): return "Yard line %.2f m from the mapped one at %s" % [d, row[0]]
+	# Its turnout on the leg's lead, a switch facing the station.
+	var sw: Dictionary = w.graph.switches.get("ERS_DEPOT_LY_J", {})
+	if sw.is_empty() or sw.trunk != "ERS_KLEAD" or not (sw.normal in ["ERS_KLEAD_LEG", "ERS_DEPOT_LY_LEAD0"]): return "Yard turnout %s" % [sw]
+	if w.graph.edges.has("ERS_DEPOT_LD_ROAD1") or not w.graph.edges.has("ERS_DEPOT_RK_ROAD1"): return "Reconstructed fans"
+	if w.scenery.get("turn_yards", {}).get("ERS", []) != roads: return "Turn yards %s" % [w.scenery.get("turn_yards", {})]
+	if world("").scenery.has("turn_yards"): return "A turn yard with the switches off"
+	return true
+
+## Trains that end at Ernakulam Jn stable in its yard: one from the north and one
+## off the Kottayam leg (both change ends at their platform and run back out to the
+## yard), one from the south (straight on); a service that starts there later comes
+## out of the yard to its platform.
+func test_terminating_trains_at_ernakulam_use_the_yard():
+	if not RailWorld.native_core: return "Run with TRAIN_GAME_NATIVE_CORE=1"
+	switches(COMBINATIONS.E)
+	var w := Kerala.build(false)
+	switches([])
+	w.clock_start = 8.0 * 3600.0
+	w.dispatcher().rules.depot_starts = true
+	var specs := [["Y1", [["AWY", 1], ["ERN", 1], ["ERS", 1, "", [2]]], "08:00", false], ["Y2", [["KTYM", -1], ["TRTR", -1], ["ERS", 1, "", [4]]], "08:05", true],
+		["Y3", [["KUMM", -1], ["ERS", -1]], "08:10", true], ["Y4", [["ERS", 1], ["KUMM", 1]], "09:40", true]]
+	for s: Array in specs:
+		if Trial.service(w, s[0], "vb8", s[1], s[2], 60.0, s[3]) == null: return "No service " + s[0]
+	var r := Trial.audit(w, 3.0 * 3600.0, .5)
+	if not r.events.is_empty(): return "Events: " + str(r.events.slice(0, 3))
+	if r.stabled.size() != r.trains: return "Stabled %s of %d by %s; longest waits %s" % [r.stabled, r.trains, r.clock, r.longest]
+	for id in ["Y1", "Y2", "Y3"]:
+		var road: String = str(w.trains[id].depot.get("road", ""))
+		if not road.begins_with("ERS_DEPOT_LY_ROAD_"): return "%s stabled on %s" % [id, road]
+		if not r.edges[id].has("ERS_DEPOT_LY_LEAD0"): return id + " never ran on the yard line"
+	if not r.edges.Y4.keys().any(func(e): return str(e).begins_with("ERS_DEPOT_LY_ROAD_")): return "Y4 did not come out of the yard: " + str(r.edges.Y4.keys().slice(0, 6))
 	return true
 
 func _route(w: RailWorld, a: Array, b: Array) -> Array:
@@ -188,7 +284,8 @@ func test_frames_agree_across_the_new_axes():
 	if not (ersd > awy + 15000.0 and ersd < awy + 21000.0): return "Seen from AWY: ERSD %.0f" % (ersd - awy)
 	return true
 
-## The new tracks keep apart (centres at least 4 m) except where they are joined.
+## The new tracks keep apart (centres at least 4 m) except where they are joined (within three edges:
+## a turnout cut into a junction's lead, the Ernakulam yard's, adds one).
 func test_no_tracks_overlap_at_the_junctions():
 	var w := world("ALL")
 	# Each single line is its own group (the branch, named at a halt, once joined the
@@ -223,7 +320,7 @@ func _overlaps(w: RailWorld, centre: Vector2, radius: float):
 						if Vector2(a[1].x - b[1].x, a[1].z - b[1].z).length() >= 4.0: continue
 						var pair: String = a[0] + "|" + b[0]
 						if near.has(pair): continue
-						if _joined(w, a[0], b[0], 2): near[pair] = true; continue
+						if _joined(w, a[0], b[0], 3): near[pair] = true; continue
 						worst[pair] = minf(worst.get(pair, INF), Vector2(a[1].x - b[1].x, a[1].z - b[1].z).length())
 	if worst.is_empty(): return true
 	var keys: Array = worst.keys(); keys.sort_custom(func(p, q): return worst[p] < worst[q])
