@@ -1298,12 +1298,75 @@ void RailTrack::set_arrivals(const PackedFloat64Array &p_rows, const PackedInt32
 	arrival_frame = p_frame;
 }
 
-// LineFrames.seen.
+// LineFrames.seen: the Kottayam frame's four numbers, or the compiled link
+// network of several lines (LineFrames.network: the same layout and arithmetic).
+static int64_t frame_slot(double p_s) {
+	return p_s < 380000.0 ? 0 : (int64_t)std::floor((p_s + 20000.0) / 400000.0);
+}
+
+// LineFrames._route and LineFrames._seen_net.
+double RailTrack::network_seen(const double *n, double p_x, double p_from) {
+	const int64_t o = frame_slot(p_from), t = frame_slot(p_x);
+	if (o == t) {
+		return p_x;
+	}
+	const int64_t slots = (int64_t)n[1];
+	if (o >= slots || t >= slots) {
+		return p_x;
+	}
+	const int64_t r = (int64_t)n[2 + 3 * slots + o * slots + t];
+	if (r < 0) {
+		return p_x;
+	}
+	const int64_t hops = (int64_t)n[r];
+	int64_t p = r + 1, near_at = -1, far_at = -1;
+	double inner = 0.0;
+	for (int64_t h = 0; h < hops; h++) {
+		const int64_t m = (int64_t)n[p];
+		int64_t record = p + 2;
+		if (m > 1) {
+			const int64_t decide = (int64_t)n[p + 1];
+			const double y = decide == 1 ? p_from : p_x;
+			const int64_t at = decide == 1 ? 1 : 4;
+			int64_t chosen = 0;
+			for (int64_t j = 0; j < m; j++) {
+				if (y >= n[record + 6 * j + at]) {
+					chosen = j;
+				}
+			}
+			record += 6 * chosen;
+		}
+		if (h == 0) {
+			near_at = record;
+		} else {
+			inner += std::fabs(n[far_at + 4] - n[record + 1]);
+		}
+		far_at = record;
+		p += 2 + 6 * m;
+	}
+	const int64_t kind = (int64_t)n[far_at + 3];
+	double d;
+	if (kind == 0) {
+		d = std::fabs(p_x - n[far_at + 4]);
+	} else if (kind == 1) {
+		d = p_x - n[2 + 2 * t];
+	} else {
+		d = n[3 + 2 * t] - (p_x - n[2 + 2 * t]);
+	}
+	if (hops > 1) {
+		d = inner + d;
+	}
+	return n[near_at + 1] + n[near_at + 2] * d;
+}
+
 double RailTrack::frame_seen(double p_x, double p_from) const {
 	if (arrival_frame.size() < 4) {
 		return p_x;
 	}
 	const double *f = arrival_frame.ptr();
+	if (arrival_frame.size() > 4 && f[0] == -1.0) {
+		return network_seen(f, p_x, p_from);
+	}
 	const double base = f[0], length = f[1], north = f[2], south = f[3];
 	const double limit = base - 20000.0;
 	const bool x_on = p_x >= limit;

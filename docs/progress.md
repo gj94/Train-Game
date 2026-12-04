@@ -1,3 +1,32 @@
+## 4 December 2026, night - other PC: the rest of the researched map (in progress)
+On `route/rest-of-map` (backup), from `route/lines-and-kottayam` at `21ef86f1`. Plan, schema and
+agent rules: `docs/rest-of-map.md`. Research: `docs/walayar-ghat.md`, `docs/rest-of-map-stations.md`.
+Downloads (user-approved, 4 December) in `docs/assets.md`.
+
+**M0, several lines: READY for the main PC to merge.** The layout, the dispatcher's frames
+(GDScript and native), the maps and the scenery roots learn any number of lines from
+`data/routes/kerala_coast/lines/<id>.json`, each behind a switch on `Kerala` (`palakkad_line`,
+`nilambur_line`, `guruvayur_line`, `shoranur_chord`, `ernakulam_chord`; all off). No line file is
+added yet, so the railway is today's. Checks on the merged branch (native core, CPU, headless):
+- A/B against `44e52a4e`, 300 s at 22:00 and at 08:00: **IDENTICAL** both (every train and the
+  world after every 0.05 s slice, to the bit).
+- Layout signatures in `test_second_line` / `test_north_line` untouched and passing.
+- Full suite: **1382 passed, 0 failed** (9 new tests in `tests/test_several_lines.gd`: synthetic
+  lines under `tests/fixtures/lines`, a train across every junction both ways).
+- `author_round_the_clock_timetable.gd --check`: REPRODUCED.
+- **Main PC:** rebuild railcore (`rail_track.cpp`/`.h` changed); `sim/` changed exactly, so
+  `node tools/reseal-day.mjs`.
+- Needs the main PC's files (not edited here): `game/launch.gd:462` ("Kottayam line km" assumes
+  one further line); `game/geographic_ohe_layout.gd:86-91`, `game/lineside_furniture_view.gd:45-46,
+  121-122` (pick the line by `LineFrames.slot`); `game/track_speed_board_view.gd:70` (any junction
+  tag, not only `_KLEAD`/`_KTURN`).
+- Nothing was seen rendered (this PC cannot).
+
+**Next (not merged yet):** line data made by agents on `rest/palakkad`, `rest/shoranur`,
+`rest/branches` (local): Palakkad line with the ghat's two alignments, Nilambur branch, Shoranur
+chord and real yard, Guruvayur branch, Ernakulam chord. Open with the user before the timetable:
+B cabin moved 831 m, the chord single, the Palakkad line double out of Shoranur.
+
 ## 4 December 2026, evening - main PC: day seal, browser sorts and depot starts, doors, stutter hunt; handover
 Not built yet (R102 waits for the user). On `route/lines-and-kottayam`:
 - **Speed round four** merged (other PC); day re-made with snapshots: SAME DAY, installed (`8f7e83c4`).

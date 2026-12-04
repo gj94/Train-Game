@@ -8,9 +8,9 @@ func _p(s: float, lateral: float=0) -> Vector2:
 		start=world.stations[focus_index].s-1600
 		span=3200
 	elif not frames.is_empty():
-		# The second line follows the coast line as its own strip.
+		# Each further line follows the coast line as its own strip.
 		s=preload("res://sim/line_frames.gd").strip(frames,span,s)
-		span+=preload("res://sim/line_frames.gd").STRIP_GAP+float(frames[0].length)
+		span=preload("res://sim/line_frames.gd").strip_end(frames,span)
 	return Vector2(30+(s-start)/span*(size.x-60),160+lateral*(6.0 if focus_index>=0 else 1.5))
 
 func _edge_p(id: String,fraction: float) -> Vector2:
