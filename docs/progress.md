@@ -83,52 +83,6 @@ an agent's A/B, Windows event log, 05:34). It did not happen again in the rerun 
 other runs since. If it recurs, it is worth a look.
 
 **Playtest:** the same as last night's list below. Fast-forward should be smoother still at busy hours.
-## 4 December 2026, night - main PC: world graphics pass by six agents, fast-forward merged, R98
-**Merged** `perf/round-the-clock-step` (other PC, READY): native driver, dispatcher a third cheaper,
-frame pacing. Railcore rebuilt. Day re-made here with snapshots: SAME DAY (11,888 calls, 0 differing,
-normal and delayed), restore check 382 + 356, installed and verified.
-**Night graphics pass** (the user asked: fix the survey's remaining items, opinionated calls, keep GPU
-cost in check, Opus agents supervised). Six agents in the same checkout, separate file sets, rules in
-`.local/night/RULES.md`, supervisor log `.local/night/SUPERVISOR.md`. `tools/look.gd --gpu` (new) prints
-GPU/CPU render ms, draw calls and primitives per picture.
-- **Canopy** (survey 1): billboards beyond 70 m, canopy to the horizon and on far patches, homestead
-  groves 17-70 m (palms, banana, rain trees, hedges; no tall crowns within 22/40 m), paddy tracts and
-  backwater flats open, tree-line skyline, dark night foliage, green understorey floor. `docs/kerala-canopy.md`.
-- **Platforms** (5): coping with yellow strip, set-back darker face, floors by class (slate-blue fixed:
-  vertex colours were linear), cream parapets, painted sheds with one roof sheet per station; platform
-  triangles -74%.
-- **Station buildings** (6): GDScript-built halt / roadside / large / heritage (TVC buff granite, arcade,
-  clock tower) on maroon plinths with Mangalore tiles; forecourts with autos, tea shop, palms inside cream
-  compound walls; footbridge roofs; lit coach-position boards. Imported station glbs no longer loaded
-  (`TRAIN_GAME_IMPORTED_STATIONS=1` restores them). `docs/station-buildings.md`.
-- **Towns** (10, no traffic): continuous shop-house rows in town cores (`game/kerala_towns.gd`), Kerala
-  house colours, roads by class (lanes 3.6 m, laterite edges, centre lines only NH/SH/MDR), rounded kinks,
-  dark backwaters with drawn treeline reflection and hyacinth, revetments, bent-bund paddy.
-- **Polish** (11): IRS point machines, cast crossings, weathered sleepers, signal black backplate with white
-  border and small day lenses, cess grass, cable markers, 236 gradient posts, fades.
-- **OHE and boards** (leftovers): floating registrations under overbridges 454 -> 0 (drop tubes, two-track
-  cantilevers), mast plates km/n (Up odd, Down even), speed boards retro-reflect only in a headlight,
-  shared masts 1,346 -> 1,327.
-- Road surfaces regenerated and settled. Tests 1350 passed (native).
-**R98 built** (local, `D:/Games/TrainGame-Kerala-Coast-R98-Windows`). Benchmark vs R97, same scene: GPU
-lower in every view (cab standing 9.9 vs 13.2 ms, wide views 25-35% lower). x8 p99 frame 77 vs 145 ms;
-x16 about 14 fps (was 5) reaching x12.0 (pacing; was x13.8). About 50 ms of an x16 frame is outside the
-step: not profiled yet (scenery streaming, lineside builds on the main thread are suspects).
-**Needs the user:**
-- Shed length by station size is built but off (`SIZED_SHEDS:=false` in `station_platform_civil.gd`);
-  turning it on needs six small patches in station lighting/furniture/screens/crowd/navigation
-  (`.local/night/platforms/patches/`, pictures `sized_demo/`). An automatic check blocked the agent's
-  lighting edit as outside its brief, so it waits for the user's word.
-- Rail joints every 39 m stay (tied to the approved sound).
-**Open:** roads lifted to rail+10 m alongside the line at Ambalappuzha and Kollam (road-height tool);
-coconut frond shape (model); headlight floods near palms green; grass ends at 125 m
-(`coastal_groundcover.gd`); building clearances in `geographic_scenery_chunk.gd` still on old wider road
-widths; cab-far canopy views +11..+19% GPU at three places in look.gd (the package benchmark is lower
-overall).
-**Playtest R98:** start K1; from the cab look at the land between stations (canopy, groves, paddy),
-stations arriving (platform edge, sheds, buildings; Kottayam, Thrissur, Ezhupunna, Thiruvananthapuram
-from the forecourt), a town (Ernakulam, Kozhikode), the backwater bridges near Alappuzha; at 22:00 the
-speed boards in the headlight (dark otherwise); x8 and x16 fast-forward smoothness.
 ## 4 December 2026, early morning - other PC: fast-forward on Round the Clock (step halved, frame pacing)
 On `perf/round-the-clock-step` (backup), from `e3e24baf` (the R97 handover). **Status: READY for the
 main PC to merge.** The simulation changes are exact: the re-made day is the same as the installed one

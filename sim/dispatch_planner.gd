@@ -27,6 +27,9 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 	var flexible_terminal: bool=w.scenery.get("geographic",false) and booked_station.get("platform_details",{}).get(stop.block,{}).get("platform_width",0)>0
 	var options: Array = w.route_options(signal_id)
 	var preferred: Dictionary = Policy.choose_platform(w, t, options, stop, signal_id)
+	# The booked call's station code, read once (perf, exact: the walk below asked
+	# Policy.station for it again for every option; `stop` is not written in it).
+	var booked_code = booked_station.get("code", "")
 	for option in options:
 		var last: Dictionary = option.edges[-1]
 		var st: Dictionary = Policy.station(w, last.edge)
@@ -37,7 +40,7 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 		var hold := {}
 		var future = w.dispatcher().future_clearances
 		var promised: String=future.assigned(t,st.get("code",""))
-		var stopping: bool = not st.is_empty() and last.edge in st.get("platform_tracks", []) and Policy.station(w, stop.block).get("code", "") == st.code
+		var stopping: bool = not st.is_empty() and last.edge in st.get("platform_tracks", []) and booked_code == st.code
 		if not st.is_empty() and preload("res://sim/berth_clearance.gd").capacity(w,last.edge,stopping)<t.length:
 			reason="Formation is too long to wait clear of signals and points on this road"
 		if stopping:

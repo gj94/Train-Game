@@ -3,36 +3,17 @@ extends RefCounted
 ## - kilometre posts: white concrete posts with black route-kilometre numbers,
 ##   one per whole kilometre beside the outermost running line;
 ## - signal location boxes: grey relay cabinets on concrete plinths, just in
-##   rear of each signal on whichever side has room;
-## - gradient posts where the grade of the line changes (arms up, down or level,
-##   with the "1 in N" figures read from the cab close by);
-## - the cess beside the open line: tall grass tufts in patches along the
-##   ballast toe and short concrete cable route markers every 50 m on one side.
-## No neutral-section boards: the overhead layout (geographic_ohe_layout.gd) has no
-## neutral sections to stand them at. No trap points: no goods sidings join a
-## running line on this map (the depots' roads are hidden supply roads).
+##   rear of each signal on whichever side has room.
 ## Positions use the same rail clearance search as the speed boards, so nothing
 ## stands in the kinematic envelope, on a platform or on a bridge deck.
 const Clearance := preload("res://game/scenery_clearance.gd")
 const Batch := preload("res://game/geographic_mesh.gd")
 const StationSites := preload("res://game/coastal_station_sites.gd")
-const Boards := preload("res://game/track_speed_board_view.gd")
-const CESS_STRIP := 256.0     # metres of running line per cess job
-const CESS_PIECE := 64.0      # ... drawn as pieces this long, each with its own fade
-const GRASS_RANGE := 150.0
-const MARKER_RANGE := 260.0
-const MARKER_PITCH := 50.0
 var jobs := []
 var materials := {}
-var graph: TrackGraph
-var clearance
-var _crossings := {}          # 64 m cell -> level crossing points
-var _furniture := {}          # 64 m cell -> km posts, boxes and gradient posts
-static var _tuft: ArrayMesh
 
 func _init(world: RailWorld, geo=null, exclusion=null) -> void:
-	graph=world.graph
-	clearance=Clearance.new(world.graph)
+	var clearance := Clearance.new(world.graph)
 	var best := {} # km -> {edge, s, lateral}
 	for id: String in world.graph.edges:
 		if "_DEPOT_" in id:continue
@@ -69,20 +50,7 @@ func _init(world: RailWorld, geo=null, exclusion=null) -> void:
 		var spot:=_clear_spot(clearance,exclusion,at,forward,4.2)
 		if spot.is_empty():continue
 		jobs.append({id="location-box:"+str(sid),kind="lineside",item="location_box",point=spot.point,forward=forward,side=spot.side,rail_y=at.y})
-	_gradient_posts(world,geo,exclusion)
-	for job in jobs:_furniture_cell(job.point).append(job.point)
 	if world.scenery.get("geographic",false):jobs.append_array(preload("res://game/level_crossing_view.gd").jobs())
-	for job in jobs:
-		if job.item=="level_crossing":
-			var cell:=Vector2i(floori(job.point.x/64),floori(job.point.z/64))
-			if not _crossings.has(cell):_crossings[cell]=[]
-			_crossings[cell].append(job.point)
-	_cess_jobs(world)
-	var grass:=StandardMaterial3D.new()
-	grass.vertex_color_use_as_albedo=true;grass.vertex_color_is_srgb=true
-	grass.roughness=.92;grass.cull_mode=BaseMaterial3D.CULL_DISABLED
-	grass.backlight_enabled=true;grass.backlight=Color(.10,.13,.05)
-	materials.cess_grass=grass
 	for pair in [["lc_white",Color("ecebe6")],["lc_red",Color("b8201c")],["lc_lamp",Color("3a1210")],["lc_shade",Color("2a2d2e")],["lc_deck",Color("3b3c3d")],["lc_yellow",Color("e8c21c")],["white",Color("e4e1d6")],["black",Color("16191a")],["cabinet",Color("8b9092")],["concrete",Color("a7a39a")],["shade",Color("3c4143")]]:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color=pair[1];mat.roughness=.8 if pair[0] in ["white","concrete"] else .55
@@ -90,250 +58,6 @@ func _init(world: RailWorld, geo=null, exclusion=null) -> void:
 		if pair[0]=="cabinet":mat.metallic=.45
 		materials[pair[0]]=mat
 	_crossing_materials()
-
-func _furniture_cell(p: Vector3) -> Array:
-	var cell:=Vector2i(floori(p.x/64),floori(p.z/64))
-	if not _furniture.has(cell):_furniture[cell]=[]
-	return _furniture[cell]
-
-static func _near(index: Dictionary, p: Vector3, metres: float) -> bool:
-	var cell:=Vector2i(floori(p.x/64),floori(p.z/64))
-	for x in range(cell.x-1,cell.x+2):
-		for z in range(cell.y-1,cell.y+2):
-			for q: Vector3 in index.get(Vector2i(x,z),[]):
-				if Vector2(q.x-p.x,q.z-p.z).length_squared()<metres*metres:return true
-	return false
-
-## Gradient posts. The rendered line follows the ground, so its grade changes every
-## few hundred metres; a post stands only where the grade over the half kilometre
-## either side changes by 3 per mille (1 in 333) or more, at least 1.2 km apart, as
-## the designed vertical profile of a real line would have them.
-func _gradient_posts(world: RailWorld, geo, exclusion) -> void:
-	var codes:={}
-	for st in world.stations:codes[str(st.code)]=true
-	var lines:={} # group -> {step -> {edge, s, lateral}}
-	for id: String in graph.edges:
-		if not Boards.running_line(id,codes):continue
-		var edge: Dictionary=graph.edges[id]
-		var a: float=edge.get("chainage_start",0.0);var b: float=edge.get("chainage_end",0.0)
-		if is_equal_approx(a,b):continue
-		var group:=0
-		for line: Dictionary in world.scenery.get("lines",[]):
-			if minf(a,b)>=float(line.base)-20000.0:group=1000
-		if not lines.has(group):lines[group]={}
-		var steps: Dictionary=lines[group]
-		var lateral: float=absf(edge.get("lateral",0.0))
-		for step in range(ceili(minf(a,b)/100.0),floori(maxf(a,b)/100.0)+1):
-			var s: float=edge.length*(step*100.0-a)/(b-a)
-			if s<0 or s>edge.length:continue
-			if not steps.has(step) or lateral>steps[step].lateral:steps[step]={edge=id,s=s,lateral=lateral}
-	const SPAN := 5   # steps of 100 m either side
-	for group in lines:
-		var steps: Dictionary=lines[group]
-		var keys: Array=steps.keys();keys.sort()
-		var heights:={}
-		for k in keys:heights[k]=graph.position(steps[k].edge,steps[k].s).y
-		var change:={}
-		for k in keys:
-			if not heights.has(k-SPAN) or not heights.has(k+SPAN):continue
-			var before: float=(heights[k]-heights[k-SPAN])/(SPAN*100.0)
-			var after: float=(heights[k+SPAN]-heights[k])/(SPAN*100.0)
-			change[k]=[absf(after-before),before,after]
-		var last:=-1000000
-		for k in keys:
-			if not change.has(k) or change[k][0]<.003 or k-last<12:continue
-			var peak:=true
-			for n in range(k-3,k+4):
-				if n!=k and change.has(n) and change[n][0]>change[k][0]:peak=false
-			if not peak:continue
-			var pick: Dictionary=steps[k]
-			if geo!=null and not geo.bridge_at(k*100.0).is_empty():continue
-			var point: Vector3=graph.position(pick.edge,pick.s)
-			if geo!=null and StationSites.contains(geo.station_sites,point.x,point.z,25):continue
-			var e: Dictionary=graph.edges[pick.edge]
-			var forward: Vector3=graph.tangent(pick.edge,pick.s,1 if e.chainage_end>e.chainage_start else -1)
-			var spot:=_clear_spot(clearance,exclusion,point,forward,3.4)
-			if spot.is_empty():continue
-			last=k
-			jobs.append({id="gradient-post:%d:%d" % [group,k],kind="lineside",item="gradient_post",point=spot.point,forward=forward,
-				side=spot.side,rail_y=point.y,before=change[k][1],after=change[k][2]})
-
-## "1 in N" as painted on the post, rounded the way designed grades are; L for level.
-static func grade_text(grade: float) -> String:
-	if absf(grade)<1.0/1500.0:return "L"
-	var n:=1.0/absf(grade)
-	var step:=10.0 if n<100.0 else (25.0 if n<400.0 else 100.0)
-	return "1 IN %d" % int(maxf(step,roundf(n/step)*step))
-
-## Cess jobs along every open-line road between stations, CESS_STRIP metres each.
-func _cess_jobs(world: RailWorld) -> void:
-	var codes:={}
-	for st in world.stations:codes[str(st.code)]=true
-	for id: String in graph.edges:
-		if not Boards.running_line(id,codes):continue
-		var edge: Dictionary=graph.edges[id]
-		if is_equal_approx(edge.get("chainage_start",0.0),edge.get("chainage_end",0.0)):continue
-		for k in ceili(edge.length/CESS_STRIP):
-			var start: float=k*CESS_STRIP;var end: float=minf(edge.length,start+CESS_STRIP)
-			if end-start<8.0:continue
-			var mid:=(start+end)*.5
-			jobs.append({id="cess:%s:%d" % [id,k],kind="lineside",item="cess",edge=id,start=start,end=end,
-				point=graph.position(id,mid),forward=graph.tangent(id,mid,1),rail_y=graph.position(id,mid).y})
-
-## One shared tall-grass tuft: about twenty bent blades, 0.3 to 0.9 m, green with
-## a few dry straw ones (cess grass in Kerala is rank, seeding and partly dry).
-static func tuft_mesh() -> ArrayMesh:
-	if _tuft!=null:return _tuft
-	var batch:=Batch.new()
-	var rng:=RandomNumberGenerator.new();rng.seed=41077
-	for i in 28:
-		var theta:=rng.randf()*TAU
-		var radius:=sqrt(rng.randf())*.22
-		var base:=Vector3(cos(theta)*radius,-.04,sin(theta)*radius)
-		var lean:=Vector3(cos(theta),0,sin(theta))*rng.randf_range(.12,.38)+Vector3(rng.randf_range(-.08,.08),0,rng.randf_range(-.08,.08))
-		var height:=rng.randf_range(.32,.92)
-		var across:=lean.normalized().cross(Vector3.UP)*rng.randf_range(.018,.034)
-		var middle:=base+Vector3.UP*height*.62+lean*.35
-		var tip:=base+Vector3.UP*height+lean
-		var dry:=i%5==0
-		var low:=Color("3f4c1d") if not dry else Color("6a5c33")
-		var high:=Color("71833a") if not dry else Color("9d8c5a")
-		var normal:=lean.normalized().lerp(Vector3.UP,.5).normalized()
-		batch.triangle("grass",base-across,base+across,middle-across*.6,normal,low)
-		batch.triangle("grass",base+across,middle+across*.6,middle-across*.6,normal,low.lerp(high,.5))
-		batch.triangle("grass",middle-across*.6,middle+across*.6,tip,normal,high)
-	var st: SurfaceTool=batch.surfaces.grass
-	st.index()
-	_tuft=st.commit()
-	return _tuft
-
-## Formation height beside a track (track_view.gd bed_profile, soil): the cess path
-## to 3.55 m from the track centre, then the slope down to the terrain at 4.45 m.
-static func cess_height(offset: float) -> float:
-	return -.11 if offset<3.55 else lerpf(-.11,-.70,clampf((offset-3.55)/.9,0,1))
-
-## Visible ground beside the track: the drawn formation or the terrain over it.
-static func _ground(lift: float, offset: float) -> float:
-	return maxf(cess_height(offset),lift)
-
-func _build_cess(job: Dictionary, geo, origin: Vector3) -> Node3D:
-	var node:=Node3D.new();node.name="Cess"
-	var placed:=cess_placements(job,geo)
-	var rng:=RandomNumberGenerator.new();rng.seed=hash(job.id)+1
-	for key in placed.pieces:
-		var grass:=_instances(placed.pieces[key],tuft_mesh(),materials.cess_grass,origin,rng)
-		grass.name="CessGrass"
-		_fade(grass,GRASS_RANGE,30.0)
-		node.add_child(grass)
-	if not placed.markers.is_empty():
-		var posts:=_instances(placed.markers,marker_mesh(),materials.white,origin,null)
-		posts.name="CableMarkers"
-		_fade(posts,MARKER_RANGE,40.0)
-		node.add_child(posts)
-	return node
-
-## Where the tufts (by 64 m piece) and cable markers of a cess job stand, absolute.
-func cess_placements(job: Dictionary, geo=null) -> Dictionary:
-	var eid: String=job.edge
-	var e: Dictionary=graph.edges[eid]
-	var rng:=RandomNumberGenerator.new();rng.seed=hash(job.id)
-	var pieces:={}
-	var markers:=[]
-	var marker_side:=-1.0 # the cable route keeps to one side of the formation
-	var hashed:=float(hash(eid)%97)
-	var terrain:={}
-	# The expensive questions (which sides are open cess, bridge, station, crossing,
-	# furniture nearby) are asked once per 32 m block.
-	var block: float=job.start
-	while block<job.end:
-		var block_end: float=minf(job.end,block+32.0)
-		var p0: Vector3=graph.position(eid,block)
-		var p1: Vector3=graph.position(eid,block_end)
-		var f0: Vector3=graph.tangent(eid,block,1)
-		var f1: Vector3=graph.tangent(eid,block_end,1)
-		var chain0: float=lerpf(e.chainage_start,e.chainage_end,block/e.length)
-		var skip: bool=(geo!=null and (not geo.bridge_at(chain0).is_empty() or StationSites.contains(geo.station_sites,p0.x,p0.z,30))) or _near(_crossings,p0,18.0)
-		var open:=[]
-		var lift:={} # side -> terrain over the track reference beside the cess
-		if not skip:
-			var right0:=f0.cross(Vector3.UP).normalized()
-			for side in [-1.0,1.0]:
-				# Outer cess only: no other track within ~10 m (beds closer are joined by
-				# ballast), checked at both ends and the middle of the block (a loop may diverge
-				# or another line cross within it).
-				var right1:=f1.cross(Vector3.UP).normalized()
-				var mid: Vector3=(p0+p1)*.5+(right0+right1).normalized()*side*5.4
-				if not clearance.clear_point(p0+right0*side*5.4,5.0) or not clearance.clear_point(p1+right1*side*5.4,5.0) or not clearance.clear_point(mid,5.0):continue
-				open.append(side)
-				# One terrain sample per side and 64 m piece (ground_at is not cheap).
-				# Low ground falls back to the drawn formation, so tufts never float.
-				var key:=Vector2i(floori((block-job.start)/CESS_PIECE),int(side))
-				if not terrain.has(key):
-					terrain[key]=-.11
-					if geo!=null:
-						var a: Vector3=p0+right0*side*3.6
-						terrain[key]=geo.ground_at(a.x,a.z)-p0.y
-				lift[side]=terrain[key]
-		var crowded: bool=not open.is_empty() and _near(_furniture,p0,26.0)
-		var s: float=block
-		while not open.is_empty() and s<block_end:
-			# Exact per step: interpolated chords and tangents cut into tight curves.
-			var p: Vector3=graph.position(eid,s)
-			var f: Vector3=graph.tangent(eid,s,1)
-			var right:=f.cross(Vector3.UP).normalized()
-			var chain: float=lerpf(e.chainage_start,e.chainage_end,s/e.length)
-			# Patches: a slow wave along the line decides how rank the grass is here.
-			var rank:=.5+.32*sin(chain*.045+hashed)+.22*sin(chain*.17)
-			for side: float in open:
-				if fposmod(s,MARKER_PITCH)<2.0 and side==marker_side:
-					var at: Vector3=p+right*side*4.0;at.y+=_ground(lift[side],4.0)
-					if not crowded or not _near(_furniture,at,1.5):markers.append(Transform3D(Basis.looking_at(f,Vector3.UP),at))
-				var count:=int(clampf(rank*3.6+rng.randf()*1.4-.4,0,4))
-				for n in count:
-					var offset:=rng.randf_range(2.75,4.35)
-					var at: Vector3=p+f*rng.randf_range(-.9,.9)+right*side*offset
-					if crowded and _near(_furniture,at,1.0):continue
-					at.y+=_ground(lift[side],offset)
-					var scale:=rng.randf_range(.65,1.25)*(.75+.35*rank)
-					var tuft:=Transform3D(Basis(Vector3.UP,rng.randf()*TAU).scaled(Vector3(scale,scale*rng.randf_range(.85,1.2),scale)),at)
-					var key:=floori((s-job.start)/CESS_PIECE)
-					if not pieces.has(key):pieces[key]=[]
-					pieces[key].append(tuft)
-			s+=2.0
-		block=block_end
-	return {pieces=pieces,markers=markers}
-
-## One MultiMesh draw, its origin at the centre of its instances (tight bounds for the fade).
-static func _instances(list: Array, mesh: Mesh, material: Material, origin: Vector3, rng) -> MultiMeshInstance3D:
-	var centre:=Vector3.ZERO
-	for t: Transform3D in list:centre+=t.origin
-	centre/=list.size()
-	var mm:=MultiMesh.new();mm.transform_format=MultiMesh.TRANSFORM_3D;mm.use_colors=rng!=null
-	mm.mesh=mesh;mm.instance_count=list.size()
-	for i in list.size():
-		var t: Transform3D=list[i];t.origin-=centre
-		mm.set_instance_transform(i,t)
-		if rng!=null:
-			var tone: float=rng.randf_range(.78,1.12)
-			mm.set_instance_color(i,Color(tone,tone*rng.randf_range(.95,1.04),tone*.95))
-	var mi:=MultiMeshInstance3D.new();mi.multimesh=mm;mi.material_override=material
-	mi.position=centre-origin
-	mi.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return mi
-
-## S&T cable route marker: a short concrete post with the painted white head and
-## black band (shared mesh; vertex colours over the lineside white).
-static var _marker: ArrayMesh
-static func marker_mesh() -> ArrayMesh:
-	if _marker!=null:return _marker
-	var batch:=Batch.new()
-	batch.box("white",Vector3.UP*.18,Vector3(.16,.48,.16),Color(.46,.44,.40))
-	batch.box("white",Vector3.UP*.39,Vector3(.165,.07,.165),Color.WHITE)
-	batch.box("white",Vector3.UP*.44,Vector3(.165,.03,.165),Color(.012,.013,.013))
-	var st: SurfaceTool=batch.surfaces.white
-	st.index()
-	_marker=st.commit()
-	return _marker
 
 const PH := "res://assets/polyhaven/%s/%s_%s_2k.jpg"
 ## The level crossings' own surfaces (game/level_crossing_view.gd): RCC panels, the road's
@@ -405,10 +129,6 @@ static func _clear_spot(clearance, exclusion, p: Vector3, forward: Vector3, star
 
 func build(job: Dictionary, geo=null) -> Dictionary:
 	var origin := Vector3(floorf(job.point.x/256)*256,0,floorf(job.point.z/256)*256)
-	if job.item=="cess":
-		# About 2-3 ms on the main thread per 256 m (most of it one terrain sample
-		# per side and 64 m); jobs are built well before they come into range.
-		return {node=_build_cess(job,geo,origin),origin=origin}
 	var node := Node3D.new();node.name="Lineside"
 	var assembly := Node3D.new();node.add_child(assembly)
 	var ground: float=job.rail_y-.6
@@ -439,18 +159,16 @@ func build(job: Dictionary, geo=null) -> Dictionary:
 			for lamp in holder.get_children():
 				if lamp is GeometryInstance3D:lamp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF;lamps.append(lamp)
 		for child in assembly.find_children("*","GeometryInstance3D",true,false):
-			if not child is Label3D:_fade(child,700.0,60.0)
+			if not child is Label3D:child.visibility_range_end=700
 		return {node=node,origin=origin,crossing={pivots=pivots,point=Vector2(job.point.x,job.point.z),track=job.track,lamps=lamps,lights=assembly.get_meta("lights",[]),
 			later=assembly.get_meta("later",[]),assembly=assembly,materials=materials}}
 	if job.item=="whistle_board":
 		preload("res://game/level_crossing_view.gd").build_whistle_board(assembly,batch)
 		batch.finish(assembly,materials,"Lineside")
 		for child in assembly.get_children():
-			if child is GeometryInstance3D and not child is Label3D:_fade(child,700.0,60.0)
+			if child is GeometryInstance3D and not child is Label3D:child.visibility_range_end=700
 		return {node=node,origin=origin}
-	if job.item=="gradient_post":
-		_gradient_post(assembly,batch,job)
-	elif job.item=="km_post":
+	if job.item=="km_post":
 		# Post, painted head and black band; the number reads both ways.
 		batch.box("white",Vector3(0,.45,0),Vector3(.18,.9,.18))
 		batch.box("white",Vector3(0,1.05,0),Vector3(.46,.36,.10))
@@ -460,7 +178,7 @@ func build(job: Dictionary, geo=null) -> Dictionary:
 			label.text=str(job.km);label.font_size=64;label.pixel_size=.0046
 			label.modulate=Color("101312");label.outline_size=0;label.double_sided=false;label.shaded=true
 			label.position=Vector3(0,1.05,.052*face);label.rotation.y=0.0 if face>0 else PI
-			_fade(label,260.0,30.0)
+			label.visibility_range_end=260
 			assembly.add_child(label)
 	else:
 		# Relay/location cabinet: plinth, body, door seams, rain cap.
@@ -473,34 +191,5 @@ func build(job: Dictionary, geo=null) -> Dictionary:
 		batch.box("shade",turn*Vector3(.30,1.0,.28),Vector3(.04,.14,.02),Color.WHITE,turn)
 	batch.finish(assembly,materials,"Lineside")
 	for child in assembly.get_children():
-		if child is GeometryInstance3D and not child is Label3D:_fade(child,700.0,60.0)
+		if child is GeometryInstance3D and not child is Label3D:child.visibility_range_end=700
 	return {node=node,origin=origin}
-
-## Lineside items fade out over the last `margin` metres instead of vanishing.
-static func _fade(node: GeometryInstance3D, distance: float, margin: float) -> void:
-	node.visibility_range_end=distance;node.visibility_range_end_margin=margin
-	node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-
-## IR gradient post: a short white post with two black-edged arms, each pointing up,
-## down or level for the grade on its side, and the figures under each arm on the
-## face towards the track (readable only close by, like the real ones).
-func _gradient_post(assembly: Node3D, batch, job: Dictionary) -> void:
-	batch.box("white",Vector3(0,.55,0),Vector3(.14,1.1,.14))
-	batch.box("black",Vector3(0,.12,0),Vector3(.15,.08,.15))
-	var side: float=job.get("side",1)
-	for arm in [[-1.0,job.after],[1.0,job.before]]:
-		# Local -Z is the chainage direction (ahead); +Z behind.
-		var grade: float=arm[1]*(-arm[0])   # rise when walking away from the post on this arm
-		var rise:=0.0 if absf(grade)<1.0/1500.0 else signf(grade)*.13
-		var a:=Vector3(0,1.02,0);var b:=Vector3(0,1.02+rise,arm[0]*.56)
-		var mid:=(a+b)*.5
-		var basis:=Basis.looking_at((b-a).normalized(),Vector3.UP)
-		batch.box("white",mid,Vector3(.05,.13,a.distance_to(b)),Color.WHITE,basis)
-		batch.box("black",mid+Vector3.UP*.07,Vector3(.055,.015,a.distance_to(b)),Color.WHITE,basis)
-		var label:=Label3D.new()
-		label.text=grade_text(arm[1]);label.font_size=40;label.pixel_size=.0032
-		label.modulate=Color("121414");label.outline_size=0;label.double_sided=false;label.shaded=true
-		label.position=Vector3(side*.04,.86,arm[0]*.3)
-		label.rotation.y=PI*.5 if side>0 else -PI*.5
-		_fade(label,70.0,15.0)
-		assembly.add_child(label)

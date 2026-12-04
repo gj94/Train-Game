@@ -59,7 +59,7 @@ def audit(context,path):
                 geometry=affinity.translate(shape(f['geometry']),ox,oz)
                 if geometry.geom_type not in ('LineString','MultiLineString'):continue
                 ways[f['id']]=list(getattr(geometry,'geoms',[geometry]))
-                widths[f['id']]={'motorway':10,'trunk':9,'primary':7.5,'secondary':6.5,'tertiary':5.0,'unclassified':3.6,'residential':3.6,'living_street':3.2,'service':3.0,'footway':1.5,'path':1,'track':2.6,'trunk_link':6.5,'primary_link':6.0,'secondary_link':5.5,'tertiary_link':4.5}.get(f['tags'].get('highway'),3.6)*.5
+                widths[f['id']]={'motorway':10,'trunk':9,'primary':8,'secondary':6.5,'tertiary':5.5,'residential':4.5,'service':3.6,'footway':1.5,'path':1,'track':2.8}.get(f['tags'].get('highway'),4)*.5
             cached[key]=ways
         sources=cached[key].get(row['way'],[])
         if not sources:continue
