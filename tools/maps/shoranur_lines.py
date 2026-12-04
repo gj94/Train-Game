@@ -949,11 +949,25 @@ def tiles():
     dem = kr.Elevation()
     cache, out, elevation = kr.CACHE, kr.OUT, kr.Elevation
     north_tiles = {tuple(t) for t in read(ROOT/'data/routes/kerala_north/index.json').get('scenery_tiles', [])}
-    pk_index = ROOT/'data/routes/kerala_palakkad/index.json'
+    pk_index = next((c for c in (ROOT/'data/routes/kerala_palakkad/index.json', PALAKKAD_FALLBACK.parents[2]/'kerala_palakkad/index.json') if c.exists()), ROOT/'data/routes/kerala_palakkad/index.json')
     pk_tiles = {tuple(t) for t in read(pk_index).get('scenery_tiles', [])} if pk_index.exists() else set()
+    # Land cover: kr.tiles paints wood (mask 3) for natural=wood/scrub and landuse=forest/orchard, paddy (2) for
+    # landuse=farmland/meadow/grass/farmyard. Kerala's mappers also use landuse=plantation (teak, rubber, areca) and
+    # landuse=paddy: give them the same classes (tags kept, one added), and count what the corridor holds.
+    fpath = WORK/'features.json'; feats = read(fpath)
+    from collections import Counter
+    seen = Counter(); changed = Counter()
+    for f in feats['features']:
+        if f['kind'] != 'land': continue
+        tg = f['tags']; key = tg.get('landuse') or tg.get('natural') or tg.get('leisure'); seen[key] += 1
+        if tg.get('landuse') == 'plantation' and 'natural' not in tg: tg['natural'] = 'wood'; changed['plantation->wood'] += 1
+        if tg.get('landuse') in ('paddy', 'rice', 'rice_field'): tg['landuse'] = 'farmland'; tg['landuse:osm'] = 'paddy'; changed['paddy->farmland'] += 1
+    kr.write_json(fpath, feats)
+    print('land cover in the corridor:', dict(seen.most_common(14)), 'normalised:', dict(changed), flush=True)
     try:
         kr.CACHE = WORK; kr.OUT = SCENERY; kr.Elevation = lambda: dem
         index = read(SCENERY/'index.json') if (SCENERY/'index.json').exists() else {}
+        index['land_cover'] = dict(classes=dict(seen.most_common(20)), normalised=dict(changed))
         # kr.tiles writes every 512 m tile within 1.7 km of `alignment`: the chord, then the branch (joined by a straight
         # jump of about 2.5 km across Shoranur, which only adds tiles the corridor holds anyway).
         kr.write_json(SCENERY/'route.json', dict(alignment=ch['alignment'][::-1]+nil['alignment']))
