@@ -23,18 +23,11 @@ static var north_line := true
 ## every one of them off the railway is the two-line railway, bit for bit.
 const EXTRA_LINES := {palakkad_line="palakkad",nilambur_line="nilambur",guruvayur_line="guruvayur",
 	shoranur_chord="shoranur_chord",ernakulam_chord="ernakulam_chord"}
-## On by default since the new day (M5, 5 Dec 2026, docs/new-day.md). Today's
-## (R101) railway: set all five false (tests use `todays_railway()`), or run with
-## the environment variable TRAIN_GAME_TODAYS_RAILWAY=1.
-static var palakkad_line := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
-static var nilambur_line := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
-static var guruvayur_line := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
-static var shoranur_chord := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
-static var ernakulam_chord := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
-## Tests and tools: switch every further line off (true) or on (false) at once.
-static func todays_railway(on: bool = true) -> void:
-	palakkad_line = not on; nilambur_line = not on; guruvayur_line = not on
-	shoranur_chord = not on; ernakulam_chord = not on
+static var palakkad_line := false
+static var nilambur_line := false
+static var guruvayur_line := false
+static var shoranur_chord := false
+static var ernakulam_chord := false
 ## Tests only: further line files (res:// paths) built as if switched on.
 static var test_lines: Array = []
 static var _merged := {}
