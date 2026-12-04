@@ -414,7 +414,7 @@ func _request(focus: Vector3) -> void:
 	_collect(focus,previous)
 	# Hidden work never contributes to the visible footprint or loading gate.
 	# Retire old warm chunks before spending memory on speculative new sections.
-	if prefetch_enabled and _travel_train!=null and not _travel_train.path.is_empty() and Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)<float(performance.get("gpu_cache_ceiling",INF)):
+	if prefetch_enabled and _travel_train!=null and not _travel_train.path.is_empty() and _video_memory_used()<float(performance.get("gpu_cache_ceiling",INF)):
 		var head: Dictionary=_travel_train.path[0]
 		var ahead:=Lookahead.distance(_travel_train.speed,_travel_scale,performance.get("prefetch_metres",3000.0))
 		var points:=Lookahead.points(geo.route,world.graph.edges[head.edge],_travel_train.head_s,head.dir,ahead)
@@ -674,11 +674,29 @@ func _free_retired() -> void:
 			next.queue_free()
 		queued+=1;retired_frees+=1
 
+## Video memory in use, as the renderer last reported it. Asking from the main
+## thread (Performance.get_monitor, RenderingServer.get_rendering_info) is a round
+## trip to the render thread: with the renderer on its own thread the main thread
+## stood and waited for it, and _trim_warm asked in every frame of play (5 Dec
+## 2026). The render thread reads it for us twice a second instead; the answer is
+## at most that old, which is plenty for a memory ceiling.
+var _video_memory := 0.0
+var _video_memory_asked := -1000
+func _video_memory_used() -> float:
+	var frame:=Engine.get_process_frames()
+	if frame-_video_memory_asked>=30:
+		_video_memory_asked=frame
+		RenderingServer.call_on_render_thread(_read_video_memory)
+	return _video_memory
+
+func _read_video_memory() -> void:
+	_video_memory=float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))
+
 func _trim_warm() -> void:
 	if _warm.is_empty():return
 	var id: String=_warm.keys()[0]
 	var expired: bool=Time.get_ticks_msec()-_warm[id]>performance.warm_seconds*1000
-	var pressure:=Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)>float(performance.gpu_cache_ceiling)
+	var pressure:=_video_memory_used()>float(performance.gpu_cache_ceiling)
 	# Bound memory and destruction work. Never evict visible scenery for a budget.
 	if expired or pressure or _warm.size()>int(performance.warm_chunks):_remove(id)
 
