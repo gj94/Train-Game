@@ -22,34 +22,10 @@ added yet, so the railway is today's. Checks on the merged branch (native core, 
   tag, not only `_KLEAD`/`_KTURN`).
 - Nothing was seen rendered (this PC cannot).
 
-**M1 Shoranur junction and M2 Palakkad Gap: READY (first form; a real-life pass follows).** Line
-data and scenery from the mapped track (OSM 1 October 2026, SRTM): `lines/palakkad.json`
-(Shoranur - Coimbatore Jn, 100.9 km, 12 stations, the ghat's line B on its own alignment in three
-legs, slots 7-9), `lines/nilambur.json` (65.6 km single, 11 stations), `lines/shoranur_chord.json`
-(A and B cabins), `station_overrides/SRR.json` (the real yard), scenery roots `kerala_palakkad`,
-`kerala_nilambur`; docs `palakkad-line.md`, `shoranur-junction.md`, `nilambur-line.md`. Elephant
-limits by the clock (65 by day, 45 from 18:00 to 06:00). Switches off by default. Checks on the
-merged branch (native core, CPU, headless):
-- Switches off: A/B against `44e52a4e`, 300 s at 22:00 and 08:00: **IDENTICAL** both.
-- Full suite: **1393 passed, 0 failed** (`tests/test_rest_of_map.gd`, 11 tests: every allowed
-  combination of switches builds and routes; frames script = native; all-on signature pinned).
-- `tools/trial_new_lines.gd --clock=22:00 --trains=10 --hours=4`: 10 of 10 finished and stabled,
-  0 events, 0 overspeed, top night speeds in the ghat 43.6-43.8 km/h, longest wait 135 s
-  (T05 at MNUR_OTP_D5).
-- Day seal: the new line files and `sim/` changes mean the main PC makes the day anew.
-- Not seen rendered. Known: Nilambur deadlocks at a 10-minute headway (clean at 40 minutes);
-  `track_speed_board_view.gd` shows the day limit only; level-crossing sites for the new axes
-  need `tools/maps/build_level_crossings.gd` with the lines on.
-
-**Guruvayur branch and Ernakulam chord:** data merged (`lines/guruvayur.json`,
-`lines/ernakulam_chord.json`, `kerala_guruvayur`, docs); not built by the layout yet.
-
-**The user, 4 December night:** "as close to real life as we can do", even if the dispatcher
-must learn reversing and parts of the current map change. In progress (agents, local branches):
-Shoranur as mapped (B cabin at 1.22 km, the Thrissur-Palakkad line double through, the station
-on its two single legs), Walayar's line B on its mapped alignment (now up to 453 m off), Guruvayur
-from the real turnout, the Kottayam line's Ernakulam end re-laid on the mapped track with the real
-chord and cabins (behind `ernakulam_chord`), services that reverse at a station.
+**Next (not merged yet):** line data made by agents on `rest/palakkad`, `rest/shoranur`,
+`rest/branches` (local): Palakkad line with the ghat's two alignments, Nilambur branch, Shoranur
+chord and real yard, Guruvayur branch, Ernakulam chord. Open with the user before the timetable:
+B cabin moved 831 m, the chord single, the Palakkad line double out of Shoranur.
 
 ## 4 December 2026, evening - main PC: day seal, browser sorts and depot starts, doors, stutter hunt; handover
 Not built yet (R102 waits for the user). On `route/lines-and-kottayam`:

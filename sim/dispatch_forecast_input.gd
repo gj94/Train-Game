@@ -2,7 +2,6 @@ extends RefCounted
 ## Called only by the simulation owner. Worker input is detached scalar data;
 ## topology is immutable after construction and contains no engine resources.
 const Berths:=preload("res://sim/berth_clearance.gd")
-const Reversal:=preload("res://sim/reversal.gd")
 
 static func topology(w: RailWorld) -> Dictionary:
 	var result:={edges={},stations=[],frames=w.scenery.get("frames",[])}
@@ -42,10 +41,6 @@ static func _calls(w: RailWorld,t: Train,frames: Array,here: float) -> Array:
 		var stop: Dictionary=tt.stops[i];var e: Dictionary=w.graph.edges[stop.block]
 		calls.append({code=str(stop.block).get_slice("_P",0),road=stop.block,s=stop.s,chainage=preload("res://sim/line_frames.gd").seen(frames,lerpf(e.get("chainage_start",0.0),e.get("chainage_end",0.0),stop.s/e.length),here),
 			arrival=tt.planned_arrival(i),departure=tt.planned_departure(i),dwell=stop.dwell_minutes*60,final=i==tt.stops.size()-1})
-		# A reversal still to be made: the train leaves the call the other way, its
-		# head where its tail stood (sim/reversal.gd, DispatchForecast.arrival).
-		if Reversal.is_reversal(stop):
-			calls[-1].reverse=true;calls[-1].depart_s=float(stop.depart_s)
 	return calls
 
 static func train(w: RailWorld,t: Train) -> Dictionary:
@@ -71,17 +66,6 @@ static func train(w: RailWorld,t: Train) -> Dictionary:
 	for part: Dictionary in t.path.slice(1):
 		tail.append({behind=behind,limit=w.graph.edges[part.edge].speed_limit});behind+=w.graph.edges[part.edge].length
 	var current: Dictionary=tt.stops[tt.index]
-	# The player's train standing at a reversing call before its driver changed
-	# ends is forecast as it will leave: the other way, from its tail.
-	if Reversal.pending(tt) and t.path[0].edge==current.block:
-		return _turned(train_item(w,t,calls,tail,current,tt),current)
-	return train_item(w,t,calls,tail,current,tt)
-
-static func _turned(item: Dictionary,current: Dictionary) -> Dictionary:
-	item.direction=int(current.depart_direction);item.head_s=float(current.depart_s);item.tail_limits=[]
-	return item
-
-static func train_item(w: RailWorld,t: Train,calls: Array,tail: Array,current: Dictionary,tt) -> Dictionary:
 	return {id=t.id,edge=t.path[0].edge,head_s=t.head_s,direction=t.path[0].dir,chainage=chainage(w,t),clock=w.clock_seconds(),
 		speed=t.speed,length=t.length,max_speed=t.max_speed,accel=t.max_accel,power=t.max_power,mass=t.mass,decel=t.service_decel,drag=t.drag_factor,
 		calls=calls,tail_limits=tail,priority=t.dispatch_priority,at_stop=tt.at_stop,release=tt.release_time() if tt.at_stop else w.clock_seconds(),
