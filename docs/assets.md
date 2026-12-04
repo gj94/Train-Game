@@ -492,26 +492,3 @@ third-party artwork were added. See `docs/kozhikode-line.md` and the data folder
 from the same OpenStreetMap tiles (**© OpenStreetMap contributors, ODbL 1.0**): mapped
 road/railway crossings at grade, matched to the game's tracks by
 `tools/maps/build_level_crossings.gd`. The gates, deck and lodge are procedural geometry.
-
-2026-12-04 Rest of the map (Palakkad Gap, Nilambur, Guruvayur, the two chords; branch
-`route/rest-of-map`), downloaded on the other PC with the user's approval on 4 December 2026
-into `.local/kerala-route` (not committed):
-- [Geofabrik Southern Zone 2026-10-01 extract](https://download.geofabrik.de/asia/india/southern-zone-261001.osm.pbf),
-  557,857,334 bytes, MD5 `ee478a7d5581b887625f8fc792c23fd4` (matches Geofabrik's `.md5`),
-  SHA-256 `7b4ce80586be3988a1be969810c4056a2725698c1eebfc3036bad3211b8302b3`.
-  **© OpenStreetMap contributors, ODbL 1.0.** The 6 October extract the built lines came from
-  is no longer served; 1 October is the nearest still available.
-- NASA/USGS SRTM GL1 (public domain) from
-  [OpenTopography's public SRTM archive](https://opentopography.s3.sdsc.edu/raster?prefix=SRTM_GL1/)
-  (bytes, SHA-256):
-  - N09E076: 9,296,824, `cc82adf6315296ac52c53f7a2884ec97d9c57e78ea3bf225825015b885540e2c`
-  - N10E075: 436,934, `2f769f9375f1cec721471d93b42713d4bcb24e84a23655e7e34bfdb154c0063d`
-  - N10E076: 13,632,867, `ff92be5cd9c928b937d67dfe1de4471a494704ae779e6d09260805f0891a5ee2`
-  - N10E077: 13,648,034, `05aadf360fc45ac321864503627f7885d0ab084c8766590fcc98a7150e46a552`
-  - N11E075: 5,986,241, `80028a0ecfd0be83151fc2bcd2af23c6f8e61c7a8ff94301defc8c57c2c0288c`
-  - N11E076: 16,591,048, `cbfcd3f0dca1ed71bf2fb50896df5efce720301636fb201e9c51a099520b97af`
-  - N11E077: 13,117,153, `4e4be57185b33e301c861c430483bdba8da9fb5e442c16ddf097d637b3462495`
-- The six map libraries pinned in `tools/maps/requirements.txt` (osmium 4.3.1, pyproj 3.8.0,
-  shapely 2.2.0, scipy 1.18.1, numpy 2.5.3, Pillow 12.3.0) from PyPI into
-  `.local/kerala-route/python`. Build tools only; nothing of them ships.
-No imagery, map tiles or third-party artwork were added. See `docs/rest-of-map.md`.
