@@ -6,7 +6,11 @@ param(
     [ValidateRange(0,2147483647)][int]$UpdateSequence = 0,
     # Default is a local, ready-to-play folder only. -Publish also builds the
     # full ZIP (unless -SkipZip) and the Update & Play release for other PCs.
-    [switch]$Publish
+    [switch]$Publish,
+    # The engine's shader baker (export preset `shader_baker/enabled`) only runs with a real
+    # renderer: `--headless` has none, so a headless export bakes nothing (R105 did).
+    # -BakeShaders exports with a window instead; it appears for the length of the export.
+    [switch]$BakeShaders
 )
 $ErrorActionPreference = 'Stop'
 if (!$Publish -and !$FullDownloadOnly) { $SkipZip = $true; $UpdateSequence = 0 }
@@ -85,7 +89,11 @@ try {
             }
         }
     }
-    & $engine --headless --path $projectRoot --export-release 'Windows Portable' (Join-Path $buildRoot 'TrainGame.exe') *> $exportLog
+    if ($BakeShaders) {
+        & $engine --path $projectRoot --export-release 'Windows Portable' (Join-Path $buildRoot 'TrainGame.exe') *> $exportLog
+    } else {
+        & $engine --headless --path $projectRoot --export-release 'Windows Portable' (Join-Path $buildRoot 'TrainGame.exe') *> $exportLog
+    }
     if ($LASTEXITCODE -ne 0 -or (Select-String -Path $exportLog -Pattern 'SCRIPT ERROR:|ERROR:' -Quiet)) {
         Get-Content $exportLog -Tail 60
         throw "Export failed. See $exportLog"
