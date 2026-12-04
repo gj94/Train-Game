@@ -92,6 +92,13 @@ SRRB_REAL_FROM_SRR = 1230.0   # official map: SRRB 1.23 km from SRR on the Thris
 CABIN_HALF = 260.0            # a cabin's two running roads: long enough for the 210 m starter signals
 CABIN_XOVER = 245.0           # a double throat's crossovers beyond the fan (kerala_coast.gd _crossovers, 5.3 m spacing)
 PALAKKAD_FALLBACK = Path(os.environ.get('PALAKKAD_LINE', 'C:/w/rest-palakkad/data/routes/kerala_coast/lines/palakkad.json'))
+# A cabin's roads in the game (core, 4 Dec): 520 m from the cabin to each fan, the
+# standard half: shorter roads leave no room for a train to wait between the
+# starters (the dispatcher will not route a train into them). The cabins keep the
+# places worked out above with CABIN_HALF + CABIN_XOVER of room on the junction
+# side: they have no crossovers at that end (`crossovers: ["R"]`), so the fan stands
+# where the outer crossover was meant to be, 15 m nearer.
+CABIN_ROADS = 520.0
 BRIDGE_CLEAR = 15.0           # B cabin's first turnout this far beyond the Bharathapuzha bridge's end
 # Shoranur's east throat with the Palakkad line: the east fan where the mapped platform roads end and the Thrissur
 # and Palakkad legs part (node 5996298187, +597.8 m), instead of the symmetric 782.5 m.
@@ -724,13 +731,15 @@ def chord():
           f'link tightest {link["min_radius"]:.0f} m, {link["clearance_to_chord"]:.0f} m from the chord at the closest', flush=True)
     split_s, _ = C.frame(R.points[NODE['east_split']])
     cabins = [
-        dict(code='SRRB', name="Shoranur 'B' Cabin", line='', s=round(b_s, 3), yard_half=CABIN_HALF,
+        dict(code='SRRB', name="Shoranur 'B' Cabin", line='', s=round(b_s, 3), yard_half=CABIN_ROADS, crossovers=['R'],
+            crossovers_note='Crossovers at the south end only: a northbound train for the chord crosses to the Down line there; nothing needs the north ones (core, 4 Dec).',
             real_s=round(real_b_s, 1), moved_m=round(b_s-real_b_s, 1), osm_node=NODE['b_cabin'],
             note=f"Real: the mapped junction node {NODE['b_cabin']} {real_b_s-S:.0f} m from SRR (official map 1.23 km), at the north end of the Bharathapuzha bridge. "
                  f"Game: Shoranur's east throat (crossovers to {YARD_HALF_R+245:.0f} m with the east fan at {YARD_HALF_R:.0f} m) and the bridge ({br_lo-S:.0f}..{br_hi-S:.0f} m) leave no room, so the cabin stands south of the river, "
                  f"{b_s-real_b_s:.0f} m from its real place, with its north crossovers just off the bridge. The chord's stem, lead and point run back onto the bridge, where the mapped chord track is the east bridge. "
                  f"With crossovers only at its south end (a northbound train crosses to the Down line there for the chord; nothing needs the north ones) it could stand {CABIN_XOVER:.0f} m nearer, {b_s-CABIN_XOVER-real_b_s:.0f} m from the real place."),
-        dict(code='SRRA', name="Shoranur 'A' Cabin", line='palakkad', s=None if pk_a is None else round(pk_a, 3), yard_half=CABIN_HALF,
+        dict(code='SRRA', name="Shoranur 'A' Cabin", line='palakkad', s=None if pk_a is None else round(pk_a, 3), yard_half=CABIN_ROADS, crossovers=['R'],
+            crossovers_note='Crossovers at the east end only: trains off the chord arrive on the Up line and cross to the Down line at the east end; westbound trains for the chord stay on the Up line (core, 4 Dec).',
             palakkad_leg_s=round(a_s, 1), point=[round(float(a_pt[0]), 3), round(float(a_pt[1]), 3)], s_from=pk_src,
             note=('Palakkad-side cabin (IRI lists SRRA; its km was not found). Placed so the chord junction point is where the mapped chord track runs '
                   'beside the Palakkad line\'s north track, east of the mapped east junction (beside the abandoned Bharathapuzha halt). '
@@ -878,7 +887,7 @@ def check():
     print(f'Palakkad link to the chord: {cl:.0f} m at the closest')
     if cl < 30: fails.append('Palakkad link too near the chord')
     b = next(c for c in d['cabins'] if c['code'] == 'SRRB'); vtk = C.throat('VTK')
-    lo = b['s']-b['yard_half']-CABIN_XOVER; hi = b['s']+b['yard_half']+CABIN_XOVER
+    lo = b['s']-b['yard_half']-(CABIN_XOVER if 'L' in b.get('crossovers', ['L', 'R']) else 0.0); hi = b['s']+b['yard_half']+CABIN_XOVER
     print(f"B cabin throats {lo-S:+.0f}..{hi-S:+.0f} m from SRR; Shoranur east outer crossover {YARD_HALF_R+245:+.0f}, junction point {d['junctions'][0]['other_s']-S:+.0f}; Vallathol Nagar west outer {vtk['X_LD1']-S:+.0f}")
     if not (d['junctions'][0]['other_s'] > S+YARD_HALF_R+245+20 and hi < vtk['X_LD1']-100): fails.append('B cabin does not fit')
     print('FAIL' if fails else 'OK', *fails, sep='\n  ')
