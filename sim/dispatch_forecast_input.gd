@@ -30,6 +30,8 @@ static func topology(w: RailWorld) -> Dictionary:
 			roads.append({id=road,main=details.get("service","")=="main",lane=details.get("lane","M"),storage=details.get("storage",false),
 				bounds=[bounds.x,bounds.y],platform=[platform.x,platform.y],passenger=details.get("platform_width",0)>0})
 		result.stations.append({code=st.code,name=st.name,s=st.s,half=st.get("yard_half",500.0),halt=st.get("through_halt",false),roads=roads})
+		# Walayar's Down roads on line B (LineFrames.station_s).
+		if st.has("lane_axis"):result.stations[-1].lane_axis=st.lane_axis
 	return result
 
 static func chainage(w: RailWorld,t: Train) -> float:

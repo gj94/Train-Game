@@ -157,6 +157,25 @@ plan above left room:
   line they hang on picks the link: at or beyond the higher link point through it, else
   through the lower (the Kottayam rule, which keeps its arithmetic to the bit). With every
   new switch off the frames are the single Kottayam frame as before.
+- **Frames across split legs** (5 December): a split leg carries its host's lane (line B,
+  the Down) on its own axis, longer than the host's stretch. The legs' frames carry
+  `split: {host, diverge, converge}` and the packed network starts with -2, its last number
+  the offset of a group table per host (`LineFrames._pack_groups`, mirrored in
+  `RailTrack::network_seen`). A position on a leg, and any position seen from one, is
+  compared on the lane's **chain**: host chainage up to the first leg, each leg adding its
+  own length instead of the host stretch it replaces (`delta = length - (C - D)`); legs that
+  meet at a station (Walayar: C of leg 7 = D of leg 8) chain leg to leg. A host position
+  beside a leg (between its D and C: line A, Walayar's Up roads) counts at the leg's nearer
+  end (the stretch's middle is a side threshold); a position on another line is brought
+  onto the host through the first D. Exact against the track (`tests/test_split_frames.gd`:
+  0.00 m on every pair; before: 1.98 km leg 7 <-> host, 1.09 km leg 8 <-> host behind,
+  3.05 km leg 9 <-> host behind, 1.96 km leg 7 <-> leg 9, Walayar 22 km). Host positions
+  seen from the host stay the identity: the host axis follows line A, so a Down train
+  before the ghat sees host positions beyond it up to 3.05 km near (a gap; the chain is
+  only used where a leg is involved). **`LineFrames.station_s`**: a `lane_axis` station's
+  position for a train on a leg or running the Down way (priority_dispatch's conflict
+  ETAs, the overtake solver's stations ahead). Schematic strips draw a leg on its host's
+  strip between the stations it joins.
 - **Dispatcher.** The single-line exit station and receiving roads see a junction station
   on another axis through the frames, and use the sense on its roads (a single line that
   leaves an L throat, as Nilambur's does, arrives reversed).

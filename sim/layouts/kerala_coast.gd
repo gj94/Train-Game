@@ -332,7 +332,7 @@ static func _merge_extras(all: Dictionary, paths: Array) -> void:
 				diverge=base+float(split.diverge_s),converge=base+float(split.converge_s),line=str(l.id),
 				station_start=str(split.get("station_start","")),station_end=str(split.get("station_end",""))}
 			splits.append(info)
-			specs.append({slot=info.slot,base=leg,length=info.length,links=[
+			specs.append({slot=info.slot,base=leg,length=info.length,split={host=int(l.slot),diverge=info.diverge,converge=info.converge},links=[
 				{end="start",slot=int(l.slot),s=info.diverge,out=1.0},{end="end",slot=int(l.slot),s=info.converge,out=-1.0}]})
 		var first: Dictionary=l.stations[0] if not l.stations.is_empty() else {s=0.0}
 		var used: Array=junctions.map(func(j):return str(j.end))
@@ -365,6 +365,7 @@ static func _merge_extras(all: Dictionary, paths: Array) -> void:
 	var frames:=[]
 	for spec: Dictionary in specs:
 		var frame:={base=spec.base,length=spec.length,slot=spec.slot,net=net}
+		if spec.has("split"):frame.split=spec.split
 		if spec.slot==1:
 			frame.north=float(all.line.junctions.north.coast_s);frame.south=float(all.line.junctions.south.coast_s)
 		frames.append(frame)

@@ -102,10 +102,12 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 	if departure_committed(w,t):return {}
 	if w.dispatcher().future_clearances.controls_order(t.id):return {}
 	var direction: int=t.path[0].dir
-	var own_eta:=eta(w,t,st.s)
 	var at:=chainage(w,t)
 	var frames: Array=w.scenery.get("frames",[])
-	var st_at: float=Frames.seen(frames,st.s,at)
+	# Walayar's Down roads stand on line B (LineFrames.station_s); elsewhere st.s.
+	var st_s: float=Frames.station_s(st,at,frames,direction)
+	var own_eta:=eta(w,t,st_s)
+	var st_at: float=Frames.seen(frames,st_s,at)
 	var best:={}
 	var best_eta:=INF
 	var waited:=ready_wait(w,t,st.code)
@@ -120,7 +122,7 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 	# seen from here come from the mirror in one call (see arrival_table).
 	var batch:=PackedFloat64Array()
 	var count: int=table.get("count",0)
-	if count>0 and not _script_only and count==w.active_trains().size():batch=w._core.arrivals(st.s,at)
+	if count>0 and not _script_only and count==w.active_trains().size():batch=w._core.arrivals(st_s,at)
 	# Each category has its own budget for successive optional passes at
 	# one station: passengers are sidelined far longer than a superfast.
 	# Physical authority and an overtake already alongside stay protected.
@@ -187,10 +189,10 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 			if existing.get("kind","")=="crossing" and existing.get("other","")==t.id:continue
 			if existing.get("station","")==st.code:continue
 		elif settled and (at-other_at)*direction<0:continue
-		if batch.is_empty():other_eta=eta(w,other,st.s)
+		if batch.is_empty():other_eta=eta(w,other,st_s)
 		else:
 			other_eta=batch[i]
-			if RailWorld.verify_native and (other_at!=Frames.seen(frames,chainage(w,other),at) or other_eta!=eta(w,other,st.s)):
+			if RailWorld.verify_native and (other_at!=Frames.seen(frames,chainage(w,other),at) or other_eta!=eta(w,other,st_s)):
 				RailWorld.native_mismatches+=1
 				push_error("Fast path differs from the script: arrival table for %s seen by %s" % [other.id,t.id])
 		if other_eta>best_eta:continue
@@ -477,7 +479,7 @@ static func _locked_roads(w: RailWorld,other: Train,st: Dictionary,approached: D
 static func _passing_road_available(w: RailWorld,other: Train,st: Dictionary,held_edge: String) -> bool:
 	var occ:=w.occupancy()
 	var direction: int=other.path[0].dir
-	var approach: float=(Frames.seen(w.scenery.get("frames",[]),st.s,chainage(w,other))-chainage(w,other))*direction
+	var approach: float=(Frames.seen(w.scenery.get("frames",[]),Frames.station_s(st,chainage(w,other),w.scenery.get("frames",[]),direction),chainage(w,other))-chainage(w,other))*direction
 	var future=w.dispatcher().future_clearances
 	# The passing train runs through on its own side: crossing over to the
 	# opposite line's roads would block the other main and crawl at 30 km/h.
