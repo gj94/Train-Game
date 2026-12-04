@@ -56,7 +56,7 @@ static func levels(kind: String) -> Array:
 	elif name.begins_with("BLD_"):distance=380.0
 	return [{kind=kind,begin=0.0,end=distance}]
 
-const LOD_FADE:=10.0 # dithered hand-over; temporal AA blends it (was 3 m without TAA)
+const LOD_FADE:=10.0 # fade-out band of kinds with no billboard, at the end of their range
 
 static func flush(library,kind: String) -> void:
 	var chain:=levels(kind)
@@ -78,17 +78,22 @@ static func flush(library,kind: String) -> void:
 			var entry: Dictionary=part.duplicate()
 			entry.begin=0.0;entry.end=300.0;entry.impostor=false;entry.shadow=true
 			parts.append(entry)
+	var handed: bool=atlases.has(kind) # model levels switch outright, the billboard dithers in (scenery_lod.gd)
 	for group in Lod.groups(library.placements[kind],parts,32.0 if "Rice_Tuft" in kind else 64.0):
 		for part in parts:
 			var node:=Lod.instance(group,part)
 			node.name=("Impostor_" if part.impostor else "Trackside_")+kind
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",part.impostor)
-			node.visibility_range_begin=part.begin;node.visibility_range_end=part.end
-			# Godot fades visibility ranges with a screen-space dither, which
-			# sparkles on a moving camera (no TAA). Keep each LOD hand-over band
-			# short: the shimmer the user saw just before trees sharpened.
-			node.visibility_range_begin_margin=LOD_FADE;node.visibility_range_end_margin=LOD_FADE
-			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			# The last model level may stay a little longer than its nominal range (Lod.model_end).
+			var last: float=Lod.model_end(group,chain[-1].end)
+			if part.impostor:Lod.billboard(node,group,last,part.end)
+			elif handed:Lod.level(node,part.begin,last if part.end==chain[-1].end and not part.get("shadow",false) else part.end)
+			else:
+				# No billboard to hand over to: the kind fades out at the end of its
+				# range (small things; the engine's fade is soft enough for them).
+				node.visibility_range_begin=part.begin;node.visibility_range_end=part.end
+				node.visibility_range_begin_margin=LOD_FADE;node.visibility_range_end_margin=LOD_FADE
+				node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			if part.get("shadow",false):
 				node.name="TreeShadow_"+kind;node.set_meta("scenery_shadow",true)
 				node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
