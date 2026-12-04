@@ -7,7 +7,8 @@ class Geo:
 	var route:={chainage=[0.0,5000.0,10000.0],alignment=[[0,0,0],[5000,0,0],[5000,0,5000]]}
 
 func test_prediction_scales_with_time_speed_and_is_bounded():
-	return Plan.distance(30,1,6000)==978 and Plan.distance(30,16,6000)==4128 and Plan.distance(50,32,6000)==6000 and Plan.distance(50,32,3000)==3000
+	# 45 s of travel beyond the first step; a standing train counts as 15 m/s.
+	return Plan.distance(30,1,6000)==2118 and Plan.distance(0,1,6000)==1443 and Plan.distance(30,16,6000)==6000 and Plan.distance(50,32,6000)==6000 and Plan.distance(50,32,3000)==3000
 
 func test_prediction_follows_bends_reverse_and_route_ends():
 	var route:=Geo.new().route

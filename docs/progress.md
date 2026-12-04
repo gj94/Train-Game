@@ -1,3 +1,18 @@
+## 4 December 2026, late night - main PC: R104 (autosave, sound over joints, several-lines merge)
+**R104 built** (local), tests 1385 passed, benchmark complete without a crash. In it: the autosave capture
+reuses trains that are not running (the stutter grew through the day: half a second by 20:00, now
+about 110 ms); the sound hitch over runs of joints (route filters kept); a lost clack restored; the
+other PC's M0 (several lines, none added: resealed, all 64 replays match).
+**Measured:** shader-compile hitches are first-session only (a second run on a kept cache had none).
+**For the other PC:** the step reads about 8% dearer at x16 after M0 (one run; check with your A/B);
+the four `game/` edits you listed for further lines wait for the first line's data, to be checked
+in pictures. Finished trains keep all their passenger exchange events (37,700 at 08:00, more by
+evening): dropping the events of completed visits in the sim would shrink saves and the capture.
+**Open (perf):** the scenery request rebuilt every 220 m (7-9 ms); a train model built as it comes
+into view (11-18 ms); x16 at about 12 fps.
+**Playtest R104:** as R102's list; also let it autosave late in a long session (20:00 onwards) and
+see whether the save hitch is acceptable.
+
 ## 4 December 2026, night - other PC: the rest of the researched map (in progress)
 On `route/rest-of-map` (backup), from `route/lines-and-kottayam` at `21ef86f1`. Plan, schema and
 agent rules: `docs/rest-of-map.md`. Research: `docs/walayar-ghat.md`, `docs/rest-of-map-stations.md`.
@@ -50,6 +65,40 @@ Shoranur as mapped (B cabin at 1.22 km, the Thrissur-Palakkad line double throug
 on its two single legs), Walayar's line B on its mapped alignment (now up to 453 m off), Guruvayur
 from the real turnout, the Kottayam line's Ernakulam end re-laid on the mapped track with the real
 chord and cabins (behind `ernakulam_chord`), services that reverse at a station.
+
+## 4 December 2026, late night - main PC: R102 could crash; R103 replaces it
+**R102 raced the simulation step against the main thread** (details in `docs/builds.md`, R103). With the
+separate render thread the step now runs on the main thread. **R103 built** (local), three clean
+benchmark runs, tests 1373 passed. x16 is back near R101's (84 ms frames at x14): R102's 29 ms was the race.
+**What the traces say the remaining driving hitches are** (uploads are not it: 138 MB a drive):
+shader pipeline compiles on first appearance; sound-route assignments in bursts (cap written, being
+tested); the scenery request rebuild every 220 m; train models built on the main thread.
+**Next:** the sound-route cap; a second run on a kept shader cache; spread the request rebuild; autosave
+capture off the main thread; x16 by running the step beside the main thread safely (needs every
+world reader to wait for it: input, deferred calls, notifications) or by cutting main-thread scenery work.
+**Playtest R103** as R102's list. R102 should not be played.
+
+## 4 December 2026, night - main PC: R102 built (separate render thread); next: streaming by route, upload cap, autosave capture, split stations
+**R102 built** (local, `D:/Games/TrainGame-Kerala-Coast-R102-Windows`), tests 1373 passed. Everything in
+the evening entry below, plus:
+- **Separate render thread by default** (`project.godot` thread_model 2; Graphics > Display > Rendering
+  thread goes back to the main thread through `user://engine-overrides.cfg`, on restart). The remaining
+  10-15 ms stalls were the main thread waiting on newly built scenery's mesh uploads; on its own
+  thread the renderer takes them. Benchmark vs R101: cab running median 11.2 vs 17.9 ms, p99 21 vs
+  33 ms, frames over 16.7 ms 3% vs 68%; x16 median 29 vs 69 ms.
+- The frame tracer's own renderer queries and file writes had been part of some measured "spikes":
+  it now keeps rows in memory and has a light mode (`TRAIN_GAME_FRAME_TRACE_LIGHT=1`).
+**Next (the user's list, 4 Dec night), in this order:** (1) prefetch by time along the train's own
+path, with more lead before big stations; (2) one finished chunk a frame, nearest first, budgeted
+in milliseconds; (3) autosave capture off the main thread (the write already is; `Snapshot.capture`
+of up to 83 MB is not), restores proven identical; (4) stations and dense tiles split into several
+jobs by content.
+**Open:** 5 upload hitches of 32-71 ms a minute around big stations (items 1, 2, 4); x16 main-thread
+scenery work; "p_image is null" errors under the separate render thread (picture identical).
+**Playtest R102:** drive K1 from the platform and from the depot (Start in the depot); work the doors
+with O at each stop (20 s minimum; close early once to see NOT SERVED); the three new sorts; watch for
+any flicker or crash (the new render thread) and, if so, Graphics > Display > Rendering thread > Main
+thread; x8 and x16.
 
 ## 4 December 2026, evening - main PC: day seal, browser sorts and depot starts, doors, stutter hunt; handover
 Not built yet (R102 waits for the user). On `route/lines-and-kottayam`:
