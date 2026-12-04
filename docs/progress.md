@@ -1,3 +1,11 @@
+## 4 December 2026, morning - main PC: second step cut merged, R99
+Merged `perf/round-the-clock-step-2` (other PC, READY). Railcore rebuilt; day re-made with snapshots:
+SAME DAY on both days (0 of 11,888 calls differ), restore check 382 + 356, installed, tests 1350 passed.
+**R99 built** (local, `D:/Games/TrainGame-Kerala-Coast-R99-Windows`). Against R98: views unchanged;
+x16 reaches x13.5 (was x11.9) at about 16 fps (63 ms frames, was 75), step median 14.8 ms (was 23.9);
+x8 p99 frame 69 ms (was 90). The rest of an x16 frame (about 48 ms) is outside the step: next to profile
+on this PC (scenery streaming at 16x distance; lineside builds on the main thread).
+**Playtest:** as R98, plus x16 fast-forward.
 ## 4 December 2026, morning - other PC: the step cut by a further ~28% (exact)
 On `perf/round-the-clock-step-2` (backup), from `3e38c63a`, so it includes the entry below. **Status:
 READY for the main PC to merge, instead of `perf/round-the-clock-step`.** The changes are exact again:
