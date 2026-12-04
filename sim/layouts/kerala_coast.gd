@@ -23,11 +23,18 @@ static var north_line := true
 ## every one of them off the railway is the two-line railway, bit for bit.
 const EXTRA_LINES := {palakkad_line="palakkad",nilambur_line="nilambur",guruvayur_line="guruvayur",
 	shoranur_chord="shoranur_chord",ernakulam_chord="ernakulam_chord"}
-static var palakkad_line := false
-static var nilambur_line := false
-static var guruvayur_line := false
-static var shoranur_chord := false
-static var ernakulam_chord := false
+## On by default since the new day (M5, 5 Dec 2026, docs/new-day.md). Today's
+## (R101) railway: set all five false (tests use `todays_railway()`), or run with
+## the environment variable TRAIN_GAME_TODAYS_RAILWAY=1.
+static var palakkad_line := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
+static var nilambur_line := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
+static var guruvayur_line := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
+static var shoranur_chord := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
+static var ernakulam_chord := not OS.has_environment("TRAIN_GAME_TODAYS_RAILWAY")
+## Tests and tools: switch every further line off (true) or on (false) at once.
+static func todays_railway(on: bool = true) -> void:
+	palakkad_line = not on; nilambur_line = not on; guruvayur_line = not on
+	shoranur_chord = not on; ernakulam_chord = not on
 ## Tests only: further line files (res:// paths) built as if switched on.
 static var test_lines: Array = []
 static var _merged := {}
@@ -325,7 +332,7 @@ static func _merge_extras(all: Dictionary, paths: Array) -> void:
 				diverge=base+float(split.diverge_s),converge=base+float(split.converge_s),line=str(l.id),
 				station_start=str(split.get("station_start","")),station_end=str(split.get("station_end",""))}
 			splits.append(info)
-			specs.append({slot=info.slot,base=leg,length=info.length,split={host=int(l.slot),diverge=info.diverge,converge=info.converge},links=[
+			specs.append({slot=info.slot,base=leg,length=info.length,links=[
 				{end="start",slot=int(l.slot),s=info.diverge,out=1.0},{end="end",slot=int(l.slot),s=info.converge,out=-1.0}]})
 		var first: Dictionary=l.stations[0] if not l.stations.is_empty() else {s=0.0}
 		var used: Array=junctions.map(func(j):return str(j.end))
@@ -358,7 +365,6 @@ static func _merge_extras(all: Dictionary, paths: Array) -> void:
 	var frames:=[]
 	for spec: Dictionary in specs:
 		var frame:={base=spec.base,length=spec.length,slot=spec.slot,net=net}
-		if spec.has("split"):frame.split=spec.split
 		if spec.slot==1:
 			frame.north=float(all.line.junctions.north.coast_s);frame.south=float(all.line.junctions.south.coast_s)
 		frames.append(frame)

@@ -258,7 +258,6 @@ func test_maps_keep_every_line_on_its_own_axis():
 	var coast_end := 278048.0
 	var previous := coast_end
 	for f: Dictionary in frames:
-		if f.has("split"): continue # drawn on its host line's strip (test_split_frames.gd)
 		var a := Frames.strip(frames, coast_end, float(f.base)); var b := Frames.strip(frames, coast_end, float(f.base) + float(f.length))
 		if a < previous + Frames.STRIP_GAP - 1e-6 or b <= a: return "Strip of slot %d at %.0f-%.0f" % [f.slot, a, b]
 		if not is_equal_approx(a, Frames.strip_start(frames, coast_end, int(f.slot))): return "strip_start of slot %d" % f.slot
