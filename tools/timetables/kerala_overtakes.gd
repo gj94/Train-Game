@@ -312,7 +312,7 @@ static func calls(w, row: Dictionary, t: Train) -> Dictionary:
 	# Stations in north-to-south running order along this train's route.
 	var order: Array = coast
 	if via:
-		order = [codes.find("ERS")] + range(codes.size()).filter(func(i):return w.stations[i].get("line", "") == "kottayam") + coast.slice(coast.find(codes.find("KYJ")))
+		order = [codes.find("ERS")] + range(codes.size()).filter(func(i):return w.stations[i].has("line")) + coast.slice(coast.find(codes.find("KYJ")))
 	var first: int = 0 if row.first == "NORTH" else order.find(codes.find(row.first))
 	var last: int = order.size() - 1 if row.last == "SOUTH" else order.find(codes.find(row.last))
 	var requested: Array = codes if row.category == "local" else ({mail=MAIL, intercity=INTERCITY, kottayam=K_MAIL + MAIL, kottayam_sf=K_SUPERFAST + SUPERFAST, k_intercity=K_MAIL + INTERCITY, superfast=SUPERFAST, vb=VB, n_intercity=["ERS"]}[row.pattern])

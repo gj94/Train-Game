@@ -42,11 +42,7 @@ func _draw() -> void:
 	# starts at its own base.
 	var datum:=0.0
 	var lines=preload("res://sim/layouts/kerala_coast.gd")
-	if lines.branch_lines and state.center.x>=lines.LINE_BASE-20000.0:
-		var k: int=preload("res://sim/line_frames.gd").slot(state.center.x)
-		if k==1:datum=lines.LINE_BASE-float(lines.merged().line.km_offset)
-		for line: Dictionary in lines.merged().extras:
-			if line.slot==k:datum=float(line.base)-float(line.km_offset)
+	if lines.branch_lines and state.center.x>=lines.LINE_BASE-20000.0:datum=lines.LINE_BASE-float(lines.merged().line.km_offset)
 	for km in range(floori((left-datum)/1000),ceili((right-datum)/1000)+1):
 		var x:=_p(datum+km*1000,0).x
 		draw_line(Vector2(x,48),Vector2(x,size.y-32),Color("1c3040"))
