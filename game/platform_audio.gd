@@ -329,6 +329,31 @@ func _prepare_receiver() -> void:
 	_owner_context={owner=owner,car=own.car,front=same[0].x,rear=same[-1].x,along=local.dot(tangent),
 		side=local.dot(tangent.cross(Vector3.UP)),height=local.y,back=(same[0].x+same[-1].x)*.5-local.dot(tangent)}
 
+## The ear's position dt seconds from now, for the arrival-time solver: sampled once a frame
+## every TRACK_STEP s over TRACK_FROM..TRACK_TO and interpolated in between (4 Dec 2026: the
+## solver called _receiver_at up to twelve times per queued clack, about 2,000 walks of the
+## train's path a frame with 90 clacks queued, up to 40 ms). Between samples 0.05 s apart the
+## ear moves along the coach's own curve: at 30 m/s on a 500 m radius the chord is under a
+## millimetre off, under 2 microseconds of arrival time against a 21-microsecond sample, so
+## what is heard is the same. Outside the sampled span it is worked out exactly.
+const TRACK_STEP := .05
+const TRACK_FROM := -1.0
+const TRACK_TO := 1.5
+var _track_frame := -1
+var _track_time := -INF
+var _track_points := PackedVector3Array()
+
+func _receiver_track(dt: float) -> Vector3:
+	if _owner_context.is_empty() or dt<TRACK_FROM or dt>TRACK_TO:return _receiver_at(dt)
+	if _track_frame!=Engine.get_process_frames() or _track_time!=_time:
+		_track_frame=Engine.get_process_frames();_track_time=_time
+		_track_points.resize(0)
+		var count:=int(round((TRACK_TO-TRACK_FROM)/TRACK_STEP))+1
+		for i in count:_track_points.append(_receiver_at(TRACK_FROM+i*TRACK_STEP))
+	var x:=(dt-TRACK_FROM)/TRACK_STEP
+	var i:=mini(int(x),_track_points.size()-2)
+	return _track_points[i].lerp(_track_points[i+1],x-i)
+
 func _receiver_at(dt: float) -> Vector3:
 	if _owner_context.is_empty(): return _ear.position+_receiver_velocity*dt
 	var ctx := _owner_context
@@ -563,7 +588,7 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 		return
 	var time := _time+relative
 	var arrival: float
-	if _onboard(): arrival=_time+Acoustics.curved_arrival(source,relative,_receiver_at)
+	if _onboard(): arrival=_time+Acoustics.curved_arrival(source,relative,_receiver_track)
 	else: arrival=time+Model.propagation(source,_ear.position)
 	var jid: int=0 if reference_mode else contact.id
 	var identity: Dictionary=_identities[axle]
@@ -795,7 +820,7 @@ func _update_events(delta: float) -> void:
 		if not event.started:
 			if onboard:
 				if not Acoustics.impact_can_arrive(event.source,receiver,_time-event.contact_time,window,receiver_travel): continue
-				event.arrival=_time+Acoustics.curved_arrival(event.source,event.contact_time-_time,_receiver_at)
+				event.arrival=_time+Acoustics.curved_arrival(event.source,event.contact_time-_time,_receiver_track)
 				event.end=event.arrival-Data.KERNEL_LEAD+Data.KERNEL_SECONDS
 			if event.arrival-_time<=_start_window: _start_event(event)
 		if not event.heard and event.arrival<=_time:
