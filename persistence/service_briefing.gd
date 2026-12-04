@@ -27,11 +27,18 @@ static func time_text(seconds: float) -> String:
 	var day:=floori(seconds/86400)+1
 	return Clock.format_time(seconds).left(5)+( " · day %d" % day if day>1 else "")
 
+## Modes: 0 departure, 1/2 average speed fastest/slowest, 3 name, then the most first
+## of the baseline's counts (persistence/service_facts.gd): 4 traffic met, 5 overtakes,
+## 6 overtaken. Ties keep departure order.
+const COUNT_KEYS:={4:"traffic",5:"overtakes",6:"overtaken"}
+
 static func ordered(rows: Array,mode: int) -> Array:
 	var result:=rows.duplicate()
+	var key: String=COUNT_KEYS.get(mode,"")
 	result.sort_custom(func(a,b):
 		if mode in [1,2] and a.average_kmh!=b.average_kmh:
 			return a.average_kmh>b.average_kmh if mode==1 else a.average_kmh<b.average_kmh
+		if not key.is_empty() and int(a.get(key,0))!=int(b.get(key,0)):return int(a.get(key,0))>int(b.get(key,0))
 		if mode==3 and a.name!=b.name:return a.name.naturalnocasecmp_to(b.name)<0
 		return a.departure<b.departure if a.departure!=b.departure else a.id.naturalnocasecmp_to(b.id)<0)
 	return result

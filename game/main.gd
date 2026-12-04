@@ -86,6 +86,8 @@ var _prepared: Dictionary = {}
 var _prepared_id := ""
 var _prepared_time := -1.0
 var _prepared_passenger := false
+## A journey begun in the depot (game/launch.gd): Restart begins it there again.
+var _prepared_depot := false
 var _returning_menu := false
 var profiling := false
 var frame_costs := {}
@@ -189,6 +191,7 @@ func _ready() -> void:
 		get_tree().remove_meta("prepared_start")
 		_prepared_id=_prepared.service if _prepared.get("mode","departure")=="departure" else ""
 		_prepared_passenger=_prepared.get("passenger_start",false)==true
+		_prepared_depot=_prepared.get("depot_start",false)==true
 		if _prepared.has("timeline"):_prepared_time=_prepared.world.clock_seconds()
 		get_tree().set_meta("route","kerala_coast")
 		get_tree().set_meta("timetable_id",_prepared.get("timetable_id","round_the_clock"))
@@ -426,6 +429,7 @@ func _ready() -> void:
 		if _prepared.get("passenger_start",false):_start_as_passenger()
 		var message: String="YOUR SERVICE: "+train.id if _prepared.get("mode","departure")=="departure" else ("AI driving · "+train.id if _prepared.mode=="ride" else "ON PLATFORM: "+_prepared.spot.station)
 		if _prepared.get("passenger_start",false):message="PASSENGER · "+train.id+" · AI driving"
+		if _prepared.get("depot_start",false):message+=" · in the depot: wait for the exit signal"
 		_prepared.clear();_set_paused(true);_drive_keys_armed=false;controller.neutralize()
 		hud.show_modal("pause",labels_enabled)
 		hud.toast(message+" · "+world.clock_text()+" · Resume when ready")
@@ -1428,6 +1432,7 @@ func _confirm_action(discard: bool=false) -> void:
 		if timeline:get_tree().set_meta("timeline_clock",_prepared_time)
 		elif action=="restart":
 			get_tree().set_meta("launch_service",_prepared_id);get_tree().set_meta("launch_passenger",_prepared_passenger)
+			get_tree().set_meta("launch_depot",_prepared_depot)
 		_return_to_landing(timeline)
 		return
 	if action != "restart" and get_tree().has_meta("service_pack"): get_tree().remove_meta("service_pack")

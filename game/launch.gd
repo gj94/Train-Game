@@ -7,7 +7,12 @@ const Clock:=preload("res://sim/world_clock.gd")
 const Briefing:=preload("res://persistence/service_briefing.gd")
 const Traffic:=preload("res://persistence/service_traffic.gd")
 const Days:=preload("res://persistence/operating_days.gd")
-const SORTS:=["Departure · earliest first","Average speed · fastest first","Average speed · slowest first","Service name · A–Z"]
+const Facts:=preload("res://persistence/service_facts.gd")
+const DepotStart:=preload("res://game/depot_start.gd")
+const SORTS:=["Departure · earliest first","Average speed · fastest first","Average speed · slowest first","Service name · A–Z",
+	"Traffic met · busiest first","Overtakes · most first","Overtaken · most first"]
+## The sorts that read the day's service facts (service-traffic.json); disabled without them.
+const COUNT_SORTS:=Briefing.COUNT_KEYS
 const STOCK:={icf="WAP-7 + ICF",lhb="WAP-7 + LHB",vb8="Vande Bharat · 8 cars",vb16="Vande Bharat · 16 cars",ab2="Amrit Bharat 2.0 · 2 × WAP-5",
 	tejas="Tejas · WAP-5",humsafar="Humsafar · WAP-4",garibrath="Garib Rath · WAP-4",antyodaya="Antyodaya · WDP-4D",ddeck="Double Decker · WDP-4B",
 	memu3="Three-phase MEMU",demu="DEMU",emu="Suburban EMU",lhb_wap4="WAP-4 + LHB",lhb_wap5="WAP-5 + LHB",lhb_wdp4="WDP-4 + LHB",lhb_wdp4b="WDP-4B + LHB",
@@ -43,6 +48,8 @@ var traffic_list: VBoxContainer
 var traffic_data: Dictionary={}
 var traffic_reason:="Traffic preview is unavailable for this timetable."
 var traffic_rows: Array=[]
+## Per-service facts of the installed day: traffic counts and depot starts ({} for an older day).
+var facts: Dictionary={}
 var detail_mode:=0
 var status: Label
 var count_label: Label
@@ -75,6 +82,11 @@ var favourites_button: Button
 var through_button: Button
 var favourite_button: Button
 var ride_button: Button
+var depot_button: Button
+## A depot start in progress, written by the loading worker and shown on the busy screen.
+var depot_clock:=-1.0
+var depot_loading:=false
+var depot_caption:=""
 var page_title: Label
 var browser_footer: Label
 var filter_row: HBoxContainer
@@ -114,16 +126,19 @@ func _ready() -> void:
 		get_tree().remove_meta("launch_service")
 		var passenger: bool=get_tree().get_meta("launch_passenger",false)==true
 		if get_tree().has_meta("launch_passenger"):get_tree().remove_meta("launch_passenger")
+		# A journey begun in the depot restarts in the depot.
+		var in_depot: bool=get_tree().get_meta("launch_depot",false)==true
+		if get_tree().has_meta("launch_depot"):get_tree().remove_meta("launch_depot")
 		for row in services:
 			if row.id==restart:
 				var choice: Dictionary=row.duplicate(true);choice.passenger_start=passenger
-				_begin("service",choice);break
+				_begin("depot" if in_depot and not passenger and not depot_of(row).is_empty() else "service",choice);break
 
 func _set_status(message: String) -> void:
 	status.text=message;status.visible=not message.is_empty()
 
 func _load_catalogue() -> void:
-	services=[];traffic_data={};_set_status("")
+	services=[];traffic_data={};facts={};_set_status("")
 	traffic_reason="Traffic preview is unavailable for this timetable."
 	var catalogue:=Starts.catalogue(directory)
 	if catalogue.ok:
@@ -133,7 +148,37 @@ func _load_catalogue() -> void:
 		var traffic:=Traffic.catalogue(services,directory)
 		if traffic.ok:traffic_data=traffic.data
 		else:traffic_reason=traffic.reason
+		facts=Facts.catalogue(directory)
+		for row in services:
+			var counts: Dictionary=facts.get(row.id,{})
+			for key in COUNT_SORTS.values():row[key]=int(counts.get(key,0))
 	else:_set_status(catalogue.reason)
+	_update_sorts()
+
+## The count sorts need the day's service facts: without them they stay in the list, disabled.
+func _update_sorts() -> void:
+	if sort_button==null:return
+	for index in COUNT_SORTS:
+		sort_button.set_item_disabled(index,facts.is_empty())
+		sort_button.set_item_tooltip(index,"" if not facts.is_empty() else "This operating day has no traffic counts. Update the game.")
+	if facts.is_empty() and COUNT_SORTS.has(sort_mode):sort_mode=0
+	sort_button.select(sort_mode)
+
+## The next sort the controller's X reaches, past the disabled ones.
+func next_sort(mode: int) -> int:
+	for step in range(1,SORTS.size()+1):
+		var next:=posmod(mode+step,SORTS.size())
+		if not (COUNT_SORTS.has(next) and facts.is_empty()):return next
+	return 0
+
+## Row prefix for a count sort: "41 met", "5 overtakes", "1 overtaken".
+static func count_text(mode: int,row: Dictionary) -> String:
+	var n:=int(row.get(COUNT_SORTS.get(mode,""),0))
+	match mode:
+		4:return "%d met" % n
+		5:return ("%d overtake" if n==1 else "%d overtakes") % n
+		6:return "%d overtaken" % n
+	return ""
 
 func select_timetable(index: int) -> void:
 	if worker!=null or starting or index<0 or index>=Days.DAYS.size():return
@@ -235,6 +280,8 @@ func _build() -> void:
 	var boarding:=HBoxContainer.new();boarding.add_theme_constant_override("separation",8);details.add_child(boarding)
 	start_button=_button(boarding,"Drive this service",start_selected);start_button.custom_minimum_size.y=52;start_button.size_flags_horizontal=SIZE_EXPAND_FILL
 	ride_button=_button(boarding,"Ride as passenger",func():start_selected(true));ride_button.custom_minimum_size.y=52;ride_button.size_flags_horizontal=SIZE_EXPAND_FILL
+	depot_button=_button(boarding,"Start in the depot",start_in_depot);depot_button.custom_minimum_size.y=52;depot_button.size_flags_horizontal=SIZE_EXPAND_FILL
+	depot_button.tooltip_text="Begin on the depot road with the empty rake, before it comes to the platform. Wait for the exit signal, then drive it in."
 	start_button.add_theme_stylebox_override("normal",_box(Color("253d48"),preload("res://game/menu_theme.gd").ACCENT))
 	status=_label(outer,"",16,preload("res://game/menu_theme.gd").GOLD);status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	browser_footer=_label(outer,"",15,preload("res://game/menu_theme.gd").MUTED);browser_footer.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -318,11 +365,13 @@ func refresh() -> void:
 			if library.favourite(timetable_id,row.id):text="★ "+text
 			tooltip+="\n"+STOCK.get(row.stock,row.stock)+" · %d passenger calls" % int(row.get("passenger_calls",row.stops))
 		if page=="services" and sort_mode in [1,2]:text="%.1f km/h  ·  " % row.average_kmh+text
+		if page=="services" and COUNT_SORTS.has(sort_mode) and not facts.is_empty():text=count_text(sort_mode,row)+"  ·  "+text
 		var index:=roster.add_item(text);roster.set_item_tooltip(index,tooltip)
 	count_label.text=("%d / %d services · Drive or ride · Dynamic AI traffic" % [shown.size(),services.size()]) if page=="services" else "Saved journeys · Load paused · Previous backups are available"
 	start_button.text="Drive this service" if page=="services" else "Load saved journey"
 	start_button.disabled=shown.is_empty()
 	ride_button.visible=page=="services";ride_button.disabled=shown.is_empty()
+	depot_button.visible=false
 	favourite_button.visible=page=="services";favourite_button.disabled=shown.is_empty()
 	if shown.is_empty():
 		selected={};detail_title.text="No matching journeys";departure.text="";description.text="Try another departure filter or clear the search." if page=="services" else "Clear the search, or save a journey from the pause menu. Recovery checkpoints also appear here."
@@ -340,6 +389,7 @@ func _select(index: int) -> void:
 	for child in calls_grid.get_children():calls_grid.remove_child(child);child.queue_free()
 	for child in traffic_list.get_children():traffic_list.remove_child(child);child.queue_free()
 	traffic_rows=[];detail_tabs.visible=page=="services";traffic_summary.visible=page=="services"
+	depot_button.visible=page=="services" and not depot_of(selected).is_empty()
 	calls_grid.visible=page=="services";briefing.text=""
 	if page=="saves":
 		description.show();briefing.show();traffic_list.hide()
@@ -358,6 +408,8 @@ func _select(index: int) -> void:
 	description.text="%s · %d vehicles\n%d stops · %dh %02dm · %.1f km · %.1f km/h average\n%s · board at %s" % [STOCK.get(selected.stock,selected.stock),selected.cars,selected.stops,duration/60,duration%60,selected.distance_m/1000.0,selected.average_kmh,light,Briefing.time_text(selected.start_clock)]
 	if selected.has("journey"):
 		description.text="%s · %d vehicles\n%d passenger calls · %dh %02dm on this map · %.1f km\n%s → %s\nRepresentative game service. Boundary times mark entry/exit here; the distant part of the journey is outside the map." % [STOCK.get(selected.stock,selected.stock),selected.cars,selected.passenger_calls,duration/60,duration%60,selected.distance_m/1000.0,selected.journey.origin,selected.journey.destination]
+	if facts.has(selected.id):
+		description.text+="\nAI baseline: %d trains met · %d you overtake · %d overtake you" % [selected.traffic,selected.overtakes,selected.overtaken]
 	for heading in ["SCHEDULED STOPS","ARR","DEP"]:_label(calls_grid,heading,13,preload("res://game/menu_theme.gd").ACCENT)
 	for i in selected.calls.size():
 		var call: Dictionary=selected.calls[i]
@@ -366,6 +418,9 @@ func _select(index: int) -> void:
 		_label(calls_grid,"—" if i==0 else Briefing.time_text(call.arrival),16)
 		_label(calls_grid,"—" if i==selected.calls.size()-1 else Briefing.time_text(call.departure),16)
 	briefing.text="Drive starts paused at the controls. Ride starts in a passenger seat with AI driving. Earlier traffic and delays are preserved."
+	var depot:=depot_of(selected)
+	if not depot.is_empty():
+		briefing.text+="\n\nStart in the depot: your empty rake comes out at %s at about %s, %d min before departure. Wait for the exit signal, then drive it into the platform." % [selected.origin,Briefing.time_text(depot.spawned),roundi((float(selected.departure)-depot.spawned)/60.0)]
 	if not selected.get("departure_advice","").is_empty():briefing.text+="\n\nDispatcher at departure\n"+selected.departure_advice
 	briefing.text+="\n\nCrossings and overtakes are decided dynamically; the signals and dispatcher give current instructions as you drive."
 	traffic_rows=Traffic.for_service(traffic_data,selected.id)
@@ -435,12 +490,25 @@ func start_selected(passenger: bool=false) -> void:
 	if page=="services":choice.passenger_start=passenger
 	_begin("service" if page=="services" else "save",choice)
 
+## The depot start of a service in the installed day's baseline ({} when its rake does
+## not come out of a depot: a portal entry, or a start at Kottayam or Aluva).
+func depot_of(row: Dictionary) -> Dictionary:
+	return facts.get(row.get("id",""),{}).get("depot",{})
+
+func start_in_depot() -> void:
+	if page!="services" or selected.is_empty() or depot_of(selected).is_empty():return
+	_begin("depot",selected.duplicate(true))
+
 func _begin(kind: String,row: Dictionary) -> void:
 	if worker!=null or starting:return
 	_load_return_home=home!=null and home.visible
 	_load_return_focus=get_viewport().gui_get_focus_owner()
 	if home!=null:home.hide()
 	cancelled=false;_set_status("");busy_panel.show();busy_label.text="Loading "+row.name+"…\nRestoring the railway; no day-long simulation needed."
+	depot_loading=kind=="depot";depot_clock=-1.0
+	if depot_loading:
+		depot_caption=row.id+" · the rake is due on its depot road about "+Clock.format_time(float(depot_of(row).get("spawned",0.0))).left(5)
+		busy_label.text="Bringing your rake out of the depot…\n"+depot_caption
 	content.hide();cancel_button.grab_focus()
 	worker=Thread.new()
 	var error:=worker.start(_read_request.bind(kind,row.duplicate(true)))
@@ -457,6 +525,7 @@ func _load_finished_without_entry(message: String,failed: bool=false) -> void:
 		if is_instance_valid(_load_return_focus) and _load_return_focus.is_visible_in_tree():_load_return_focus.grab_focus()
 
 func _read_request(kind: String,row: Dictionary) -> Dictionary:
+	if kind=="depot":return _read_depot(row)
 	if kind=="service":
 		var result:=Starts.load_start(row,directory)
 		if result.ok:
@@ -471,13 +540,23 @@ func _read_request(kind: String,row: Dictionary) -> Dictionary:
 		if not issue.is_empty():return Snapshot.error(issue)
 	return result
 
+## A start in the depot (worker thread, game/depot_start.gd).
+func _read_depot(row: Dictionary) -> Dictionary:
+	var result:=DepotStart.prepare(row.id,depot_of(row),float(row.departure),Days.definition(timetable_id),
+		func(clock: float):depot_clock=clock,func():return cancelled)
+	if result.ok:result.service=row.id;result.timetable_id=timetable_id;result.passenger_start=false;result.depot_start=true
+	return result
+
 func _process(delta: float) -> void:
 	if save_worker!=null and not save_worker.is_alive():
 		saves=save_worker.wait_to_finish();save_worker=null
 		continue_button.text="Continue latest save";continue_button.disabled=not saves.any(func(row):return row.get("readable",true));saved_button.disabled=false
 		if home!=null:home.update_saves(saves)
 	if worker!=null:
-		if worker.is_alive():return
+		if worker.is_alive():
+			if depot_loading and depot_clock>=0 and not cancelled:
+				busy_label.text="Bringing your rake out of the depot…\n"+depot_caption+"\nThe railway runs on under AI · "+Clock.format_time(depot_clock)
+			return
 		var result: Dictionary=worker.wait_to_finish();worker=null
 		if quitting:get_tree().quit();return
 		if cancelled:_load_finished_without_entry("Loading cancelled.");return
@@ -558,7 +637,7 @@ func _input(event: InputEvent) -> void:
 		JOY_BUTTON_LEFT_SHOULDER:set_period(period-1)
 		JOY_BUTTON_RIGHT_SHOULDER:set_period(period+1)
 		JOY_BUTTON_X:
-			if page=="services":sort_mode=posmod(sort_mode+1,SORTS.size());refresh()
+			if page=="services":sort_mode=next_sort(sort_mode);refresh()
 		JOY_BUTTON_Y:set_detail_mode(1-detail_mode)
 		JOY_BUTTON_LEFT_STICK:toggle_favourite()
 		JOY_BUTTON_A:
@@ -613,6 +692,7 @@ func _restore_browser() -> void:
 	var config:=ConfigFile.new()
 	if config.load(browser_preferences)!=OK:return
 	sort_mode=clampi(int(config.get_value("browser","sort",0)),0,SORTS.size()-1)
+	if facts.is_empty() and COUNT_SORTS.has(sort_mode):sort_mode=0
 	period=clampi(int(config.get_value("browser","period",0)),0,FILTERS.size()-1)
 	selected={id=library.selections.get(timetable_id,str(config.get_value("browser","service","K1")))}
 	search.text=str(config.get_value("browser","search","")).left(100)
