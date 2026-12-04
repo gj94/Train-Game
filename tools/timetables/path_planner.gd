@@ -31,26 +31,6 @@ var planned: Array = []      # fixed train plans
 var axis_limit := INF        # chainages from here on belong to the second line
 var unresolved: Array = []
 var log: Array = []      # every resolved conflict, for authoring reports
-## Terminal platforms (Round the Clock, 4 Dec 2026). Off (empty) for every other
-## day. At the stations listed (station index -> most trains present at once),
-## a train that starts there holds a platform from `terminal_lead` seconds before
-## it leaves (its rake comes out of the depot to board), and a train that ends
-## there holds one for `terminal_clear` seconds after it arrives (unloading and
-## clearing to the depot); both count in the station's capacity like standing
-## trains, and the limit there is never more than the listed number. Without it
-## the planner saw a terminal as empty, so departures and arrivals bunched at
-## Thiruvananthapuram Central and Ernakulam and their rakes waited for platforms.
-var terminal_capacity := {}
-var terminal_lead := 720.0
-var terminal_clear := 480.0
-## Count trains booked to stop against the platform faces (Round the Clock,
-## 4 Dec 2026): the dispatcher receives a train with a booked stop, a technical
-## one to cross or be overtaken included, only on a road with a platform
-## (sim/receiving_berths.gd); a loop without one takes only a passing train.
-## Off: every usable road counts, as before. Kumbalam has three roads and one
-## face: a mail booked to cross a local standing there waited outside, up to
-## 31 minutes.
-var face_limits := false
 
 func _init(station_rows: Array, single_segments: Array, segment_speeds: Array, line_speeds: Array = []) -> void:
 	stations = station_rows
@@ -304,20 +284,14 @@ func _first_conflict(train: Dictionary, nodes: Array, plan: Dictionary) -> Dicti
 	for other in others:
 		var c := _conflict_with(train, nodes, plan, my_blocks, other)
 		if not c.is_empty() and (best.is_empty() or c.time < best.time):best = c
-	# Station capacity: standing trains at each call (and, at the terminals
-	# listed in terminal_capacity, at this train's first and last calls too).
-	for i in range(0 if not terminal_capacity.is_empty() else 1, nodes.size() if not terminal_capacity.is_empty() else nodes.size() - 1):
+	# Station capacity: standing trains at each call.
+	for i in range(1, nodes.size() - 1):
 		var n: Dictionary = nodes[i]
 		if n.station < 0:continue
-		var terminal: bool = terminal_capacity.has(n.station)
-		if (i == 0 or i == nodes.size() - 1) and not (terminal and n.call):continue
 		# Shared roads: a single-line station, or a double-line one whose
 		# crossovers let both directions use every road.
 		var single_station: bool = _is_single_station(n.station) or bool(stations[n.station].get("shared", false))
 		var a: float = plan.arr[i]; var d: float = plan.dep[i] if n.call else plan.arr[i] + 30.0
-		if terminal:
-			var mine := _occupied(nodes, plan, i)
-			a = mine[0]; d = mine[1]
 		var present := []
 		for other in others:
 			if not single_station and other.direction != train.direction:continue
@@ -325,27 +299,15 @@ func _first_conflict(train: Dictionary, nodes: Array, plan: Dictionary) -> Dicti
 			if j < 0:continue
 			var oa: float = other.arr[j]; var od: float = other.dep[j]
 			if not other.nodes[j].call:od = oa + 30.0
-			if terminal:
-				var theirs := _occupied(other.nodes, other, j)
-				oa = theirs[0]; od = theirs[1]
-			if oa < d and od > a:present.append([maxf(oa, a), od, other.direction == train.direction, other.nodes[j].call])
+			if oa < d and od > a:present.append([maxf(oa, a), od, other.direction == train.direction])
 		if present.is_empty():continue
 		# Most other trains present at once while we are here: same-direction
 		# trains share the roads reachable in our direction, and at a
 		# single-line station everybody shares the station's roads.
-		var limits := [[true, stations[n.station].roads[train.direction], false]]
-		if single_station:limits.append([false, stations[n.station].total, false])
-		if terminal:
-			for limit in limits:limit[1] = mini(limit[1], int(terminal_capacity[n.station]))
-		if face_limits and n.call and not terminal:
-			# A train booked to stop needs a platform face, even for a technical
-			# stop to cross or be overtaken (receiving_berths.gd): at a
-			# single-line station the faces are one pool for both directions.
-			var faces: Dictionary = stations[n.station].faces
-			var f: int = maxi(faces[1], faces[-1]) if single_station else int(faces[train.direction])
-			if f < (stations[n.station].total if single_station else stations[n.station].roads[train.direction]):limits.append([not single_station, f, true])
+		var limits := [[true, stations[n.station].roads[train.direction]]]
+		if single_station:limits.append([false, stations[n.station].total])
 		for limit in limits:
-			var subset := present.filter(func(p):return (p[2] or not limit[0]) and (p[3] or not limit[2]))
+			var subset := present.filter(func(p):return p[2] or not limit[0])
 			var events := []
 			for p in subset:
 				events.append([p[0], 1]); events.append([p[1], -1])
@@ -361,15 +323,6 @@ func _first_conflict(train: Dictionary, nodes: Array, plan: Dictionary) -> Dicti
 					if best.is_empty() or c.time < best.time:best = c
 					break
 	return best
-
-## When a train holds a platform at node j of its plan: from its rake's arrival
-## before it starts, until it clears after it ends, or while it stands there.
-func _occupied(nodes: Array, plan: Dictionary, j: int) -> Array:
-	var a: float = plan.arr[j]; var d: float = plan.dep[j]
-	if not nodes[j].call:return [a, a + 30.0]
-	if j == 0 and nodes[j].station >= 0:return [d - terminal_lead, d]
-	if j == nodes.size() - 1 and nodes[j].station >= 0:return [a, a + terminal_clear]
-	return [a, d]
 
 func _conflict_with(train: Dictionary, nodes: Array, plan: Dictionary, my_blocks: Array, other: Dictionary) -> Dictionary:
 	if other.direction == train.direction:
@@ -450,8 +403,6 @@ func _hold_node(train: Dictionary, nodes: Array, plan: Dictionary, conflict: Dic
 					n.call = true; n.technical = true; n.dwell = 0.0
 				return i
 		return -1
-	# A full terminal at the first call: start later (the departure moves).
-	if conflict.kind == "capacity" and limit == 0:return 0 if nodes[0].call else -1
 	if conflict.kind == "capacity":limit -= 1
 	# Prefer a call with a loop, so a waiting train never blocks the main line.
 	var fallback := -1

@@ -1060,10 +1060,14 @@ func _update_automatic_blocks() -> void:
 	# that moment's routes are cleared, they used to stand for good and block it
 	# (Thiruvananthapuram Central, 1 Dec 2026: S028 against a depot move).
 	var sections := _automatic_sections()
+	# Perf (exact): the signals by index (_automatic_dicts: the very dictionaries
+	# `signals` holds, the same list before this loop as after it, which writes only
+	# their fields) and the sections list read once, not looked up for each signal.
+	var autos: Array=_automatic_dicts()
+	var of: Array[String]=sections.of
 	for i: int in sections.single:
-		var sid: String=automatic_signals[i]
-		var sig: Dictionary=signals[sid]
-		var section: String=sections.of[i]
+		var sig: Dictionary=autos[i]
+		var section: String=of[i]
 		if not sig.owner.is_empty():continue
 		if not directions.has(section) or (int(directions[section])!=int(sig.dir) and not sig.route.is_empty()):
 			# Already clear: writing the same state again only marked the index dirty
@@ -1074,9 +1078,13 @@ func _update_automatic_blocks() -> void:
 	# Perf (exact): each signal is taken by its index (_automatic_dicts), not looked
 	# up by name, and its route, which most have, is asked first (both tests only
 	# read; either one passes the signal over).
-	var of: Array[String]=sections.of
 	var occ := occupancy()
-	var autos: Array=_automatic_dicts()
+	# Perf (exact): route_options(sid) answers from its cache when the layout is
+	# geographic and the same size as when the cache was kept; nothing in this pass
+	# changes the size of the layout (set_route writes routes and points only), so
+	# that is checked once here, and a kept list is taken straight from the cache
+	# (the one route_options returns); any other is asked of route_options.
+	var kept_options: bool=scenery.get("geographic",false) and (graph.edges.size() * 1000003 + graph.switches.size()) * 1000003 + signals.size() == _route_topology_size
 	for i: int in automatic_signals.size():
 		var auto: Dictionary=autos[i]
 		if not auto.route.is_empty():
@@ -1084,7 +1092,8 @@ func _update_automatic_blocks() -> void:
 		var sid: String=automatic_signals[i]
 		var section: String=of[i]
 		if not section.is_empty() and directions.get(section,0)!=auto.dir:continue
-		var options := route_options(sid)
+		var options = _route_options_cache.get(sid) if kept_options else null
+		if options == null:options = route_options(sid)
 		var judged: Array = _automatic_eligible.get(sid, [])
 		if judged.is_empty() or not is_same(judged[0], options):
 			judged = [options, options.size() == 1 and not options[0].edges.any(func(r): return r.switch != "")]
