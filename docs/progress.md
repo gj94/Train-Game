@@ -1,3 +1,40 @@
+## 5 December 2026, 08:00 - other PC: the new day (M5), 448 services, the new lines on - READY for the main PC
+`route/rest-of-map` (backup). Everything in `docs/new-day.md`: services, what changed among the
+existing ones, trials, audit tables, the main PC's commands.
+- **The five new lines are on by default** (`77739b25`). Today's railway: `TRAIN_GAME_TODAYS_RAILWAY=1`
+  or `Kerala.todays_railway()` (the test runner calls it before every test).
+- **Kerala Round the Clock: 448 services** (356 kept with their ids; 263 leave when they did, 93
+  moved, most by 5-15 min; K1 now leaves at 06:50). 18 more on the existing lines; 74 on the new
+  routes: Palakkad line 42 (21 each way), Nilambur 16, Guruvayur 16; 14 over the Shoranur chord
+  without calling at Shoranur; 22 over the Ernakulam chord; 12 booked reversals (8 Shoranur,
+  4 Ernakulam Jn).
+- **Trials without snapshots (agent, native core):** normal 448/448, 0 events, longest wait 60.7 min
+  (L196 at AWY), 538 overtakes, 3,566 crossings; delayed (`--delay=600 --delay-at=27000`) 448/448,
+  0 events, longest wait 60.5 min (L188 at AFK), 539 overtakes, 3,528 crossings; all 12 reversals
+  made on both. Full tables with ids in `docs/new-day.md`.
+- **Lead's checks on the merged branch (native core, CPU, headless):**
+  - Today's railway (`TRAIN_GAME_TODAYS_RAILWAY=1`), A/B against `44e52a4e`, 300 s at 22:00 and
+    08:00: **IDENTICAL** both.
+  - Full suite: **1428 passed, 0 failed**.
+  - `author_round_the_clock_timetable.gd --check`: **REPRODUCED**.
+  - Lead's own full-day trials: see the line added below when they finish.
+- **Main PC:** rebuild railcore; then the commands in `docs/new-day.md` (make both days with
+  snapshots, verify, install, `operating_days.gd` count 356 -> 448, `service-traffic.mjs`,
+  `reseal-day.mjs --bootstrap`, suite, build). The installed day stays R101's until then.
+- **Falls short:** waits up to 61 min (R101: 33.7), worst on the north line at Aluva and Angamaly
+  and at D cabin; 3-4 overtakes on the Palakkad line and none on the branches; nine long-distance
+  trains start at Kochuveli (Thiruvananthapuram Central full); new trains' times moved by up to
+  90 min from the real ones.
+- **Not seen rendered, any of it.** For the main PC's files: `game/launch.gd:462` (one further
+  line assumed), `game/main.gd` KEY_R (destination reset after a booked reversal), `game/hud*.gd`
+  (booked-reversal prompt), `geographic_ohe_layout.gd:86-91`, `lineside_furniture_view.gd:45-46,
+  121-122`, `track_speed_board_view.gd:70` and night elephant boards, `level_crossing_view.gd` (one
+  crossing on Ernakulam's old alignment), level-crossing sites for the new axes
+  (`build_level_crossings.gd`), `ghat.json` (forest, cuttings, elephant works) not read by any view.
+- **Still departs from the map:** tables in `docs/shoranur-junction.md`, `palakkad-line.md`,
+  `guruvayur-line.md`, `ernakulam-chord.md` (largest: Ernakulam Jn's coaching yard and Shoranur's
+  yard roads not built, they need a headshunt reversal in empty workings).
+
 ## 5 December 2026, 04:45 - other PC: frames exact through the ghat's line B (READY to merge)
 `rest/core` merged (`docs/rest-of-map.md`, "Frames across split legs"; `tests/test_split_frames.gd`).
 `seen` against the along-track distance: host <-> legs 7/8/9 were 1,978 / 1,091 / 3,051 m off,
