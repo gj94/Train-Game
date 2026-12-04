@@ -88,6 +88,31 @@ reversal" prompt (`Reversal.pending(train.timetable)`). Kerala Round the Clock h
 service yet. Open: a non-stop train whose next call is a halt inside a single section finds no
 receiving road at the station beyond.
 
+**The real-life pass and M3/M4 (5 December, 00:30): READY to merge, one open jam.** All five lines
+build and run on the mapped track; switches off by default.
+- **Shoranur as mapped** (`docs/shoranur-junction.md`): the Thrissur-Palakkad line double through
+  over both Bharathapuzha bridges; the station on its two single legs (625.5 m and 869.2 m; mapped
+  628 and 869); B cabin's junction 0.74 m from its mapped node (was 831 m off), A cabin 0.02 m.
+- **Walayar** on line B's own alignment within 1.4 m (was up to 453 m off); Coimbatore's six faces.
+- **Guruvayur branch (M3)** (`docs/guruvayur-line.md`): plain-line junction at the mapped turnout
+  (0.0 m), mapped track from there, Punkunnam unchanged, three roads at Guruvayur.
+- **Ernakulam chord (M4)** (`docs/ernakulam-chord.md`): the Kottayam line's north end re-laid on the
+  mapped track behind `ernakulam_chord` (313.2 m shorter), C and D cabins at their mapped places,
+  the chord double (two one-way lines, 1,148 m and 966 m). Ernakulam Jn's east stabling fan is
+  dropped with the chord on (it lay across the real chord).
+- Each doc has a table "still departs from the map" in metres.
+- Checks on the merged branch (native core): switches off, A/B against `44e52a4e` at 22:00 and
+  08:00 **IDENTICAL**; suite **1413 passed, 0 failed** (`test_rest_of_map` 13, `test_branches` 9,
+  `test_reversing` 9, `test_several_lines` 9); three-line trial at 22:00: 10 of 10, 0 events, night
+  ghat speeds 43.6-43.8 km/h.
+- **Open:** a dense trial with all five lines and reversing trains (24 services, one every
+  10 minutes from 22:00) jams at Punkunnam: T13 at MGK_PNQ_U7, T14 at PNQ_AMLR_M0_C0 and T23 at
+  PNQ_TCR_U0 stand from about 22:06 to the end (17 of 24 finish, 0 events). At 08:00 the same
+  pattern finishes 21 of 24 in 5 hours with a longest wait of 925 s. To be fixed before the day.
+- Signatures re-pinned after the merge: Ernakulam's Kottayam leg is its own single-line group
+  (it shared `ERS_single` with the line to Alappuzha).
+- Not seen rendered.
+
 ## 4 December 2026, evening - main PC: day seal, browser sorts and depot starts, doors, stutter hunt; handover
 Not built yet (R102 waits for the user). On `route/lines-and-kottayam`:
 - **Speed round four** merged (other PC); day re-made with snapshots: SAME DAY, installed (`8f7e83c4`).
