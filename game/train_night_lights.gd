@@ -3,12 +3,12 @@ extends RefCounted
 ## lens glare, and the pools of window light coaches throw onto the lineside.
 ## Window spill uses projected decals (no per-window lights), registered here
 ## so day_night can fade them with darkness in one pass.
-const BEAM_ENERGY:=[0.0,14.0,42.0]  # OFF, DIM, BRIGHT (R62: was 4 / 11, too weak to see the track)
-## Near flood: the bright pool on the track 20-100 m ahead. The ground takes
-## the light at a grazing angle (4.25 m flood: N.L is .085 at 50 m), so this
-## lamp falls off gently with distance; at 2.5 / 7 with a steep falloff it
-## lit only a thin stripe of sleepers (survey, 3 December 2026).
-const FLOOD_ENERGY:=[0.0,5.0,14.0]
+const BEAM_ENERGY:=[0.0,35.0,105.0]  # OFF, DIM, BRIGHT (R62: 14 / 42; night pass 5 Dec 2026: the narrow beam carries more)
+## Near flood: the pool on the track and cess up to about 75 m ahead. The
+## ground takes the light at a grazing angle, so this lamp falls off gently
+## with distance (a steep falloff lit only a thin stripe of sleepers, survey
+## 3 December 2026); it is dipped so it never reaches the tree crowns.
+const FLOOD_ENERGY:=[0.0,4.5,13.0]
 static var spills: Array[Decal]=[]
 static var beams: Array[SpotLight3D]=[]
 static var _night:=0.0
@@ -20,13 +20,15 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	lamp.name="Headlight"
 	lamp.position=Vector3(0,2.25,z)
 	if facing_back:lamp.rotation.y=PI
-	# A long, narrow main beam that picks out the rails far ahead, as on
-	# Indian electric locomotives; a softer edge so the pool is not a disc.
-	# The range window ended the beam at 280-320 m; it now carries to ~400 m
-	# and fades softly, with a slightly gentler than 1/d falloff.
+	# The main beam of a WAP-7 or MEMU headlight: a narrow pencil laid along the
+	# track. Its shape comes from a projector (_beam_pattern): a hot core a few
+	# degrees wide, set just below the lamp's level so it lands on the rails
+	# 150-400 m ahead, a cut-off above so it does not climb the trees, and less
+	# light into the near ground the closer it is (at 55 degrees wide with no
+	# shaping, palms beside the line stood out like floodlit walls; survey
+	# night pass, 5 December 2026). The cone only has to hold the pattern.
+	lamp.rotation.x=BEAM_DIP
 	lamp.spot_range=620
-	lamp.spot_angle=17
-	lamp.spot_angle_attenuation=1.6
 	lamp.spot_attenuation=.9
 	lamp.light_color=Color("fff4e0")
 	lamp.set_meta("beam_mode",2)
@@ -34,11 +36,13 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	# Only a trace of the beam in the haze: at .45 the air just ahead of the
 	# lamp glowed as a white bloom in the middle of the driver's view (R63).
 	lamp.light_volumetric_fog_energy=.04
-	# Low specular: OHE mast steel 150-400 m ahead glowed like neon tubes.
-	lamp.light_specular=.12
+	# Rail heads are polished steel and shine back down the beam; the narrow
+	# beam no longer reaches mast steel well off the track, which glowed like
+	# neon tubes at .3 when the cone was 34 degrees across.
+	lamp.light_specular=.25
 	# Real shadows of masts, signals and platforms in the beam, faded with
 	# distance so only nearby trains pay for a shadow map.
-	lamp.shadow_enabled=_night>.3
+	_shape(lamp,_night>.3)
 	lamp.shadow_bias=.06
 	lamp.shadow_normal_bias=1.5
 	lamp.distance_fade_enabled=true;lamp.distance_fade_begin=450;lamp.distance_fade_length=150
@@ -49,23 +53,27 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	lens.name="HeadlightGlare"
 	var quad:=QuadMesh.new();quad.size=Vector2(1.1,1.1)
 	lens.mesh=quad
-	lens.rotation.y=PI                     # face forward, along the beam
+	lens.rotation=Vector3(-BEAM_DIP,PI,0)   # face forward, along the track
 	lens.position=Vector3(0,0,-.05)
 	lens.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lens.material_override=_lens()
 	lamp.add_child(lens)
 	var flood:=SpotLight3D.new()
 	flood.name="HeadlightFlood"
+	# The spill round the beam: the track and cess just ahead, the nearest
+	# lineside a little, and nothing past about 75 m, where the country is dark
+	# on a real night run. Dipped as far as it is wide, so the top of the cone
+	# runs level with the lamp and never reaches the crowns of the trees
+	# beside the line (it has no shadow, so no projector can shape it).
 	# Mounted at the cab roof line, 1.5 m over the lamp (still under the contact
-	# wire): a steeper angle onto the ground lights the track ahead more and
-	# lineside masts and bushes less.
+	# wire).
 	flood.position=Vector3(0,1.5,0)
-	flood.rotation.x=-.07                 # dipped onto the track ahead
-	flood.spot_range=170
-	# Wide with a long soft edge: spills onto the cess either side without
-	# drawing a hard disc on the grass.
-	flood.spot_angle=55
-	flood.spot_angle_attenuation=1.2
+	flood.rotation.x=FLOOD_DIP-BEAM_DIP
+	flood.spot_range=FLOOD_RANGE
+	flood.spot_angle=FLOOD_HALF_ANGLE
+	# Godot 4.7: a larger value is a softer, more centre-weighted cone (at .2 the
+	# edge drew a hard arc across platforms and the cess).
+	flood.spot_angle_attenuation=5.0
 	flood.spot_attenuation=.45
 	flood.light_color=Color("fff4e0")
 	flood.light_energy=flood_energy(2)
@@ -75,6 +83,61 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	flood.distance_fade_enabled=true;flood.distance_fade_begin=250;flood.distance_fade_length=100
 	lamp.add_child(flood)
 	return lamp
+
+## The beam's shadow and its shape go together: Godot 4.7 draws a spot light's
+## projector only while the light casts a shadow (with none, the projector
+## lamp gives no light at all). By night the lamp casts its shadow and the
+## projector shapes the beam; at dusk and by day, with no shadow, a plain
+## narrow cone stands in for it.
+static func _shape(lamp: SpotLight3D,shadowed: bool) -> void:
+	lamp.shadow_enabled=shadowed
+	lamp.light_projector=_beam_pattern() if shadowed else null
+	lamp.spot_angle=BEAM_HALF_ANGLE if shadowed else 5.0
+	lamp.spot_angle_attenuation=1.2 if shadowed else 2.5
+
+## Beam geometry. The cones are only the frame of the projector patterns below.
+const BEAM_HALF_ANGLE := 12.0
+const BEAM_DIP := -.012              # radians: the beam's axis meets the rail ~190 m ahead
+const FLOOD_HALF_ANGLE := 40.0
+const FLOOD_DIP := -.66              # radians (38 degrees): the cone's top edge is level
+const FLOOD_RANGE := 75.0
+const PATTERN_SIZE := 64
+static var _beam_texture: ImageTexture
+
+## Projector of the main beam. x runs across the track and y up (both -1..1 over
+## the cone's square). A hot core under 2 degrees either side of the axis with
+## a soft shoulder to 5; above the axis a cut-off at about 1.5 degrees; below it
+## the light thins towards the near ground, which is lit at a steeper angle.
+static func _beam_pattern() -> ImageTexture:
+	if _beam_texture==null:
+		_beam_texture=_pattern(func(x: float,y: float)->float:
+			var t:=tan(deg_to_rad(BEAM_HALF_ANGLE))
+			var across:=rad_to_deg(atan(absf(x)*t))
+			var up:=rad_to_deg(atan(y*t))
+			var core:=exp(-pow(across/1.8,2.0))
+			var shoulder:=exp(-pow(across/5.0,2.0))*.16
+			var side:=core+shoulder
+			if up>=0:return side*(1.0-smoothstep(.4,1.6,up))
+			# Below the axis: full along the first degree (the far track), then
+			# thinning, so the sleepers 15-40 m ahead are not the brightest thing.
+			return side*lerpf(.18,1.0,exp(-pow(-up/2.2,1.5))))
+	return _beam_texture
+
+## A small greyscale projector image from f(x, y), x and y in -1..1, y up. Made
+## once (64 x 64, about 2 ms) and shared by every headlight.
+static func _pattern(f: Callable) -> ImageTexture:
+	var n:=PATTERN_SIZE
+	var data:=PackedByteArray();data.resize(n*n*3)
+	for row in n:
+		var y:=1.0-(float(row)+.5)/float(n)*2.0
+		for col in n:
+			var x:=(float(col)+.5)/float(n)*2.0-1.0
+			# Round cone: the corners of the square lie outside it.
+			var v:=0.0 if x*x+y*y>1.0 else clampf(float(f.call(x,y)),0.0,1.0)
+			var b:=int(round(pow(v,1.0/2.2)*255.0))   # stored as sRGB
+			var i:=(row*n+col)*3
+			data[i]=b;data[i+1]=b;data[i+2]=b
+	return ImageTexture.create_from_image(Image.create_from_data(n,n,false,Image.FORMAT_RGB8,data))
 
 static func _lens() -> ShaderMaterial:
 	if _lens_material==null:
@@ -153,7 +216,7 @@ static func set_night(night: float) -> void:
 	var lit: Array[SpotLight3D]=[]
 	for lamp in beams:
 		if not is_instance_valid(lamp):continue
-		lamp.shadow_enabled=night>.3
+		if lamp.shadow_enabled!=(night>.3):_shape(lamp,night>.3)
 		set_mode(lamp,int(lamp.get_meta("beam_mode",2)))
 		lit.append(lamp)
 	beams=lit
