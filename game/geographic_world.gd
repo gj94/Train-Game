@@ -591,10 +591,12 @@ func _activate() -> void:
 		completed_jobs+=1
 		if collect_timing:job_trace.append({id=id,event="activated",ticks_usec=Time.get_ticks_usec()})
 
-## A removed chunk is hidden and stopped at once, then freed a child at a time within
-## RETIRE_USEC a frame (4 Dec 2026: freeing a whole chunk in one queue_free cost up to
-## 21 ms in the frame's flush, a stutter at line speed).
-const RETIRE_USEC := 1000
+## A removed chunk is hidden and stopped at once, then queued for deletion a few children a
+## frame (RETIRE_PER_FRAME), the chunk itself last (4 Dec 2026: one queue_free of a whole
+## chunk cost up to 21 ms in the frame's flush). Queued, not freed on the spot: freeing
+## mid-frame crashed a headless x8 run (signal 11), and queue_free leaves it to the
+## engine's end-of-frame flush, which is safe.
+const RETIRE_PER_FRAME := 6
 var _retiring: Array[Node] = []
 var retired_frees := 0
 ## Builder results taken so far (the frame trace counts them per frame).
@@ -607,18 +609,19 @@ func _retire(node: Node) -> void:
 	_retiring.append(node)
 
 func _free_retired() -> void:
-	if _retiring.is_empty():return
-	var began:=Time.get_ticks_usec()
-	while not _retiring.is_empty() and Time.get_ticks_usec()-began<RETIRE_USEC:
+	var queued:=0
+	while not _retiring.is_empty() and queued<RETIRE_PER_FRAME:
 		var node: Node=_retiring[-1]
-		if not is_instance_valid(node):
+		if not is_instance_valid(node) or node.is_queued_for_deletion():
 			_retiring.pop_back();continue
-		var count:=node.get_child_count()
-		if count==0:
-			_retiring.pop_back();node.free()
+		var next: Node=null
+		for child in node.get_children():
+			if not child.is_queued_for_deletion():next=child;break
+		if next==null:
+			_retiring.pop_back();node.queue_free()
 		else:
-			node.get_child(count-1).free()
-		retired_frees+=1
+			next.queue_free()
+		queued+=1;retired_frees+=1
 
 func _trim_warm() -> void:
 	if _warm.is_empty():return
