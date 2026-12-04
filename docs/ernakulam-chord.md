@@ -1,154 +1,139 @@
-# The Ernakulam C cabin – D cabin chord (M4, line `ernakulam_chord`, slot 6)
+# The Ernakulam chord (M4), the Kottayam line's real north end and Ernakulam's real track
 
-Status (4 December 2026, branches agent): generator and line data only. Nothing in `sim/` or
-`game/` is changed; the switch `ernakulam_chord` and everything below the "Code needed" heading
-are for the core. **Nothing here has been looked at in pictures: this PC cannot render.**
+Status (5 December 2026, ernakulam-real, branch `rest/branches`): **builds and runs** behind
+`Kerala.ernakulam_chord` (off in committed code) on the mapped track. With the switch off the
+railway is today's, to the bit (A/B against base5, layout signatures). Tests:
+`tests/test_branches.gd`; trial: `tools/trial_new_lines.gd --on=ernakulam_chord`. **Nothing here
+has been looked at in pictures: this PC cannot render.**
 
 ```
-python tools/maps/ernakulam_chord.py plan     # -> data/routes/kerala_coast/lines/ernakulam_chord.json
+python tools/maps/ernakulam_chord.py plan
+# -> lines/ernakulam_chord.json (kottayam_north, coast_north, yards, links, depot_rules),
+#    lines/ernakulam_chord_up.json, station_overrides/ERS.json
 ```
-(`KERALA_ROUTE_CACHE` at the main checkout's `.local/kerala-route`; the 64-bit Python 3.12.)
+(`KERALA_ROUTE_CACHE` at the main checkout's `.local/kerala-route`; 64-bit Python 3.12 with `-I`.)
 
 ## What the map says (OSM, Geofabrik Southern Zone 1 October 2026)
 
-Measured on the game's coast axis (coast chainage, metres; negative is north of chainage 0,
-which is 744 m north of Ernakulam Jn's station node; lateral positive is west):
+On the game's coast axis (chainage negative north of 0, which is 744 m north of Ernakulam Jn's
+station node; lateral positive west). Chainages are those of the re-laid axis (see below).
 
 | Mapped feature | OSM | Coast chainage | Notes |
 |---|---|---:|---|
-| Ernakulam Jn station node | node 4760378949 | +744 | |
-| Kottayam leg leaves the east track | way 640487672 | -53 | single way, R about 205 m, 1.1 km to D |
-| Chord, first track, leaves the east track | way 640487631 / 640487666 | -706 | 0.29 + 0.77 km |
-| Chord, second track (`passenger_lines=2`), leaves the east track | way 640487634 | -906 | 1,232 m to D; crossover 640487629 to the west track here |
-| Chord and Kottayam leg meet the double Kottayam line (D) | ways 640487634 / 640487672 end | -390..-400, 884 m east | the three tracks run side by side for about 0.6 km before D |
-| Ernakulam D Cabin station node | node 9924628170 (`ref=ERSD`) | -204, 1.4 km east | 570 m east of where the tracks meet |
-| Ernakulam Town station node | node 4760378948 | -1,811 | |
+| Kottayam leg leaves Ernakulam Jn's east platform track | way 640487672 | **-53.1** | single, 1,107 m, R about 196 m |
+| Chord's southbound track leaves the east (Down) main | way 640487634 | **-909.2** | 1,232 m, R about 199 m |
+| Crossover, east (Down) end -> west (Up) end | way 640487629 | **-844.4 -> -913.1** | northbound trains off the chord |
+| Chord's northbound track joins the east (Down) main | ways 640487631 + 640487666 | **-708.2** | 1,052 m, R about 193 m |
+| Leg and chord meet the double Kottayam line | ways 640487672 / 640487634 / 640487666 end | 884 m east | the chord's tracks continue as the double line |
+| The leg joins the chord's Up track | crossover 640487664 | Kottayam 879.5 -> 967.0 | the leg itself runs on into the yard |
+| Up -> Down crossover east of the meeting | crossover 640487670 | Kottayam 1,027.0 -> 1,118.7 | |
+| Ernakulam D Cabin | node 9924628170 (`ref=ERSD`) | Kottayam 1,581.6 | 68 m south of the line, in the yard |
+| The main line north of Ernakulam Jn | Up 743768356/747371313/381192053, Down 747371312/59264622 | -150 .. -4,100 | the Up main is up to 125 m west of the game's old axis at -2,700 |
+| Ernakulam Jn's platform roads | 1311408253, 1453149441, 285881585, 49015817, 640487681, 640552573 | | PF1-6 at 0, -14.1, -30.3, -34.7, -48.7, -66.1 (through line 1311408254 at -8.5) |
+| The yard line, Ernakulam Jn to the marshalling yard at D | 640487681 (3,005 m) | | PF5's road, north along the leg 6-10 m east of it, into the yard at D |
+| The coaching yard | pit lines 640552570, 285881579, stubs 640552579-600 | +0 .. +1,135, -45..-153 | between PF5 and PF6 and north of them, entered from the south throat |
+| The marshalling yard at D (south half) | spine 49015814, lead 640487690, roads 640533716-724, 640487692-694 | | about 10 roads either side of the Kottayam line |
 
-So: C cabin is 1.45–1.65 km north of Ernakulam Jn and 0.9–1.1 km south of Ernakulam Town
-(research: "about 1.0 km south of ERN"); the chord is **double** (one way tagged two tracks, plus
-a separate track; IRI lists both cabins as double electric line) and about 1.2 km long with a
-tightest radius of about 200 m; D is about 2.5 km from ERS along the Kottayam leg (research: 2.5 km).
-Both legs run east; they do not cross.
+Left-hand running: the east track is the Down (southbound) line, the west track the Up.
 
-## What the game has there
+## What the game builds (`ernakulam_chord` on)
 
-- Ernakulam's north throat is longer than the real one: its Up-side (east) crossovers end at
-  -301, the Kottayam junction stem joint is at -361 and the Kottayam junction point at -499.
-- The game's **Kottayam leg** (`lines/kottayam.json`, reconstructed) leaves 0.45 km further north
-  than the real leg and loops north to coast chainage -913 (lateral up to 350 m east) before
-  heading east. It runs where the real chord runs (its chainage 200–600 is within 0.2 km of
-  the real chord's west half).
-- Ernakulam's **east stabling fan** (depot_setback 740): junction -1101 on the east track, lead
-  to its gate at -1481 (96 m east), four roads to -2711..-2801. The west fan: junction -729,
-  roads to -2339..-2429, 89–116 m west.
-- **Ernakulam Town** is a through halt at -1811 with 1 km platform roads (-2311..-1311).
+- **The main line north of Ernakulam Jn on the mapped track** (`coast_north`, applied by
+  `Kerala._coast_north`): the coast axis from -4,100 to -150 is the mapped Up main (within
+  0.91 m, mean 0.05 m; 300 m blends at both ends). The game's Up line is that axis, its Down line
+  5.3 m east (the mapped Down main is 4.8-5.5 m east). The old axis (a 2.2 km straight and a
+  reconstructed curve round the west stabling fan) was up to 125.3 m off. The new points'
+  chainage is their arc length scaled by 0.9959 so that both ends keep theirs: every station,
+  section and junction keeps its chainage, Idappally and beyond do not move (test), and Ernakulam
+  Town's roads now lie on the mapped mains (within 1.3 m).
+- **C: two junctions on plain line** (`plain: true`) on the Down line at the mapped turnouts
+  (**-909.2**, **-708.2**) with the mapped crossover (**-844.4 -> -913.1**), now within 1-1.5 m
+  of the mapped points (they were 5-7 m off on the old axis). Controlled signals as before.
+- **The Kottayam line's north end re-laid** (`kottayam_north`): the leg from Ernakulam Jn's
+  Up-side fan (`ERS_KJ` -53.1, as mapped) on the mapped leg to D cabin, then the mapped double
+  line; 312.7 m shorter than today's, everything beyond moves 312.7 m along the axis and not at
+  all in space (test).
+- **Ernakulam Jn's roads at their mapped laterals** (`station_overrides/ERS.json`): seven roads,
+  six platform faces with the real platform numbers (PF1 0.0, PF2 -14.1, PF3 -30.3, PF4 -34.7,
+  PF5 -48.7, PF6 -66.1) and the through line between PF1 and PF2 (-8.5, no platform). Today's
+  six roads are 8 m apart (0 .. -44.5). Both fans stay where they are (792 m from the node):
+  the Up-side ladder takes 494 m with the mapped spacing, so PF5 and PF6 are 596 m between their
+  ladder nodes (mapped about 600-650 m).
+- **D cabin's west end as mapped** (`links`, `Kerala._links`): the chord's two tracks run on
+  their mapped tracks to just short of crossover 640487664 and from there in leads that follow
+  the mapped double line (`profile`) into the cabin's roads; the leg ends at the crossover's
+  leg end (`ERSD_LM`, 0.9 m from the mapped point) and joins the Up track over it
+  (`ERSD_LJOIN` to `ERSD_X664`); crossover 640487670 (`ERSD_XOVER_C`, ends within 1.5 m) takes
+  the Up track to the Down. The cabin's roads begin 35 m beyond it (427.8 m west of the node,
+  948 m long); the east-end crossovers stay.
+- **The chord as two one-way lines** on their own mapped tracks: `ernakulam_chord` (slot 6,
+  southbound, 1,097 m) and `ernakulam_chord_up` (slot 10, northbound, 917 m), line speed 55.
+- **Ernakulam Jn's yard** (`yards`, `Kerala._yard`; below).
+- **Ernakulam Town stays the through halt it is**, now on the mapped mains.
 
-## Where the chord can go (checked by the generator)
+## The yard
 
-A train from the north to Kottayam runs south and must end up heading east along the Kottayam
-line, so the chord leaves the coast line heading south and turns east (left). The game's Kottayam
-leg encloses the strip between the coast line and its loop from -499 to -913: a chord that turns
-east south of about -1100 is caught inside it and would have to cross the leg. The generator tries
-constant-radius curve–straight–curve paths of 190–300 m radius to every point of the Kottayam
-line from chainage 300 to 1,800:
+Real rakes that end at Ernakulam Jn go to the coaching yard east of the station: its pit lines
+and stabling roads lie between PF5 and PF6 and north of them, and are entered from the south
+throat with a shunting move that reverses on a headshunt (the yard line south of the station,
+dead-ended at +1,850). The game's empty workings cannot reverse on a headshunt, and with the
+game's 195 m fouling allowance the coaching yard's 170-740 m roads hold no full rake; so the
+game uses the nearest real tracks it can work:
 
-- from Ernakulam Town's ordinary south outer node (junction point -948): **nothing fits**;
-- from Ernakulam Town's south platform-road end (stem 20 m, junction point -1133): a chord of
-  **378 m, radius 200 m**, joining the Kottayam line at its chainage **525** from the north side.
+- **The yard line (640487681)** from a turnout on the Kottayam leg's lead (`ERS_DEPOT_LY_J`,
+  coast -93.1; the mapped one is crossover 514137861 off the Down main 60 m south), along the
+  leg to D: off the mapped yard line by up to 2.8 m in its first 1,000 m (it keeps 6 m from the
+  game's leg, which starts 4.3 m east of the mapped leg), then within 0.94 m.
+- **Four roads of the marshalling yard's south half at D**: the spine 49015814 (825 m of
+  1,673), 640533716 (740 m), 640533722 (695 m), 640487692 (720 m), each cut short where it
+  rejoins another road; on the mapped tracks (within 1 m). They are depot roads of Ernakulam Jn
+  (group `LY`, `ERS_DEPOT_LY_ROAD_1..4`, exit signals), entered away from the station.
+- **Changing ends at the platform** (`sim/yard_turn.gd`): a rake that came in from the north or
+  off the Kottayam leg finds the yard behind it; it changes ends where it stands (5 min a
+  multiple unit, 15 a run-round) and runs back out to the yard, as real rakes are drawn back.
+  Rakes from the south run straight on. Services that start at Ernakulam Jn southbound come out
+  of the yard to their platform. Rakes on the west roads (1, 3) cannot reach the leg northwards
+  (the station's crossovers lie beyond the leg's turnout) and still go south to the
+  reconstructed Kottayam-line fan (`RK`), which also serves northbound starts.
+- The reconstructed north fans (`LD` on the real main line, `LU` across the chord) are not built.
 
-So **C cabin is worked from Ernakulam Town's south throat**, and the chord leaves inside ERN's
-crossovers. This is also how the real chord is used: trains from the north to Kottayam skip ERS
-and call at ERN (12626 Kerala Express: ERN → ERSC → ERSD → Tripunithura, stations.md D).
+Tests: three trains end at Ernakulam Jn (from the north, off the leg, from the south) and stable
+on `ERS_DEPOT_LY_*`; a fourth starts there later and comes out of the yard.
 
-| | Real | Game | Moved |
-|---|---|---|---|
-| C (chord leaves the coast line) | -706 (first track), -906 (second) | joint -1271, junction point -1133 | 227–427 m north |
-| Chord | double, 1.2 km, R about 200 m | double, 378 m, R 200 m | shorter: the game's Kottayam leg already covers its west half |
-| D (chord meets the Kottayam line) | Kottayam axis 1,378 (241 m off the game's leg) | junction point 525 | 853 m west along the game's leg |
-| D cabin (ERSD) | node at Kottayam axis 1,905 | cabin centre **1,488** (2.73 km from ERS) | 417 m west of the node |
+## Still departs from the map
 
-### C: Ernakulam Town as the junction station (only with `ernakulam_chord` on)
-- ERN becomes a block station (`station_changes`: `through: false`): its two roads keep their
-  offsets (Down -5.3 m east, Up 0) and gain crossovers at both ends; roads end at ±520 m instead
-  of ±500. North crossovers reach -2576, south ones -1046.
-- Junction: `{end: start, station: ERN, throat: R, lane: D, stem: 20, anchor: fan, other_s:
-  -1133.4, other_lateral: -15.9, heading: 1, tag: C, single: false}`. `anchor: fan` is new: the
-  stem starts at the Down road's south end node (`ERN_RD`, -1291.4), not at the outer crossover
-  node, so the turnout (joint -1271.4) stands between the road end and the crossovers XRD0/XRD1
-  (-1166/-1146). A train from the chord to the north runs onto ERN's Down road (station roads
-  are worked both ways), calls, and crosses to the Up line at ERN's north inner crossover
-  (Down at 25 m to Up at 125 m beyond the north road end). A train from the north to the chord
-  calls on the Down road and runs straight onto the chord.
+| What | Game | Mapped | By |
+|---|---|---|---:|
+| Coaching yard beside Ernakulam Jn | not built; rakes stable on the yard line and at D | pit lines and stabling roads between PF5 and PF6 | needs headshunt reversals in empty workings |
+| Ernakulam Jn's north and south fans (where the roads converge) | 792 m from the node both ways | north about +90..+180 (650 m), south about +1,111..+1,205 (370-460 m) | 140-420 m |
+| Its siding 514137864 (3-4.6 m west of the through line) | not built | mapped | too close for the game's tracks |
+| Ernakulam Jn's east road the leg leaves | lateral -14.1 (PF2's road) | -9.8 | 4.3 m, tapering over 300 m |
+| The yard turnout | on the leg's lead, coast -93.1 | crossover 514137861 off the Down main, -15 .. -91 | about 60 m; the first 1 km up to 2.8 m east |
+| The first 80 m of each chord track, 100 m of the leg | a lead on the coast axis | the mapped curve | < 1 m at its ends |
+| D cabin's station point | the middle of its roads | the cabin node in the yard | (label only) |
+| D cabin's east-end crossovers | at its east fan (Kottayam 2,100-2,350) | 640533735 at about 3,100 | about 0.8 km |
+| The marshalling yard's other roads (north half, 6 of the south) | not built | mapped | no goods traffic; their ends are too close for depot roads |
+| Ernakulam Town's sidings (640487618 west, 640487624 east) | not built | mapped | would run through the game's platforms there (the real platform faces the east siding) |
+| A level crossing at (-1150, -3423) (`data/terrain/level_crossings.json`, rendering) | drawn on the old alignment | none there | the file is not per switch; `game/level_crossing_view.gd` needs to skip crossings with no track (not edited here) |
 
-### D: a cabin inserted into the Kottayam line (only with `ernakulam_chord` on)
-- `cabins: [{code: ERSD, name: Ernakulam D Cabin, line: kottayam, s: 1488.0, yard_half: 520}]`:
-  a block station with the two running lines only (signals and crossovers at both ends, no
-  platforms, never a call), on the Kottayam axis (slot 1, positions 400,000 + s).
-- Junction: `{end: end, station: ERSD, throat: L, lane: D, stem: 60, other_line: kottayam,
-  other_s: 525.0, other_lateral: -15.9, heading: 1, tag: D, single: false}`: on the Kottayam
-  Down line (the north track, -5.3), at the cabin's west end. Its L outer node is at 723, its R
-  outer at 2,253; the Kottayam junction's own turnouts at Ernakulam are at 100, Thrippunithura's
-  throat starts about 7.6 km further on.
-- **Inserting ERSD changes today's railway** (the ERS–Thrippunithura section splits in two, with
-  new signals and crossovers), so it must be built **only when `ernakulam_chord` is on**; with it
-  off the Kottayam line is exactly today's (sections `kottayam_sections_when_on` in the file).
-- A train from Kottayam to the north runs on the Up line (south track), crosses to the Down line
-  at the cabin's west-end inner crossover, and takes the chord.
+## Data
 
-### What must move: Ernakulam's east stabling fan
-The chord crosses the east fan's lead (junction -1101, 16 m east of the chord's point at
--1133), and ERN's new outer Down crossover (-1146) would stand only 45 m from that junction. With `ernakulam_chord` on, **`ERS` gets `no_depot: [LU]`** and
-the fan is rebuilt elsewhere (`station_changes[1].replacement`): proposed as a four-road fan off
-**D cabin's Kottayam-side (R) end, Up side (south)**, where the real Ernakulam marshalling yard and
-coaching lines lie (OSM yard ways along the Kottayam line east of ERSD). Trains that end at
-Ernakulam from the north reach it from ERS's north throat through the Kottayam junction (about
-3 km). Dropping the fan instead is known to fail: in R71 terminating trains then crossed the
-throat to the other fan and the single line jammed by mid-afternoon (`docs/kottayam-line.md`).
-**The day must be re-checked with the fan moved** (M5).
-
-## Data (`lines/ernakulam_chord.json`)
-
-`slot 6`, `base 2,400,000`, `switch ernakulam_chord`, `requires ["", "kottayam"]`, `tracks 2`,
-`length_m 378.3`, alignment/chainage from the C junction point to the D junction point
-(heights pinned to both lines, 4.5–5.0 m), one double section ERN–ERSD (Down -5.3, Up 0), no
-stations, no bridges (none mapped on the chord), `curves` (the game's curve rule: R 200 m is
-55 km/h), `mapped` (every real point above, on both axes), `reconstruction`.
-
-Self-checks in the generator: both ends lie on their lines' junction points to 0.000 m (laterals
--15.90 on both axes); the chord never crosses the Kottayam line before its end and keeps 12 m
-from the coast tracks once diverged; D cabin stays clear of Thrippunithura; chainage matches the
-alignment length.
-
-## Scenery
-
-No new root. The chord lies inside the corridors already in `kerala_north`/`kerala_inland`/
-`kerala_coast`; it crosses scenery tiles **-2_-5, -2_-4, -1_-4** (512 m), identical in all three
-roots. Like the Kottayam leg's reconstruction, it runs through mapped city blocks. **Not visually
-checked.** If the main PC sees buildings on the chord, the fix is a root
-`data/routes/kerala_ernakulam_chord/` holding complete copies of those three keys (coast,
-Kottayam, north and chord features) with the buildings on the chord's formation removed: a later
-root's tile replaces same-key tiles. Rendering data stays out of `data/routes/kerala_coast/`.
-
-## Code needed (core)
-
-1. `junctions` with `anchor: "fan"` (stem from the road-end node, inside the crossovers) and
-   `other_line` (a junction onto a line other than the coast: here the Kottayam axis).
-2. `cabins` on the Kottayam axis, built only with the switch on, splitting that line's section.
-3. `station_changes`: `through: false` for ERN (crossovers, signals) and `no_depot` for ERS
-   with the replacement fan off ERSD's R end (a depot fan at a cabin: `DEPOT_STATIONS`-style
-   with `DEPOT_EXITS` towards ERS).
-4. Frames: the chord is a two-ended line (coast at the start, Kottayam at the end); positions on
-   it unfold onto either neighbour. At C the sense is coast +1 = chord +1; at D chord +1 =
-   Kottayam +1.
-
-## Not verified
-
-- Everything about the game chord is reconstructed; only the real points in the table are
-  mapped. The chord's real length and its side-by-side run with the leg cannot be kept because
-  the game's Kottayam leg is where the real chord is.
-- ERSD's cabin position is chosen by the game's throat lengths, not the real cabin's.
-- No pictures: the chord's look, the buildings it runs through and the moved fan are unchecked.
+- `lines/ernakulam_chord.json`: slot 6, `requires ["", "kottayam"]`, `companions
+  ["ernakulam_chord_up"]`, the one-way section ERS -> ERSD, junctions `[plain at C (tag C1), road
+  into ERSD_LD (tag CD, with `profile`)]`, `mapped`, `kottayam_north`, `coast_north`, `yards`,
+  `links`, `depot_rules` (ERS: no `LU`, no `LD`; exits `LY`, `RK`), `reconstruction`.
+- `lines/ernakulam_chord_up.json`: slot 10, junctions `[plain at C (tag C2) with the crossover and
+  the both-ways piece, road into ERSD_LU (tag CU, with `profile`)]`.
+- `station_overrides/ERS.json` (`applies_with: ernakulam_chord`): the roads, `yard_half_L/R` and
+  `yard_half_fixed` 792.
+- Heights: SRTM-derived, pinned to both lines; the re-laid coast axis takes the old axis' height
+  at the same chainage; the yard the Kottayam axis' height abreast.
+- Scenery: no new root. The tiles (`kerala_north`, `kerala_inland`, `kerala_coast`) hold every
+  OSM feature within 1.7-1.8 km of the lines, independent of where the game lays its track, so
+  the re-laid line (at most 125 m from the old one) runs through features already there; OSM has
+  no buildings on the real formation. Not visually checked.
 
 Sources: OpenStreetMap contributors (ODbL 1.0), Geofabrik Southern Zone extract of 1 October
 2026; SRTM GL1 (NASA/USGS, public domain); the user's route research (`station-layouts.md`) and
-`C:\w\shared\research\stations.md` section D (India Rail Info via the user's notes, Onmanorama).
+`C:\w\shared\research\stations.md` section D; Wikipedia, Ernakulam Junction railway station (six
+platforms); Deccan Chronicle 17 Sep 2021 (marshalling yard 10 lines, coaching depot 8).

@@ -102,10 +102,12 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 	if departure_committed(w,t):return {}
 	if w.dispatcher().future_clearances.controls_order(t.id):return {}
 	var direction: int=t.path[0].dir
-	var own_eta:=eta(w,t,st.s)
 	var at:=chainage(w,t)
 	var frames: Array=w.scenery.get("frames",[])
-	var st_at: float=Frames.seen(frames,st.s,at)
+	# Walayar's Down roads stand on line B (LineFrames.station_s); elsewhere st.s.
+	var st_s: float=Frames.station_s(st,at,frames,direction)
+	var own_eta:=eta(w,t,st_s)
+	var st_at: float=Frames.seen(frames,st_s,at)
 	var best:={}
 	var best_eta:=INF
 	var waited:=ready_wait(w,t,st.code)
@@ -120,7 +122,7 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 	# seen from here come from the mirror in one call (see arrival_table).
 	var batch:=PackedFloat64Array()
 	var count: int=table.get("count",0)
-	if count>0 and not _script_only and count==w.active_trains().size():batch=w._core.arrivals(st.s,at)
+	if count>0 and not _script_only and count==w.active_trains().size():batch=w._core.arrivals(st_s,at)
 	# Each category has its own budget for successive optional passes at
 	# one station: passengers are sidelined far longer than a superfast.
 	# Physical authority and an overtake already alongside stay protected.
@@ -187,10 +189,10 @@ static func conflict(w: RailWorld,t: Train,st: Dictionary,table: Dictionary={}) 
 			if existing.get("kind","")=="crossing" and existing.get("other","")==t.id:continue
 			if existing.get("station","")==st.code:continue
 		elif settled and (at-other_at)*direction<0:continue
-		if batch.is_empty():other_eta=eta(w,other,st.s)
+		if batch.is_empty():other_eta=eta(w,other,st_s)
 		else:
 			other_eta=batch[i]
-			if RailWorld.verify_native and (other_at!=Frames.seen(frames,chainage(w,other),at) or other_eta!=eta(w,other,st.s)):
+			if RailWorld.verify_native and (other_at!=Frames.seen(frames,chainage(w,other),at) or other_eta!=eta(w,other,st_s)):
 				RailWorld.native_mismatches+=1
 				push_error("Fast path differs from the script: arrival table for %s seen by %s" % [other.id,t.id])
 		if other_eta>best_eta:continue
@@ -477,7 +479,7 @@ static func _locked_roads(w: RailWorld,other: Train,st: Dictionary,approached: D
 static func _passing_road_available(w: RailWorld,other: Train,st: Dictionary,held_edge: String) -> bool:
 	var occ:=w.occupancy()
 	var direction: int=other.path[0].dir
-	var approach: float=(Frames.seen(w.scenery.get("frames",[]),st.s,chainage(w,other))-chainage(w,other))*direction
+	var approach: float=(Frames.seen(w.scenery.get("frames",[]),Frames.station_s(st,chainage(w,other),w.scenery.get("frames",[]),direction),chainage(w,other))-chainage(w,other))*direction
 	var future=w.dispatcher().future_clearances
 	# The passing train runs through on its own side: crossing over to the
 	# opposite line's roads would block the other main and crawl at 30 km/h.
@@ -543,6 +545,17 @@ static func refresh_notices(w: RailWorld) -> void:
 ## Extra preference cost for a road on the opposite line's side of a double-line
 ## station: used when this side is full or blocked, never as a first choice.
 const OTHER_SIDE_COST := 60.0
+## Extra cost for a road that is not one of the platforms a call books
+## (`platforms`, the real train's): taken when they are busy, never first.
+const OFF_PLATFORM_COST := 150.0
+
+## A road of `st` facing one of the platform numbers in `platforms`.
+static func real_platform(st: Dictionary,road: String,platforms: Array) -> bool:
+	var detail: Dictionary=st.get("platform_details",{}).get(road,{})
+	var numbers: Array=detail.get("platform_numbers",[int(road.get_slice("_P",1))])
+	for n in numbers:
+		if int(n) in platforms:return true
+	return false
 
 ## Rule `depot_starts`, at a station with a depot: a service ending there, or an
 ## empty rake coming out of the depot to start one, takes the highest-numbered
@@ -650,6 +663,12 @@ static func choose_platform(w: RailWorld,t: Train,options: Array,stop: Dictionar
 		if not decision.is_empty():score+=-100 if is_loop else 100
 		elif keep_main:score+=-60 if is_loop else 60
 		if last.edge==forecast_road:score-=400
+		if stopping and stop.has("platforms") and not real_platform(st,last.edge,stop.platforms):score+=OFF_PLATFORM_COST
+		# A reversing call needs a road worked both ways that leads back to the
+		# following call (sim/reversal.gd).
+		if stopping and preload("res://sim/reversal.gd").is_reversal(stop):
+			var following_index: int=t.timetable.index+(1 if t.timetable.at_stop else 0)+1
+			if following_index<t.timetable.stops.size() and not preload("res://sim/reversal.gd").serves(w,t,last.edge,last.dir,t.timetable.stops[following_index]):continue
 		if score<cost:
 			cost=score
 			var hold: Dictionary=decision if is_loop else {}

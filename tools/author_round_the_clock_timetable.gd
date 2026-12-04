@@ -17,6 +17,16 @@ func run() -> void:
 	Gen.slack_nagercoil_line = slack.get("nagercoil_line", false)
 	Gen.slack_double_line = slack.get("double_line", false)
 	Gen.planner_tuning = load("res://tools/timetables/kerala_round_the_clock.gd").PLANNER
+	# The new day (docs/new-day.md): the five further lines are on by default; with
+	# them off (TRAIN_GAME_TODAYS_RAILWAY=1) the day is the R101 one.
+	var Kerala := load("res://sim/layouts/kerala_coast.gd")
+	var new_day: bool = Kerala.palakkad_line and Kerala.nilambur_line and Kerala.guruvayur_line and Kerala.shoranur_chord and Kerala.ernakulam_chord
+	if new_day:
+		Gen.extra_pattern = load("res://tools/timetables/kerala_round_the_clock.gd").EXTRA_PATTERN
+		Gen.routes = load("res://tools/timetables/kerala_round_the_clock.gd").ROUTES
+		Gen.general_terminals = load("res://tools/timetables/kerala_round_the_clock.gd").GENERAL_TERMINALS
+		# The day's own 356 trains leave when they did on the R101 railway.
+		Gen.pinned_departures = JSON.parse_string(FileAccess.get_file_as_string("res://tools/timetables/round_the_clock_r101_departures.json"))
 	Gen.pinned = false
 	Gen.via_kottayam = true
 	Gen.north_services = true
@@ -25,7 +35,7 @@ func run() -> void:
 	var day: Dictionary = Gen.pack(w, true)
 	if not day.ok:printerr(day.reason);quit(1);return
 	day.data.name = "Kerala Round the Clock · Predictive V2"
-	day.data.provenance.notice = "Not a published Indian Railways timetable. A new authored day of 356 services, busier through the night; portal times are corridor entry or exit times and distant journey names are off-map continuations. Booked waits come from an offline path plan in precedence order."
+	day.data.provenance.notice = "Not a published Indian Railways timetable. A new authored day of %d services, busier through the night%s; portal times are corridor entry or exit times and distant journey names are off-map continuations. Booked waits come from an offline path plan in precedence order." % [day.data.services.size(), ", over the Palakkad line to Coimbatore, the Nilambur and Guruvayur branches and the Shoranur and Ernakulam chords" if new_day else ""]
 	var checked: Dictionary = load("res://sim/service_pack.gd").build(day.data)
 	if not checked.ok:printerr(checked.reason);quit(1);return
 	var places := {}
@@ -43,6 +53,24 @@ func run() -> void:
 	for h in 24:line.append("%02d:%d" % [h, hours.get(h, 0)])
 	print("departures by hour: ", " ".join(line))
 	for u in day.unresolved:print("UNRESOLVED ", u.train, " ", u.conflict)
+	for d in day.dropped:print("DROPPED ", d)
+	if new_day:
+		# Services on each new line, each way (by the line's stations they call at
+		# or pass), and those that reverse.
+		var w2 = w
+		var line_of := {}
+		for st in w2.stations:line_of[st.name] = str(st.get("line", ""))
+		var per := {}
+		var reversing := []
+		for s in day.data.services:
+			var seen := {}
+			for stop in s.stops:
+				var l: String = line_of.get(stop.name, "")
+				if l in ["palakkad", "nilambur", "guruvayur"]:seen[l] = true
+				if stop.get("reverse", false):reversing.append("%s@%s" % [s.id, stop.name])
+			if s.stops.any(func(x):return x.name.begins_with("Ernakulam Town")) and s.stops.any(func(x):return line_of.get(x.name, "") == "kottayam") and not s.stops.any(func(x):return x.name.begins_with("Ernakulam Junction")):seen["ernakulam chord"] = true
+			for l in seen:per[l] = per.get(l, 0) + 1
+		print("new lines (services calling there): ", per, " reversing calls: ", reversing.size(), " ", reversing)
 	if "--log" in OS.get_cmdline_user_args():
 		for l in day.log:print("LOG ", l)
 	for arg in OS.get_cmdline_user_args():
