@@ -48,7 +48,7 @@ func capture_session() -> Dictionary:
 func save(slot: String) -> Dictionary:
 	var was_paused: bool=game.paused
 	game._set_paused(true)
-	var checkpoint:=Snapshot.capture(game.world,capture_session(),game.journey_tools.capture_cache() if game.journey_tools!=null else null)
+	var checkpoint:=Snapshot.capture(game.world,capture_session())
 	var summary:=preload("res://game/save_summary.gd").capture(game)
 	var result:=store.write_slot(slot,checkpoint,summary)
 	if not was_paused:game._set_paused(false)
