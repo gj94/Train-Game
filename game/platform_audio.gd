@@ -731,12 +731,18 @@ func _new_route() -> Dictionary:
 	_routes.append(slot)
 	return slot
 
-## The listener's own train builds all its joint routes and its locomotive body bus
-## before play (4 Dec 2026): made on first use, they were all made in the first frame
+## The listener's own train builds all its joint routes, its locomotive body bus and the
+## shortened clack copies before play (4 Dec 2026): made on first use, they were all made in the first frame
 ## of play, 79 ms of mixer bus changes. A route made here waits as an expired one does
 ## (stopped, `until` 0) and taking a route resets its filter either way, so what is
 ## heard is unchanged.
 func prepare_routes() -> void:
+	# The treble-shortened clack copies (ClackTail) were made on each kernel's first use,
+	# 20-40 ms of GDScript apiece, all in the first half second of play: made here, once
+	# (they are cached by the source sample, the same copies as before).
+	for pair in _routed:
+		for wav in pair:
+			if wav is AudioStreamWAV:ClackTail.shortened(wav)
 	while _routes.size()<MAX_JOINT_ROUTES:
 		var slot:=_new_route()
 		slot.key="";slot.player.stop();slot.playback=null
