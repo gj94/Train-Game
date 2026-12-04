@@ -12,8 +12,11 @@ from shapely.geometry import Polygon, LineString, Point, shape
 from shapely.strtree import STRtree
 from road_surfaces import Ground
 
-WIDTHS = dict(motorway=10, trunk=9, primary=8, secondary=6.5, tertiary=5.5,
-              residential=4.5, service=3.6, footway=1.5, path=1, track=2.8)
+# Matches game/geographic_road_surface.gd WIDTHS (road class widths, 4 Dec 2026).
+WIDTHS = dict(motorway=10, trunk=9, primary=7.5, secondary=6.5, tertiary=5.0,
+              unclassified=3.6, residential=3.6, living_street=3.2, service=3.0, footway=1.5, path=1, track=2.6,
+              trunk_link=6.5, primary_link=6.0, secondary_link=5.5, tertiary_link=4.5)
+DEFAULT_WIDTH = 3.6
 
 def audit(context, path):
     ground = Ground(context, ROOT/'data/routes/kerala_coast')
@@ -70,7 +73,7 @@ def audit(context, path):
                 elif kind == 'stream' and tags.get('tunnel', 'no') == 'no' and tags.get('covered') != 'yes':
                     obstacles.append(g.buffer(4 if tags.get('waterway') == 'river' else 1.2, cap_style=2)); labels.append('stream')
                 elif kind == 'road' and tags.get('tunnel', 'no') == 'no' and tags.get('highway') not in ('proposed', 'construction'):
-                    roads.append((f['id'], g, WIDTHS.get(tags.get('highway'), 4)*.5))
+                    roads.append((f['id'], g, WIDTHS.get(tags.get('highway'), DEFAULT_WIDTH)*.5))
             road_shapes=[line.buffer(width) for _,line,width in roads]
             cached[key] = (obstacles, labels, STRtree(obstacles), roads, road_shapes, STRtree(road_shapes))
         obstacles, labels, tree, roads, road_shapes, road_tree = cached[key]

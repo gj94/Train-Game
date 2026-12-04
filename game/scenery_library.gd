@@ -31,25 +31,114 @@ func place(kind: String,position: Vector3,angle: float=0.0,scale: Vector3=Vector
 	placements[kind].append(Transform3D(Basis(Vector3.UP,angle).scaled_local(scale),position))
 	counts[kind]=counts.get(kind,0)+1
 ## Distant canopy: billboard impostor only (no mesh LOD), for the outer band.
+## Kinds resolve to the same baked trackside species as the near trees
+## (coconut_palm -> tf3 coconut, mango_tree -> jackfruit ...), so the canopy
+## beyond the corridor matches the trees beside the line in colour and shape.
+## Scale may be non-uniform: y lifts palms to 18-25 m, a narrow x/z makes
+## an areca-like palm from the coconut atlas.
 func place_far(kind: String,position: Vector3,angle: float=0.0,scale: Vector3=Vector3.ONE) -> void:
-	if not TREES.has(kind):return
+	kind=far_kind(kind)
+	if kind.is_empty():return
 	if not far_placements.has(kind):far_placements[kind]=[]
 	far_placements[kind].append(Transform3D(Basis(Vector3.UP,angle).scaled_local(scale),position))
 	counts[kind]=counts.get(kind,0)+1
 
+const FAR_ALIASES:={"coconut_palm":"tf3_KL_LS_Coconut_Tall_A","young_palm":"tf3_KL_LS_Coconut_Leaning_B",
+	"mango_tree":"tf3_KL_LS_Jackfruit_Tree","rain_tree":"tf3_KL_LS_Jackfruit_Tree","tree_small_02":"tf3_KL_LS_Jackfruit_Tree",
+	"banana_clump":"tf3_KL_LS_Banana_Clump"}
+## The impostor kind drawn for a canopy placement ("" when there is none).
+func far_kind(kind: String) -> String:
+	var resolved: String=FAR_ALIASES.get(kind,kind)
+	if impostors.has(resolved):return resolved
+	return kind if TREES.has(kind) else ""
+
+## Cell size of the impostor-only canopy batches: one batch per kind per tile
+## keeps the draw count flat however dense the canopy is (vertex work of a
+## quad per tree is negligible; covered pixels are what cost).
+const FAR_CELL := 512.0
+var single_view_canopy:=false # set for tiles away from the line (see _far_mesh)
+const FAR_RANGE := 2700.0
 func _flush_far() -> void:
 	var Lod:=preload("res://game/scenery_lod.gd")
+	tune_foliage(impostors)
 	for kind in far_placements:
-		var part:={mesh=impostors[kind] if impostors.has(kind) else _impostor_mesh(kind),transform=Transform3D.IDENTITY,impostor=true}
-		for group in Lod.groups(far_placements[kind],[part],128.0):
+		var offset:=Vector3.ZERO
+		if kind.begins_with("tf3_"):
+			var atlas: Dictionary=preload("res://game/trackside_assets.gd").atlases.get(kind,{})
+			if atlas.has("centre"):offset=Vector3(float(atlas.centre[0]),0,float(atlas.centre[2]))
+		var part:={mesh=_far_mesh(kind) if single_view_canopy else (impostors[kind] if impostors.has(kind) else _impostor_mesh(kind)),transform=Transform3D(Basis.IDENTITY,offset),impostor=true}
+		for group in Lod.groups(far_placements[kind],[part],FAR_CELL):
 			var node:=Lod.instance(group,part)
 			node.name="FarCanopy_"+kind
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",true)
-			node.visibility_range_end=2700;node.visibility_range_end_margin=180
+			node.visibility_range_end=FAR_RANGE;node.visibility_range_end_margin=180
 			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			view.root.add_child(node)
 	far_placements.clear()
+
+## The canopy billboards' own copy of a species' impostor: one atlas view per
+## pixel (no cross-fade between neighbouring views). Thousands of small,
+## layered cards near the horizon made the cross-fade's second albedo and
+## normal fetch the dearest part of the canopy in the cab view; at their size
+## the 5.6 degree view step of the 64-view atlases does not show.
+static var _far_meshes:={}
+func _far_mesh(kind: String) -> Mesh:
+	if not impostors.has(kind):return _impostor_mesh(kind)
+	_tune_lock.lock()
+	if not _far_meshes.has(kind):
+		var mesh: Mesh=impostors[kind].duplicate()
+		var source: Material=impostors[kind].material if impostors[kind] is PrimitiveMesh else null
+		if source is ShaderMaterial and mesh is PrimitiveMesh:
+			var mat: ShaderMaterial=source.duplicate()
+			mat.set_shader_parameter("blend_views",false)
+			mesh.material=mat
+		_far_meshes[kind]=mesh
+	var result: Mesh=_far_meshes[kind]
+	_tune_lock.unlock()
+	return result
+
+## Kerala foliage is a deep, glossy green: the baked coconut fronds and
+## jackfruit leaves read pale and sky-blue ("feather dusters"). Darken the
+## shared leaf materials of the meshes and the matching impostor atlases once.
+const FROND_TINT := Color(.52,.63,.38)
+const LEAF_TINT := Color(.74,.80,.66)
+static var _tuned_meshes:={}
+static var _tuned_impostors:={}
+static var _tune_lock:=Mutex.new()
+static func tune_mesh(kind: String,mesh: Mesh) -> void:
+	if not kind.contains("KL_LS_Coconut") and not kind.contains("KL_LS_Jackfruit"):return
+	_tune_lock.lock()
+	if not _tuned_meshes.has(mesh.get_instance_id()):
+		_tuned_meshes[mesh.get_instance_id()]=true
+		for surface in mesh.get_surface_count():
+			var mat:=mesh.surface_get_material(surface)
+			if not mat is StandardMaterial3D:continue
+			var name: String=mat.resource_name
+			if name.ends_with("Coconut_Frond"):
+				mat.albedo_color=FROND_TINT;mat.roughness=.72;mat.metallic_specular=.2
+			elif name.ends_with("Elliptic_Leaf"):
+				mat.albedo_color=LEAF_TINT;mat.roughness=.6;mat.metallic_specular=.3
+	_tune_lock.unlock()
+static func tune_foliage(atlas_meshes: Dictionary) -> void:
+	_tune_lock.lock()
+	for kind in atlas_meshes:
+		if _tuned_impostors.has(kind):continue
+		var tint:=Color.WHITE
+		if kind.contains("KL_LS_Coconut"):tint=FROND_TINT
+		elif kind.contains("KL_LS_Jackfruit"):tint=LEAF_TINT
+		elif kind.contains("KL_LS_Banana"):tint=Color(.80,.84,.72)
+		# The older baked broadleaf atlases are much darker than their meshes
+		# and the Kerala species: lift them to the jackfruit's green.
+		elif kind in ["rain_tree","mango_tree","tree_small_02"]:tint=Color(1.3,1.45,1.05)
+		else:continue
+		_tuned_impostors[kind]=true
+		var mesh: Mesh=atlas_meshes[kind]
+		var mat: ShaderMaterial=mesh.material if mesh is PrimitiveMesh else null
+		if mat!=null:
+			mat.set_shader_parameter("albedo_tint",Vector3(tint.r,tint.g,tint.b))
+			mat.set_shader_parameter("foliage",true)
+	_tune_lock.unlock()
 
 func material(kind: String) -> Material:
 	if finishes.has(kind): return finishes[kind]
@@ -137,7 +226,9 @@ func asset(kind: String) -> Array:
 	if use_batches and kind.begins_with("tf3_"):
 		var batch_path: String="res://assets/models/trackside/batched/"+kind.trim_prefix("tf3_")+".res"
 		if ResourceLoader.exists(batch_path):
-			meshes[kind]=[{mesh=load(batch_path),transform=Transform3D.IDENTITY}]
+			var batched: Mesh=load(batch_path)
+			tune_mesh(kind,batched)
+			meshes[kind]=[{mesh=batched,transform=Transform3D.IDENTITY}]
 			return meshes[kind]
 	var path:=_path(kind)
 	var scene: PackedScene=ResourceLoader.load_threaded_get(path) if _requested.erase(path) else load(path)
@@ -146,6 +237,7 @@ func asset(kind: String) -> Array:
 	var parts:=[]
 	_collect(instance,Transform3D.IDENTITY,parts,kind)
 	instance.free()
+	for part in parts:tune_mesh(kind,part.mesh)
 	meshes[kind]=parts
 	return parts
 func _collect(node: Node,parent: Transform3D,parts: Array,asset_kind: String="") -> void:
