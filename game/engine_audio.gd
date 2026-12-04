@@ -93,6 +93,7 @@ func set_dormant(value: bool) -> void:
 
 func _player(stream: AudioStream,parent: Node3D,destination: String=BUS) -> AudioStreamPlayer3D:
 	var player:=AudioStreamPlayer3D.new()
+	player.area_mask=0 # no Area3D in the game: skip the per-tick reverb-area query
 	player.stream=stream;player.bus=channel_buses[destination].name;player.unit_size=8;player.max_distance=1600
 	player.max_db=0
 	# The camera rides the train; no false Doppler from rebasing or fast forward.

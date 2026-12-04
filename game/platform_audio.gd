@@ -763,14 +763,25 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 				for id in event.ids: event.playback.stop_stream(id)
 				event.ids=[]; event.virtual=true
 	var index := AudioServer.get_bus_index(slot.bus)
-	# Recreate the filter instance to prevent a previous joint's IIR tail leaking.
-	AudioServer.remove_bus_effect(index,0)
-	slot.filter=slot.filter.duplicate()
-	AudioServer.add_bus_effect(index,slot.filter,0)
+	# Recreate the filter instance to prevent a previous joint's IIR tail leaking. A route
+	# that has never sounded has no tail: its filter is as new (4 Dec 2026: each of these
+	# mixer calls waits for the audio thread, and the first frames of play started dozens
+	# of clacks at once, about 20 ms a frame).
+	if slot.get("sounded",false):
+		AudioServer.remove_bus_effect(index,0)
+		slot.filter=slot.filter.duplicate()
+		AudioServer.add_bus_effect(index,slot.filter,0)
+		slot.erase("low_on") # a re-added effect starts enabled: set it again below
+	slot.sounded=true
 	slot.filter.cutoff_hz=_route_cutoff(contact.source,heavy)
-	AudioServer.set_bus_effect_enabled(index,0,not bypass)
+	# Effect switches are set only when they change (each is a mixer call).
+	var low_on:=not bypass
+	if slot.get("low_on",null)!=low_on:
+		AudioServer.set_bus_effect_enabled(index,0,low_on);slot.low_on=low_on
 	# The locomotive EQ (effect 1) only for a locomotive's clacks heard outside.
-	AudioServer.set_bus_effect_enabled(index,1,heavy and _source_voice() and experiment_loco_eq)
+	var eq_on:=heavy and _source_voice() and experiment_loco_eq
+	if slot.get("eq_on",null)!=eq_on:
+		AudioServer.set_bus_effect_enabled(index,1,eq_on);slot.eq_on=eq_on
 	slot.key=key; slot.heavy=heavy; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
 	slot.playback=_playing(slot.player,slot.playback)
 	return slot

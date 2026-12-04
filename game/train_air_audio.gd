@@ -31,7 +31,7 @@ func setup(owner,train_view,track_sound) -> void:
 	game=owner;view=train_view;track=track_sound
 	bus=Layers.filtered_bus(self,"air","TrainWind")
 	for i in 3:
-		var player:=AudioStreamPlayer3D.new();player.stream=Layers.wave("wake" if i==2 else "rush",true)
+		var player:=AudioStreamPlayer3D.new();player.area_mask=0;player.stream=Layers.wave("wake" if i==2 else "rush",true)
 		player.bus=bus.name;player.unit_size=3.0;player.max_distance=150;player.max_db=0;player.volume_db=-80
 		add_child(player);voices.append(player)
 func _process(delta: float) -> void:

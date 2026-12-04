@@ -31,7 +31,7 @@ func setup(owner,train_view,track_sound) -> void:
 	if _release==null:_release=load(ROOT+"brake-release.wav")
 	air_bus=Layers.filtered_bus(self,"brakeair","TrainBrakeAir")
 	for i in VOICES:
-		var player:=AudioStreamPlayer3D.new();player.unit_size=5.0;player.max_distance=420
+		var player:=AudioStreamPlayer3D.new();player.area_mask=0;player.unit_size=5.0;player.max_distance=420
 		player.doppler_tracking=AudioStreamPlayer3D.DOPPLER_TRACKING_DISABLED;player.max_db=6
 		player.stream=_release;player.bus=air_bus.name
 		add_child(player);voices.append(player)
