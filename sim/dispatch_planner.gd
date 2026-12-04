@@ -142,21 +142,20 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 		var blocked: Array = []
 		var available: Array = []
 		var approaches := {}
-		var arrive: int = _arrival_dir(w, float(w.graph.edges[entry.edge].get("chainage_start", 0.0)), destination, entry.dir)
 		# Only tested with has(): the route index answers per road (Job D).
 		for road: String in destination.platform_tracks:
 			var holder: String = w.route_holder(road)
 			if not holder.is_empty(): approaches[road] = holder
 		for road: String in destination.platform_tracks:
 			if not future.owner(road).is_empty() and future.owner(road)!=t.id:continue
-			if not w.graph.allows(road, arrive) or preload("res://sim/berth_clearance.gd").capacity(w,road,false)<t.length: continue
-			var goal := {block=road, direction=arrive, s=preload("res://sim/berth_clearance.gd").marker(w,t,road,arrive,false)}
+			if not w.graph.allows(road, entry.dir) or preload("res://sim/berth_clearance.gd").capacity(w,road,false)<t.length: continue
+			var goal := {block=road, direction=entry.dir, s=preload("res://sim/berth_clearance.gd").marker(w,t,road,entry.dir,false)}
 			if is_inf(w._stop_distance(entry.edge, entry.dir, w.graph.entry_s(entry.edge, entry.dir), goal, [])): continue
 			if occupancy.has(road) and occupancy[road] != t.id:
 				blocked.append({train=occupancy[road], kind="receiving_road", resource=road})
 			elif not approaches.has(road): available.append(road)
-		var own_roads:=_receiving_roads(w,t,destination,entry.edge,entry.dir,available,arrive)
-		var exit_check:=_escape_capacity(w,t,destination,arrive,own_roads)
+		var own_roads:=_receiving_roads(w,t,destination,entry.edge,entry.dir,available)
+		var exit_check:=_escape_capacity(w,t,destination,entry.dir,own_roads)
 		if not exit_check.is_empty():return exit_check
 		var protected_exits:=_preserve_arrival_exits(w,t,destination,own_roads)
 		if not protected_exits.is_empty():return protected_exits
@@ -187,7 +186,7 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 				var other_section: String=w.single_line_sections.get(segment.edge,"")
 				if other_section.is_empty(): continue
 				if _exit_station(w,other_section,segment.dir).get("code","")!=destination.code: continue
-				var roads:=_receiving_roads(w,other,destination,segment.edge,segment.dir,available,_arrival_dir(w,float(w.graph.edges[segment.edge].get("chainage_start",0.0)),destination,segment.dir))
+				var roads:=_receiving_roads(w,other,destination,segment.edge,segment.dir,available)
 				claims.append({id=other.id,roads=roads})
 				blocked.append({train=other.id,kind="receiving_capacity",resource=destination.code})
 				break
@@ -377,16 +376,8 @@ func _traps_follower(w,t: Train,origin: Dictionary,dir: int,free: Array,for_o: A
 		if ok:return false
 	return true
 
-func _receiving_roads(w,t: Train,st: Dictionary,edge: String,direction: int,free: Array,arrive: int=0) -> Array:
-	return preload("res://sim/receiving_berths.gd").roads(w,t,st,edge,direction,free,arrive)
-
-## The direction on a single line's far station's roads for a movement in
-## `direction` along the line: the same, except where a further line joins that
-## station with its sense reversed (LineFrames.sense; several lines only).
-static func _arrival_dir(w, section_end: float, destination: Dictionary, direction: int) -> int:
-	var frames: Array = w.scenery.get("frames", [])
-	if frames.is_empty() or not frames[0].has("net") or Frames.slot(section_end) == Frames.slot(destination.s): return direction
-	return Frames.sense(frames, section_end, destination.s, direction)
+func _receiving_roads(w,t: Train,st: Dictionary,edge: String,direction: int,free: Array) -> Array:
+	return preload("res://sim/receiving_berths.gd").roads(w,t,st,edge,direction,free)
 
 static func _can_berth(claims: Array) -> bool:
 	# Bipartite matching: don't count a general-purpose road twice or allocate
@@ -414,16 +405,9 @@ func _exit_station(w, section: String, direction: int) -> Dictionary:
 		var e: Dictionary = w.graph.edges[id]
 		lo = minf(lo, e.chainage_start); hi = maxf(hi, e.chainage_end)
 	var best := {}; var distance := INF
-	# With several lines (a frame network), a station on another axis is placed
-	# where it is seen from the section (a single line leaving a junction ends at
-	# the junction station); the coast and Kottayam lines alone are as before.
-	var frames: Array = w.scenery.get("frames", [])
-	var network: bool = not frames.is_empty() and frames[0].has("net")
 	for st in w.stations:
 		if st.get("through_halt", false): continue
-		var at: float = st.s
-		if network and Frames.slot(at) != Frames.slot(lo): at = Frames.seen(frames, at, lo if direction == -1 else hi)
-		var d: float = at-hi if direction == 1 else lo-at
+		var d: float = st.s-hi if direction == 1 else lo-st.s
 		if d >= -10 and d < distance: best = st; distance = d
 	_section_ends[key] = best
 	return best

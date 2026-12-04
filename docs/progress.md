@@ -1,31 +1,36 @@
-## 4 December 2026, night - other PC: the rest of the researched map (in progress)
-On `route/rest-of-map` (backup), from `route/lines-and-kottayam` at `21ef86f1`. Plan, schema and
-agent rules: `docs/rest-of-map.md`. Research: `docs/walayar-ghat.md`, `docs/rest-of-map-stations.md`.
-Downloads (user-approved, 4 December) in `docs/assets.md`.
+## 4 December 2026, late night - main PC: R102 could crash; R103 replaces it
+**R102 raced the simulation step against the main thread** (details in `docs/builds.md`, R103). With the
+separate render thread the step now runs on the main thread. **R103 built** (local), three clean
+benchmark runs, tests 1373 passed. x16 is back near R101's (84 ms frames at x14): R102's 29 ms was the race.
+**What the traces say the remaining driving hitches are** (uploads are not it: 138 MB a drive):
+shader pipeline compiles on first appearance; sound-route assignments in bursts (cap written, being
+tested); the scenery request rebuild every 220 m; train models built on the main thread.
+**Next:** the sound-route cap; a second run on a kept shader cache; spread the request rebuild; autosave
+capture off the main thread; x16 by running the step beside the main thread safely (needs every
+world reader to wait for it: input, deferred calls, notifications) or by cutting main-thread scenery work.
+**Playtest R103** as R102's list. R102 should not be played.
 
-**M0, several lines: READY for the main PC to merge.** The layout, the dispatcher's frames
-(GDScript and native), the maps and the scenery roots learn any number of lines from
-`data/routes/kerala_coast/lines/<id>.json`, each behind a switch on `Kerala` (`palakkad_line`,
-`nilambur_line`, `guruvayur_line`, `shoranur_chord`, `ernakulam_chord`; all off). No line file is
-added yet, so the railway is today's. Checks on the merged branch (native core, CPU, headless):
-- A/B against `44e52a4e`, 300 s at 22:00 and at 08:00: **IDENTICAL** both (every train and the
-  world after every 0.05 s slice, to the bit).
-- Layout signatures in `test_second_line` / `test_north_line` untouched and passing.
-- Full suite: **1382 passed, 0 failed** (9 new tests in `tests/test_several_lines.gd`: synthetic
-  lines under `tests/fixtures/lines`, a train across every junction both ways).
-- `author_round_the_clock_timetable.gd --check`: REPRODUCED.
-- **Main PC:** rebuild railcore (`rail_track.cpp`/`.h` changed); `sim/` changed exactly, so
-  `node tools/reseal-day.mjs`.
-- Needs the main PC's files (not edited here): `game/launch.gd:462` ("Kottayam line km" assumes
-  one further line); `game/geographic_ohe_layout.gd:86-91`, `game/lineside_furniture_view.gd:45-46,
-  121-122` (pick the line by `LineFrames.slot`); `game/track_speed_board_view.gd:70` (any junction
-  tag, not only `_KLEAD`/`_KTURN`).
-- Nothing was seen rendered (this PC cannot).
-
-**Next (not merged yet):** line data made by agents on `rest/palakkad`, `rest/shoranur`,
-`rest/branches` (local): Palakkad line with the ghat's two alignments, Nilambur branch, Shoranur
-chord and real yard, Guruvayur branch, Ernakulam chord. Open with the user before the timetable:
-B cabin moved 831 m, the chord single, the Palakkad line double out of Shoranur.
+## 4 December 2026, night - main PC: R102 built (separate render thread); next: streaming by route, upload cap, autosave capture, split stations
+**R102 built** (local, `D:/Games/TrainGame-Kerala-Coast-R102-Windows`), tests 1373 passed. Everything in
+the evening entry below, plus:
+- **Separate render thread by default** (`project.godot` thread_model 2; Graphics > Display > Rendering
+  thread goes back to the main thread through `user://engine-overrides.cfg`, on restart). The remaining
+  10-15 ms stalls were the main thread waiting on newly built scenery's mesh uploads; on its own
+  thread the renderer takes them. Benchmark vs R101: cab running median 11.2 vs 17.9 ms, p99 21 vs
+  33 ms, frames over 16.7 ms 3% vs 68%; x16 median 29 vs 69 ms.
+- The frame tracer's own renderer queries and file writes had been part of some measured "spikes":
+  it now keeps rows in memory and has a light mode (`TRAIN_GAME_FRAME_TRACE_LIGHT=1`).
+**Next (the user's list, 4 Dec night), in this order:** (1) prefetch by time along the train's own
+path, with more lead before big stations; (2) one finished chunk a frame, nearest first, budgeted
+in milliseconds; (3) autosave capture off the main thread (the write already is; `Snapshot.capture`
+of up to 83 MB is not), restores proven identical; (4) stations and dense tiles split into several
+jobs by content.
+**Open:** 5 upload hitches of 32-71 ms a minute around big stations (items 1, 2, 4); x16 main-thread
+scenery work; "p_image is null" errors under the separate render thread (picture identical).
+**Playtest R102:** drive K1 from the platform and from the depot (Start in the depot); work the doors
+with O at each stop (20 s minimum; close early once to see NOT SERVED); the three new sorts; watch for
+any flicker or crash (the new render thread) and, if so, Graphics > Display > Rendering thread > Main
+thread; x8 and x16.
 
 ## 4 December 2026, evening - main PC: day seal, browser sorts and depot starts, doors, stutter hunt; handover
 Not built yet (R102 waits for the user). On `route/lines-and-kottayam`:

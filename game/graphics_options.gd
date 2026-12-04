@@ -9,6 +9,7 @@ const OPTIONS := {
 	"fxaa": {group="display",label="FXAA",values=[false,true],labels=["Off","On"],default=true,help="A lightweight smoothing pass. Can soften small details; works alongside MSAA."},
 	"taa": {group="display",label="Temporal anti-aliasing",values=[false,true],labels=["Off","On"],default=true,help="Steadies shimmering foliage, fences and distant detail, and turns distance-based detail hand-overs into smooth blends instead of a sparkling dither. Slight softening in motion."},
 	"vsync": {group="display",label="V-sync",values=[false,true],labels=["Off","On"],default=true,help="Prevents screen tearing. Disable to measure uncapped performance."},
+	"render_thread": {group="display",label="Rendering thread",values=["separate","main"],labels=["Separate (smoother)","Main thread (fallback)"],default="separate",help="Separate: the renderer runs on its own thread, so uploading newly built scenery no longer holds up the game (4 Dec 2026: frames over 33 ms 25 -> 9 on the benchmark drive). Godot still calls this mode experimental: if you see crashes or flickering, choose Main thread. Applies when the game next starts."},
 	"fps": {group="display",label="Frame limit",values=[0,30,60,90,120,144],labels=["Unlimited","30 FPS","60 FPS","90 FPS","120 FPS","144 FPS"],default=0,help="Caps rendered frames to reduce heat and power use. Simulation speed is unchanged. V-sync may impose a lower limit."},
 	"shadows": {group="lighting",label="Shadow resolution",values=[0,2048,4096,8192],labels=["Off","2048 / Low","4096 / Medium","8192 / High"],default=8192,help="Higher resolution sharpens shadows but consumes more GPU time and memory. Off removes sun shadows."},
 	"shadow_distance": {group="lighting",label="Shadow distance",values=[100.0,200.0,300.0],labels=["100 m","200 m","300 m"],default=300.0,help="Shorter distances reduce the amount of scenery and rolling stock drawn into the sun shadow map."},
@@ -87,7 +88,21 @@ func save() -> Error:
 	var config:=ConfigFile.new()
 	for key in OPTIONS:config.set_value("graphics",key,values[key])
 	config.set_value("graphics","revision",REVISION)
+	_save_engine_overrides()
 	return config.save(settings_path)
+
+## Engine settings read at start-up, before any of the game runs, come from this file
+## (project.godot names it in application/config/project_settings_override). Only the
+## rendering thread is written there; the separate thread is the project's own default.
+const ENGINE_OVERRIDES := "user://engine-overrides.cfg"
+func _save_engine_overrides() -> void:
+	if values.get("render_thread","separate")=="separate":
+		if FileAccess.file_exists(ENGINE_OVERRIDES):DirAccess.remove_absolute(ProjectSettings.globalize_path(ENGINE_OVERRIDES))
+		return
+	var overrides:=ConfigFile.new()
+	overrides.set_value("rendering","driver/threads/thread_model",1)
+	overrides.set_value("rendering","driver/threads/thread_model.template",1)
+	overrides.save(ENGINE_OVERRIDES)
 
 func label_for(key: String) -> String:
 	return OPTIONS[key].labels[OPTIONS[key].values.find(values[key])]

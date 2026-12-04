@@ -29,11 +29,6 @@ var formation_support
 var shore_context:=preload("res://game/geographic_shore_context.gd").new()
 var inland_keys := {}
 var line_start := 0 # first alignment sample of the second line; 0 when absent
-## Scenery and elevation roots after ROOT, in order (a later root's tile of a key
-## replaces an earlier one's): the Kottayam and Kozhikode lines', then each
-## further line's own data/routes/kerala_<id>/ when that line is built.
-var scenery_roots: Array = [INLAND,NORTH]
-var axis_ranges: Array = [] # with further lines: [first, last] alignment index of each axis
 
 func _init(data: Dictionary = {}) -> void:
 	route = data if not data.is_empty() else preload("res://sim/layouts/kerala_coast.gd").source()
@@ -45,8 +40,7 @@ func _init(data: Dictionary = {}) -> void:
 		var lines: Dictionary=preload("res://sim/layouts/kerala_coast.gd").merged()
 		operations.stations=lines.stations
 		extra_bridges=lines.bridges
-		for line: Dictionary in lines.get("extras",[]):scenery_roots.append("res://data/routes/kerala_%s/" % line.id)
-		for root: String in scenery_roots:
+		for root: String in [INLAND,NORTH]:
 			if not FileAccess.file_exists(root+"index.json"):continue
 			var index: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(root+"index.json"))
 			for key in index.get("scenery_tiles",[]):
@@ -86,16 +80,8 @@ func _init(data: Dictionary = {}) -> void:
 
 	# Never join the last sample of one line to the first of the next.
 	var samples:=range(0,points.size()-1,5) if line_start==0 else range(0,line_start-1,5)+range(line_start,points.size()-1,5)
-	var starts: Array=route.get("axis_starts",[])
-	if not starts.is_empty():
-		axis_ranges=[[0,int(starts[0][1])-1]]
-		for k in starts.size():axis_ranges.append([int(starts[k][1]),(int(starts[k+1][1]) if k+1<starts.size() else points.size())-1])
-		samples=[]
-		for axis: Array in axis_ranges:samples+=range(axis[0],axis[1],5)
 	for i in samples:
 		var j := mini(i+5,points.size()-1 if line_start==0 or i>=line_start else line_start-1)
-		for axis: Array in axis_ranges:
-			if i>=axis[0] and i<=axis[1]:j=mini(i+5,axis[1])
 		var a := Vector3(points[i][0],points[i][1],points[i][2])
 		var b := Vector3(points[j][0],points[j][1],points[j][2])
 		var chain: float = route.chainage[i]
@@ -128,10 +114,7 @@ func install_railway(world: RailWorld) -> void:
 		var chain: Array=world.scenery.route.chainage
 		var low: float=minf(edge.chainage_start,edge.chainage_end);var high: float=maxf(edge.chainage_start,edge.chainage_end)
 		var beyond: bool=low<float(chain[0]) or high>float(chain[-1])
-		if not axis_ranges.is_empty():
-			# Each line has its own axis: beyond every axis's mapped samples.
-			beyond=not axis_ranges.any(func(axis):return low>=float(chain[axis[0]]) and high<=float(chain[axis[1]]))
-		elif line_start>0:
+		if line_start>0:
 			# Each line has its own axis: beyond the coast's end, or before the
 			# second line's first sample.
 			beyond=low<float(chain[0]) or (high>float(chain[line_start-1]) and low<float(chain[line_start])) or high>float(chain[-1])
@@ -176,8 +159,8 @@ func height_at(x: float, z: float) -> float:
 	var key := Vector2i(floori(x/4096),floori(z/4096))
 	if not elevation.has(key):
 		var path := ROOT+"elevation/%d_%d.bin" % [key.x,key.y]
-		for root: String in scenery_roots:
-			if not FileAccess.file_exists(path): path = root+"elevation/%d_%d.bin" % [key.x,key.y]
+		if not FileAccess.file_exists(path): path = INLAND+"elevation/%d_%d.bin" % [key.x,key.y]
+		if not FileAccess.file_exists(path): path = NORTH+"elevation/%d_%d.bin" % [key.x,key.y]
 		if not FileAccess.file_exists(path): return 0.0
 		var bytes := FileAccess.get_file_as_bytes(path)
 		if bytes.size()!=4+129*129*2: return 0.0

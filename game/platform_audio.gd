@@ -642,6 +642,12 @@ func _start_event(event: Dictionary) -> void:
 	if route.is_empty():
 		event.virtual=true
 	else:
+		# No playback when the mixer has no output device (Windows invalidates it when a
+		# display or audio device changes): the clack is kept as a silent one, not played
+		# on nothing (80 script errors in a source run; undefined in a packaged one).
+		if route.playback==null:
+			event.virtual=true
+			return
 		event.route=route.bus; event.playback=route.playback
 		route.player.volume_db=_track.volume_db
 		var gains: Vector2 = Acoustics.stereo(source,_ear.position,_ear.forward,_ear.up,600 if event.bypass else 1600)*event.gain*received().x
