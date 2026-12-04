@@ -27,8 +27,6 @@ var shadow_proxies: Array = []
 var shadow_detail: Array = []
 static var _shadow_box: BoxMesh
 var lamps: Array = []
-## Red tail lamps [front end, rear end] per car; lit on the outer end of the last vehicle.
-var tail_lamps: Array = []
 var headlight_mode := 2
 ## Beyond this camera distance wheelsets and couplers are not drawn (engine
 ## visibility range): a 0.9 m wheel is ~3 px at 1080p; bogie frames remain.
@@ -191,7 +189,6 @@ func build_next_car() -> bool:
 	var rear: SpotLight3D=NightLights.headlight(car,entry.pitch*.5-.30,true)
 	front.visible=false;rear.visible=false
 	lamps.append([front, rear])
-	tail_lamps.append([NightLights.tail_lamp(car,-entry.pitch*.5+.1,false),NightLights.tail_lamp(car,entry.pitch*.5-.1,true)])
 	if not spec.passengers.is_empty():NightLights.window_spill(car,entry.pitch)
 	# Where this coach's assembly went, for the loading profile (train_build_queue.gd).
 	build_profile={instantiate_ms=(_t1-_t0)*.001,enter_tree_ms=(_t2-_t1)*.001,materials_ms=(_t3-_t2)*.001,portals_ms=(_t4-_t3)*.001,parts_ms=(Time.get_ticks_usec()-_t4)*.001}
@@ -333,21 +330,6 @@ func tune_interior_lighting() -> void:
 		bounce.light_energy=.9*(1.0-night)
 
 
-## The lit headlight's beam is shaped by a projector that needs the lamp's
-## shadow, which ends 140 m from the camera; beyond, the lamp is a plain cone.
-## One distance a frame per train.
-func _lamps_near() -> void:
-	if lamps.is_empty():return
-	var lead:=cars.size()-1 if train.cab_end==2 else 0
-	for lamp: SpotLight3D in lamps[lead]:
-		if not lamp.visible or not lamp.is_inside_tree():continue
-		var camera:=lamp.get_viewport().get_camera_3d()
-		if camera==null:continue
-		var reach:=NightLightsScript.SHADOW_REACH-10.0
-		preload("res://game/train_night_lights.gd").set_near(lamp,camera.global_position.distance_squared_to(lamp.global_position)<reach*reach)
-
-const NightLightsScript := preload("res://game/train_night_lights.gd")
-
 func _point(back: float) -> Vector3:
 	var distance := clampf(back, 0.0, train.length)
 	if motion != null: return motion.point(distance)
@@ -395,11 +377,7 @@ func update() -> void:
 			var leading := i == (cars.size() - 1 if train.cab_end == 2 else 0)
 			lamps[i][0].visible = leading and sign_dir > 0
 			lamps[i][1].visible = leading and sign_dir < 0
-			var trailing := i == (0 if train.cab_end == 2 else cars.size() - 1)
-			tail_lamps[i][0].visible = trailing and sign_dir < 0
-			tail_lamps[i][1].visible = trailing and sign_dir > 0
 	_equipment_cab=train.cab_end
-	_lamps_near()
 	if gangways!=null:gangways.update()
 	if cab_on or passenger_on or walk_car>=0:update_interior_lighting();tune_interior_lighting()
 
