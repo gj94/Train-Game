@@ -1304,8 +1304,8 @@ static int64_t frame_slot(double p_s) {
 	return p_s < 380000.0 ? 0 : (int64_t)std::floor((p_s + 20000.0) / 400000.0);
 }
 
-// LineFrames._route and LineFrames._seen_net.
-double RailTrack::network_seen(const double *n, double p_x, double p_from) {
+// LineFrames._route and LineFrames._seen_links.
+double RailTrack::network_links(const double *n, double p_x, double p_from) {
 	const int64_t o = frame_slot(p_from), t = frame_slot(p_x);
 	if (o == t) {
 		return p_x;
@@ -1359,13 +1359,71 @@ double RailTrack::network_seen(const double *n, double p_x, double p_from) {
 	return n[near_at + 1] + n[near_at + 2] * d;
 }
 
+// LineFrames._member and _delta: a split leg's record in a group, and the legs'
+// deltas below a host position.
+static int64_t frame_member(const double *n, int64_t g, int64_t k) {
+	const int64_t m = (int64_t)n[g + 1];
+	for (int64_t j = 0; j < m; j++) {
+		if ((int64_t)n[g + 3 + 7 * j] == k) {
+			return g + 3 + 7 * j;
+		}
+	}
+	return -1;
+}
+
+static double frame_delta(const double *n, int64_t g, double y) {
+	const int64_t m = (int64_t)n[g + 1];
+	double acc = 0.0;
+	for (int64_t j = 0; j < m; j++) {
+		if (y >= n[g + 3 + 7 * j + 4]) {
+			acc += n[g + 3 + 7 * j + 5];
+		}
+	}
+	return acc;
+}
+
+// LineFrames._seen_net and _seen_split: split legs (n[0] == -2) are seen on their
+// lane's chain, everything else through the links.
+double RailTrack::network_seen(const double *n, int64_t p_size, double p_x, double p_from) {
+	const int64_t o = frame_slot(p_from), t = frame_slot(p_x);
+	if (n[0] == -2.0 && o != t) {
+		int64_t g = (int64_t)n[p_size - 1] + 1;
+		const int64_t groups = (int64_t)n[g - 1];
+		for (int64_t q = 0; q < groups; q++) {
+			const int64_t m = (int64_t)n[g + 1];
+			const int64_t h = (int64_t)n[g];
+			const int64_t i = frame_member(n, g, o), j = frame_member(n, g, t);
+			if (i >= 0 || j >= 0) {
+				if (i < 0 && o != h) {
+					return network_links(n, p_x - n[j + 6], p_from);
+				}
+				double cx;
+				if (j >= 0) {
+					cx = p_x - n[j + 6];
+				} else if (t == h) {
+					cx = p_x + frame_delta(n, g, p_x);
+				} else {
+					const double y = network_links(n, p_x, n[g + 2]);
+					cx = y + frame_delta(n, g, y);
+				}
+				if (i >= 0) {
+					return cx + n[i + 6];
+				}
+				return cx - frame_delta(n, g, p_from);
+			}
+			g += 3 + 7 * m;
+		}
+	}
+	return network_links(n, p_x, p_from);
+}
+
 double RailTrack::frame_seen(double p_x, double p_from) const {
 	if (arrival_frame.size() < 4) {
 		return p_x;
 	}
 	const double *f = arrival_frame.ptr();
-	if (arrival_frame.size() > 4 && f[0] == -1.0) {
-		return network_seen(f, p_x, p_from);
+	if (arrival_frame.size() > 4 && (f[0] == -1.0 || f[0] == -2.0)) {
+		return network_seen(f, arrival_frame.size(), p_x, p_from);
 	}
 	const double base = f[0], length = f[1], north = f[2], south = f[3];
 	const double limit = base - 20000.0;
@@ -2020,6 +2078,8 @@ struct Driver {
 	Variant direction = StringName("direction");
 	Variant s = StringName("s");
 	Variant boundary = StringName("boundary");
+	Variant reverse = StringName("reverse"); // sim/reversal.gd
+	Variant reversed = StringName("reversed");
 	Variant phase = StringName("phase");
 	Variant name = StringName("name");
 	Variant c_odometer = StringName("odometer");
@@ -3485,6 +3545,15 @@ void RailTrack::run_train(TrainView &p_train, int p_index, double p_dt, int p_re
 	const Dictionary stop = stop_value;
 	const bool at_stop = named(timetable_value, k.at_stop);
 	const bool complete = at_stop && call == stops.size() - 1; // Timetable.complete
+	// At a reversing call whose change of ends is still to come (sim/reversal.gd:
+	// the player's train handed to the AI there), the script's turn changes ends.
+	if (at_stop) {
+		const Variant reverse = stop.get(k.reverse, k.nil);
+		if (reverse.get_type() == Variant::BOOL && (bool)reverse && !(bool)stop.get(k.reversed, k.no)) {
+			r_out.push_back(-1.0);
+			return;
+		}
+	}
 	enum Kind {
 		RUNNING, // between its calls, from its depot to its origin, or empty stock to its stabling road
 		DWELLING, // at a call before its release, doors shut

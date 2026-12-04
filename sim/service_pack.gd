@@ -62,6 +62,9 @@ static func defaults(layout: String = "southern_corridor", busy: bool = false) -
 			stops.append({name=stop.name,block=stop.block,direction=stop.direction,
 				minutes_from_origin=stop.minutes_from_origin,dwell_minutes=stop.dwell_minutes})
 			stops[-1].position_m=stop.s
+			# A reversing call is written as booked: arriving, and the reversal.
+			if stop.get("reverse",false):
+				stops[-1].merge({reverse=true,reverse_minutes=stop.reverse_minutes,direction=stop.arrive_direction,position_m=stop.arrive_s},true)
 		# A service already coming out of its depot is written as booked.
 		var booked_priority: int=train.dispatch_priority
 		if train.depot.get("phase","")=="positioning":
@@ -174,8 +177,10 @@ static func build(data, expected_layout: String = "") -> Dictionary:
 		for i in range(1,schedule.stops.size()):
 			var before: Dictionary = schedule.stops[i-1]
 			var after: Dictionary = schedule.stops[i]
-			if before.block == after.block or not is_finite(world._stop_distance(before.block,before.direction,before.s,after,[])):
-				return _error(id + ": no forward route from " + before.block + " to " + after.block + "; automatic reversals are not supported")
+			# Out of a reversing call the other way (sim/reversal.gd).
+			var out: Dictionary = preload("res://sim/reversal.gd").leaving(before)
+			if before.block == after.block or not is_finite(world._stop_distance(out.block,out.direction,out.s,after,[])):
+				return _error(id + ": no forward route from " + before.block + " to " + after.block + ("" if before.get("reverse",false) else "; a train that changes direction there needs a reversing call (reverse: true)"))
 		var origin: Dictionary = schedule.stops[0]
 		if not definition.get("scheduled_entry",false) and occupied.has(origin.block): return _error(id + ": origin " + origin.block + " is already occupied by " + occupied[origin.block])
 		if not definition.get("scheduled_entry",false): occupied[origin.block] = id
@@ -197,6 +202,8 @@ static func build(data, expected_layout: String = "") -> Dictionary:
 			var stop: Dictionary = definition.stops[i]
 			stop.name = stop.get("name",stop.block)
 			stop.dwell_minutes = stop.get("dwell_minutes",1.0 if i>0 and i<definition.stops.size()-1 else 0.0)
+			# A reversing call booked without a dwell takes the reversal time.
+			if stop.get("reverse",false):stop.dwell_minutes=world.trains[definition.id].timetable.stops[i].dwell_minutes
 	return {ok=true,reason="",world=world,data=normalized}
 
 static func _number(value) -> bool:
