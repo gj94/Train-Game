@@ -92,8 +92,8 @@ class Srtm:
 def main():
     route = json.loads((ROOT / 'data/routes/kerala_coast/route.json').read_text(encoding='utf-8'))
     lines = [np.array(route['alignment'])[:, [0, 2]][::20]]
-    # The lines added since the first horizon: north to Kozhikode, inland by Kottayam, the Palakkad Gap.
-    for name in ['kozhikode', 'kottayam', 'palakkad']:
+    # The lines added since the first horizon: north to Kozhikode, and inland by Kottayam.
+    for name in ['kozhikode', 'kottayam']:
         extra = ROOT / 'data/routes/kerala_coast/lines' / (name + '.json')
         if extra.exists(): lines.append(np.array(json.loads(extra.read_text(encoding='utf-8'))['alignment'])[:, [0, 2]][::20])
     line = np.concatenate(lines)
