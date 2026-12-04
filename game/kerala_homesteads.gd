@@ -9,11 +9,13 @@ extends RefCounted
 ## floating-origin shifts never move a house.
 const Budget := preload("res://game/railway_render_budget.gd")
 const StationSites := preload("res://game/coastal_station_sites.gd")
+const Towns := preload("res://game/kerala_towns.gd")
 # Lanes that houses front onto, with their reserved half-width (m).
 const LANES := {"residential":2.25,"unclassified":2.25,"tertiary":2.75,"secondary":3.25,"primary":4.0,"service":1.8,"track":1.4,"living_street":2.0,"trunk":4.5}
 const SINGLE := ["kerala_veranda","laterite_cottage","tiled_house","tiled_cottage","kerala_bungalow","tf3_BLD_Home_Concrete_01"]
 const DOUBLE := ["balcony_villa","townhouse"]
 const SPACING := 27.0   # mean frontage per plot along a lane
+const BILLBOARD_RAIL := 70.0 # = geographic_scenery_chunk.gd IMPOSTOR_RAIL
 const MIN_RAIL := 30.0  # keep the railway boundary and cess open
 const BLOCKED := [2,4,5,8] # farmland/meadow, water, beach, platform (roads and buildings use exact occupancy)
 
@@ -44,6 +46,9 @@ static func infill(c, features: Array) -> Array:
 				while t<length:
 					var at:=a+along*t
 					var abs_at:=at+origin
+					# Town cores: the shop row (game/kerala_towns.gd) owns this frontage.
+					if Towns.claims(c,abs_at,tags.get("highway","")):
+						t+=SPACING;continue
 					for side in [-1,1]:
 						var roll:=_hash01(abs_at.x,abs_at.y,side)
 						if roll<.22:continue # an empty plot, garden or lane
@@ -138,7 +143,8 @@ static func gardens(c) -> int:
 		if rail.distance>Budget.CORRIDOR_WIDTH:continue
 		var radius:=0.0
 		for p in residence.ring:radius=maxf(radius,p.distance_to(centre))
-		var count:=3+posmod(hash(residence.id),4)
+		# Full-mesh gardens beside the line keep 3-6 trees; billboard gardens 4-8.
+		var count:=(3+posmod(hash(residence.id),4)) if rail.distance<BILLBOARD_RAIL+10.0 else (4+posmod(hash(residence.id),5))
 		for k in count:
 			var angle:=_hash01(absolute.x+k,absolute.y,31)*TAU
 			var reach:=radius+lerpf(3.0,10.0,_hash01(absolute.x,absolute.y+k,37))
@@ -149,6 +155,7 @@ static func gardens(c) -> int:
 			var abs_p:=p+Vector2(c.origin.x,c.origin.z)
 			var r: Dictionary=c.geo.nearest_rail(abs_p.x,abs_p.y)
 			if r.distance<16 or c._near_mapped_rail(p,9):continue
+			var near_line: bool=r.distance<22.0 # no tall crowns at the railway boundary
 			if c.geo.vegetation_clearance!=null and not c.geo.vegetation_clearance.clear(abs_p,4.0):continue
 			var y: float=preload("res://game/geographic_planting_site.gd").height(c,p,.6)
 			if not is_finite(y):continue
@@ -158,7 +165,16 @@ static func gardens(c) -> int:
 			elif pick>.62:kind="banana_clump"
 			elif pick>.52:kind="young_palm"
 			elif pick<.18:kind="tf3_KL_LS_Coconut_Leaning_B"
-			c.library.place(kind,Vector3(p.x,y,p.y),pick*TAU*7.0,Vector3.ONE*lerpf(.8,1.2,_hash01(abs_p.y,abs_p.x,43)))
+			if near_line and kind not in ["banana_clump","young_palm"]:kind="banana_clump" if pick>.5 else "young_palm"
+			var size:=lerpf(.8,1.2,_hash01(abs_p.y,abs_p.x,43))
+			var scale:=Vector3.ONE*size
+			# Garden coconuts stand well above the roofs (18-25 m).
+			# Gardens beside the line (under 45 m) are lifted little: see the
+			# GPU note in geographic_scenery_chunk.gd _planting.
+			if kind in ["coconut_palm","tf3_KL_LS_Coconut_Leaning_B"]:scale=Vector3(size,lerpf(1.0,1.15,_hash01(abs_p.x+3,abs_p.y,47)) if r.distance<45.0 else lerpf(1.2,1.55,_hash01(abs_p.x+3,abs_p.y,47)),size)
+			# Beyond the full-mesh band the garden is drawn by billboards only.
+			if r.distance>=BILLBOARD_RAIL:c.library.place_far(kind,Vector3(p.x,y,p.y),pick*TAU*7.0,scale)
+			else:c.library.place(kind,Vector3(p.x,y,p.y),pick*TAU*7.0,scale)
 			c.occupancy.add_road(p,p,1.4)
 			placed+=1
 	return placed

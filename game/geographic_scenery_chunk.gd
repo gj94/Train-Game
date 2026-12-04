@@ -44,6 +44,8 @@ var water_bank_roads
 const Homesteads := preload("res://game/kerala_homesteads.gd")
 const PLANTING_ATTEMPTS := 3200
 const UNDERGROWTH_ATTEMPTS := 4200
+const LANDSCAPE_CANOPY_ATTEMPTS := 6800
+const CORRIDOR_CANOPY_ATTEMPTS := 5600
 func _init(data, shared_materials: Dictionary, shared_assets) -> void:
 	geo=data
 	materials=shared_materials
@@ -67,7 +69,9 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 				origin=base+Vector3(x*512,0,z*512)
 				var patch:=Node3D.new();patch.name="TerrainPatch_%d_%d" % [tile.x,tile.y]
 				patch.position=origin-base
+				mask=_tile_mask(tile);_relief=PackedFloat32Array()
 				_terrain(512,4,true);batch.finish(patch,materials,"Terrain")
+				_far_canopy(tile,patch)
 				root.add_child(patch);patches[tile]=patch
 		origin=base
 		return {node=root,origin=origin,terrain_patches=patches}
@@ -93,8 +97,9 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 		library=Library.new(far_context)
 		library.impostors=assets.impostors
 		library.catalog=assets.catalog
+		library.single_view_canopy=true
 		_register_occupied(tile_features)
-		_outer_canopy(1900)
+		_outer_canopy(LANDSCAPE_CANOPY_ATTEMPTS,0.0)
 		library.flush()
 		library=null
 		return {node=root,origin=origin}
@@ -150,6 +155,47 @@ static func land_tint(land: int) -> Color:
 	if land==4: return Color(.36,.39,.29,.9)
 	if land==5: return Color(.88,.77,.52,.85)
 	return Color(.30,.49,.23,.04)
+
+## Home-garden ground lies in the canopy's shade: a dark green understorey
+## and leaf litter rather than lawn (geographic_ground.gdshader reads the
+## darker tint as "under canopy"). The railway's own grassed strip (to about 25 m) and open
+## land (paddy, water, sand, roads, yards) keep their tint. Same (1,3,3,1)
+## tent over the cover cells as the tint, so the shade has no 8 m steps.
+const GARDEN_FLOOR := Color(.17,.30,.11,.06)
+## Cover classes under canopy: gardens, residential, wood; town cells (roads and
+## buildings are drawn over their ground) half shaded.
+const GARDEN_WEIGHT := {0:1.0,1:1.0,3:1.0,6:.55,7:.55}
+func _shade_garden_floor(tints: PackedColorArray,weights: Array) -> PackedColorArray:
+	var rows:=PackedFloat32Array();rows.resize(64*65)
+	for cz in 64:
+		for vx in 65:
+			var sum:=0.0
+			for k in 4:sum+=GARDEN_WEIGHT.get(mask[cz*64+clampi(vx-2+k,0,63)],0.0)*weights[k]
+			rows[cz*65+vx]=sum
+	for vz in 65:
+		for vx in 65:
+			var garden:=0.0
+			for k in 4:garden+=rows[clampi(vz-2+k,0,63)*65+vx]*weights[k]
+			if garden<=.01:continue
+			var rail: float=geo.nearest_rail(origin.x+vx*8.0,origin.z+vz*8.0).distance
+			var w:=garden*smoothstep(17.0,40.0,rail)
+			if w<=0.0:continue
+			# Unmapped open flats (the local floor) read as paddy, not garden.
+			if mask[clampi(vz,0,63)*64+clampi(vx,0,63)]==0:w*=1.0-.8*open_flat(_relief_at(vx*8.0,vz*8.0))
+			var t:=tints[vz*65+vx]
+			var shaded:=Color(GARDEN_FLOOR.r,GARDEN_FLOOR.g,GARDEN_FLOOR.b,lerpf(t.a,GARDEN_FLOOR.a,.6))
+			tints[vz*65+vx]=t.lerp(shaded,w*.85)
+	return tints
+
+## Far patch vertex tint: home-garden land (or land beyond the mapped cover)
+## is canopy floor, as on the detailed tiles.
+func _far_tint(p: Vector2) -> Color:
+	var kind:=_class_at(p.x,p.y)
+	var tint:=land_tint(kind)
+	if GARDEN_WEIGHT.has(kind) and geo.nearest_rail(origin.x+p.x,origin.z+p.y).distance>55:
+		var open:=open_flat(_relief_at(p.x,p.y)) if kind==0 else 0.0
+		tint=tint.lerp(GARDEN_FLOOR,.85*GARDEN_WEIGHT[kind]*(1.0-.8*open))
+	return tint
 
 func _class_at(x: float,z: float) -> int:
 	if mask.size()!=4096: return 0
@@ -254,6 +300,7 @@ func _terrain(size: float,steps: int,far_tile: bool) -> void:
 				var sum:=Color(0,0,0,0)
 				for k in 4:sum+=rows[clampi(vz-2+k,0,63)*65+vx]*weights[k]
 				vertex_tints[vz*65+vx]=sum
+		vertex_tints=_shade_garden_floor(vertex_tints,weights)
 		land_tints=vertex_tints
 	for z in steps+1:
 		for x in steps+1:
@@ -261,7 +308,7 @@ func _terrain(size: float,steps: int,far_tile: bool) -> void:
 			var height: float=geo.height_at(origin.x+p.x,origin.z+p.y)-.35 if far_tile else _ground(p.x,p.y)
 			vertices.append(Vector3(p.x,height,p.y))
 			normals.append(terrain_normals.at(p))
-			colors.append(vertex_tints[z*65+x] if not vertex_tints.is_empty() else land_tint(_class_at(p.x,p.y)))
+			colors.append(vertex_tints[z*65+x] if not vertex_tints.is_empty() else (_far_tint(p) if far_tile else land_tint(_class_at(p.x,p.y))))
 	for z in steps:
 		for x in steps:
 			if far_tile and Vector2i(floori((origin.x+(x+.5)*size/steps)/512),floori((origin.z+(z+.5)*size/steps)/512)) in near_tiles: continue
@@ -602,31 +649,272 @@ func _register_occupied(features: Array) -> void:
 func _corridor(x: float,z: float) -> bool:
 	return geo.nearest_rail(origin.x+x,origin.z+z).distance<=Budget.CORRIDOR_WIDTH
 
-## Billboard canopy beyond the detailed corridor, to about 1.3 km from the line:
-## coconut and mixed home-garden trees, denser in mapped forest, none on paddy,
-## water, sand or built land. Impostors only, so the cost stays low.
-func _outer_canopy(attempts: int) -> void:
-	var last:=Vector2(-1,-1)
+## Impostor-only canopy: Kerala home-garden land is an almost closed canopy
+## of coconut, areca, jackfruit/mango and banana over the homesteads, with
+## paddy and water as the open ground. Every tree here is a baked billboard
+## (one batch per species per tile), so density costs covered pixels, not
+## draw calls. `inner` keeps the band beside the line for the full-mesh trees.
+## Groves gather round a garden centre; a broad noise thins some land to open
+## compounds so the cover is not a uniform carpet. No outer limit: the canopy
+## runs to the edge of every detailed tile and the far patches continue it.
+const IMPOSTOR_RAIL := 70.0 # trees farther than this from the line are billboards only (was 110 m)
+const UNDERSTOREY_RAIL := 70.0 # billboard broadleaf/banana understorey: only beyond the full-mesh groves
+func _outer_canopy(attempts: int,inner: float=IMPOSTOR_RAIL) -> void:
+	var centre:=Vector2(-1,-1)
+	var members:=0
+	var taken:={} # one tree per 4.5 m cell: a cheap spacing rule for thousands of trees
 	for i in attempts:
 		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
-		# Half the trees gather round the previous one: gardens, not an orchard grid.
-		if last.x>=0 and i%2==1:
-			p.x=clampf(last.x+rng.randf_range(-11,11),0,511.9);p.z=clampf(last.y+rng.randf_range(-11,11),0,511.9)
+		# Groves: up to seven trees within 4-13 m of a garden centre.
+		if members>0:
+			var a:=rng.randf()*TAU;var r:=rng.randf_range(4.0,13.0)
+			p.x=clampf(centre.x+cos(a)*r,0,511.9);p.z=clampf(centre.y+sin(a)*r,0,511.9)
+			members-=1
+		else:
+			centre=Vector2(p.x,p.z);members=rng.randi_range(2,7)
 		var kind:=_class_at(p.x,p.z)
-		if kind in [2,4,5,6,7,8]:continue
-		var rail: Dictionary=geo.nearest_rail(p.x+origin.x,p.z+origin.z)
-		if rail.distance<Budget.CORRIDOR_WIDTH-10 or rail.distance>1300:continue
-		if StationSites.contains(geo.station_sites,p.x+origin.x,p.z+origin.z,12):continue
-		if not occupancy.clear(Vector2(p.x,p.z),3.0):continue
+		if kind in [4,5,8]:continue
+		# The 8 m cover raster paints whole cells for every road and building, so
+		# town land reads as 40 % "built". The exact footprints are in occupancy:
+		# trees go between them (a little sparser than in the open gardens).
+		if kind in [6,7] and i%3==0:continue
+		var absolute:=Vector2(p.x+origin.x,p.z+origin.z)
+		# Paddy tracts stay open: palms only in lines on the main bunds.
+		if kind==2 and not _main_bund(absolute,i):continue
+		if canopy_openness(absolute)>rng.randf():continue
+		if kind==0 and open_flat(_relief_at(p.x,p.z))>rng.randf():continue
+		var rail: Dictionary=geo.nearest_rail(absolute.x,absolute.y)
+		if rail.distance<inner:continue
+		if StationSites.contains(geo.station_sites,absolute.x,absolute.y,12):continue
+		if rail.distance<Budget.CORRIDOR_WIDTH+40 and geo.vegetation_clearance!=null and not geo.vegetation_clearance.clear(absolute,5.0):continue
+		var cell:=Vector2i(floori(p.x/4.5),floori(p.z/4.5))
+		if taken.has(cell) or not occupancy.clear(Vector2(p.x,p.z),2.8):continue
 		p.y=_ground(p.x,p.z)
 		if wet_samples.get(Vector2(p.x,p.z),false) or not is_finite(p.y):continue
+		var pick:=canopy_tree(rng,kind==3 or rail.get("s",0.0)>230000.0,kind==2)
+		if rail.distance<IMPOSTOR_RAIL:
+			# Inside the full-mesh band only a sparse broadleaf/banana under-
+			# storey is billboarded (palms there are meshes; a billboard palm
+			# this close would look soft).
+			if i%2==0 or pick.kind in ["coconut_palm","young_palm"]:continue
+		library.place_far(pick.kind,p,rng.randf()*TAU,pick.scale)
+		taken[cell]=true
+
+## Billboard canopy on a coarse far patch (512 m, the 128 m terrain mesh), so
+## the tree line runs on past the detailed tiles to the horizon. Children of
+## the patch: hidden with it once the detailed tile is resident. Two species
+## (coconut and a broadleaf) keep it to two batches per patch. Land cover comes
+## from the tile's own mask where one exists (about 2 km either side of the
+## line); farther out, low-lying ground (paddy, backwater) stays open.
+const FAR_PATCH_ATTEMPTS := 2600
+func _far_canopy(tile: Vector2i,patch: Node3D) -> void:
+	rng.seed=hash(str(tile))+7741
+	var corners:=PackedFloat32Array()
+	for z in 5:
+		for x in 5:corners.append(geo.height_at(origin.x+x*128,origin.z+z*128)-.35)
+	var context:=Context.new()
+	context.root=patch
+	library=Library.new(context)
+	library.impostors=assets.impostors
+	library.catalog=assets.catalog
+	library.single_view_canopy=true
+	var taken:={}
+	var centre:=Vector2.ZERO
+	var members:=0
+	for i in FAR_PATCH_ATTEMPTS:
+		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
+		if members>0:
+			var a:=rng.randf()*TAU;var r:=rng.randf_range(5.0,15.0)
+			p.x=clampf(centre.x+cos(a)*r,0,511.9);p.z=clampf(centre.y+sin(a)*r,0,511.9)
+			members-=1
+		else:
+			centre=Vector2(p.x,p.z);members=rng.randi_range(3,8)
+		var cell:=Vector2i(floori(p.x/6.0),floori(p.z/6.0))
+		if taken.has(cell):continue
+		var kind:=_class_at(p.x,p.z)
+		if kind in [4,5,8]:continue
+		# No footprints here: town cells get a thinner canopy (see _outer_canopy).
+		if kind in [6,7] and i%3!=0:continue
+		# Keep the crowns' feet out of lakes and backwaters (8 m cover cells).
+		if _class_at(p.x+8,p.z)==4 or _class_at(p.x-8,p.z)==4 or _class_at(p.x,p.z+8)==4 or _class_at(p.x,p.z-8)==4:continue
+		var absolute:=Vector2(p.x+origin.x,p.z+origin.z)
+		if kind==2 and not _main_bund(absolute,i):continue
+		var openness:=canopy_openness(absolute)
+		p.y=_far_height(corners,p.x,p.z)
+		if mask.size()!=4096:
+			# No land cover: the coastal flats below 1.5 m are paddy and water.
+			if p.y<1.2:continue
+			openness+=.15
+		if openness>rng.randf():continue
+		if kind==0 and open_flat(_relief_at(p.x,p.z))>rng.randf():continue
+		if StationSites.contains(geo.station_sites,absolute.x,absolute.y,20):continue
+		if geo.nearest_rail(absolute.x,absolute.y).distance<IMPOSTOR_RAIL:continue
+		var pick:=canopy_tree(rng,kind==3,kind==2)
+		if pick.kind=="banana_clump":continue
+		if pick.kind=="young_palm":pick.kind="coconut_palm"
+		if pick.kind=="mango_tree":pick.scale*=1.15
+		library.place_far(pick.kind,p,rng.randf()*TAU,pick.scale)
+		taken[cell]=true
+	library.flush()
+	library=null
+	mask=PackedByteArray()
+
+## Height of the far patch's own 128 m mesh (same triangle split as _terrain).
+static func _far_height(corners: PackedFloat32Array,x: float,z: float) -> float:
+	var u:=clampf(x/128.0,0,3.999);var v:=clampf(z/128.0,0,3.999)
+	var cx:=floori(u);var cz:=floori(v);u-=cx;v-=cz
+	var a:=corners[cz*5+cx];var b:=corners[cz*5+cx+1];var c:=corners[(cz+1)*5+cx+1];var d:=corners[(cz+1)*5+cx]
+	if u>=v:return a+(b-a)*u+(c-b)*v
+	return a+(d-a)*v+(c-d)*u
+
+## A tile's 8 m land-cover mask without parsing its feature list.
+func _tile_mask(key: Vector2i) -> PackedByteArray:
+	if not geo.tile_keys.has(key):return PackedByteArray()
+	var file: String=str(geo.inland_keys.get(key,Data.ROOT))+"tiles/%d_%d.json" % [key.x,key.y]
+	var text:=FileAccess.get_file_as_string(file)
+	var at:=text.find("\"mask\"")
+	if at<0:return PackedByteArray()
+	var start:=text.find("\"",text.find(":",at)+1)
+	var end:=text.find("\"",start+1)
+	if start<0 or end<0:return PackedByteArray()
+	return Marshalls.base64_to_raw(text.substr(start+1,end-start-1))
+
+## Open flats: SRTM is a surface model, so groves and gardens stand a few metres
+## above the paddy tracts and backwater flats around them. Relief of the raw
+## ground over the lowest land within about 100 m, on a 32 m grid over this
+## tile; unmapped land (class 0) that is the local floor stays open.
+var _relief:=PackedFloat32Array()
+func _relief_at(x: float,z: float) -> float:
+	const N:=23 # 17 samples over the tile plus 3 each side
+	if _relief.is_empty():
+		var raw:=PackedFloat32Array();raw.resize(N*N)
+		for j in N:
+			for i in N:raw[j*N+i]=geo.height_at(origin.x+(i-3)*32.0,origin.z+(j-3)*32.0)
+		_relief.resize(17*17)
+		for j in 17:
+			for i in 17:
+				var floor_h:=INF
+				for dj in 7:
+					for di in 7:floor_h=minf(floor_h,raw[(j+dj)*N+i+di])
+				_relief[j*17+i]=raw[(j+3)*N+i+3]-floor_h
+	return _relief[clampi(roundi(z/32.0),0,16)*17+clampi(roundi(x/32.0),0,16)]
+static func open_flat(relief: float) -> float:
+	return 1.0-smoothstep(.6,2.5,relief)
+
+static func _main_bund(p: Vector2,i: int) -> bool:
+	if i%2!=0:return false
+	var plot: Dictionary=Kerala.parcel(p)
+	return plot.main and plot.edge<2.0
+
+## 0 where gardens are thick, towards 1 where land opens into compounds and
+## scrub. Absolute route metres, so tiles and far patches agree.
+static func canopy_openness(p: Vector2) -> float:
+	var n:=sin(p.x*.0061+1.3)*sin(p.y*.0057+.4)+sin(p.x*.0137-p.y*.0119)*.5+sin(p.x*.031+p.y*.027)*.25
+	return clampf(.18+n*.22,0.0,.7)
+
+## One canopy tree: species and scale. Palms are 18-25 m (the coconut atlas
+## is 15 m: y 1.2-1.65); areca are slender coconuts (narrow x/z).
+static func canopy_tree(r: RandomNumberGenerator,mixed: bool,bund: bool) -> Dictionary:
+	var roll:=r.randf()
+	if bund:roll*=.5
+	elif mixed:roll=.25+roll*.75
+	if roll<.34:
+		var w:=r.randf_range(.95,1.15)
+		return {kind="coconut_palm",scale=Vector3(w,r.randf_range(1.2,1.65),w)}
+	if roll<.44:
+		var w:=r.randf_range(.48,.6)
+		return {kind="coconut_palm",scale=Vector3(w,r.randf_range(1.0,1.25),w)}
+	if roll<.50:
+		var s:=r.randf_range(1.15,1.5)
+		return {kind="young_palm",scale=Vector3(s,s*1.1,s)}
+	if roll<.90:
+		var s:=r.randf_range(1.15,1.9)
+		return {kind="mango_tree",scale=Vector3(s,s*r.randf_range(.85,1.1),s)}
+	var b:=r.randf_range(.9,1.25)
+	return {kind="banana_clump",scale=Vector3.ONE*b}
+
+## Homestead groves up to the railway boundary. On Kerala lines the gardens
+## come to about 15-25 m from the track: clusters of coconut palms at several
+## heights (many leaning), areca, banana and broadleaf trees behind, so from
+## the cab the corridor is a near-continuous green wall broken by houses,
+## roads and paddy. Full meshes on the cheaper models (palms, banana, rain
+## tree; not the 345k-triangle jackfruit) from NEAR_CROWNS to IMPOSTOR_RAIL;
+## only low plants nearer than NEAR_CROWNS.
+const NEAR_CROWNS := 22.0
+const GROVE_ATTEMPTS := 2800
+const GROVE_PALMS_FROM := 40.0 # tall palms and broadleaf crowns from here (22 m: +1-5 ms cab GPU)
+const GROVE_BROADLEAF := true
+func _corridor_groves() -> void:
+	var taken:={}
+	var centre:=Vector2.ZERO
+	var members:=0
+	for i in GROVE_ATTEMPTS:
+		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
+		if members>0:
+			var a:=rng.randf()*TAU;var r:=rng.randf_range(3.0,9.0)
+			p.x=clampf(centre.x+cos(a)*r,0,511.9);p.z=clampf(centre.y+sin(a)*r,0,511.9)
+			members-=1
+		else:
+			centre=Vector2(p.x,p.z);members=rng.randi_range(3,7)
+		var cell:=Vector2i(floori(p.x/3.5),floori(p.z/3.5))
+		if taken.has(cell):continue
+		var kind:=_class_at(p.x,p.z)
+		if kind in [4,5,6,7,8]:continue
+		var absolute:=Vector2(p.x+origin.x,p.z+origin.z)
+		if kind==2 and not _main_bund(absolute,i):continue
+		var rail: Dictionary=geo.nearest_rail(absolute.x,absolute.y)
+		if rail.distance<17.0 or rail.distance>=IMPOSTOR_RAIL:continue
+		if canopy_openness(absolute)*.8>rng.randf():continue
+		if kind==0 and open_flat(_relief_at(p.x,p.z))>rng.randf():continue
+		if StationSites.contains(geo.station_sites,absolute.x,absolute.y,12):continue
+		if _near_mapped_rail(Vector2(p.x,p.z),9):continue
+		if geo.vegetation_clearance!=null and not geo.vegetation_clearance.clear(absolute,4.5):continue
+		if not occupancy.clear(Vector2(p.x,p.z),2.6):continue
+		p.y=preload("res://game/geographic_planting_site.gd").height(self,Vector2(p.x,p.z),.6)
+		if not is_finite(p.y):continue
 		var roll:=rng.randf()
-		var choice:="coconut_palm"
-		if kind==3 or rail.get("s",0.0)>230000.0:choice=["coconut_palm","mango_tree","rain_tree","rain_tree","young_palm"][rng.randi_range(0,4)]
-		elif roll<.25:choice="mango_tree"
-		elif roll<.35:choice="young_palm"
-		library.place_far(choice,p,rng.randf()*TAU,Vector3.ONE*rng.randf_range(.8,1.25))
-		last=Vector2(p.x,p.z)
+		var choice:="banana_clump"
+		var scale:=Vector3.ONE*rng.randf_range(.8,1.2)
+		if rail.distance<GROVE_PALMS_FROM:
+			if roll<.45:choice="young_palm"
+			elif roll>.8:choice="shrub";scale=Vector3(rng.randf_range(1.4,2.2),rng.randf_range(1.0,1.5),rng.randf_range(1.4,2.2))
+		elif kind==2 or roll<.18:
+			choice="coconut_palm"
+			var w:=rng.randf_range(.88,1.06)
+			scale=Vector3(w,rng.randf_range(.95,1.12) if rail.distance<45.0 else rng.randf_range(1.15,1.5),w)
+		elif roll<.28:
+			choice="tf3_KL_LS_Coconut_Leaning_B"
+			var w:=rng.randf_range(.88,1.06);scale=Vector3(w,rng.randf_range(.95,1.2),w)
+		elif roll<.52:choice="young_palm";scale=Vector3.ONE*rng.randf_range(.9,1.35)
+		elif roll<.74:pass # banana
+		elif roll<.92:
+			if GROVE_BROADLEAF:choice="rain_tree";scale=Vector3.ONE*rng.randf_range(.7,1.0)
+		else:choice="tree_small_02";scale=Vector3.ONE*rng.randf_range(.9,1.3)
+		library.place(choice,p,rng.randf()*TAU,scale)
+		taken[cell]=true
+		occupancy.add_road(Vector2(p.x,p.z),Vector2(p.x,p.z),.8)
+
+## Compound hedges along the railway boundary (hibiscus, crotons, screw pine):
+## low shrubs in a 15-21 m strip in front of the gardens, broken where the
+## land opens (canopy_openness, paddy, roads, yards).
+const HEDGE_ATTEMPTS := 2600
+func _boundary_hedges() -> void:
+	for i in HEDGE_ATTEMPTS:
+		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
+		var kind:=_class_at(p.x,p.z)
+		if kind not in [0,1,3]:continue
+		var absolute:=Vector2(p.x+origin.x,p.z+origin.z)
+		var rail: Dictionary=geo.nearest_rail(absolute.x,absolute.y)
+		if rail.distance<15.0 or rail.distance>21.0:continue
+		if canopy_openness(absolute)>.3 or (kind==0 and open_flat(_relief_at(p.x,p.z))>.5):continue
+		if StationSites.contains(geo.station_sites,absolute.x,absolute.y,8):continue
+		if _near_mapped_rail(Vector2(p.x,p.z),7):continue
+		if geo.vegetation_clearance!=null and not geo.vegetation_clearance.clear(absolute,2.5):continue
+		if not occupancy.clear(Vector2(p.x,p.z),1.6):continue
+		p.y=preload("res://game/geographic_planting_site.gd").height(self,Vector2(p.x,p.z),.4)
+		if not is_finite(p.y):continue
+		if i%4==0:library.place("tf3_KL_LS_Pandanus_Clump",p,rng.randf()*TAU,Vector3.ONE*rng.randf_range(.9,1.4))
+		else:library.place("shrub",p,rng.randf()*TAU,Vector3(rng.randf_range(1.5,2.4),rng.randf_range(.9,1.5),rng.randf_range(1.5,2.4)))
 
 func _planting() -> void:
 	# Full-mesh trees keep their measured density (clumping tripled the count:
@@ -640,19 +928,22 @@ func _planting() -> void:
 		if kind in [4,5,6,7,8]: continue
 		if StationSites.contains(geo.station_sites,p.x+origin.x,p.z+origin.z,12):continue
 		var rail: Dictionary=geo.nearest_rail(p.x+origin.x,p.z+origin.z)
-		if rail.distance<14 or rail.distance>Budget.CORRIDOR_WIDTH or _near_mapped_rail(Vector2(p.x,p.z),9):continue
-		# Extra garden canopy only beyond 75 m, where trees are billboards from
-		# the train. Extra full-mesh palms beside the line measured +6.7 ms at TUVR.
+		# Full-mesh trees only in the band beside the line; beyond IMPOSTOR_RAIL
+		# the denser billboard canopy (_outer_canopy) takes over, so no tree
+		# farther out pays for mesh LODs it would only show to a free camera.
+		if rail.distance<14 or rail.distance>=IMPOSTOR_RAIL or _near_mapped_rail(Vector2(p.x,p.z),9):continue
+		# Extra garden canopy only beyond 75 m. Extra full-mesh palms beside the
+		# line measured +6.7 ms at TUVR.
 		if i>=1800 and rail.distance<75:continue
-		# Thin the outer tree band so the corridor does not end in a square wall.
-		if rail.distance>160 and posmod(hash(Vector2i(roundi(p.x+origin.x),roundi(p.z+origin.z))),1000)*.001<smoothstep(160,Budget.CORRIDOR_WIDTH,rail.distance):continue
 		if geo.vegetation_clearance!=null and not geo.vegetation_clearance.clear(Vector2(p.x+origin.x,p.z+origin.z),5.5):continue
 		# Cultivated land stays open; palms belong on the planted bunds.
 		if kind==2 and (Kerala.parcel_edge(Vector2(p.x+origin.x,p.z+origin.z))>3.5 or i%3!=0):continue
 		if not occupancy.clear(Vector2(p.x,p.z),3.5):continue
 		p.y=preload("res://game/geographic_planting_site.gd").height(self,Vector2(p.x,p.z),.7)
 		if not is_finite(p.y):continue
-		var choice: String=["coconut_palm","coconut_palm","young_palm","tree_small_02","tree_small_02","mango_tree","mango_tree","rain_tree","rain_tree"][rng.randi_range(0,8)]
+		# Light meshes (rain tree, scanned small tree) share the band with the
+		# jackfruit: its LOD0 is 345k triangles, so it cannot be every broadleaf.
+		var choice: String=["coconut_palm","coconut_palm","young_palm","tree_small_02","tree_small_02","mango_tree","rain_tree","rain_tree","rain_tree"][rng.randi_range(0,8)]
 		if kind==3 and rng.randf()<.55: choice="rain_tree"
 		# Coconut-rich lowlands give way to the more mixed, cultivated southern
 		# approach. Existing DEM and mapped forests still control the terrain.
@@ -661,9 +952,21 @@ func _planting() -> void:
 		if kind in [0,1,2] and rail.distance<350 and i%banana_interval==0 and Kerala.dry_clear(self,Vector2(p.x,p.z),3.3):choice="banana_clump"
 		elif kind==2:choice="coconut_palm" if i%2==0 else "young_palm"
 		if choice=="coconut_palm" and i%3==0:choice="tf3_KL_LS_Coconut_Leaning_B"
-		var scale:=rng.randf_range(.72,1.28)
-		library.place(choice,p,rng.randf()*TAU,Vector3.ONE*scale)
-	_outer_canopy(2400)
+		# No tall crowns in the first 22 m: they fill the cab view (and cost).
+		if rail.distance<NEAR_CROWNS and choice not in ["banana_clump","young_palm"]:choice="young_palm" if i%2==0 else "banana_clump"
+		var scale:=Vector3.ONE*rng.randf_range(.72,1.28)
+		# Kerala coconut palms are 18-25 m and stand above the roofs; the
+		# model is 15 m. Lift the trunk (y) more than the crown spread (x/z).
+		# Beside the line (LOD0, under 45 m) the lift is small: tall LOD0
+		# crowns filling the cab view cost about 2.4 ms GPU (measured).
+		if choice in ["coconut_palm","tf3_KL_LS_Coconut_Leaning_B"]:
+			var w:=rng.randf_range(.9,1.08)
+			scale=Vector3(w,rng.randf_range(1.0,1.15) if rail.distance<45.0 else rng.randf_range(1.2,1.55),w)
+		elif choice=="mango_tree":scale*=1.1
+		library.place(choice,p,rng.randf()*TAU,scale)
+	_corridor_groves()
+	_boundary_hedges()
+	_outer_canopy(CORRIDOR_CANOPY_ATTEMPTS,UNDERSTOREY_RAIL)
 	# Undergrowth: the extra attempts (past 2200) fill only the 12-65 m strip
 	# beside the line, which otherwise reads as mown lawn from the cab.
 	for i in UNDERGROWTH_ATTEMPTS:

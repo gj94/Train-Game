@@ -58,12 +58,7 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 		if stopping and reason.is_empty() and t.depot.get("phase","")=="positioning" and (preferred.is_empty() or preferred.option.destination!=option.destination):
 			reason="Empty rake from the depot waits for a free platform"
 		var distance: float = w._stop_distance(last.edge, last.dir, w.graph.entry_s(last.edge, last.dir), goal, [])
-		# A plain loop, not a lambda per road (perf; the same test, stopping at the
-		# same first match).
-		for r in option.edges:
-			if r.edge == goal.block and r.dir == goal.direction:
-				distance = 0.0
-				break
+		if option.edges.any(func(r): return r.edge == goal.block and r.dir == goal.direction): distance = 0.0
 		if is_inf(distance): reason = "Cannot reach next call: " + stop.name
 		var following_index: int=t.timetable.index+(1 if t.timetable.at_stop else 0)+1
 		if stopping and following_index>=t.timetable.stops.size() and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w,st,last.edge,last.dir):
@@ -452,21 +447,6 @@ func _committed_routes(w,t: Train) -> Array:
 		if sig.owner not in ["",t.id]:break
 		committed.append_array(sig.route)
 	return committed
-
-## The mirror's approach chain of t ([signal index, distance, ...]) when
-## approach_signals(w, t) would make its list from exactly this chain and keep
-## nothing (mirror live, no operator signal hold, not verifying, no evaluation in
-## progress); null otherwise (perf: a caller that reads only a few entries need not
-## have the list made, see DispatchEngine._prepare_approach).
-func approach_chain(w,t: Train):
-	if _evaluating or RailWorld.verify_native or not w.native_live() or not w.dispatcher().inhibited_signals.is_empty():return null
-	return w._core.approach_signals(t.path[0].edge,t.path[0].dir,t.head_s,25000.0 if w._native_geographic else 5000.0,t.id)
-
-## approach_signals' list made from a chain approach_chain gave.
-func chain_list(w,chain: PackedFloat64Array) -> Array:
-	var ahead: Array=[]
-	for i in range(0,chain.size(),2):ahead.append({id=w._native_signal_ids[int(chain[i])],distance=chain[i+1]})
-	return ahead
 
 func approach_signals(w,t: Train) -> Array:
 	if _evaluating and _approach_cache.has(t.id):return _approach_cache[t.id]

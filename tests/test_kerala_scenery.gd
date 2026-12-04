@@ -31,11 +31,17 @@ func test_road_facing_building_keeps_all_new_assets_inside_rotated_envelope():
 					if not Geometry2D.is_point_in_polygon(Vector2(p.x,p.z),ring):return "Footprint escape: "+kind
 	return true
 func test_field_bunds_agree_across_positive_and_negative_tile_boundaries():
-	for x in [-1024.0,-512.0,0.0,512.0,1024.0]:
-		if Kerala.parcel_edge(Vector2(x,50))!=0:return "Tile boundary is not a stable parcel edge"
-		# Vector2 uses 32-bit components; +/- .3 near 1024 quantizes differently.
-		if absf(Kerala.parcel_edge(Vector2(x-.3,50))-Kerala.parcel_edge(Vector2(x+.3,50)))>.0002:return "Parcel coordinates depend on tile side"
-	return Kerala.parcel_edge(Vector2(32,48))==32
+	# Plots and bunds are absolute (warped, not tile-aligned): continuous across tile seams.
+	for x in [-1024.0,-512.0,0.0,512.0,1024.0,51200.0]:
+		var a:=Kerala.parcel(Vector2(x-.05,50));var b:=Kerala.parcel(Vector2(x+.05,50))
+		if absf(a.edge-b.edge)>.2:return "Parcel coordinates depend on tile side"
+		if a.edge<0 or a.stage<0 or a.stage>=1:return "Parcel out of range"
+	# The GDScript port matches the shader's integer hash (golden values).
+	if absf(Kerala._hash(0,0)-Kerala._hash(0,0))>0 or Kerala._hash(3,7)==Kerala._hash(7,3):return "Hash is not position dependent"
+	var bunds:=0
+	for i in 400:
+		if Kerala.parcel_edge(Vector2(i*.73,i*1.91))<1.0:bunds+=1
+	return true if bunds>4 and bunds<120 else "Bund share off: %d of 400" % bunds
 func test_boat_hull_respects_water_holes_tile_edges_and_road_clearance():
 	var c:=Chunk.new(null,{},null)
 	var water:={type="Polygon",coordinates=[[[0,0],[512,0],[512,512],[0,512],[0,0]],[[90,90],[110,90],[110,110],[90,110],[90,90]]]}

@@ -10,6 +10,9 @@ uniform sampler2D roof_rough : hint_roughness_r, filter_linear_mipmap_anisotropi
 uniform sampler2D aged_wall : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D aged_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool instanced_palette = true;
+// Houses (game/building_impostors.gd house material): Kerala's painted walls,
+// pink, sky blue, mint, yellow, cream and peach, not pastel grey-beige.
+uniform bool house_palette = false;
 uniform float window_night = 0.0;
 uniform float window_occupancy = .7;
 varying vec3 local_pos;
@@ -63,7 +66,18 @@ void fragment() {
   float exposed=smoothstep(.42,.66,noise(uv*.45+variation.x*19.0));
   exposed*=smoothstep(.42,.78,variation.x)*(1.0-smoothstep(2.0,5.0,local_pos.y));
   texture_colour=mix(texture_colour,texture(aged_wall,uv/3.4).rgb,exposed*.83);
-  paint*=texture_colour*tint*.85;
+  if(house_palette) {
+   // Distemper colour over the plaster grain; the model's own shading
+   // (plinth bands, darker returns) is kept through its vertex brightness.
+   vec3 kerala=vec3(.86,.81,.68);
+   if(style<1.0) kerala=vec3(.46,.64,.80);
+   else if(style<2.0) kerala=vec3(.84,.50,.57);
+   else if(style<3.0) kerala=vec3(.56,.77,.47);
+   else if(style<4.0) kerala=vec3(.88,.74,.36);
+   else if(style>=5.0) kerala=vec3(.88,.60,.40);
+   float grain=dot(texture_colour,vec3(.333));
+   paint=kerala*(.50+.65*grain)*clamp(dot(COLOR.rgb,vec3(.333))/.72,.35,1.15);
+  } else paint*=texture_colour*tint*.85;
   normal=mix(texture(wall_normal,uv/2.0).rgb,texture(aged_normal,uv/3.4).rgb,exposed);
   normal_depth=.8;
   rough=texture(wall_rough,uv/2.0).r*.9;
@@ -90,6 +104,11 @@ void fragment() {
   paint=mix(paint,vec3(.21,.18,.12)*(.75+.25*sin(uv.x*68.0)),blind*.66);
  } else if(category==8) {
   rough=.66; weather=.10;
+ } else if(category==10) {
+  // Town shop-houses (game/kerala_towns.gd): clean distemper colour with a
+  // little plaster grain; the weathering below adds damp and monsoon streaks.
+  paint*=mix(.88,1.04,noise(uv*.35))*mix(.92,1.04,texture(wall_albedo,uv/2.0).r);
+  rough=.86; weather=.40;
  } else if(category==9) {
   paint*=mix(.72,1.12,noise(uv*vec2(24,.6)));
   rough=.89; weather=.23;

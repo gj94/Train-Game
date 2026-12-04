@@ -35,17 +35,6 @@ namespace godot {
 
 class TrainView; // rail_track.cpp: one train's properties during its turn
 
-// The passenger-exchange status text, kept by the half-second interval of the
-// seconds left and the count aboard (rail_track.cpp, door_hold).
-struct ExchangeTextKey {
-	int64_t half = 0;
-	int64_t onboard = 0;
-	bool operator==(const ExchangeTextKey &p_other) const { return half == p_other.half && onboard == p_other.onboard; }
-};
-struct ExchangeTextKeyHash {
-	size_t operator()(const ExchangeTextKey &p_key) const { return std::hash<uint64_t>()((uint64_t)p_key.half * 0x9E3779B97F4A7C15ull ^ (uint64_t)p_key.onboard); }
-};
-
 class RailTrack : public RefCounted {
 	GDCLASS(RailTrack, RefCounted);
 
@@ -82,7 +71,7 @@ class RailTrack : public RefCounted {
 	HashMap<String, int32_t> edge_index, signal_index, point_index;
 	PackedStringArray edge_ids, signal_ids, point_ids;
 	std::vector<Variant> edge_keys; // edge_ids[i] as a Variant, for dictionary keys and values
-	std::vector<Variant> signal_keys; // signal_ids[i] as a StringName Variant, for dictionary lookups
+	std::vector<Variant> signal_keys; // signal_ids[i] as a Variant, for dictionary keys
 
 	// --- dynamic ---
 	std::vector<uint8_t> signal_cleared, signal_owned, signal_cancel;
@@ -305,7 +294,6 @@ private:
 	int32_t mirror_index(TrainView &p_train) const;
 	void view_head(TrainView &p_train) const;
 	std::vector<double> step_scratch; // run_train's step_view result
-	std::vector<int32_t> step_held; // step_view's edges held before the move
 	// RouteDistances.distance for drive_tail, in the script's own cache.
 	double stop_distance(Dictionary &p_cache, int32_t p_edge, int32_t p_dir, double p_from_s, const Dictionary &p_stop, int32_t p_block, int32_t p_stop_dir, double p_stop_s, Variant &r_target, bool &r_known) const;
 	mutable std::vector<uint8_t> edge_platform; // 0 unknown, 1 no, 2 a platform road
@@ -321,19 +309,6 @@ private:
 		size_t operator()(const StopKey &p_key) const { return std::hash<uint64_t>()(p_key.s_bits ^ ((uint64_t)(uint32_t)p_key.block << 32) ^ (uint64_t)p_key.dir * 0x9E3779B97F4A7C15ull); }
 	};
 	mutable std::unordered_map<StopKey, Variant, StopKeyHash> stop_keys;
-	// AutomaticControl.arrival_target's key text, by call, block index and direction.
-	struct ApproachKey {
-		int64_t call = 0;
-		int32_t block = -1;
-		int32_t dir = 0;
-		bool operator==(const ApproachKey &p_other) const { return call == p_other.call && block == p_other.block && dir == p_other.dir; }
-	};
-	struct ApproachKeyHash {
-		size_t operator()(const ApproachKey &p_key) const { return std::hash<uint64_t>()((uint64_t)p_key.call * 0x9E3779B97F4A7C15ull ^ ((uint64_t)(uint32_t)p_key.block << 8) ^ (uint64_t)(uint32_t)p_key.dir); }
-	};
-	mutable std::unordered_map<ApproachKey, String, ApproachKeyHash> approach_keys;
-	const String &approach_key(int64_t p_call, int32_t p_block, int32_t p_stop_dir, const String &p_block_id) const;
-	std::unordered_map<ExchangeTextKey, String, ExchangeTextKeyHash> exchange_texts; // door_hold's status texts
 	PackedFloat64Array arrival_rows, arrival_places, arrival_adds, arrival_frame;
 	PackedInt32Array arrival_offsets;
 	double frame_seen(double p_x, double p_from) const;
