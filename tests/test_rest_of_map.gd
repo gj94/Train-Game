@@ -9,7 +9,7 @@ const Snapshot := preload("res://sim/world_snapshot.gd")
 const Trial := preload("res://sim/trial_services.gd")
 const COMBINATIONS := {P = ["palakkad_line"], N = ["nilambur_line"], PC = ["palakkad_line", "shoranur_chord"],
 	PNC = ["palakkad_line", "nilambur_line", "shoranur_chord"]}
-const ALL_ON_SIGNATURE := "b9839932a8fde5d522bfa0e653a1d503774d930760cac2621d58adf6969510a8"
+const ALL_ON_SIGNATURE := "489f383ca535e0be30331a52807ddaa0ef2843eb3ec8450cb821a5124569fb91"
 static var _worlds := {}
 static var _errors := {}
 

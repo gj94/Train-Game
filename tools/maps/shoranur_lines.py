@@ -82,6 +82,7 @@ NIL_LOOPS = {'AAM': 'mapped', 'MLTR': 'research', 'VNB': 'research'}
 NIL_SPEED = 85.0     # English Wikipedia (Malayalam Wikipedia: 90)
 NIL_BEYOND = 200.0   # at least this much reconstructed straight beyond the mapped end of track at Nilambur Road
 NIL_BUFFER = 300.0   # the builder's buffer stops stand this far beyond the terminus throat (rest-of-map.md, terminus)
+NIL_XOVER = 245.0    # ... and the throat ends at the outer crossover, 245 m beyond the fan (core, 4 Dec: Kerala._crossovers)
 # The branch crosses laterite hills: the coast's 225 m smoothing left the SRTM profile at the grade cap in 50
 # places. A wider window (800 m percentile, 450 m Gaussian) and a 1 in 100 cap (assumed: the line's ruling
 # gradient was not found) stand for the real cuttings and banks.
@@ -535,7 +536,7 @@ def nilambur():
     mapped_end = float(np.r_[0, np.cumsum(np.linalg.norm(np.diff(smooth, axis=0), axis=1))][-1])
     nil_at = LineString(smooth).project(Point(R.stations['NIL']['point']))
     nil_yh = yard_half(nil_roads('NIL', R, LineString(smooth), nil_at, 'roadside')[0])
-    beyond = max(NIL_BEYOND, nil_at+nil_yh+NIL_BUFFER+30.0-mapped_end)
+    beyond = max(NIL_BEYOND, nil_at+nil_yh+NIL_XOVER+NIL_BUFFER+30.0-mapped_end)
     extra = [smooth[-1]+d_end*k for k in np.arange(5.0, beyond+.1, 5.0)]
     smooth = np.vstack([smooth, extra])
     chain = np.r_[0, np.cumsum(np.linalg.norm(np.diff(smooth, axis=0), axis=1))]
@@ -593,9 +594,9 @@ def nilambur():
         line_speed=NIL_SPEED, capacity_loops=False,
         junctions=[junction],
         terminus=dict(kind='buffer', depot=True, station='NIL', mapped_end_of_track_s=round(mapped_end, 1),
-            buffer_s=round(nil_s+nil_yh+NIL_BUFFER, 1),
+            buffer_s=round(nil_s+nil_yh+NIL_XOVER+NIL_BUFFER, 1),
             note=(f'The mapped track ends {mapped_end-nil_s:.0f} m beyond the station node (platform 1 is 685 m long, the node at its south end). The game’s throat '
-                  f'({nil_yh:.0f} m) and buffer stops 300 m beyond it end {nil_s+nil_yh+NIL_BUFFER-mapped_end:.0f} m beyond the mapped end of track: the alignment runs on '
+                  f'({nil_yh:.0f} m to the fan, crossovers to {nil_yh+NIL_XOVER:.0f} m) and buffer stops 300 m beyond it end {nil_s+nil_yh+NIL_XOVER+NIL_BUFFER-mapped_end:.0f} m beyond the mapped end of track: the alignment runs on '
                   f'{beyond:.0f} m as a reconstructed straight. Stabling: the mapped sidings are roads 2-3; `depot: true` adds the usual fans at the north throat.')),
         reconstruction=dict(junction_link_m=round(float(P_s-fr[j, 0]), 1), join_lateral_m=round(float(lat_j), 2), beyond_m=round(beyond, 1),
             note='The junction point is Kottayam-style beyond Shoranur\'s west crossovers (the game throat is longer than the real one); the line eases from 10.6 m to the mapped branch\'s lateral beside the coast line over the first 400 m, then follows the mapped track. 40 m Gaussian plan smoothing; SRTM-derived grade-limited rail profile (coast heights where it runs beside the coast line). Not surveyed.'),
