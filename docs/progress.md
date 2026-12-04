@@ -1,3 +1,28 @@
+## 5 December 2026 - other PC: Guruvayur branch and Ernakulam chord on the mapped track (rest/branches)
+Branch `rest/branches` (local, not pushed), from `route/rest-of-map` after the M1/M2 merge.
+The user's direction: "as close to real life as we can do ... support in dispatcher for
+reversing and changing parts of the current map".
+
+- **M3 Guruvayur branch builds and runs** behind `Kerala.guruvayur_line` (off): a junction on
+  plain line at the mapped turnout (Up line, coast -75,955.4, 642 m north of Punkunnam) with the
+  mapped crossover to the Down line; the branch on the mapped track from there; Punkunnam the
+  through halt it is; Amala Nagar a halt without a loop; Guruvayur's fan and buffers where
+  mapped, its rakes standing on its roads (`docs/guruvayur-line.md`).
+- **M4 Ernakulam chord builds and runs** behind `Kerala.ernakulam_chord` (off): the Kottayam
+  line's north end re-laid on the mapped single leg from Ernakulam Jn's east fan (coast -53) to
+  D cabin at its mapped node; the chord's two tracks on their mapped alignments from their
+  mapped turnouts (-906, -706) with the mapped crossover; Ernakulam Jn's reconstructed east
+  stabling fan (across the real chord) dropped (`docs/ernakulam-chord.md`). Switch off: the
+  Kottayam line is today's to the bit.
+- Builder features (`docs/rest-of-map.md` "M3/M4 as built", `C:\w\shared\builder-notes.md`):
+  `plain` junctions, `anchor: "road"`, `one_way` sections, `companions`, `depot_rules`,
+  `kottayam_north`, `single_lanes`, terminus `buffer_m` / `stable_in_place`.
+- Checks: A/B against base5 (44e52a4e) at 22:00 and 08:00, 300 s: IDENTICAL both;
+  `tests/test_branches.gd` 9/9.
+- **Still departs from the map** (tables in the two docs): the game's double line north of
+  Ernakulam Jn (a 2.2 km straight and a reconstructed curve; Ernakulam Town's node 33 m west of
+  the game's), Ernakulam Jn's north stabling (a yard model is needed), D cabin's crossovers.
+- **Main PC:** nothing visual was seen; re-check the day (M5) with the chord on (east fan gone).
 ## 4 December 2026, night - other PC: the rest of the researched map (in progress)
 On `route/rest-of-map` (backup), from `route/lines-and-kottayam` at `21ef86f1`. Plan, schema and
 agent rules: `docs/rest-of-map.md`. Research: `docs/walayar-ghat.md`, `docs/rest-of-map-stations.md`.

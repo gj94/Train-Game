@@ -419,18 +419,14 @@ func _exit_station(w, section: String, direction: int) -> Dictionary:
 	# the junction station); the coast and Kottayam lines alone are as before.
 	var frames: Array = w.scenery.get("frames", [])
 	var network: bool = not frames.is_empty() and frames[0].has("net")
-	# A station on the section's own axis first: unfolded through a junction, a
-	# station on another line can seem nearer than the one the track reaches
-	# (Shoranur's two single legs both leave its east end).
-	for own in ([true, false] if network else [false]):
-		for st in w.stations:
-			if st.get("through_halt", false): continue
-			var at: float = st.s
-			if own and Frames.slot(at) != Frames.slot(lo): continue
-			if network and Frames.slot(at) != Frames.slot(lo): at = Frames.seen(frames, at, lo if direction == -1 else hi)
-			var d: float = at-hi if direction == 1 else lo-at
-			if d >= -10 and d < distance: best = st; distance = d
-		if not best.is_empty(): break
+	for st in w.stations:
+		# A halt where a junction on plain line is (Punkunnam, the Guruvayur branch's)
+		# receives the single line's trains: beyond it they run on the double line.
+		if st.get("through_halt", false) and not st.get("plain_junction", false): continue
+		var at: float = st.s
+		if network and Frames.slot(at) != Frames.slot(lo): at = Frames.seen(frames, at, lo if direction == -1 else hi)
+		var d: float = at-hi if direction == 1 else lo-at
+		if d >= -10 and d < distance: best = st; distance = d
 	_section_ends[key] = best
 	return best
 
