@@ -357,8 +357,8 @@ static func planner_for(w) -> Planner:
 	for i in w.stations.size():
 		if general_terminals.has(w.stations[i].code):planner.general_terminals[i] = int(general_terminals[w.stations[i].code])
 	# The Walayar ghat's elephant limits (docs/walayar-ghat.md), on line A's stretch of
-	# the main axis; line B (Down, +1) is about 3 km longer. Planned 8% under the
-	# limits: a margin, and the ETAs on line B are up to 2 km off (docs/new-line-dispatch.md).
+	# the main axis; line B (Down, +1) is about 3 km longer. Planned at the
+	# limits as they are (the frames are exact through line B since 5 Dec).
 	for z: Dictionary in w.timed_limits:
 		if not str(z.id).begins_with("elephant-A"):continue
 		var lo := INF; var hi := -INF
@@ -368,8 +368,8 @@ static func planner_for(w) -> Planner:
 			lo = minf(lo, minf(ed.chainage_start, ed.chainage_end)); hi = maxf(hi, maxf(ed.chainage_start, ed.chainage_end))
 		var day := 0.0; var night := 0.0
 		for v: Dictionary in z.variants:
-			if v.variant == "day":day = float(v.limit) * .92
-			else:night = float(v.limit) * .92
+			if v.variant == "day":day = float(v.limit)
+			else:night = float(v.limit)
 		if hi > lo:
 			planner.timed[-1].append([lo, hi, day, night, 1.0])
 			planner.timed[1].append([lo, hi, day, night, 1.12])

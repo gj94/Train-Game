@@ -115,12 +115,12 @@ const ROUTES := [
 	["mail","Sabari Express","icf",["TVC","KYJ","KTYM","ERN","TCR","PGT","@C"],"mail",["06:40"],["04:50"],"","Secunderabad"],
 	["superfast","Trivandrum Mail","lhb",["TVC","KYJ","KTYM","ERN","TCR","PGT","@C"],"superfast",["14:50"],["01:40"],"","Chennai Central"],
 	["mail","Raptisagar Express","lhb",["TVC","KYJ","KTYM","ERN","TCR","PGT","@C"],"mail",["16:40"],["02:15"],"","Gorakhpur"],
-	["mail","Island Express","icf",["@S","TVC","KYJ","KTYM","ERN","TCR","PGT","@C"],"mail",["09:35"],["20:40"],"Kanniyakumari","KSR Bengaluru"],
+	["mail","Island Express","icf",["TVC","KYJ","KTYM","ERN","TCR","PGT","@C"],"mail",["09:35"],["20:40"],"","KSR Bengaluru"],
 	["vb","Vande Bharat","vb8",["ERS","TCR","PGT","@C"],"vb",["14:20"],["10:25"],"","KSR Bengaluru"],
 	["superfast","Intercity Express","lhb",["ERS","TCR","PGT","@C"],"superfast",["09:10"],["18:35"],"","KSR Bengaluru"],
 	# Thrissur side to Palakkad calling at Shoranur: in, change ends, out.
 	["mail","Amritha Express","icf",["TVC","KYJ","KTYM","ERN","TCR","SRR!","PGT"],"mail",["20:35"],["23:05"],"",""],
-	["mail","Palaruvi Express","icf",["@S","TVC","KYJ","KTYM","ERN","TCR","SRR!","PGT"],"mail",["19:10"],["16:05"],"Tirunelveli",""],
+	["mail","Palaruvi Express","icf",["TVC","KYJ","KTYM","ERN","TCR","SRR!","PGT"],"mail",["19:10"],["16:05"],"",""],
 	["local","MEMU","memu3",["ERS","TCR","SRR!","PGT"],"all",["05:50","15:40"],["09:20","19:15"],"",""],
 	# Kottayam line to the north calling at Ernakulam Jn: in, change ends, out.
 	["mail","Venad Express","lhb",["TVC","KYJ","KTYM","ERS!","TCR","SRR"],"mail",["05:05"],["14:35"],"",""],
@@ -143,7 +143,7 @@ const ROUTES := [
 	# The Guruvayur branch (about 7 a day each way).
 	["local","Passenger","icf",["TCR","GUV"],"all",["06:10","12:40","18:35"],["03:25","09:15","13:40"],"",""],
 	["local","Passenger","icf",["ERS","TCR","GUV"],"all",["07:20","17:25"],["10:30","20:05"],"",""],
-	["mail","Express","lhb",["@S","TVC","KYJ","KTYM","ERN","TCR","GUV"],"mail",["20:55"],["23:15"],"Chennai Egmore",""],
-	["mail","Express","icf",["@S","TVC","KYJ","KTYM","ERN","TCR","GUV"],"mail",["13:35"],["05:45"],"Madurai",""]]
+	["mail","Express","lhb",["TVC","KYJ","KTYM","ERN","TCR","GUV"],"mail",["20:55"],["23:15"],"",""],
+	["mail","Express","icf",["TVC","KYJ","KTYM","ERN","TCR","GUV"],"mail",["13:35"],["05:45"],"",""]]
 ## Terminals of the new lines whose platforms the planner fills for the trains above.
 const GENERAL_TERMINALS := {"SRR": 5, "PGT": 3, "CBE": 4, "NIL": 2, "GUV": 2}
