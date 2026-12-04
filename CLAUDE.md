@@ -72,11 +72,15 @@ a new random assignment or a solo fleet drive.
   script core, as a test pass or as a proof.
 - **Changes under `sim/` or to the native library:** a full run before the commit, native
   core.
-- **Merging the other PC's simulation work:** no native-against-script proofs. Re-make the
-  day here (`tools/prepare_timetable_variant.gd ... --native-core --snapshots
-  --defer-verify`, then `node tools/verify-checkpoints.mjs <folder>`; the delayed run
-  beside it), compare both with the author's candidate call for call
-  (`tools/native/railcore/compare-day.py`), install, `verify-timetable-variants`, tests.
+- **The day seal is behavioural (since 4 Dec 2026, `docs/day-seal.md`).** An exact change to
+  `sim/` or the native core (a speed-up, a player-only feature) needs no re-make: run
+  `node tools/reseal-day.mjs` on the main PC (64 replays, about 5 minutes) and commit
+  `data/timetables/round_the_clock/replay-proof.json`. If any replay differs, the change is a
+  behaviour change: re-make the day (`tools/prepare_timetable_variant.gd ... --native-core
+  --snapshots --defer-verify`, `node tools/verify-checkpoints.mjs <folder>`, the delayed run
+  beside it), compare it with the installed day call for call (`tools/native/railcore/compare-day.py`),
+  install, then `node tools/reseal-day.mjs --bootstrap`. Route data (`data/routes/kerala_coast/`)
+  and the save format still need a re-make.
   The script code path stays in the game; removing it would be a refactor to ask about.
 
 ## Layout
