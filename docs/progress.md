@@ -1,3 +1,65 @@
+## 4 December 2026, afternoon - other PC: speed round four (exact): train write tracking and the forecast hand-over
+On `perf/round-the-clock-step-3` (backup), from `4d343c40` (R101), so it includes the entry below.
+**Status: READY for the main PC to merge.** The changes are exact: the re-made day is the same as the
+installed one, call for call. **The main PC**, as for round three:
+1. Merge. Rebuild railcore: the C++ changed (`rail_track.cpp`/`.h`).
+2. Re-make the day with snapshots and install it. `sim/` changed, so the fingerprint changes; the day
+   itself does not.
+3. Build, then benchmark at ×8 and ×16.
+
+**Proof**
+
+| Check | Result |
+|---|---|
+| Normal day re-made (native core and driver), compared with `round_the_clock/audit.json` (the day installed in `1c6d3fad`); done after each commit | 356/356 services, 11,888 call times, **0 differing**, SAME DAY (both times) |
+| Delayed day (`--delay=600 --delay-at=27000`), compared with `disturbed-audit.json`; done after each commit | 356/356 services, 11,888 call times, **0 differing**, SAME DAY (both times) |
+| A/B against `4d343c40`: a SHA of every train and of the world after every 0.05 s slice, over 300 s. Run in each agent's copy, then on this checkout after each commit | IDENTICAL at 08:00 and at 22:00, every time |
+| Full suite, native core, run after each commit | 1350 passed |
+| Making the day on this PC (normal and delayed side by side) | 35 and 34 min (46 after round three, with day trials alongside) |
+
+**Speed.** Measured headless at ×16 on the same prepared states, 2 simulated minutes, 4 rounds,
+`4d343c40` and this branch interleaved, with nothing else running on the machine:
+
+| Clock | R101 (`4d343c40`): step, ms per simulated second | This branch | Change |
+|---|---:|---:|---:|
+| 08:00 | 20.1 | 19.0 | −5% |
+| 22:00 | 19.8 | 19.0 | −4% |
+
+By phase (means of the 4 rounds, 08:00 / 22:00): dispatch and signals 9.50 → 8.77 / 9.42 → 8.89, the
+fused train turn 6.32 → 5.85 / 6.17 → 5.77. Within dispatch: d.states 0.69 → 0.34 / 0.70 → 0.35 and
+d.predictive 1.73 → 1.37 / 1.69 → 1.41. So skip ahead should go from about ×49 to about ×51 on the main
+PC. A modest round: what is left is spread thin (below). At ×1 the step is about 0.3 ms of a 16.7 ms
+frame, so this changes nothing for the frame rate at normal speed; it matters for fast-forward and skip
+ahead.
+
+**What changed.** Two Opus agents did the work, each in its own copy of R101 with the A/B harness
+against it. I reviewed every change; the argument for each one being exact is in its commit message.
+- **Train write tracking** (`363b3d64`, about 4-5% of the step):
+  - Each Train has two counters, not saved: `state_revision` and `core_revision`. A setter bumps one on
+    every write of the fields it covers. GDScript runs a setter for every assignment, also inside the
+    class and through `Object.set` from C++.
+  - The dispatcher's states publish takes the last publish's idle states with one `merge` when the
+    same trains, in the same order, have the same `state_revision` (585 of 600 publishes at 22:00):
+    d.states 0.97 → 0.46 ms per simulated second.
+  - The native train turn keeps each train's 18 identity, control and physics fields and reads them
+    again only when `core_revision` changed (2 of 33,851 train turns at 22:00): the fused train turn
+    8.96 → 8.14 at 08:00. Native status writes skip equal text.
+- **Forecast hand-over and small dispatcher trims** (`255e0ed9`, about 2% of the step):
+  - The live dispatcher's forecast frame goes to the worker job without a deep copy. Nothing the
+    workers run writes into it, and the dispatcher never touches it again. The claims table is still
+    copied, because the dispatcher clears it in place. d.predictive about 2.0 → 1.6.
+  - `arrival_table` makes one chainage per train where the two were the same lerp, and reads the clock
+    once. The automatic block pass makes no default list per signal, and `_participant` makes no lambda
+    when there are no plans.
+
+**Not done, for a next round** (measured, ms per simulated second at 08:00 / 22:00):
+- The claims refresh in `valid()` (0.33 / 0.36): between frames only the roads of current plans are
+  read, so a refresh limited to them could be exact. It needs care with the dirty flag.
+- The automatic block pass's second loop (0.52 / 0.60) visits every automatic signal to find the few
+  with no route. A set of unrouted signals, kept up to date at every route write, would be exact.
+- The ~17 train fields the native turn still reads every turn (about 1): it writes most of them
+  itself, so an exact cache must record its own writes.
+- `conflict()` in the policy scan (1.30 / 1.33): no repeated work left to remove exactly.
 ## 4 December 2026, early afternoon - main PC: speed round three and the terminal-limits timetable installed, R101
 Merged at the user's word (their order): `perf/round-the-clock-step-2` round three, then
 `timetable/round-the-clock-waits`. Round three proven SAME DAY on the old pack (normal and delayed).
