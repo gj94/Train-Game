@@ -97,21 +97,6 @@ hold reliably. Prototypes of both fixes are being trialled for a separate dispat
 - K1 now leaves at 07:10.
 - The TVC evening (22:00-24:00) should no longer have rakes waiting in the depot for most of an hour.
 - Watch the single line south of TVC: V011 can still wait about half an hour at 23:30.
-## 4 December 2026, late morning - main PC: dispatcher round two merged, R100
-Merged round two of `perf/round-the-clock-step-2` (other PC, READY). Day re-made with snapshots: SAME
-DAY on both days, installed, tests 1350 passed. **R100 built** (local). Against R99: views unchanged;
-x16 x14.0 (was x13.7) at 62 ms frames (66), step median 14.9 ms (15.8). Against R97 (yesterday): x16
-frame 202 -> 62 ms, step 159 -> 15 ms, cab GPU 13.2 -> 9.8 ms. Old builds R81-R97 deleted (user's word).
-**Next on this PC:** profile the x16 frame outside the step (about 47 ms: scenery streaming at 16x,
-lineside builds on the main thread).
-## 4 December 2026, morning - main PC: second step cut merged, R99
-Merged `perf/round-the-clock-step-2` (other PC, READY). Railcore rebuilt; day re-made with snapshots:
-SAME DAY on both days (0 of 11,888 calls differ), restore check 382 + 356, installed, tests 1350 passed.
-**R99 built** (local, `D:/Games/TrainGame-Kerala-Coast-R99-Windows`). Against R98: views unchanged;
-x16 reaches x13.5 (was x11.9) at about 16 fps (63 ms frames, was 75), step median 14.8 ms (was 23.9);
-x8 p99 frame 69 ms (was 90). The rest of an x16 frame (about 48 ms) is outside the step: next to profile
-on this PC (scenery streaming at 16x distance; lineside builds on the main thread).
-**Playtest:** as R98, plus x16 fast-forward.
 ## 4 December 2026, late morning - other PC: the step cut by about a third (exact)
 On `perf/round-the-clock-step-2` (backup), from `3e38c63a`, so it includes the entry below. **Status:
 READY for the main PC to merge, instead of `perf/round-the-clock-step`.** The changes are exact again:
@@ -240,6 +225,21 @@ an agent's A/B, Windows event log, 05:34). It did not happen again in the rerun 
 other runs since. If it recurs, it is worth a look.
 
 **Playtest:** the same as last night's list below. Fast-forward should be smoother still at busy hours.
+## 4 December 2026, late morning - main PC: dispatcher round two merged, R100
+Merged round two of `perf/round-the-clock-step-2` (other PC, READY). Day re-made with snapshots: SAME
+DAY on both days, installed, tests 1350 passed. **R100 built** (local). Against R99: views unchanged;
+x16 x14.0 (was x13.7) at 62 ms frames (66), step median 14.9 ms (15.8). Against R97 (yesterday): x16
+frame 202 -> 62 ms, step 159 -> 15 ms, cab GPU 13.2 -> 9.8 ms. Old builds R81-R97 deleted (user's word).
+**Next on this PC:** profile the x16 frame outside the step (about 47 ms: scenery streaming at 16x,
+lineside builds on the main thread).
+## 4 December 2026, morning - main PC: second step cut merged, R99
+Merged `perf/round-the-clock-step-2` (other PC, READY). Railcore rebuilt; day re-made with snapshots:
+SAME DAY on both days (0 of 11,888 calls differ), restore check 382 + 356, installed, tests 1350 passed.
+**R99 built** (local, `D:/Games/TrainGame-Kerala-Coast-R99-Windows`). Against R98: views unchanged;
+x16 reaches x13.5 (was x11.9) at about 16 fps (63 ms frames, was 75), step median 14.8 ms (was 23.9);
+x8 p99 frame 69 ms (was 90). The rest of an x16 frame (about 48 ms) is outside the step: next to profile
+on this PC (scenery streaming at 16x distance; lineside builds on the main thread).
+**Playtest:** as R98, plus x16 fast-forward.
 ## 4 December 2026, night - main PC: world graphics pass by six agents, fast-forward merged, R98
 **Merged** `perf/round-the-clock-step` (other PC, READY): native driver, dispatcher a third cheaper,
 frame pacing. Railcore rebuilt. Day re-made here with snapshots: SAME DAY (11,888 calls, 0 differing,
