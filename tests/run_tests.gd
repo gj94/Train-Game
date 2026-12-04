@@ -47,6 +47,10 @@ func run_tests() -> void:
 			if not name.begins_with("test_"):
 				continue
 			var start := Time.get_ticks_usec()
+			# The new day's railway (five further lines) is the default since M5; the
+			# tests pin today's (R101) railway, so each starts on it. Tests of the new
+			# lines switch them on themselves.
+			preload("res://sim/layouts/kerala_coast.gd").todays_railway()
 			var result = suite.call(name)
 			timings.append({test=file+"::"+name,seconds=(Time.get_ticks_usec()-start)/1000000.0})
 			if timings[-1].seconds>2: print("SLOW %s %.2fs" % [timings[-1].test,timings[-1].seconds])

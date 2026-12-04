@@ -6,11 +6,7 @@ param(
     [ValidateRange(0,2147483647)][int]$UpdateSequence = 0,
     # Default is a local, ready-to-play folder only. -Publish also builds the
     # full ZIP (unless -SkipZip) and the Update & Play release for other PCs.
-    [switch]$Publish,
-    # The engine's shader baker (export preset `shader_baker/enabled`) only runs with a real
-    # renderer: `--headless` has none, so a headless export bakes nothing (R105 did).
-    # -BakeShaders exports with a window instead; it appears for the length of the export.
-    [switch]$BakeShaders
+    [switch]$Publish
 )
 $ErrorActionPreference = 'Stop'
 if (!$Publish -and !$FullDownloadOnly) { $SkipZip = $true; $UpdateSequence = 0 }
@@ -89,11 +85,7 @@ try {
             }
         }
     }
-    if ($BakeShaders) {
-        & $engine --path $projectRoot --export-release 'Windows Portable' (Join-Path $buildRoot 'TrainGame.exe') *> $exportLog
-    } else {
-        & $engine --headless --path $projectRoot --export-release 'Windows Portable' (Join-Path $buildRoot 'TrainGame.exe') *> $exportLog
-    }
+    & $engine --headless --path $projectRoot --export-release 'Windows Portable' (Join-Path $buildRoot 'TrainGame.exe') *> $exportLog
     if ($LASTEXITCODE -ne 0 -or (Select-String -Path $exportLog -Pattern 'SCRIPT ERROR:|ERROR:' -Quiet)) {
         Get-Content $exportLog -Tail 60
         throw "Export failed. See $exportLog"
@@ -122,7 +114,7 @@ try {
     Copy-Item -LiteralPath (Join-Path $projectRoot 'docs/map-refinement.md') -Destination (Join-Path $buildRoot 'guides/map-refinement.md')
     Copy-Item -LiteralPath (Join-Path $projectRoot 'assets/models/ported/station-notices') -Destination $buildRoot -Recurse -Force
     Copy-Item -LiteralPath (Join-Path $projectRoot 'assets/models/trackside/notices') -Destination (Join-Path $buildRoot 'guides/trackside-notices') -Recurse -Force
-    foreach ($guide in @('r105-release-notes.md', 'detail-hand-over.md', 'r104-release-notes.md', 'r103-release-notes.md', 'r102-release-notes.md', 'doors.md', 'day-seal.md', 'r98-release-notes.md', 'kerala-canopy.md', 'station-buildings.md', 'r61-release-notes.md', 'r60-release-notes.md', 'r59-release-notes.md', 'r58-release-notes.md', 'r57-release-notes.md', 'r56-release-notes.md', 'r55-release-notes.md', 'r54-release-notes.md', 'r53-release-notes.md', 'r52-release-notes.md', 'r51-release-notes.md', 'r50-release-notes.md', 'overtakes-day.md', 'r49-release-notes.md', 'r48-release-notes.md', 'r47-release-notes.md', 'predictive-dispatcher.md', 'menu-qol.md', 'event-skip.md', 'journey-audio-and-comfort.md', 'service-selection.md', 'intensive-timetable.md', 'day-night.md', 'busy-timetable.md', 'map-corrections.md', 'dispatcher-capacity.md', 'graphics-settings.md', 'extreme-visuals.md', 'performance.md', 'corridor-rendering-2026-10-10.md', 'crowded-benchmark-2026-10-10.md', 'save-load.md', 'passengers.md', 'depot-workings.md', 'station-model-port.md', 'station-surroundings.md', 'speed-boards.md', 'kerala-scenery.md', 'trackside-collection.md')) {
+    foreach ($guide in @('r98-release-notes.md', 'kerala-canopy.md', 'station-buildings.md', 'r61-release-notes.md', 'r60-release-notes.md', 'r59-release-notes.md', 'r58-release-notes.md', 'r57-release-notes.md', 'r56-release-notes.md', 'r55-release-notes.md', 'r54-release-notes.md', 'r53-release-notes.md', 'r52-release-notes.md', 'r51-release-notes.md', 'r50-release-notes.md', 'overtakes-day.md', 'r49-release-notes.md', 'r48-release-notes.md', 'r47-release-notes.md', 'predictive-dispatcher.md', 'menu-qol.md', 'event-skip.md', 'journey-audio-and-comfort.md', 'service-selection.md', 'intensive-timetable.md', 'day-night.md', 'busy-timetable.md', 'map-corrections.md', 'dispatcher-capacity.md', 'graphics-settings.md', 'extreme-visuals.md', 'performance.md', 'corridor-rendering-2026-10-10.md', 'crowded-benchmark-2026-10-10.md', 'save-load.md', 'passengers.md', 'depot-workings.md', 'station-model-port.md', 'station-surroundings.md', 'speed-boards.md', 'kerala-scenery.md', 'trackside-collection.md')) {
         Copy-Item -LiteralPath (Join-Path $projectRoot "docs/$guide") -Destination (Join-Path $buildRoot "guides/$guide")
     }
     # Keep the portable operator guide's evidence links usable without copying

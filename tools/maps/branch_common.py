@@ -80,10 +80,25 @@ class Axis:
         return s, float(np.dot(np.asarray(p, dtype=float)-self.xy(s), np.array([-t[1], t[0]])))
 
 
-def coast_axis():
-    """Coast axis with the northern continuation (Kozhikode first)."""
+def coast_axis(relay=None):
+    """Coast axis with the northern continuation (Kozhikode first). `relay`: a
+    `coast_north` block (lines/ernakulam_chord.json) spliced in, as the layout
+    does with the Ernakulam chord on (kerala_coast.gd _coast_north)."""
     route = load(COAST/'route.json'); north = load(COAST/'lines/kozhikode.json')
-    return Axis(north['alignment']+route['alignment'], north['chainage']+route['chainage']), route, north
+    alignment, chainage = north['alignment'], north['chainage']
+    if relay:
+        alignment, chainage = splice_relay(alignment, chainage, relay)
+    return Axis(alignment+route['alignment'], chainage+route['chainage']), route, north
+
+
+def splice_relay(alignment, chainage, relay):
+    """The continuation's alignment with chainage from_s..to_s replaced by the
+    relay's own points (both ends kept: the relay starts and ends on them)."""
+    lo, hi = float(relay['from_s']), float(relay['to_s'])
+    keep_a = [(p, s) for p, s in zip(alignment, chainage) if float(s) < lo-.001]
+    keep_b = [(p, s) for p, s in zip(alignment, chainage) if float(s) > hi+.001]
+    return ([p for p, _ in keep_a]+relay['alignment']+[p for p, _ in keep_b],
+            [s for _, s in keep_a]+relay['chainage']+[s for _, s in keep_b])
 
 
 def kottayam_axis():
