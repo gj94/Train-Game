@@ -67,6 +67,11 @@ class Axis:
         t = self.tangent(s)
         return self.xy(s) + np.array([-t[1], t[0]])*lateral
 
+    def local(self, lo, hi):
+        """The same axis cut to chainage lo..hi (faster projections)."""
+        k = (self.chain >= lo) & (self.chain <= hi)
+        return Axis(self.pts[k], self.chain[k])
+
     def frame(self, p):
         """(chainage, lateral) of a plan point."""
         a = self.line.project(Point(p))
