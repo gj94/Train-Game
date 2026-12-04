@@ -1,3 +1,13 @@
+## 5 December 2026, 04:45 - other PC: frames exact through the ghat's line B (READY to merge)
+`rest/core` merged (`docs/rest-of-map.md`, "Frames across split legs"; `tests/test_split_frames.gd`).
+`seen` against the along-track distance: host <-> legs 7/8/9 were 1,978 / 1,091 / 3,051 m off,
+Walayar's own position from a Down train 22,175 m; all 0.00 m now (`LineFrames.station_s` gives
+Walayar's place on line B). Railcore changed (`network_seen`): rebuild. Lead's checks on the merged
+branch (native core): switches off, A/B at 22:00 and 08:00 **IDENTICAL**; suite **1426 passed,
+0 failed**; trials as the entry below (10 of 10; 24 of 24 at 22:00; 21 of 24 at 08:00 with three
+still running at the window's end), 0 events. Open: a Down train before the ghat sees host
+positions beyond it up to 3.05 km too near (the host axis follows line A).
+
 ## 5 December 2026, 03:45 - other PC: lead's checks on the merged branch (READY to merge)
 `route/rest-of-map` with the two entries below merged (dispatcher on the new single lines;
 Ernakulam on the mapped track). Native core, CPU, headless, switches off by default:
