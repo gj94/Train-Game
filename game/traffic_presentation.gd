@@ -13,6 +13,20 @@ var shared_contacts
 var _check_in := 0.0
 const HIDDEN_ASSEMBLY_USEC:=8000
 var builds:=preload("res://game/train_build_queue.gd").new()
+## Indian Railways horn practice for AI-driven trains (game/horn_practice.gd,
+## docs/horn-practice.md): looked at ten times a second, heard trains only.
+var horns:=preload("res://game/horn_practice.gd").new()
+const HORN_POLL:=.1
+const HORN_HEARD:=650.0 # a little beyond the horn's range (engine_audio.gd HORN_RANGE)
+var _horn_in:=0.0
+var _heard:={}      # train id -> near enough to be heard, refreshed every HEARD_EVERY polls
+var _heard_in:=0
+const HEARD_EVERY:=4
+## Time spent in _sound_horns (microseconds, summed) and its worst poll, for checks.
+var horn_cost_us:=0
+var horn_worst_us:=0
+var horn_polls:=0
+var horn_log:=[] # the last blasts sounded: {clock, train, kind, place}; kept short
 
 func ensure_view(id: String) -> void:
 	if game.train_views.has(id):return
@@ -80,6 +94,12 @@ func update(delta: float) -> void:
 				if builds.steps!=before:
 					progressed=true;break
 			if not progressed:break
+	_horn_in-=delta
+	# The maps are read and the stations indexed behind the loading screen.
+	if hidden and horns.prepare():horns.warm(game.world)
+	if _horn_in<=0 and not hidden:
+		_horn_in=HORN_POLL
+		_sound_horns()
 	_check_in-=delta
 	if _check_in>0 and not hidden: return
 	_check_in=.5
@@ -109,7 +129,39 @@ func update(delta: float) -> void:
 	# Resources load in the background; at most one coach assembles per frame.
 	if not candidate.is_empty():request_view(candidate)
 
+## Sounds the blasts the practice says are due. A blast is the train's own horn
+## (platform_audio.horn(): the same player, sound and channel as your H key), so
+## it starts with the calls the horn always makes and none while nothing sounds.
+## Never while you drive the train yourself: the practice wants it automatic.
+func _sound_horns() -> void:
+	var began:=Time.get_ticks_usec()
+	_poll_horns()
+	var spent:=Time.get_ticks_usec()-began
+	horn_cost_us+=spent;horn_polls+=1;horn_worst_us=maxi(horn_worst_us,spent)
+
+func _poll_horns() -> void:
+	if game.paused or not horns.prepare():return
+	horns.begin()
+	var now:=Time.get_ticks_msec()
+	_heard_in-=1
+	var refresh:=_heard_in<=0
+	if refresh:_heard_in=HEARD_EVERY
+	for id: String in game.train_audio:
+		var t: Train=game.world.trains.get(id)
+		if t==null:continue
+		var sound=game.train_audio[id]
+		if refresh or not _heard.has(id):_heard[id]=t.lifecycle=="active" and distance_to(id)<HORN_HEARD
+		var heard: bool=_heard[id] and not sound._paused
+		var blast: Dictionary=horns.poll(game.world,t,heard,now)
+		if blast.is_empty() or not t.automatic:continue
+		sound.horn()
+		horn_log.append({clock=game.world.clock_text(),train=id,kind=blast.kind,place=blast.place})
+		if horn_log.size()>32:horn_log.pop_front()
+		if float(blast.length)>0.0 and is_instance_valid(sound.engine):
+			sound.engine._horn_end=game.world.clock_seconds()+float(blast.length)
+
 func release(id: String) -> void:
+	horns.forget(id);_heard.erase(id)
 	builds.cancel(id)
 	if game.train_audio.has(id):
 		game.train_audio[id].set_paused(true)

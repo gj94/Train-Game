@@ -43,23 +43,6 @@ static func _limits(w, road: String, passenger: bool) -> Vector2:
 			bounds.y=minf(bounds.y,span.y-PLATFORM_MARGIN)
 	return bounds
 
-## The room a train running `direction` has on a road without a platform (a
-## cabin's running road, docs/new-day.md): between the points at either end and
-## its own stop signal; the other way's starter behind it does not bound it, as
-## capacity() does for both ways. Ernakulam D cabin's roads have 516 m both ways
-## but 732 m each way, so a 548 m express could never be admitted onto the single
-## leg into it (5 Dec 2026). Used for cabins only, which only further lines build.
-static func room_toward(w, road: String, direction: int) -> float:
-	var edge: Dictionary=w.graph.edges[road]
-	var bounds:=Vector2(0,edge.length)
-	if w.graph.switches.has(edge.a):bounds.x=w.graph.switches[edge.a].clearance+POINT_MARGIN
-	if w.graph.switches.has(edge.b):bounds.y=edge.length-w.graph.switches[edge.b].clearance-POINT_MARGIN
-	for id in w._signals_on.get(w._key(road,direction),[]):
-		var sig: Dictionary=w.signals[id]
-		if direction==1:bounds.y=minf(bounds.y,sig.s-SIGNAL_MARGIN)
-		else:bounds.x=maxf(bounds.x,sig.s+SIGNAL_MARGIN)
-	return maxf(0,bounds.y-bounds.x)
-
 static func capacity(w, road: String, passenger: bool=true) -> float:
 	var bounds:=limits(w,road,passenger)
 	return maxf(0,bounds.y-bounds.x)

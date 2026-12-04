@@ -131,8 +131,6 @@ Line facts:
 
 ## C. Guruvayur branch (Thrissur / Punkunnam – Guruvayur)
 
-*As built (5 Dec 2026, `docs/guruvayur-line.md`): the mapped turnout 642 m north of Punkunnam on the Up (west) line with the mapped crossover to the Down line; Punkunnam unchanged (2 tracks); Amala Nagar a halt without a loop; Guruvayur 3 platform roads (third face reconstructed), fan and buffers where mapped, rakes standing on its roads.*
-
 - **Track:** 23 km of **single** line, opened 9 Jan 1994, 90 km/h, **electrified** (WAP-4 and WAP-7 listed; electrification date not found). The OHE is being renewed for higher speeds (Kerala Kaumudi). Thiruvananthapuram division (Wikipedia, Guruvayur–Thrissur spur line).
 - **Junction:** the branch leaves the main line at **Punkunnam**, about 2 km north of Thrissur. Official km 30.80 against Thrissur's 32.81 (prior notes).
   - Guruvayur is north-west of Thrissur, so trains from Ernakulam run Thrissur → Punkunnam → branch **without reversing**. Not stated by any source (Low), but consistent with the through times below.
@@ -159,8 +157,6 @@ Line facts:
 ---
 
 ## D. Junction cabins and chords
-
-*As built for Ernakulam (5 Dec 2026, `docs/ernakulam-chord.md`): C is two junctions on plain line at the mapped turnouts (-906, -706) with the mapped crossover; the chord is double (two one-way lines on the mapped tracks); D cabin (ERSD) at its mapped node; the Kottayam leg single from its mapped turnout.*
 
 ### Shoranur B cabin and the triangle (SRRB)
 

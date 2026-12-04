@@ -1,4 +1,4 @@
-"""Thrissur/PunkunnamÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Guruvayur: a single-line branch on its own axis (slot 4).
+"""Thrissur/Punkunnam–Guruvayur: a single-line branch on its own axis (slot 4).
 
 The mapped track decides (1 October 2026 OSM extract, .local/rest/rails.json):
 the branch leaves the WEST track of the main line (the game's Up line, lateral
@@ -10,14 +10,12 @@ Nagar is the only halt). Guruvayur has an island platform between the running
 line and a second road 13 m north-east of it, and a run-round road 5.4 m
 south-west; the line ends at a buffer 0.6 km beyond the station node.
 
-In the game (since 5 December 2026) the junction is a plain-line junction
-(kerala_coast.gd `plain: true`): the turnout stands at its mapped place on the
-Up line, the real crossover to the Down line just south of it, and the branch
-follows the mapped track from the turnout. Punkunnam stays the through halt it
-is. Guruvayur's roads end where the mapped ones join (its R fan at the
-run-round's north-west junction, the buffer stops where they are mapped); its
-rakes stand on its own roads (`stable_in_place`): nothing is mapped to stable
-on beyond the buffer stops.
+In the game Punkunnam is a through halt (no crossovers). The junction becomes
+Punkunnam's north throat: with `guruvayur_line` on, Punkunnam is built as a
+block station (crossovers at both ends, roads unchanged; `station_changes`),
+and the branch leaves its Up line just outside the crossovers, as the Kottayam
+line leaves Ernakulam. That puts the junction point 221 m north of the mapped
+turnout; a reconstructed link joins the mapped branch.
 
 Outputs:
   data/routes/kerala_coast/lines/guruvayur.json   railway-defining data
@@ -42,14 +40,13 @@ SCENERY = ROOT/'data/routes/kerala_guruvayur'
 WORK = ROOT/'.local/guruvayur'
 SLOT = 4
 BASE = 400000.0*SLOT
-LINE_SPEED = 90.0   # Wikipedia, GuruvayurÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Thrissur spur line (C:\w\shared\research\stations.md)
-YARD_HALF = 520.0   # a station's fan distance (kerala_coast.gd): roads 1,040 m, room for a 600 m train
-LEAD = 100.0        # the turnout's lead: the line's alignment starts this far along the mapped branch
-XOVER_UP = 25.0     # the crossover's Up-line end, south of the turnout (a node cannot hold both)
-PNQ_HALF = 500.0    # Punkunnam's through-halt roads end 500 m from its centre (kerala_coast.gd)
+LINE_SPEED = 90.0   # Wikipedia, Guruvayur–Thrissur spur line (C:\w\shared\research\stations.md)
+STEM = 60.0
+YARD_HALF = 520.0   # a two-road station: 520 + no ladder (kerala_coast.gd)
+BUFFER_APPROACH = 300.0  # end approach from the last road end to the buffer, as at the coast's ends
 # code: (register name, official km from Thrissur, platform faces, halt)
 STATIONS = {'AMLR': ('Amala Nagar', None, 1, True), 'GUV': ('Guruvayur', 22.63, 3, False)}
-HINDI = {'AMLR': 'ÃƒÂ Ã‚Â¤Ã¢â‚¬Â¦ÃƒÂ Ã‚Â¤Ã‚Â®ÃƒÂ Ã‚Â¤Ã‚Â²ÃƒÂ Ã‚Â¤Ã‚Â¾ ÃƒÂ Ã‚Â¤Ã‚Â¨ÃƒÂ Ã‚Â¤Ã¢â‚¬â€ÃƒÂ Ã‚Â¤Ã‚Â°', 'GUV': 'ÃƒÂ Ã‚Â¤Ã¢â‚¬â€ÃƒÂ Ã‚Â¥Ã‚ÂÃƒÂ Ã‚Â¤Ã‚Â°ÃƒÂ Ã‚Â¥Ã‚ÂÃƒÂ Ã‚Â¤Ã‚ÂµÃƒÂ Ã‚Â¤Ã‚Â¾ÃƒÂ Ã‚Â¤Ã‚Â¯ÃƒÂ Ã‚Â¥Ã¢â‚¬Å¡ÃƒÂ Ã‚Â¤Ã‚Â°'}   # drafts (stations.md: no nameboard photo checked)
+HINDI = {'AMLR': 'अमला नगर', 'GUV': 'गुरुवायूर'}   # drafts (stations.md: no nameboard photo checked)
 CLASS = {'AMLR': 'halt', 'GUV': 'roadside'}
 
 
@@ -87,85 +84,81 @@ def plan():
     print(f'mapped turnout: coast {t_s:.1f} lateral {t_lat:+.1f}; mapped branch {rcum[-1]:.0f} m', flush=True)
     for d in (100, 200, 300, 500, 800):
         print(f'  mapped branch {d} m out: lateral {coast.frame(mapped.interpolate(d).coords[0])[1]:+.1f} m from the main line', flush=True)
-    # The real crossover (way 640191736): from the turnout south-east to the Down line.
-    xway = min((w for w in data['ways'] if w['tags'].get('service') == 'crossover'),
-               key=lambda w: min(math.dist(points[n], points[turnout]) for n in (w['nodes'][0], w['nodes'][-1])))
-    ends = sorted((coast.frame(points[n]) + (n,) for n in (xway['nodes'][0], xway['nodes'][-1])), key=lambda e: e[1])
-    xfar, xnear = ends[0][2], ends[1][2]          # lateral most negative: the Down (east) line's end
-    x_s, x_lat = coast.frame(points[xfar])
-    xn_s, xn_lat = coast.frame(points[xnear])
-    print(f'mapped crossover Up-line end coast {xn_s:.1f} lateral {xn_lat:+.1f} ({xn_s-t_s:+.0f} m from the turnout)', flush=True)
-    xlen = sum(math.dist(a, b) for a, b in zip(xway['points'], xway['points'][1:]))
-    print(f'mapped crossover {xway["id"]}: {xlen:.0f} m, Down-line end coast {x_s:.1f} lateral {x_lat:+.1f}', flush=True)
-    pnq_l = pnq_s - PNQ_HALF
-    # Game: the crossover's Up end at least 25 m south of the turnout (a node
-    # holds one set of points; mapped: 22 m), its Down end at the mapped one
-    # unless that is within 15 m of Punkunnam's road end.
-    x_up = max(t_s + XOVER_UP, xn_s)
-    x_down = min(x_s, pnq_l - 15.0)
-    # The branch: the mapped track from the turnout; the line's alignment starts
-    # LEAD m along it, where the turnout's lead (kerala_coast.gd, on the coast
-    # axis) ends.
-    plan_pts = real.copy()
+    # Game junction: Punkunnam as a block station, its north (L) throat, Up lane.
+    span = bc.ladder_span(-SPACING, 0.0)
+    fan = pnq_s - YARD_HALF
+    outer_u = fan - (45.0 + span)          # Up is the "other" lane at an L end
+    joint = outer_u - STEM
+    point_s = joint - 138.0
+    lateral = 0.0 + 2*SPACING              # outside the Up line (west)
+    junction = dict(end='start', station='PNQ', throat='L', lane='U', stem=STEM, other_s=round(point_s, 3),
+        other_lateral=round(lateral, 3), heading=-1, tag='G', single=True)
+    print(f'game junction point: coast {point_s:.1f} (mapped turnout {t_s:.1f}: moved {t_s-point_s:.0f} m north), lateral {lateral:+.1f}', flush=True)
+    # Turnout straight (115 m, as the Kottayam line's), then a link to the mapped branch.
+    start = [coast.point(s, lateral).tolist() for s in np.arange(point_s, point_s-115.1, -5.0)]
+    heading0 = list((np.array(start[-1])-np.array(start[-2]))/np.linalg.norm(np.array(start[-1])-np.array(start[-2])))
+    best = None
+    for join in range(300, 2000, 25):
+        a = int(join/5)
+        for scale in (.5, .6, .7, .85, 1.0, 1.2):
+            link = bc.hermite(start[-1], heading0,
+                real[a].tolist(), list((real[a+1]-real[a])/np.linalg.norm(real[a+1]-real[a])), max(4, int(math.dist(start[-1], real[a])/4)), scale)
+            # Clear of the main line: west of the Up line by at least 8 m while beside it.
+            lats = [coast.frame(p) for p in link]
+            if any(abs(l) < 8.0 or l < 0 for s, l in lats if s > point_s-1500): continue
+            shape = start[-4:] + link + real[a:a+30].tolist()
+            r = float(np.min(bc.radii(shape)))
+            off = max(mapped.distance(Point(p)) for p in link)
+            score = (r >= 420.0, -off, min(r, 600.0), -join)
+            if best is None or score > best[0]: best = (score, link, a, join, scale, r, off)
+    assert best, 'no link to the mapped branch'
+    _, link, a, join, scale, r_link, off = best
+    print(f'link joins the mapped branch {join} m from the turnout; tightest {r_link:.0f} m; up to {off:.0f} m from the mapped track', flush=True)
+    plan_pts = np.array(start + link + real[a:].tolist())
+    # Beyond the mapped buffer: 20 m straight so the end samples are well formed.
     d_end = (real[-1]-real[-2])/np.linalg.norm(real[-1]-real[-2])
     plan_pts = np.vstack([plan_pts, real[-1] + d_end*20.0])
     linear = bc.resample(plan_pts)
+    n = len(linear)
     samples = np.r_[0, np.cumsum(np.linalg.norm(np.diff(linear, axis=0), axis=1))]
     target = gaussian_filter1d(linear, 8.0, axis=0, mode='nearest')
-    taper = np.clip(np.minimum((samples-LEAD-100)/300, (samples[-1]-samples)/300), 0, 1); taper = taper*taper*(3-2*taper)
-    smooth_all = linear + (target-linear)*taper[:, None]
-    keep = samples >= LEAD - 1e-6
-    smooth = smooth_all[keep]
-    assert abs(samples[keep][0]-LEAD) < 1e-6
-    n = len(smooth)
+    taper = np.clip(np.minimum(samples/300, (samples[-1]-samples)/300), 0, 1); taper = taper*taper*(3-2*taper)
+    # No smoothing on the turnout straight.
+    taper[samples < 115] = 0
+    smooth = linear + (target-linear)*taper[:, None]
     chain = np.r_[0, np.cumsum(np.linalg.norm(np.diff(smooth, axis=0), axis=1))]
     line = LineString(smooth)
-    point_s, lateral = coast.frame(smooth[0])
-    print(f'turnout coast {t_s:.1f}; lead to the line start {LEAD:.0f} m along the mapped branch: coast {point_s:.1f} lateral {lateral:+.2f}', flush=True)
-    print('largest plan smoothing', round(float(np.linalg.norm(smooth_all-linear, axis=1).max()), 2), 'm', flush=True)
+    print('largest plan smoothing', round(float(np.linalg.norm(smooth-linear, axis=1).max()), 2), 'm', flush=True)
     rail, ground, covered = bc.rail_profile(smooth, chain, [(0.0, coast.height(point_s), 800.0)])
     grade = np.abs(np.diff(rail)/np.maximum(np.diff(chain), 1e-6)).max()
     print(f'alignment {chain[-1]/1000:.3f} km; rail {rail.min():.1f}..{rail.max():.1f} m; steepest {grade*100:.2f}%; terrain coverage {covered*100:.0f}%', flush=True)
-    junction = dict(end='start', plain=True, station='PNQ', tag='G', throat='L', single=True, lane='U', turnout_s=round(t_s, 3),
-        other_s=round(point_s, 3), other_lateral=round(lateral, 3), heading=-1,
-        crossover=dict(lane='U', s=round(x_up, 3), to_lane='D', to_s=round(x_down, 3)),
-        both_ways=[dict(lane='U', **{'from': round(t_s, 3), 'to': round(x_up, 3)})],
-        osm=dict(turnout_node=turnout, crossover_way=xway['id'], crossover_down_node=xfar, crossover_m=round(xlen, 1),
-                 mapped_crossover_down_s=round(x_s, 1), game_crossover_down_s=round(x_down, 1)),
-        note='Plain-line junction (kerala_coast.gd): the turnout at the mapped node on the Up (west) line, the branch leaving west; '
-             'the mapped crossover runs from it to the Down line. In the game the crossover starts 25 m south of the turnout '
-             '(a node holds one set of points; mapped %.0f m) and ends %.0f m north of the mapped end, 15 m clear of Punkunnam\'s road end.' % (xn_s - t_s, x_s - x_down))
     # Mapped chainage -> line chainage, for every mapped feature.
     def at(p): return float(line.project(Point(p)))
     buffer_s = at(points[buffer_node])
     tcr_s = next(s['s'] for s in north['stations'] if s['code'] == 'TCR')
-    km0 = (t_s - tcr_s) - LEAD  # metres from Thrissur's station centre to the line's start, northwards (negative chainage)
-    # Guruvayur: where the mapped roads join the running line.
-    run_round = next(w for w in data['ways'] if w['id'] == 640807377)
-    nw_link = next(w for w in data['ways'] if w['id'] == 640807372)
-    l_join = min(at(points[n]) for n in (run_round['nodes'][0], run_round['nodes'][-1]) if line.distance(Point(points[n])) < 2)
-    r_join = max(at(points[n]) for n in (nw_link['nodes'][0], nw_link['nodes'][-1]) if line.distance(Point(points[n])) < 2)
-    platform = next(w for w in data['ways'] if w['id'] == 374730610)
-    pl = [at(p) for p in platform['points']]
-    guv_r = r_join
-    guv_s = guv_r - YARD_HALF
-    print(f'GUV: run-round joins at {l_join:.1f} and {r_join:.1f}; island platform {min(pl):.1f}..{max(pl):.1f} ({max(pl)-min(pl):.0f} m); '
-          f'game centre {guv_s:.1f}, roads {guv_s-YARD_HALF:.1f}..{guv_r:.1f}, single-line split {guv_s-YARD_HALF-200:.1f}; buffer {buffer_s:.1f} ({buffer_s-guv_r:.1f} m beyond)', flush=True)
+    km0 = (point_s - tcr_s)  # metres from Thrissur's station centre to the junction point, northwards (negative chainage)
     stations = []; operations = []; signs = {}
+    tags_platform = [w for w in data['ways'] if w['tags'].get('railway') == 'platform']
     for code, (name, km, faces, halt) in STATIONS.items():
         s = st[code]
         p = Point(s['point']); d = line.distance(p); node_s = at(s['point'])
         assert d < 60, (code, d)
-        centre = guv_s if code == 'GUV' else node_s
-        i = int(np.searchsorted(chain, node_s))
-        t = smooth[min(n-1, i+1)]-smooth[max(0, i-1)]
+        node_lat = None
+        if code == 'GUV':
+            # The game's roads are 1,040 m long; the real platform is 508 m. Keep the
+            # buffer where it is mapped: station centre = buffer - yard half - end approach.
+            centre = buffer_s - YARD_HALF - BUFFER_APPROACH
+        else:
+            centre = node_s
+        t = smooth[min(n-1, int(np.searchsorted(chain, node_s)))+1]-smooth[max(0, int(np.searchsorted(chain, node_s))-1)]
         t = t/np.linalg.norm(t)
         node_lat = float(np.dot(np.array(s['point'])-np.array(line.interpolate(node_s).coords[0]), [-t[1], t[0]]))
         local = s['tags'].get('name:ml', '')
+        official = km if km is not None else None
         stations.append(dict(code=code, name=name, local_name=local, osm_id=s['id'], lon=s['lon'], lat=s['lat'],
             s=round(centre, 3), station_node_s=round(node_s, 3), station_node_lateral=round(node_lat, 1), distance=round(d, 2), point=s['point'],
             height=round(float(np.interp(centre, chain, rail)), 2),
-            km=round((centre + (-km0))/1000, 3), km_from_tcr=round((centre + (-km0))/1000, 3), official_km=km,
+            km_from_tcr=round((centre + (-km0))/1000, 3), official_km=official,
             halt=halt, major=False, line='guruvayur', state='KL', **{'class': CLASS[code]}))
         signs[code] = dict(board_name=name, board_local_name=local, board_hindi=HINDI[code], display_code=code)
     # Roads from the OSM transects (station_operations.py's method on this line's axis).
@@ -177,43 +170,45 @@ def plan():
         for off_s in range(-500, 501, 100):
             cuts[off_s] = bc.transect(data, line, cum_chain, c['station_node_s'] + off_s)
         evidence[code] = cuts
-    amlr = next(x for x in stations if x['code'] == 'AMLR')
-    amlr_roads = [dict(offset=0.0, road=1, lane='D', service='main', platform_side=-1 if amlr['station_node_lateral'] < 0 else 1,
-        platform_width=3.43, evidence='OSM transects every 100 m over Ãƒâ€šÃ‚Â±500 m: one track only (no loop, no siding). No platform way mapped; the face is on the side of the station node (lateral %.1f m)' % amlr['station_node_lateral'])]
+    amlr_roads = [dict(offset=0.0, road=1, lane='D', service='main', platform_side=-1 if next(x for x in stations if x['code'] == 'AMLR')['station_node_lateral'] < 0 else 1,
+        platform_width=3.43, evidence='OSM transects every 100 m over ±500 m: one track only (no loop, no siding). No platform way mapped; the face is on the side of the station node (lateral %.1f m)' % next(x for x in stations if x['code'] == 'AMLR')['station_node_lateral'])]
     guv_roads = [
-        dict(offset=0.0, road=1, lane='D', service='main', platform_side=1, platform_width=3.43, platform_numbers=[1],
-             evidence='OSM running line (way 1214493080); island platform way 374730610 (%.0f m, laterals -0.3..+12.0) on its north-east side' % (max(pl)-min(pl))),
-        dict(offset=13.0, road=2, lane='U', service='loop', platform_side=-1, platform_width=3.43, platform_numbers=[2],
-             evidence='OSM siding 374730609 at +12.6..+13.8 m beside the island platform; its south-east end joins the main via 640807374 (19,657); its north-west end is a dead end at %.0f (the game road runs on to the R fan, %.0f m)' % (max(at(p) for p in next(w for w in data['ways'] if w['id'] == 374730609)['points']), guv_r - max(at(p) for p in next(w for w in data['ways'] if w['id'] == 374730609)['points']))),
-        dict(offset=-5.4, road=3, lane='D', service='loop', platform_side=-1, platform_width=3.43, platform_numbers=[3],
-             evidence='OSM siding 640807377 at -4.9..-6.2 m, 1,084 m, joined to the main at both ends (%.0f and, through 640807372, %.0f: the run-round road). Its platform face (south-west, the station-building side: the station node is at -20.4 m) is RECONSTRUCTED from Wikipedia\'s 3 platforms; no platform way is mapped there' % (l_join, r_join)),
+        dict(offset=0.0, road=1, lane='D', service='main', platform_side=1, platform_width=3.43,
+             evidence='OSM running line (way 1214493080); island platform way 374730610 (508 m, laterals -0.3..+12.0) on its north-east side'),
+        dict(offset=13.0, road=2, lane='U', service='loop', platform_side=-1, platform_width=3.43,
+             evidence='OSM siding 374730609 at +12.6..+13.8 m beside the island platform for 0.4 km; its south-east end joins the main via 640807374'),
+        dict(offset=-5.4, road=3, lane='D', service='loop', platform_side=-1, platform_width=3.43,
+             evidence='OSM siding 640807377 at -4.9..-6.2 m, 1,084 m, joined to the main at both ends (run-round road). Its platform face (south-west, the station-building side: the station node is at -20.4 m) is RECONSTRUCTED from Wikipedia\'s 3 platforms / 4 tracks; no platform way is mapped there'),
     ]
     operations = [
         dict(code='AMLR', through=True, capacity_loop=False, roads=amlr_roads, passenger_open=True, register_platforms=1, register_code='AMLR', register_name='Amala Nagar', register_km=None,
-            source='OSM 2026-10-01 station node and transects; Wikipedia (halt); stations.md C', geometry_scope='One road, no loop (mapped); the line has capacity_loops false.'),
+            source='OSM 2026-10-01 station node and transects; Wikipedia (halt); stations.md C', geometry_scope='One road, no loop (mapped). The game rule that gives every single-line halt a crossing loop should not apply: capacity_loop false.'),
         dict(code='GUV', through=False, roads=guv_roads, passenger_open=True, register_platforms=3, register_code='GUV', register_name='Guruvayur', register_km=22.63,
-            crossovers=[], terminus=True, source='OSM 2026-10-01 transects and platform way; Wikipedia 3 platforms / 4 tracks; official km 22.63 (route research)',
-            geometry_scope='Mapped roads and spacings; R fan at the mapped north-west junction, buffer stops as mapped. The game\'s roads are 1,040 m (room for a 600 m train between its signals), the real platform %.0f m: the L fan stands %.0f m south-east of the mapped L junction. The fourth track (Wikipedia) is not mapped.' % (max(pl)-min(pl), l_join-(guv_s-YARD_HALF))),
+            terminus=True, source='OSM 2026-10-01 transects and platform way; Wikipedia 3 platforms / 4 tracks; official km 22.63 (route research)',
+            geometry_scope='Mapped roads and spacings; road lengths and the L-end throat reconstructed (game roads 1,040 m, real platform 508 m). The fourth track (Wikipedia) is not mapped.'),
     ]
     codes = ['PNQ', 'AMLR', 'GUV']
     at_code = {s['code']: s['s'] for s in stations}
     sections = []
     for a_code, b_code in zip(codes, codes[1:]):
         sections.append(dict(a=a_code, b=b_code, start=round(at_code.get(a_code, 0.0)+(0.0 if a_code == 'PNQ' else 500.0), 3),
-            end=round(at_code[b_code]-(500 if b_code == 'AMLR' else YARD_HALF+200), 3), tracks=1, parallel_offset=0.0, line='guruvayur',
+            end=round(at_code[b_code]-500, 3), tracks=1, parallel_offset=0.0, line='guruvayur',
             evidence='OSM: one running track (passenger_lines=1, usage=branch) throughout; no crossing loop mapped'))
     spans, bridges = bc.mapped_spans(path, points, segments, line, lambda p: line.project(p))
     zones = bc.curve_zones(smooth, chain, LINE_SPEED)
-    result = dict(id='guruvayur', name='PunkunnamÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“Guruvayur', kind='branch', slot=SLOT, base=BASE, switch='guruvayur_line', requires=[''],
+    result = dict(id='guruvayur', name='Punkunnam–Guruvayur', kind='branch', slot=SLOT, base=BASE, switch='guruvayur_line', requires=[''],
         length_m=round(float(chain[-1]), 3), mapped_length_m=round(float(rcum[-1]), 3), source=data['source'], source_md5=data.get('md5', ''),
-        line_speed_kmh=LINE_SPEED, tracks=1, capacity_loops=False,
+        line_speed_kmh=LINE_SPEED, tracks=1,
         junctions=[junction],
-        terminus=dict(kind='buffer', station='GUV', end='R', buffer_m=round(buffer_s-guv_r, 1), stable_in_place=True,
-            buffer_s=round(buffer_s, 3), mapped_buffer_osm_node=buffer_node, road_end_s=round(guv_r, 3),
-            stabling='Real: Guruvayur\'s rakes stand on its roads (Wikipedia: 3 platforms and 4 tracks "for both passenger and shunting purpose"); the mapped tracks end 54 m beyond the north-west junction. Game: a rake that ends here stands on its arrival road (stable_in_place, sim/depot_workings.gd) and goes to storage after a while like a rake in a depot; services that start here appear on their booked platform. No reconstructed stabling fan.'),
-        reconstruction=dict(lead_m=LEAD, crossover_up_end_moved_m=round(x_up-xn_s, 1), crossover_down_end_moved_m=round(x_s-x_down, 1),
-            guv_l_fan_moved_m=round(l_join-(guv_s-YARD_HALF), 1), guv_single_split_moved_m=round(l_join-(guv_s-YARD_HALF-200), 1),
-            note='The alignment is the mapped track from the turnout (40 m Gaussian plan smoothing beyond 200 m, tapered). The turnout and the branch are where they are mapped; the crossover\'s ends are moved as said. Guruvayur\'s roads are 1,040 m from its R fan at the mapped north-west junction; buffer stops as mapped. SRTM-derived grade-limited rail profile. Not surveyed.'),
+        station_changes=[dict(code='PNQ', through=False, when='guruvayur_line',
+            reason='The branch turnout is in Punkunnam station limits (642 m north of the station node) with a trailing crossover to the Down line just south of it. The game halt has no crossovers; as a block station (two roads, unchanged offsets, crossovers at both ends) a train from Guruvayur reaches the Down line through its north crossovers.',
+            moves='Punkunnam roads end at +-520 m instead of +-500 m; its crossovers reach 765 m either side of the station centre. The south ones end 354 m short of Thrissur\'s north stabling junctions (Down %.0f, Up %.0f); nothing else is within 6 km to the north.' % (tcr_s-520-245-220, tcr_s-520-145-220))],
+        terminus=dict(kind='buffer', station='GUV', end='R', buffer_s=round(buffer_s, 3), mapped_buffer_osm_node=buffer_node,
+            road_end_s=round(buffer_s-BUFFER_APPROACH, 3), crossovers=False,
+            stabling='Real: the platform roads and the run-round road (OSM); Wikipedia\'s fourth track is not mapped. Game: trains that end here need a depot (docs/kozhikode-line.md, Stabling): a reconstructed fan off the L-end single line on the north-east (+) side, as DEPOT_STATIONS builds, until real sidings are mapped.',
+            depot=dict(end='L', side=1, reconstructed=True)),
+        reconstruction=dict(junction_point_moved_m=round(t_s-point_s, 1), link_joins_mapped_m=join, link_tightest_radius_m=round(r_link), link_max_offset_m=round(off, 1),
+            note='Punkunnam as a block station puts the junction 221 m north of the mapped turnout; a 115 m turnout straight and a reconstructed link join the mapped branch. 40 m Gaussian plan smoothing tapered to nothing at both ends; SRTM-derived grade-limited rail profile. Guruvayur\'s game station centre stands so that its roads end 300 m short of the mapped buffer. Not surveyed.'),
         stations=stations, sections=sections, spans=spans, bridges=bridges, curves=zones, gradients=bc.gradients(chain, rail),
         operations=dict(stations=operations), signs=signs, transects={k: {str(o): v for o, v in cuts.items()} for k, cuts in evidence.items()},
         alignment=[[round(float(p[0]), 3), round(float(y), 3), round(float(p[1]), 3)] for p, y in zip(smooth, rail)],
@@ -223,15 +218,18 @@ def plan():
     assert [s['code'] for s in stations] == list(STATIONS)
     assert all(a['s'] < b['s'] for a, b in zip(stations, stations[1:])), 'station order'
     assert abs(chain[-1] - line.length) < 1e-6 and abs(result['chainage'][-1] - result['length_m']) < .01
-    assert math.dist(coast.point(point_s, lateral), smooth[0]) < 0.05, ('junction point off', math.dist(coast.point(point_s, lateral), smooth[0]))
-    assert buffer_s > guv_r and x_up < x_down < pnq_l
+    start_xy = coast.point(point_s, lateral)
+    assert math.dist(start_xy, smooth[0]) < 0.05, ('junction point off the throat', math.dist(start_xy, smooth[0]))
+    assert buffer_s > stations[-1]['s'] + YARD_HALF
     assert all(sec['start'] < sec['end'] for sec in sections), sections
     kr.write_json(LINE, result)
     WORK.mkdir(parents=True, exist_ok=True)
     kr.write_json(WORK/'alignment.json', dict(alignment=[[round(float(p[0]), 3), round(float(p[1]), 3)] for p in smooth]))
-    for s in stations: print(s['code'], s['name'], 'game s', s['s'], 'node s', s['station_node_s'], 'km', s['km'], 'height', s['height'], s['class'])
+    for s in stations: print(s['code'], s['name'], 'game s', s['s'], 'node s', s['station_node_s'], 'km from TCR', s['km_from_tcr'], 'height', s['height'], s['class'])
     print('buffer at', round(buffer_s, 1), '; spans', len(spans), '; bridges', [(round(b['start']), round(b['end']-b['start'])) for b in bridges])
     print('curves', zones)
+    for code, cuts in evidence.items():
+        print(code, {k: [(r[0], r[2], r[3]) for r in v] for k, v in cuts.items() if k in (-400, -200, 0, 200, 400)})
 
 
 def corridor_union(line_xz, width=1800.0, share=4500.0):

@@ -57,10 +57,6 @@ static func sense(frames: Array, x: float, from: float, direction: int) -> int:
 	if frames.is_empty(): return direction
 	var f: Dictionary = frames[0]
 	if f.has("net"):
-		if f.net[0] == -2.0 and slot(x) != slot(from):
-			var split := _sense_split(f.net, x, from)
-			if split[0]: return direction
-			x = split[1]; from = split[2]
 		var route := _route(f.net, x, from)
 		if route.is_empty(): return direction
 		return direction if -f.net[route[0] + 2] * f.net[route[1] + 5] > 0.0 else -direction
@@ -130,14 +126,9 @@ static func network(lines: Array) -> PackedFloat64Array:
 		bases[int(l.slot)] = float(l.base); lengths[int(l.slot)] = float(l.length); present[int(l.slot)] = true
 	var links := []
 	var neighbours := {}
-	var groups := {}
 	for k in present: neighbours[k] = []
 	for l: Dictionary in lines:
 		var k := int(l.slot)
-		if l.has("split"):
-			var host := int(l.split.host)
-			if not groups.has(host): groups[host] = []
-			groups[host].append({slot = k, base = float(l.base), length = float(l.length), diverge = float(l.split.diverge), converge = float(l.split.converge)})
 		for link: Dictionary in l.get("links", []):
 			var start: bool = str(link.end) == "start"
 			var other := int(link.slot)
@@ -190,13 +181,6 @@ static func network(lines: Array) -> PackedFloat64Array:
 					var value: float = hops[0].links[j][1]
 					if value not in thresholds[o]: thresholds[o].append(value)
 			routes[o * slots + t] = hops
-	# A host observer sees a split leg's positions from its nearer end: the middle
-	# of each leg's stretch is a side threshold on the host.
-	for host: int in groups:
-		if not thresholds.has(host): continue
-		for leg: Dictionary in groups[host]:
-			var mid: float = (float(leg.diverge) + float(leg.converge)) * .5
-			if mid not in thresholds[host]: thresholds[host].append(mid)
 	var n := PackedFloat64Array([-1.0, float(slots)])
 	for k in slots: n.append_array([bases[k], lengths[k]])
 	var table := n.size()
@@ -215,100 +199,7 @@ static func network(lines: Array) -> PackedFloat64Array:
 		for hop: Dictionary in hops:
 			n.append(float(hop.links.size())); n.append(float(hop.decide))
 			for link: Array in hop.links: n.append_array(PackedFloat64Array(link))
-	if not groups.is_empty(): _pack_groups(n, groups, table)
 	return n
-
-# --- split legs (the ghat's line B) ------------------------------------------
-# A split leg (`split: {diverge, converge}` in network()'s lines) carries one lane
-# of its host line on its own axis between two host points, D (diverge) and C
-# (converge). That lane runs through the legs and the host stretches between them
-# as one track: its along-track coordinate (the "chain") is the host chainage up
-# to the first leg, then each leg adds its own length instead of the host's
-# (delta = length - (C - D)). Consecutive legs meeting at a station (C of one = D
-# of the next, Walayar) chain leg to leg. A position on a leg, and any position
-# seen from one, is compared on the chain; a host position inside a leg's stretch
-# (beside it, on the other lane) counts as at the nearer end of the leg (its
-# middle `mid` decides). The packed network then starts with -2 and its last
-# number is the offset of the group table:
-#   [G, per group: host slot, m, H0, m legs of 7 numbers: slot, base, D, C, mid,
-#    delta, K], legs in order of D; K = base - chain(D), so a position p on the leg
-#    is at chain p - K. H0 (the first D) is the host observer through which a
-#    position on any other line is brought onto the host axis.
-
-static func _pack_groups(n: PackedFloat64Array, groups: Dictionary, table: int) -> void:
-	var slots := int(n[1])
-	n[0] = -2.0
-	var hosts: Array = groups.keys(); hosts.sort()
-	var at := n.size()
-	n.append(float(hosts.size()))
-	for h: int in hosts:
-		var legs: Array = groups[h]
-		legs.sort_custom(func(a, b): return a.diverge < b.diverge)
-		n.append(float(h)); n.append(float(legs.size())); n.append(float(legs[0].diverge))
-		var deltas := []
-		for leg: Dictionary in legs:
-			var mid: float = (float(leg.diverge) + float(leg.converge)) * .5
-			var delta: float = float(leg.length) - (float(leg.converge) - float(leg.diverge))
-			# chain(D) = D + the deltas of the legs before it.
-			var chain: float = float(leg.diverge)
-			for pair: Array in deltas:
-				if float(leg.diverge) >= pair[0]: chain += pair[1]
-			deltas.append([mid, delta])
-			n.append_array(PackedFloat64Array([float(leg.slot), float(leg.base), float(leg.diverge), float(leg.converge), mid, delta, float(leg.base) - chain]))
-	n.append(float(at))
-
-## The group offset and the legs' records of axis k, as [group, record] (record -1
-## for the group's host), or [] when k is neither a leg nor a host of one.
-static func _member(n: PackedFloat64Array, g: int, k: int) -> int:
-	var m := int(n[g + 1])
-	for j in m:
-		if int(n[g + 3 + 7 * j]) == k: return g + 3 + 7 * j
-	return -1
-
-## The deltas of the legs whose middle lies at or below host position y.
-static func _delta(n: PackedFloat64Array, g: int, y: float) -> float:
-	var m := int(n[g + 1])
-	var acc := 0.0
-	for j in m:
-		if y >= n[g + 3 + 7 * j + 4]: acc += n[g + 3 + 7 * j + 5]
-	return acc
-
-## seen() when x or `from` is on a split leg, else NAN.
-static func _seen_split(n: PackedFloat64Array, x: float, from: float) -> float:
-	var o := slot(from); var t := slot(x)
-	var g := int(n[n.size() - 1]) + 1
-	for q in int(n[g - 1]):
-		var m := int(n[g + 1])
-		var h := int(n[g])
-		var i := _member(n, g, o); var j := _member(n, g, t)
-		if i >= 0 or j >= 0:
-			if i < 0 and o != h: return _seen_links(n, x - n[j + 6], from)
-			var cx: float
-			if j >= 0: cx = x - n[j + 6]
-			elif t == h: cx = x + _delta(n, g, x)
-			else:
-				var y := _seen_links(n, x, n[g + 2])
-				cx = y + _delta(n, g, y)
-			if i >= 0: return cx + n[i + 6]
-			return cx - _delta(n, g, from)
-		g += 3 + 7 * m
-	return NAN
-
-## sense() when x or `from` is on a split leg: [handled, x, from] to read the links
-## with (a leg's position as its chain on the host axis, an observer on a leg as H0).
-static func _sense_split(n: PackedFloat64Array, x: float, from: float) -> Array:
-	var o := slot(from); var t := slot(x)
-	var g := int(n[n.size() - 1]) + 1
-	for q in int(n[g - 1]):
-		var m := int(n[g + 1])
-		var h := int(n[g])
-		var i := _member(n, g, o); var j := _member(n, g, t)
-		if i >= 0 or j >= 0:
-			if (i >= 0 or o == h) and (j >= 0 or t == h): return [true]
-			if j >= 0: return [false, x - n[j + 6], from]
-			return [false, x, n[g + 2]]
-		g += 3 + 7 * m
-	return [false, x, from]
 
 static func _fix(hop: Dictionary, y: float, at: int) -> void:
 	var chosen: Array = hop.links[0]
@@ -346,12 +237,6 @@ static func _route(n: PackedFloat64Array, x: float, from: float) -> Array:
 	return [near, far, inner, hops]
 
 static func _seen_net(n: PackedFloat64Array, x: float, from: float) -> float:
-	if n[0] == -2.0 and slot(x) != slot(from):
-		var split := _seen_split(n, x, from)
-		if not is_nan(split): return split
-	return _seen_links(n, x, from)
-
-static func _seen_links(n: PackedFloat64Array, x: float, from: float) -> float:
 	var route := _route(n, x, from)
 	if route.is_empty(): return x
 	var far: int = route[1]
@@ -364,26 +249,6 @@ static func _seen_links(n: PackedFloat64Array, x: float, from: float) -> float:
 	var near: int = route[0]
 	if int(route[3]) > 1: d = float(route[2]) + d
 	return n[near + 1] + n[near + 2] * d
-
-## Where a station stands for a train at `from`: its `s`, except for a station
-## whose Down roads stand on a split leg (`lane_axis`, Walayar on line B): there
-## for a train on a split leg, or (direction given, on `from`'s axis) one running
-## the Down way, i.e. up the host's chainage, which takes the Down line.
-static func station_s(station: Dictionary, from: float, frames: Array, direction: int = 0) -> float:
-	if not station.has("lane_axis") or not station.lane_axis.has("D"): return float(station.s)
-	var down: float = float(station.lane_axis.D.s)
-	if slot(from) == slot(down) or (not frames.is_empty() and frames[0].has("net") and _on_leg(frames[0].net, from)): return down
-	if direction != 0 and sense(frames, from, float(station.s), direction) > 0: return down
-	return float(station.s)
-
-## Whether `from` is on a split leg.
-static func _on_leg(n: PackedFloat64Array, from: float) -> bool:
-	if n[0] != -2.0: return false
-	var g := int(n[n.size() - 1]) + 1
-	for q in int(n[g - 1]):
-		if _member(n, g, slot(from)) >= 0: return true
-		g += 3 + 7 * int(n[g + 1])
-	return false
 
 static func of(w) -> Array:
 	return w.scenery.get("frames", [])
@@ -500,13 +365,6 @@ static func strip(frames: Array, coast_end: float, x: float) -> float:
 	var k := slot(x)
 	var before := 0.0
 	for f: Dictionary in frames:
-		# A split leg (line B) is drawn on its host line's strip, spread over the
-		# host stretch between where it leaves and rejoins.
-		if f.has("split"):
-			if slot(float(f.base)) == k:
-				var along: float = (x - float(f.base)) / float(f.length)
-				return strip(frames, coast_end, lerpf(float(f.split.diverge), float(f.split.converge), along))
-			continue
 		if slot(float(f.base)) == k:
 			var at: float = x - float(f.base) + coast_end + STRIP_GAP
 			return at + before if before != 0.0 else at
@@ -517,7 +375,6 @@ static func strip(frames: Array, coast_end: float, x: float) -> float:
 static func strip_start(frames: Array, coast_end: float, k: int) -> float:
 	var at := coast_end + STRIP_GAP
 	for f: Dictionary in frames:
-		if f.has("split"): continue
 		if slot(float(f.base)) == k: return at
 		at += float(f.length) + STRIP_GAP
 	return at
@@ -525,7 +382,6 @@ static func strip_start(frames: Array, coast_end: float, k: int) -> float:
 static func strip_end(frames: Array, coast_end: float) -> float:
 	if frames.is_empty(): return coast_end
 	var at := coast_end
-	for f: Dictionary in frames:
-		if not f.has("split"): at += STRIP_GAP + float(f.length)
+	for f: Dictionary in frames: at += STRIP_GAP + float(f.length)
 	return at
 const STRIP_GAP := 6000.0
