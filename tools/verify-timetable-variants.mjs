@@ -3,7 +3,8 @@ import {loadNetworkPopulation,assertSelectedNetworkReport,NETWORK_OBSERVERS} fro
 import {assertWaitQuality} from './lib/wait-quality.mjs';
 import {ceilFiveMinute} from './lib/time-grid.mjs';
 import {assertCompleteDay,OBSERVERS as OVERTAKE_OBSERVERS,PACK as OVERTAKE_PACK,ROUND_THE_CLOCK_PACK,MIN_OVERTAKES} from './install_overtake_day.mjs';
-import {readFile,readdir} from 'node:fs/promises';
+import {readFile} from 'node:fs/promises';
+import {assertSealed} from './lib/day-seal.mjs';
 import {createHash} from 'node:crypto';
 import assert from 'node:assert/strict';
 const sha=b=>createHash('sha256').update(b).digest('hex');
@@ -42,21 +43,9 @@ assert.deepEqual(times.sources,starts.sources);
 assert.equal(times.layout_signature,starts.layout_signature);
 assert.equal(times.audit.round_trips,times.states.length);
 assert.deepEqual(times.audit.events,[]);
-const found=[];
-async function walk(folder){
-  for(const e of await readdir(folder,{withFileTypes:true})){
-    const path=folder+'/'+e.name;
-    if(e.isDirectory())await walk(path);
-    else if(/\.(gd|json|bin|csv)$/.test(path))found.push(path);
-  }
-}
-await walk('sim');await walk('data/routes/kerala_coast');
-if(pack)found.push(pack);
-assert.deepEqual(found.sort(),Object.keys(starts.sources).sort());
-for(const [path,digest]of Object.entries(starts.sources)){
-  const value=await readFile(path);
-  assert.equal(sha(path.endsWith('.bin')?value:value.toString('utf8').replaceAll('\r\n','\n')),digest,'Stale alternate day: '+path);
-}
+// The day's seal (docs/day-seal.md): railway data exactly as made; the simulation
+// and native sources as made or as last resealed by replay (tools/reseal-day.mjs).
+try{await assertSealed(folder,pack);}catch(error){assert.fail(variant.id+': '+error.message);}
 const observers=lively?OVERTAKE_OBSERVERS:['tools/prepare_timetable_variant.gd','tools/wait_quality.gd','tools/lib/wait-quality.mjs','tools/record_service_traffic.gd','tools/lib/traffic-encounters.mjs','tools/finalize_timetable_variant.mjs',...(network?NETWORK_OBSERVERS:[]),...(released?RELEASE_OBSERVERS:[])];
 assert.deepEqual(Object.keys(traffic.observer_sources).sort(),observers.sort());
 for(const [path,digest]of Object.entries(traffic.observer_sources)){

@@ -66,9 +66,11 @@ try {
     # Only the latest timetable ships (Kerala Round the Clock, Predictive V2). The
     # Standard-day verifiers (service starts, railway times, traffic) retired
     # with that day; the variant check covers the shipped day's starts, times
-    # and traffic preview.
+    # and traffic preview. Its seal (docs/day-seal.md): railway data as the day was made,
+    # simulation sources as made or as last resealed by replay. After an exact sim/ or
+    # native change, `node tools/reseal-day.mjs` (about 5 minutes) reseals it.
     & node.exe (Join-Path $PSScriptRoot 'verify-timetable-variants.mjs') '--day=round_the_clock'
-    if ($LASTEXITCODE -ne 0) { throw 'Round the Clock timetable is missing, stale or not fully validated.' }
+    if ($LASTEXITCODE -ne 0) { throw 'Round the Clock timetable is missing, stale or not fully validated. If only the code changed, run node tools/reseal-day.mjs (docs/day-seal.md); if it fails, the day needs a real re-make.' }
     if (-not $SkipTests) {
         # Unit tests in parallel processes (about 1 minute instead of 8).
         & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'run-tests-parallel.ps1')
