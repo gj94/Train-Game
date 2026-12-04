@@ -165,11 +165,32 @@ static var slack_double_line := true
 ## Planner settings for this day, set by name on the path planner (path_planner.gd
 ## face_limits, terminal_lead, terminal_clear). Empty: as before.
 static var planner_tuning: Dictionary = {}
+## The new day (5 Dec 2026, docs/new-day.md). Empty: as before.
+## More rows in the PATTERN form, numbered after it and planned after every row of
+## it (phase 1), so the trains of the pattern keep the plan they had.
+static var extra_pattern: Array = []
+## Route rows over any lines (kerala_round_the_clock.gd ROUTES), numbered after the
+## extra rows and planned with them in phase 1: [category, label, stock, waypoints,
+## stops, outward departures, return departures, first end's name, last end's name].
+static var routes: Array = []
+## Terminal platforms counted for route rows only (code -> most trains at once).
+static var general_terminals: Dictionary = {}
+## Departures to keep (id -> "HH:MM"): a phase-0 train listed here is planned from
+## that time (PINNED_SLOTS around it) and its holds anew, so the day's own
+## trains keep their times on a changed railway. Empty: as before.
+static var pinned_departures: Dictionary = {}
+## Slots tried around a kept departure (minutes): it moves only where the changed
+## railway leaves its old path no good (a booked stand far longer than before).
+const PINNED_SLOTS := [0, 5, -5, 10, -10, 15, -15, 20, -20, 30, -30]
 
 static func definitions() -> Array:
 	var rows := []
 	var counts := {}
-	for p in (PATTERN if pattern_override.is_empty() else pattern_override):
+	var pattern: Array = (PATTERN if pattern_override.is_empty() else pattern_override)
+	var first_extra := pattern.size()
+	pattern = pattern + extra_pattern
+	for k in pattern.size():
+		var p: Array = pattern[k]
 		var category: String = {intercity="mail", kottayam="mail", kottayam_sf="superfast", k_intercity="mail", k_local="local", n_local="local", n_intercity="mail"}.get(p[0], p[0])
 		if not via_kottayam and p[0].begins_with("k_"):continue
 		if not north_services and p[0].begins_with("n_"):continue
@@ -211,7 +232,26 @@ static func definitions() -> Array:
 					stock = N_INTERCITY[i % N_INTERCITY.size()]; booked = "lhb"
 				rows.append({id=id, category=category, pattern=p[0], first=first, last=p[2], direction=direction,
 					origin=north if direction > 0 else south, destination=south if direction > 0 else north,
-					departure=departure, stock=stock, booked=booked})
+					departure=departure, stock=stock, booked=booked, phase=0 if k < first_extra else 1})
+	for r: Array in routes:
+		var category: String = r[0]
+		for i in r[5].size():
+			for direction in [1, -1]:
+				var departure: String = r[5][i] if direction > 0 else r[6][i]
+				if departure.is_empty():continue
+				var prefix: String = {local="L",mail="M",superfast="S",vb="V"}[category]
+				counts[prefix] = counts.get(prefix, 0) + 1
+				var n: int = counts[prefix]
+				var booked: String = r[2]
+				var stock: String = booked
+				if booked == "lhb":stock = LHB_FLEET[n % LHB_FLEET.size()]
+				elif booked == "icf":stock = ICF_FLEET[n % ICF_FLEET.size()]
+				var route: Array = r[3].duplicate()
+				if direction < 0:route.reverse()
+				var ends: Array = [r[7] if not str(r[7]).is_empty() else str(r[3][0]).trim_prefix("~").trim_suffix("!"), r[8] if not str(r[8]).is_empty() else str(r[3][-1]).trim_prefix("~").trim_suffix("!")]
+				if direction < 0:ends.reverse()
+				rows.append({id="%s%03d" % [prefix, n], category=category, pattern="route", label=r[1], route=route, stops=r[4],
+					direction=direction, origin=ends[0], destination=ends[1], departure=departure, stock=stock, booked=booked, phase=1})
 	return rows
 
 static func world_stations(w) -> Array:
@@ -283,8 +323,56 @@ static func planner_for(w) -> Planner:
 		var line: float = (Layout.SINGLE_LINE_SPEED if tracks == 1 else Layout.DOUBLE_LINE_SPEED) / 3.6
 		lines.append(line)
 		speeds.append(line * (RUNNING_SHARE.single if tracks == 1 else RUNNING_SHARE.double))
+	# Further lines (the new day): their stations follow the Kottayam line's in the
+	# station list, but their sections no longer pair with it by index. From the
+	# first such station each pair (i, i + 1) takes its section: the one between
+	# them on their line, or the junction section into i + 1 (route rows only).
+	var first_new := -1
+	for i in w.stations.size():
+		if str(w.stations[i].get("line", "")) not in ["", "kottayam"]:
+			first_new = i; break
+	var pair_single := {}
+	if first_new > 0:
+		var secs: Array = w.scenery.route.sections
+		for i in range(first_new - 1, w.stations.size() - 1):
+			var a: String = w.stations[i].code; var b: String = w.stations[i + 1].code
+			var same: bool = w.stations[i].get("line", "") == w.stations[i + 1].get("line", "")
+			var found := {}
+			for sec: Dictionary in secs:
+				if Frames.slot(float(sec.start)) < 2 or sec.b != b:continue
+				if not same or sec.a == a:
+					found = sec; break
+			if found.is_empty():continue
+			var tracks := int(found.tracks)
+			if not same:
+				var at: int = w.stations.map(func(s):return s.code).find(str(found.a))
+				pair_single["%d|%d" % [mini(at, i + 1), maxi(at, i + 1)]] = tracks == 1
+			if i < first_new:continue
+			var line: float = minf((Layout.SINGLE_LINE_SPEED if tracks == 1 else Layout.DOUBLE_LINE_SPEED), float(found.get("line_speed", LINE_KMH.get(str(w.stations[i + 1].get("line", "")), 999.0)))) / 3.6
+			single[i] = tracks == 1; lines[i] = line
+			speeds[i] = line * (RUNNING_SHARE.single if tracks == 1 else RUNNING_SHARE.double)
 	var planner := Planner.new(world_stations(w), single, speeds, lines)
+	planner.pair_single = pair_single
 	if not Frames.of(w).is_empty():planner.axis_limit = float(Frames.of(w)[0].base) - 20000.0
+	for i in w.stations.size():
+		if general_terminals.has(w.stations[i].code):planner.general_terminals[i] = int(general_terminals[w.stations[i].code])
+	# The Walayar ghat's elephant limits (docs/walayar-ghat.md), on line A's stretch of
+	# the main axis; line B (Down, +1) is about 3 km longer. Planned 8% under the
+	# limits: a margin, and the ETAs on line B are up to 2 km off (docs/new-line-dispatch.md).
+	for z: Dictionary in w.timed_limits:
+		if not str(z.id).begins_with("elephant-A"):continue
+		var lo := INF; var hi := -INF
+		for id: String in z.edges:
+			var ed: Dictionary = w.graph.edges[id]
+			if Frames.slot(float(ed.chainage_start)) != 2:continue
+			lo = minf(lo, minf(ed.chainage_start, ed.chainage_end)); hi = maxf(hi, maxf(ed.chainage_start, ed.chainage_end))
+		var day := 0.0; var night := 0.0
+		for v: Dictionary in z.variants:
+			if v.variant == "day":day = float(v.limit) * .92
+			else:night = float(v.limit) * .92
+		if hi > lo:
+			planner.timed[-1].append([lo, hi, day, night, 1.0])
+			planner.timed[1].append([lo, hi, day, night, 1.12])
 	for i in w.stations.size():
 		if terminals.has(w.stations[i].code):planner.terminal_capacity[i] = int(terminals[w.stations[i].code])
 	for key in planner_tuning:planner.set(key, planner_tuning[key])
@@ -495,25 +583,42 @@ static func plan(w) -> Dictionary:
 	if pinned:return plan_pinned(w)
 	var planner := planner_for(w)
 	var entries := []
+	var later := []
 	for row in definitions():
+		if row.pattern == "route":
+			var r := _route_entry(w, row)
+			if not r.ok:
+				push_error(r.reason); dropped.append(row.id + ": " + r.reason)
+				continue
+			later.append(r.entry)
+			continue
 		var t := Train.new(row.id, 1)
 		Stock.configure(t, row.booked, _rake(row, row.booked))
 		var built := calls(w, row, t)
 		var cruise: float = SPEED_CAP[row.category] * .75 / 3.6
 		var acceleration := maxf(.05, minf(t.max_accel, t.max_power / (t.mass * cruise)) * .78 - .006 - .00004 * cruise * cruise)
-		entries.append({row=row, train=t, calls=built.calls, path=built.path, accel_s=cruise * .5 / acceleration, decel_s=cruise * .5 / (t.service_decel * .4) + 8.0})
+		(entries if row.get("phase", 0) == 0 else later).append({row=row, train=t, calls=built.calls, path=built.path, accel_s=cruise * .5 / acceleration, decel_s=cruise * .5 / (t.service_decel * .4) + 8.0})
 	# Precedence order: VB, superfast, mail, local; earlier departures first.
-	entries.sort_custom(func(a, b):
+	var order := func(a, b):
 		var pa: int = PRIORITIES[a.row.category]; var pb: int = PRIORITIES[b.row.category]
 		if pa != pb:return pa > pb
 		# K1, the default playable service, is booked first among locals (R62).
 		if (a.row.id == "K1") != (b.row.id == "K1"):return a.row.id == "K1"
-		return Clock.parse_time(a.row.departure) < Clock.parse_time(b.row.departure))
+		return Clock.parse_time(a.row.departure) < Clock.parse_time(b.row.departure)
+	entries.sort_custom(order)
+	# The new day's trains (phase 1) are planned after the day's own, around them.
+	later.sort_custom(order)
+	entries.append_array(later)
 	var plans := {}
 	for e in entries:
+		if e.row.pattern == "route":
+			plans[e.row.id] = planner.add(_route_request(e, Clock.parse_time(e.row.departure)))
+			continue
 		var request := {id=e.row.id, direction=e.row.direction, priority=PRIORITIES[e.row.category], pace=PACE[e.row.category], cap=SPEED_CAP[e.row.category] / 3.6, accel=.55 if e.row.category == "vb" else .28,
 			departure=Clock.parse_time(e.row.departure), fixed=e.row.id == "K1", calls=e.calls, accel_s=e.accel_s, decel_s=e.decel_s}
 		if not e.path.is_empty():request.path = e.path
+		if e.row.get("phase", 0) == 0 and pinned_departures.has(e.row.id):
+			request.departure = Clock.parse_time(pinned_departures[e.row.id]); request.slots = PINNED_SLOTS; request.keep = true
 		plans[e.row.id] = planner.add(request)
 	return {planner=planner, entries=entries, plans=plans}
 
@@ -521,7 +626,7 @@ static func pack(w, predictive: bool=true) -> Dictionary:
 	var planned := plan(w)
 	var services := []
 	for e in planned.entries:
-		var result := service(w, e, planned.plans[e.row.id])
+		var result := route_service(w, e, planned.plans[e.row.id]) if e.row.pattern == "route" else service(w, e, planned.plans[e.row.id])
 		if not result.ok:return result
 		services.append(result.data)
 	services.sort_custom(func(a, b):return a.id.naturalnocasecmp_to(b.id) < 0 if a.id != "K1" and b.id != "K1" else a.id == "K1")
@@ -736,6 +841,256 @@ static func service(w, e: Dictionary, p: Dictionary) -> Dictionary:
 	category += suffix
 	var hh := int(fposmod(start, 86400.0) / 3600.0); var mm := int(fposmod(start, 3600.0) / 60.0)
 	var data := {id=row.id, name=origin + "–" + destination + " " + category, stock=row.stock, rake=_rake(row, row.stock),
+		priority=PRIORITIES[row.category], speed_limit_kmh=SPEED_CAP[row.category], scheduled_entry=true, departure="%02d:%02d" % [hh, mm], day=1, stops=stops,
+		journey={origin=origin, destination=destination, category=row.category, representative=true}}
+	if Stock.base(row.stock) != row.booked and not (units_as_built and Stock.IR_UNITS.has(row.stock)):
+		data.booked = row.booked; data.booked_rake = _rake(row, row.booked)
+	return {ok=true, data=data}
+
+# ---------------------------------------------------------------------------
+# Route rows (the new day, 5 Dec 2026, docs/new-day.md): trains over any of the
+# lines, given as waypoints. "CODE" calls there, "~CODE" passes it, "CODE!" calls
+# and reverses there (docs/reversing.md), "@N"/"@S"/"@C" are the portals beyond
+# Kozhikode, Nagercoil and Coimbatore Jn. Between waypoints the train takes the
+# shortest way over the station graph: each line's stations in order, and the
+# junction links below. `stops` names the other calls: "all", a class ("mail",
+# "superfast", "vb") or a list of codes.
+
+## Line speed caps (km/h) of the further lines whose sections carry none.
+const LINE_KMH := {palakkad=110.0, nilambur=85.0, guruvayur=90.0}
+## Junction links: [a, b, metres, km/h, direction at a and at b running a -> b].
+## Metres and speeds are the leg as booked (turnouts, single legs, the chords).
+const JUNCTION_LINKS := [["SRR","SRRA",2100.0,50.0,1,1], ["SRRB","SRRA",1100.0,60.0,-1,1], ["SRR","VDKS",3700.0,50.0,-1,1],
+	["PNQ","AMLR",5400.0,60.0,-1,1], ["ERN","ERSD",2400.0,45.0,1,1], ["ERS","ERSD",1600.0,50.0,-1,1], ["MVLK","KYJ",6100.0,100.0,1,1]]
+## Portals: station beside it, and the running direction out through it.
+const PORTALS := {"@N": ["CLT", -1], "@S": ["NCJ", 1], "@C": ["CBE", 1]}
+const P_MAIL := ["OTP","PGT","PTJ","CBE","ERN","PNQ","GUV","AAM","VNB","NIL"]
+const P_SUPERFAST := ["PGT","CBE","ERN","GUV","NIL"]
+const ROUTE_VB := ["ERS","ERN","TCR","PGT","CBE"]
+## Stations where a route train stands longer: 2 min, mails and superfasts 5 at the first five.
+const LONG_CALLS := ["ERS","QLN","TVC","PGT","SRR","CBE","TCR","CLT","KTYM","ERN","KYJ","TVCN","GUV","NIL"]
+
+static func _station_graph(w) -> Dictionary:
+	var adj := {}
+	var by_line := {}
+	for i in w.stations.size():
+		var line: String = str(w.stations[i].get("line", ""))
+		if not by_line.has(line):by_line[line] = []
+		by_line[line].append(i)
+		adj[i] = []
+	for line in by_line:
+		var list: Array = by_line[line]
+		for k in list.size() - 1:
+			var m: float = absf(float(w.stations[list[k + 1]].s) - float(w.stations[list[k]].s))
+			adj[list[k]].append([list[k + 1], m, {}]); adj[list[k + 1]].append([list[k], m, {}])
+	var codes: Array = w.stations.map(func(s):return s.code)
+	for j: Array in JUNCTION_LINKS:
+		var a: int = codes.find(j[0]); var b: int = codes.find(j[1])
+		if a < 0 or b < 0:continue
+		adj[a].append([b, j[2], {m=j[2], kmh=j[3], from_dir=j[4], to_dir=j[5]}])
+		adj[b].append([a, j[2], {m=j[2], kmh=j[3], from_dir=-j[5], to_dir=-j[4]}])
+	return adj
+
+static func _shortest(adj: Dictionary, a: int, b: int) -> Array:
+	var best := {a: 0.0}; var back := {}; var open := [a]; var done := {}
+	while not open.is_empty():
+		var k := 0
+		for x in open.size():
+			if best[open[x]] < best[open[k]]:k = x
+		var at: int = open[k]; open.remove_at(k)
+		if done.has(at):continue
+		done[at] = true
+		if at == b:break
+		for e: Array in adj[at]:
+			var c: float = best[at] + float(e[1])
+			if c < best.get(e[0], INF):
+				best[e[0]] = c; back[e[0]] = at; open.append(e[0])
+	if not best.has(b):return []
+	var path := [b]
+	while path[0] != a:path.push_front(back[path[0]])
+	return path
+
+static func _link(adj: Dictionary, a: int, b: int) -> Dictionary:
+	for e: Array in adj[a]:
+		if e[0] == b:return e[2]
+	return {}
+
+## The planner's nodes for a route row: every station passed, with its running
+## direction, calls, dwells, reversals, junction legs and portals.
+static func _route_entry(w, row: Dictionary) -> Dictionary:
+	var t := Train.new(row.id, 1)
+	Stock.configure(t, row.booked, _rake(row, row.booked))
+	var codes: Array = w.stations.map(func(s):return s.code)
+	var adj := _station_graph(w)
+	var wps := []
+	for raw: String in row.route:
+		var wp := {code=raw.trim_prefix("~").trim_suffix("!"), call=not raw.begins_with("~"), reverse=raw.ends_with("!"), portal=raw.begins_with("@")}
+		if wp.portal:
+			wp.code = PORTALS[raw][0]; wp.call = false
+		wp.index = codes.find(wp.code)
+		if wp.index < 0:return {ok=false, reason=row.id + ": no station " + wp.code}
+		wps.append(wp)
+	var entry_portal: bool = str(row.route[0]).begins_with("@"); var exit_portal: bool = str(row.route[-1]).begins_with("@")
+	# Stations in order, with the waypoint (if any) each is.
+	var seq := [{i=wps[0].index, wp=wps[0]}]
+	for k in range(1, wps.size()):
+		var path := _shortest(adj, wps[k - 1].index, wps[k].index)
+		if path.is_empty():return {ok=false, reason=row.id + ": no way from %s to %s" % [wps[k - 1].code, wps[k].code]}
+		for x in range(1, path.size()):seq.append({i=path[x], wp=wps[k] if x == path.size() - 1 else {}})
+	var wanted: Array = []
+	if row.stops is Array:wanted = row.stops
+	elif row.stops == "mail":wanted = MAIL + N_MAIL + K_MAIL + INTERCITY + P_MAIL
+	elif row.stops == "superfast":wanted = SUPERFAST + N_SUPERFAST + K_SUPERFAST + P_SUPERFAST
+	elif row.stops == "vb":wanted = ROUTE_VB
+	var nodes := []
+	for k in seq.size():
+		var i: int = seq[k].i
+		var st: Dictionary = w.stations[i]
+		var wp: Dictionary = seq[k].wp
+		var dir_in := 0; var dir_out := 0; var leg := {}
+		if k > 0:
+			var prev: int = seq[k - 1].i
+			leg = _link(adj, prev, i)
+			dir_in = (1 if float(st.s) > float(w.stations[prev].s) else -1) if leg.is_empty() else int(leg.to_dir)
+		if k < seq.size() - 1:
+			var next: int = seq[k + 1].i
+			var out := _link(adj, i, next)
+			dir_out = (1 if float(w.stations[next].s) > float(st.s) else -1) if out.is_empty() else int(out.from_dir)
+		var reverse: bool = not wp.is_empty() and wp.reverse
+		if k == 0:dir_in = dir_out
+		if k == seq.size() - 1:dir_out = dir_in
+		if reverse == (dir_in == dir_out):return {ok=false, reason=row.id + ": " + ("no reversal possible at " if reverse else "would reverse at ") + str(st.code)}
+		var face: bool = st.passenger_open and st.platform_tracks.any(func(r):return st.platform_details[r].platform_width > 0 and w.graph.allows(r, dir_in) and Berth.capacity(w, r) >= t.length)
+		var forced: bool = (k == 0 and not entry_portal) or (k == seq.size() - 1 and not exit_portal) or (not wp.is_empty() and wp.call)
+		var passing: bool = not wp.is_empty() and not wp.call and not wp.portal
+		var call: bool = forced or (not passing and face and (row.stops is String and row.stops == "all" or st.code in wanted))
+		if call and not face:
+			if forced:return {ok=false, reason=row.id + ": no platform for the train at " + str(st.code)}
+			call = false
+		var dwell := 0.0
+		if call:
+			dwell = 120.0 if st.code in LONG_CALLS or row.category == "vb" else 60.0
+			if row.category in ["mail", "superfast"] and st.code in ["ERS","QLN","TVC","PGT","SRR"]:dwell = 300.0
+			if reverse:dwell = maxf(dwell, (preload("res://sim/reversal.gd").default_minutes(t) + 2.0) * 60.0)
+		var node := {station=i, s=float(st.s), call=call, dwell=dwell, boundary="", dir=dir_in}
+		if not leg.is_empty():
+			node.leg_m = leg.m; node.leg_mps = float(leg.kmh) / 3.6
+		if reverse:
+			node.reverse = true; node.dir_out = dir_out
+			if st.code == "SRR":node.platforms = [4, 5, 6, 7]
+		nodes.append(node)
+	# Portals: the run to or from them at 70 km/h, as the planner's coast portals.
+	if entry_portal:
+		var first: Dictionary = nodes[0]
+		var road: String = "%s_PORTAL_%s" % [w.stations[first.station].code, "D" if int(first.dir) > 0 else "U"]
+		var p := _portal_node(w, t, road, int(first.dir), "entry")
+		first.leg_m = absf(float(first.s) - float(p.s)); first.leg_mps = 70.0 / 3.6; first.leg_share = 1.0
+		nodes.push_front(p)
+	if exit_portal:
+		var last: Dictionary = nodes[-1]
+		var road: String = "%s_PORTAL_%s" % [w.stations[last.station].code, "D" if int(last.dir) > 0 else "U"]
+		var p := _portal_node(w, t, road, int(last.dir), "exit")
+		p.leg_m = absf(float(last.s) - float(p.s)); p.leg_mps = 70.0 / 3.6; p.leg_share = 1.0
+		nodes.append(p)
+	if nodes[0].station >= 0:nodes[0].call = true
+	if nodes[-1].station >= 0:nodes[-1].call = true
+	nodes[0].dwell = 0.0; nodes[-1].dwell = 0.0
+	var cruise: float = SPEED_CAP[row.category] * .75 / 3.6
+	var acceleration := maxf(.05, minf(t.max_accel, t.max_power / (t.mass * cruise)) * .78 - .006 - .00004 * cruise * cruise)
+	return {ok=true, entry={row=row, train=t, gnodes=nodes, calls=[], path=[], accel_s=cruise * .5 / acceleration, decel_s=cruise * .5 / (t.service_decel * .4) + 8.0}}
+
+static func _portal_node(w, t: Train, road: String, dir: int, boundary: String) -> Dictionary:
+	var marker := Berth.marker(w, t, road, dir)
+	var edge: Dictionary = w.graph.edges[road]
+	return {station=-1, s=lerpf(edge.chainage_start, edge.chainage_end, marker / edge.length), call=true, dwell=0.0, boundary=boundary, dir=dir, road=road, marker=marker}
+
+static func _route_request(e: Dictionary, departure: float) -> Dictionary:
+	return {id=e.row.id, direction=int(e.gnodes[0].dir), priority=PRIORITIES[e.row.category], pace=PACE[e.row.category], cap=SPEED_CAP[e.row.category] / 3.6,
+		accel=.55 if e.row.category == "vb" else .28, departure=departure, fixed=false, calls=[], accel_s=e.accel_s, decel_s=e.decel_s, general=true, gnodes=e.gnodes}
+
+## Can a train on (road, dir, s) reach the onward node (a station's road in its
+## direction, or a portal road)?
+static func _reaches_onward(w, road: String, dir: int, s: float, onward: Dictionary) -> bool:
+	if onward.has("road"):
+		return is_finite(w._stop_distance(road, dir, s, {block=onward.road, direction=onward.dir, s=onward.s}, []))
+	for o: String in w.stations[onward.station].platform_tracks:
+		if not w.graph.allows(o, onward.dir):continue
+		if is_finite(w._stop_distance(road, dir, s, {block=o, direction=onward.dir, s=w.graph.edges[o].length * .5}, [])):return true
+	return false
+
+static func _route_road(w, t: Train, n: Dictionary, origin: bool, held: bool, previous: Dictionary, onward: Dictionary) -> Dictionary:
+	var st: Dictionary = w.stations[n.station]
+	var dir := int(n.dir)
+	var reverse: bool = n.get("reverse", false)
+	var platforms: Array = n.get("platforms", [])
+	var candidates: Array = st.platform_tracks.filter(func(r):
+		var x: Dictionary = st.platform_details[r]
+		if x.platform_width <= 0 or x.get("storage", false) or not w.graph.allows(r, dir) or Berth.capacity(w, r) < t.length:return false
+		if reverse and not w.graph.allows(r, -dir):return false
+		return platforms.is_empty() or x.get("platform_numbers", []).any(func(p):return int(p) in platforms))
+	var lane := "D" if dir > 0 else "U"
+	var score := func(r):
+		var x: Dictionary = st.platform_details[r]
+		var main: bool = r == _main_road(st, dir)
+		return (0 if x.lane == lane else 100) + (0 if (origin or held) != main else 10) + (1000 if held and main else 0) + int(x.road)
+	candidates.sort_custom(func(a, b):return score.call(a) < score.call(b))
+	for c: String in candidates:
+		if origin and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w, st, c, dir):continue
+		var marker := Berth.marker(w, t, c, dir)
+		if not previous.is_empty():
+			var from_dir: int = -int(previous.direction) if previous.reverse else int(previous.direction)
+			var from_s: float = float(previous.position_m) - int(previous.direction) * t.length if previous.reverse else float(previous.position_m)
+			if is_inf(w._stop_distance(previous.block, from_dir, from_s, {block=c, direction=dir, s=marker}, [])):continue
+		if not onward.is_empty():
+			if not _reaches_onward(w, c, -dir if reverse else dir, marker - dir * t.length if reverse else marker, onward):continue
+		return {road=c, marker=marker}
+	return {}
+
+static func route_service(w, e: Dictionary, p: Dictionary) -> Dictionary:
+	var row: Dictionary = e.row; var t: Train = e.train
+	var nodes: Array = p.nodes
+	var stops := []
+	var start: float = p.dep[0]
+	var previous := {}
+	for i in nodes.size():
+		var n: Dictionary = nodes[i]
+		if not n.call:continue
+		var held: float = p.holds.get(i, 0.0)
+		var dir := int(n.dir)
+		var road := ""; var marker := 0.0
+		var code: String = "" if n.station < 0 else str(w.stations[n.station].code)
+		if n.station < 0:
+			road = n.road; marker = n.marker
+		else:
+			var onward := {}
+			if i + 1 < nodes.size():
+				var x: Dictionary = nodes[i + 1]
+				onward = {road=x.road, s=x.marker, dir=int(x.dir)} if x.station < 0 else {station=x.station, dir=int(x.dir)}
+			var choice := _route_road(w, t, n, i == 0, held >= 60.0, previous, onward)
+			if choice.is_empty() and n.get("technical", false):
+				dropped.append(row.id + "@" + code)
+				continue
+			if choice.is_empty():return {ok=false, reason=row.id + ": no road for the train at " + code}
+			road = choice.road; marker = choice.marker
+		var arrival: float = p.arr[i]; var departure: float = p.dep[i]
+		var minutes := 0.0 if stops.is_empty() else snappedf((arrival - start) / 60.0, .1)
+		if not stops.is_empty():minutes = maxf(minutes, stops[-1].minutes_from_origin + stops[-1].dwell_minutes + .1)
+		var dwell := 0.0 if stops.is_empty() or i == nodes.size() - 1 or not n.boundary.is_empty() else snappedf((departure - arrival) / 60.0, .1)
+		var name: String = Network.station_name(w, code)
+		if n.station < 0:
+			var beside: String = Network.station_name(w, road.get_slice("_PORTAL", 0))
+			name = ("Enters railway beyond %s" if n.boundary == "entry" else "Continues beyond %s") % beside
+		var stop := {name=name, block=road, direction=dir, position_m=marker, minutes_from_origin=minutes, dwell_minutes=dwell}
+		if held >= 60.0 and i > 0:stop.booked_wait_minutes = snappedf(held / 60.0, .1)
+		if n.get("technical", false):stop.technical = true
+		if not n.boundary.is_empty():stop.boundary = n.boundary
+		if n.get("reverse", false):
+			stop.reverse = true
+			if n.has("platforms"):stop.platforms = n.platforms
+		stops.append(stop); previous = {block=road, position_m=marker, direction=dir, reverse=n.get("reverse", false)}
+	var origin := Network.station_name(w, row.origin); var destination := Network.station_name(w, row.destination)
+	var hh := int(fposmod(start, 86400.0) / 3600.0); var mm := int(fposmod(start, 3600.0) / 60.0)
+	var data := {id=row.id, name=origin + "–" + destination + " " + str(row.label), stock=row.stock, rake=_rake(row, row.stock),
 		priority=PRIORITIES[row.category], speed_limit_kmh=SPEED_CAP[row.category], scheduled_entry=true, departure="%02d:%02d" % [hh, mm], day=1, stops=stops,
 		journey={origin=origin, destination=destination, category=row.category, representative=true}}
 	if Stock.base(row.stock) != row.booked and not (units_as_built and Stock.IR_UNITS.has(row.stock)):

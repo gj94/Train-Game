@@ -81,12 +81,17 @@ static func can_enter(w, t: Train, seen = null) -> bool:
 		var ns: Dictionary=w.next_signal(other)
 		var route: Array=w.signals[ns.id].route if not ns.is_empty() else []
 		if route.any(func(r):return r.edge in station.platform_tracks):continue
+		# A junction route set for it ahead (several lines only, Planner.gates).
+		if not planner.gates(w).is_empty():route=route+planner.gate_committed(w,other)
 		for seg in other.path+route:
 			var section: String=w.single_line_sections.get(seg.edge,"")
 			if section.is_empty() or planner._exit_station(w,section,seg.dir).get("code","")!=station.code:continue
 			claims.append({id=other.id,roads=planner._receiving_roads(w,other,station,seg.edge,seg.dir,free)})
 			break
-	return planner._can_berth(claims)
+	if not planner._can_berth(claims):return false
+	# Several lines only: a starter for a single line leaves a road for trains off it.
+	if planner._network(w) and not planner.old_coast_station(station) and not planner.keep_crossing_road(w,t,station,t.path[0].dir,[road]).is_empty():return false
+	return true
 
 static func update(w) -> void:
 	var scheduled := []
@@ -105,7 +110,8 @@ static func update(w) -> void:
 			if t.id == w.dispatcher().manual_service or not t.automatic: continue
 			if w.signals.values().any(func(s): return s.owner == t.id): continue
 			# Only a full train inside a dedicated depot can enter offstage storage.
-			if t.path.size() != 1 or not w.depots.has(t.path[0].edge): continue
+			# Or a rake standing on the roads of a terminus that stables in place (Guruvayur).
+			if t.path.size() != 1 or not (w.depots.has(t.path[0].edge) or preload("res://sim/priority_dispatch.gd").station(w, t.path[0].edge).get("stable_in_place", false)): continue
 			t.lifecycle = "stored"
 			t.status = "Service complete · in depot storage"
 			w.depot_reservations.erase(t.path[0].edge)
