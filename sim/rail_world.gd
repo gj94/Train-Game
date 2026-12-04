@@ -35,6 +35,9 @@ var single_line_sections: Dictionary = {} # edge -> direction-locked section bet
 var dispatch_notices: Dictionary = {} # advisory text; never grants or withholds authority
 var dispatch_holds: Dictionary = {}
 var dispatch_history: Array = []
+## The train whose doors the player works (passenger_service.gd, docs/doors.md);
+## set by the game each frame, "" for none. Not saved.
+var door_control_train := ""
 var _dispatcher # Lazy world-owned engine; its back-reference is weak.
 
 func dispatcher():

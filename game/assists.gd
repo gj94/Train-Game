@@ -2,9 +2,10 @@ extends RefCounted
 ## Driving aids the player can switch on or off: every hint the HUD gives beyond what
 ## a driver sees from the cab. Read anywhere with `Assists.on("speed")`; changed from
 ## Home → Settings → Assists or the pause menu (HUD & assists), saved in assists.cfg.
-## Presentation only: nothing here changes how the railway behaves.
+## Presentation only, but for Automatic doors: off, the player opens and closes the
+## doors of the train they drive (game/door_control.gd, docs/doors.md).
 const FILE := "user://assists.cfg"
-const GROUPS := ["Speed & limits","Signals","Route","Notices"]
+const GROUPS := ["Speed & limits","Signals","Route","Doors","Notices"]
 ## id, group, name, what it shows, default. Order is the page's order.
 const LIST := [
 	["speed","Speed & limits","Speed readout","Your speed in km/h on the driver's strip.",true],
@@ -20,6 +21,7 @@ const LIST := [
 	["platform_fit","Route","Whole train on the platform","A bar showing where your train stands on the booked platform; green when all of it is on.",false],
 	["buffer","Route","Buffer stop warning","How far it is to the buffer stop when one is near.",false],
 	["line_card","Route","Line-ahead card","Stations coming, the road taken through each, the next stop, its time and your lateness. The clock stays either way.",true],
+	["auto_doors","Doors","Automatic doors","The doors open and close by themselves at your stops. Off: you open and close them (O, controller A), and a stop counts once they have been open 20 s.",false],
 	["hold_reason","Notices","Reason for a red signal","Why you are being held (\"Expect a wait at …\") and the held marker on the card.",false],
 	["proceed_notice","Notices","Proceed-signal notification","A notice and chime when a signal you were waiting at clears.",false],
 	["key_hints","Notices","Key hints","Reminders of the keys when a journey starts or the view changes.",false],

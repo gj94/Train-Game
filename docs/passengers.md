@@ -10,7 +10,9 @@ At a booked platform stop, doors open on the platform side. People walk through
 the coach aisle and vestibule, step onto the platform, then walk away. Waiting
 passengers board after the alighters and take their allocated seats. Two end-door
 queues operate per coach. The driver and AI cannot apply traction until the
-exchange finishes and the doors close. The journey strip and F12/PROGRESS show
+exchange finishes and the doors close. Since 4 December 2026 the doors of the train you drive
+are yours to open and close (O, controller A) unless the Automatic doors assist is
+on: see [doors.md](doors.md). The journey strip and F12/PROGRESS show
 the exchange countdown and passenger totals. A red signal without a booked stop
 does not trigger boarding; the full rake must fit the platform.
 

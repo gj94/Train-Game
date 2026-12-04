@@ -13,6 +13,7 @@ Right/left D-pad starts with the matching head-out, then cycles following exteri
 Hold left/right D-pad to return to pilot; exterior views keep your current driver.
 Up/down D-pad moves one carriage toward loco/tail, standing with AI driving.
 Hold up/down to return to the loco standing. Y takes the nearby driver's seat.
+A opens / closes the doors at a stop when Automatic doors is off (a stop counts after 20 s open).
 RB reduces power to coast · LB releases brake to coast; neither crosses into the opposite range.
 RS look · LS zoom (following views: distance/angle) · R3 inside/outside camera.
 Hold R3 (camera shift): LS zoom · LT/RT lower/raise · L3 reset · D-pad ◀ inside cams · ▶ outside cams · ▲ free · ▼ hide HUD · Y saved seat.
@@ -102,6 +103,7 @@ static func button(pad, event: InputEventJoypadButton) -> void:
 		JOY_BUTTON_A:
 			if g.walker.active:g.walker.interact()
 			elif g.cam.mode==2:g.walker.toggle_seat()
+			elif not g.train.automatic:pad.shortcut("doors")
 		JOY_BUTTON_B:
 			if not g.walker.active and not g._passenger_seated() and g.cam.mode!=2 and not (g.cam.mode==0 and not g.cam.follow):pad.shortcut("horn")
 		JOY_BUTTON_Y:

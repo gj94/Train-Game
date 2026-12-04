@@ -55,6 +55,7 @@ var passenger_crowd
 var traffic_presentation
 var _journey_snapshot := {}
 var _line_ahead := preload("res://game/line_ahead.gd").new()
+var door_control = preload("res://game/door_control.gd").new(self) # the player's doors (docs/doors.md)
 var _journey_refresh := 0.0
 var paused := false
 var time_scale := 1
@@ -548,6 +549,7 @@ func _physics_tick(delta: float) -> void:
 		# The strongest brake request wins across keyboard and controller.
 		train.controller=minf(key_target,pad_target) if dir<0 or pad_target<train.controller else maxf(key_target,pad_target)
 	if traffic_drive and not train.automatic:world.dispatcher().manual_service=train.id
+	door_control.update()
 	# delta x speed, less what this frame can no longer afford when fast-forwarding.
 	var amount: float=step_pacer.grant(delta*time_scale,time_scale,Engine.get_process_frames())
 	var left: float=step_pacer.step_ms_left()
@@ -830,6 +832,7 @@ func _process(delta: float) -> void:
 		next_signal = ns,
 		next_aspect = world.aspect(ns.id) if not ns.is_empty() else 0,
 		platform_fit=preload("res://game/platform_fit.gd").facts(world,train) if preload("res://game/assists.gd").on("platform_fit") else {},
+		doors=door_control.hud_state(),
 		buffer = world.distance_to_buffer(train, 600.0),
 		boundary_exit = preload("res://sim/boundary_services.gd").on_exit_road(world,train),
 		protection = world.protection,
@@ -919,7 +922,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if event.physical_keycode==KEY_L: walker.toggle_lamp()
 			get_viewport().set_input_as_handled()
 			return
-		if _passenger_seated() and event.physical_keycode in [KEY_A,KEY_X,KEY_H,KEY_SPACE,KEY_R,KEY_P]:
+		if _passenger_seated() and event.physical_keycode in [KEY_A,KEY_X,KEY_H,KEY_SPACE,KEY_R,KEY_P,KEY_O]:
 			_hint("AI drives while you are seated · E / Y to stand up")
 			return
 		match event.physical_keycode:
@@ -952,6 +955,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				train.controller = 0.0
 			KEY_H:
 				audio.horn()
+			KEY_O:
+				door_control.toggle()
 			KEY_L:
 				# On foot L is the walking lamp (handled above); in the train it
 				# cycles the locomotive headlights.

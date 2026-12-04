@@ -3,9 +3,11 @@ extends RefCounted
 static func snapshot(world: RailWorld,train: Train) -> Dictionary:
 	var tt=train.completed_timetable if train.completed_timetable!=null else train.timetable
 	if tt==null:return {scheduled=false}
-	var completed:=1 # the train starts at its origin; count it among the calls
+	# The train starts at its origin; count it among the calls, unless it was not
+	# served (manual doors, passenger_service.gd): such calls count as skipped.
+	var completed:=0 if tt.stops[0].get("skipped",false) else 1
 	for i in range(1,tt.stops.size()):
-		if tt.actual_arrivals[i]>=0:completed+=1
+		if tt.actual_arrivals[i]>=0 and not tt.stops[i].get("skipped",false):completed+=1
 	var skipped: int=tt.stops.filter(func(s):return s.get("skipped",false)).size()
 	var result:={scheduled=true,total=tt.stops.size(),completed=completed,skipped=skipped,remaining=tt.stops.size()-completed-skipped,
 		complete=tt.complete(),current=tt.stops[tt.index].name if tt.at_stop else "",missed=tt.missed_stop}

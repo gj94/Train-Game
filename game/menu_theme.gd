@@ -224,12 +224,16 @@ static func divider(parent: Node) -> void:
 static func keycap(parent: Node, text: String) -> Label:
 	var l := label(parent, text, CAPTION, TEXT)
 	l.add_theme_font_override("font", font(600))
+	l.add_theme_stylebox_override("normal", keycap_box())
+	return l
+
+## The key cap's box, also for views that draw it themselves (the driver's strip).
+static func keycap_box() -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
 	s.bg_color = Color(1, 1, 1, .10); s.border_color = Color(1, 1, 1, .16); s.set_border_width_all(1)
 	s.border_width_bottom = 2; s.set_corner_radius_all(5)
 	s.content_margin_left = 7; s.content_margin_right = 7; s.content_margin_top = 1; s.content_margin_bottom = 2
-	l.add_theme_stylebox_override("normal", s)
-	return l
+	return s
 
 ## A status word in a coloured pill: "AI", "MANUAL", "×8".
 static func chip(parent: Node, text: String, color: Color=ACCENT, filled: bool=false) -> Label:

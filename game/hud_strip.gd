@@ -10,6 +10,7 @@ const WIDTH := 596.0
 const HEIGHT := 92.0
 const NOTE_HEIGHT := 28.0
 const FIT_HEIGHT := 30.0
+const DOORS_HEIGHT := 30.0
 var state := {}
 var note := ""            # the line about the route ahead: gradient, next limit, platform side
 var _pulse := 0.0
@@ -32,10 +33,12 @@ func show_state(s: Dictionary, route_note: String) -> void:
 		roundi(float(s.get("buffer", INF))) if float(s.get("buffer", INF)) < 500.0 else -1, note]
 	var fit: Dictionary = s.get("platform_fit", {})
 	if not fit.is_empty(): mark += "|%d|%d|%s" % [roundi(float(fit.head) * 400), roundi(float(fit.tail) * 400), fit.all_on]
+	var doors: Dictionary = s.get("doors", {})
+	if not doors.is_empty(): mark += "|%s|%d|%s|%s|%d|%d|%s" % [doors.state, floori(float(doors.open_total)), doors.served, doors.can_open, int(doors.remaining), int(doors.left_behind), doors.key]
 	mark += "|" + Assists.signature()
 	if mark == _mark: return
 	_mark = mark
-	size = Vector2(_layout().width, HEIGHT + (FIT_HEIGHT if _fit_shown() else 0.0) + (NOTE_HEIGHT if not note.is_empty() else 0.0))
+	size = Vector2(_layout().width, HEIGHT + (FIT_HEIGHT if _fit_shown() else 0.0) + (DOORS_HEIGHT if _doors_shown() else 0.0) + (NOTE_HEIGHT if not note.is_empty() else 0.0))
 	queue_redraw()
 
 func _process(delta: float) -> void:
@@ -69,6 +72,9 @@ func _chip(position: Vector2, text: String, color: Color) -> float:
 func _fit_shown() -> bool:
 	return Assists.on("platform_fit") and not state.get("platform_fit", {}).is_empty()
 
+func _doors_shown() -> bool:
+	return not state.get("doors", {}).is_empty()
+
 func _signal_shown() -> bool:
 	return Assists.on("signal_aspect") or Assists.on("signal_distance") or (Assists.on("buffer") and float(state.get("buffer", INF)) < 500.0)
 
@@ -83,7 +89,7 @@ func _layout() -> Dictionary:
 	out.handle = x; x += 168 + 18
 	if _signal_shown(): out.rule_before_signal = x; out.signal = x + 18; x += 18 + 150
 	# Wide enough for the chips under the handle and the platform-fit row.
-	out.width = maxf(x, 520.0 if _fit_shown() else 240.0)
+	out.width = maxf(x, 600.0 if _doors_shown() else (520.0 if _fit_shown() else 240.0))
 	return out
 
 func _draw() -> void:
@@ -172,6 +178,9 @@ func _draw() -> void:
 	if _fit_shown():
 		_draw_fit(y, state.platform_fit)
 		y += FIT_HEIGHT
+	if _doors_shown():
+		_draw_doors(y, state.doors)
+		y += DOORS_HEIGHT
 	if not note.is_empty():
 		draw_line(Vector2(16, y), Vector2(size.x - 16, y), Color(1, 1, 1, .07), 1.0)
 		draw_string(Look.font(400), Vector2(22, y + 19), note, HORIZONTAL_ALIGNMENT_LEFT, size.x - 44, 14, Look.MUTED)
@@ -197,3 +206,52 @@ func _draw_fit(y: float, fit: Dictionary) -> void:
 	var b: float = to_x.call(float(fit.head))
 	_pill(Rect2(a, y + 8, maxf(b - a, 6.0), 14), colour)
 	draw_string(verdict_font, Vector2(size.x - 22 - verdict_width, y + 20), verdict, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, colour)
+
+## The doors row, while the player works the doors (game/door_control.gd): their
+## state, the time open against the minimum for the stop to count, the exchange,
+## and the key that works them.
+func _draw_doors(y: float, doors: Dictionary) -> void:
+	draw_line(Vector2(16, y), Vector2(size.x - 16, y), Color(1, 1, 1, .07), 1.0)
+	_text(Vector2(22, y + 20), "DOORS", Look.font(600, 100, false, 2), 12, Look.MUTED)
+	var shown_state := str(doors.state)
+	var colours := {closed = Look.MUTED, opening = Look.GOLD, open = Look.PROCEED, closing = Look.GOLD}
+	var word := shown_state.to_upper()
+	if shown_state == "open": word += " · " + str(doors.side).to_upper()
+	var x := 104.0 + _chip(Vector2(104, y + 5), word, colours.get(shown_state, Look.MUTED)) + 12
+	# Time open against the minimum: gold while it fills, green once the stop counts.
+	var minimum := float(doors.minimum)
+	var fraction := clampf(float(doors.open_total) / maxf(minimum, .001), 0, 1)
+	var served: bool = doors.served
+	_pill(Rect2(x, y + 12, 96, 6), Color(1, 1, 1, .10))
+	if fraction > 0: _pill(Rect2(x, y + 12, maxf(96 * fraction, 6), 6), Look.PROCEED if served else Look.GOLD)
+	x += 96 + 12
+	var text := ""
+	var colour := Look.TEXT
+	if served:
+		text = "Stop counted" if shown_state not in ["opening", "open"] else "Counted"; colour = Look.PROCEED
+		if shown_state in ["opening", "open"]: text += " · " + ("exchange done" if int(doors.remaining) == 0 else "%d still moving" % int(doors.remaining))
+	elif shown_state in ["opening", "open"]:
+		text = "Counts in %d s" % ceili(maxf(0, minimum - float(doors.open_total)))
+	elif shown_state == "closing":
+		text = "Closed early: stop not counted"; colour = Look.GOLD
+	elif not doors.can_open:
+		text = str(doors.reason); colour = Look.GOLD
+	elif float(doors.open_total) > 0:
+		text = "Closed early · %d of %d s" % [floori(float(doors.open_total)), roundi(minimum)]; colour = Look.GOLD
+	else:
+		text = "Open them to serve the stop"
+	if int(doors.left_behind) > 0 and shown_state in ["closing", "closed"]: text += " · %d left behind" % int(doors.left_behind)
+	# The key, as a key cap, at the right: what it does now.
+	var action := "close" if shown_state in ["opening", "open"] else ("open" if doors.can_open else "")
+	var hint_width := 0.0
+	if not action.is_empty():
+		var font := Look.font(600)
+		var key := str(doors.key)
+		var cap := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x + 14
+		var label := font.get_string_size(action, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		hint_width = cap + 6 + label + 22
+		var left := size.x - hint_width
+		draw_style_box(Look.keycap_box(), Rect2(left, y + 6, cap, 19))
+		draw_string(font, Vector2(left + 7, y + 20), key, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Look.TEXT)
+		draw_string(font, Vector2(left + cap + 6, y + 20), action, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Look.MUTED)
+	draw_string(Look.font(500), Vector2(x, y + 20), text, HORIZONTAL_ALIGNMENT_LEFT, size.x - x - hint_width - 8, 13, colour)

@@ -47,6 +47,8 @@ static func update(w, t: Train) -> void:
 		t.status="Service complete · waiting for a reachable depot berth" if t.depot.get("waiting",false) else "Service complete · unloading before depot"
 		return
 	if preload("res://sim/passenger_service.gd").departure_blocked(t):return
+	if preload("res://sim/passenger_service.gd").awaiting_doors(w,t):
+		t.status="Service complete · open the doors to unload";return
 	var choice:=choose(w,t)
 	if choice.is_empty():
 		# Look again in half a minute, not on every step: the search measures

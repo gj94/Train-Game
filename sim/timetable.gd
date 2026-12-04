@@ -105,6 +105,10 @@ func observe(train: Train, now: float, moved: bool, tolerance: float=1.1, window
 		return
 	if at_stop and moved:
 		actual_departures[index] = now
+		# Manual doors (passenger_service.gd): a call left without the doors open
+		# long enough is not served; it counts as skipped.
+		if preload("res://sim/passenger_service.gd").unserved(train,index):
+			stops[index].skipped=true;stops[index].unserved=true
 		index += 1
 		at_stop = false
 		missed_stop = false
@@ -126,6 +130,7 @@ func observe(train: Train, now: float, moved: bool, tolerance: float=1.1, window
 		missed_stop = true
 
 func row_status(i: int, now: float) -> String:
+	if stops[i].get("unserved",false):return "NOT SERVED"
 	if stops[i].get("skipped",false):return "SKIPPED"
 	if actual_departures[i] >= 0:
 		return "Departed " + _deviation(actual_departures[i] - planned_departure(i))

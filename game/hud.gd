@@ -10,6 +10,9 @@ W / ↑ more power · S / ↓ less power / more brake · X coast
 Space emergency brake (again at a stand to release)
 C next signal's route desk · R change ends when stopped · H horn · L headlights off / dim / bright
 Tab cab / exterior · A selected train AI / manual
+O open / close the doors at a stop (with Assists → Automatic doors off, the default). The stop
+counts once they have been open 20 s; no traction while they are open. Closing earlier leaves
+the stop uncounted (open again), and anyone not yet through a door stays where they are.
 
 [b]CAMERA & PASSENGERS[/b]
 4 pilot seat · Q left head-out / return · Shift+E right head-out / return

@@ -17,7 +17,7 @@ vertical inversion and vibration. Old layout preferences migrate to this scheme.
 | Tap X | Give driving to AI |
 | Hold X (0.65 s) | Take manual control at coast; release inputs before driving |
 | Y | Stand up; AI takes over |
-| A | Context interaction / confirm |
+| A | Context interaction / confirm; driving at a stop with Automatic doors off, open / close the doors ([doors.md](doors.md)) |
 | RB | Reduce power toward coast; never applies braking |
 | LB | Release braking toward coast; never applies power |
 | Menu | Pause, save/load, settings and remaining actions |

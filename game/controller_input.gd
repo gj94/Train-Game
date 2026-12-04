@@ -17,7 +17,7 @@ const KEYS := {
 	"protection":KEY_P, "time":KEY_T, "history":KEY_F8, "performance":KEY_F10,
 	"track_down":KEY_BRACKETLEFT, "track_up":KEY_BRACKETRIGHT,
 	"clang_down":KEY_COMMA, "clang_up":KEY_PERIOD, "joints":KEY_J,
-	"progress":KEY_F12,
+	"progress":KEY_F12, "doors":KEY_O,
 }
 var game
 var active_device := -1

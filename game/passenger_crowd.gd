@@ -13,6 +13,7 @@ var batches:=[]
 var _paths:={}
 var _events:={}
 var _seat_poses:={}
+var _left_seen:={} # boarders left on the platform by closed manual doors, already sent walking
 var render_budget:=1.0
 var visible_count:=0
 var seated_count:=0
@@ -86,6 +87,7 @@ func update() -> void:
 				var d:=pose.origin.distance_squared_to(game.cam.global_position)
 				if d>RANGE*RANGE or d<.36:continue
 				seated.append({pose=pose,id=c.ids[seat],distance=d,walk=0.0,seated=true})
+		if not p.get("left",[]).is_empty() and t.path[0].edge==p.road and t.speed<.1:_left_behind(t,view)
 		if p.phase not in ["opening","exchange","closing"]:
 			_events.erase(id)
 			continue
@@ -131,6 +133,23 @@ func _draw(actor: Dictionary) -> void:
 	b.mm.set_instance_transform(b.count,actor.pose*b.asset_pose)
 	b.mm.set_instance_custom_data(b.count,Color(fposmod(actor.id*.618,1),actor.walk,fposmod(actor.id*.317,1),actor.get("fade",1.0)))
 	b.count+=1
+
+## Boarders the player's doors closed on (sim/passenger_service.gd close_doors):
+## they turn from where they queued and walk off along the platform, as people
+## who have got off do, instead of walking through the shut doors.
+func _left_behind(t: Train, view) -> void:
+	var p:=t.passengers
+	if not _events.has(t.id) or _events[t.id].visit!=p.visit or _events[t.id].road!=p.road:
+		_events[t.id]={visit=p.visit,road=p.road,routes={}}
+	for e: Dictionary in p.left:
+		var key:="%s:%d:%d:left" % [t.id,p.visit,e.id]
+		if _left_seen.has(key) or e.car>=view.cars.size():continue
+		if view.cars[e.car].global_position.distance_squared_to(game.cam.global_position)>RANGE*RANGE:continue
+		_left_seen[key]=true
+		if _event_pose(t,view,e).is_empty():continue
+		var route: Dictionary=_events[t.id].routes.get(str(e.id)+":board",{})
+		if not route.is_empty():platforms.remember(key,e.id,route.berth,_clock,_clock)
+	if _left_seen.size()>2000:_left_seen.clear()
 
 func _event_pose(t: Train, view, e: Dictionary) -> Dictionary:
 	var p:=t.passengers;var car: int=e.car

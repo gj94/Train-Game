@@ -8,6 +8,16 @@ const CLOSE_SECONDS := 3.0
 ## Phases with doors open or opening (constant, not a literal on every check).
 const DOOR_PHASES := ["opening","exchange","closing"]
 const DEPOT_PHASES := ["working","stabled"]
+## Manual doors (docs/doors.md): with RailWorld.door_control_train naming a train
+## the player drives, its doors open and close only on open_doors/close_doors, and
+## a call counts as served once they have been open this long (seconds, summed
+## over every opening at the call). Every other train is untouched by this.
+const MIN_DOORS_OPEN := 20.0
+## Where along an exchange walk the doorway is (fraction of the 22 s): an
+## alighter reaches it 65% of the way, a boarder 25% (the walk game/passenger_crowd.gd
+## draws). Closing the doors lets through only those already at or past it.
+const ALIGHT_AT_DOOR := .65
+const BOARD_AT_DOOR := .25
 
 static func setup(t: Train) -> void:
 	if not t.passengers.is_empty() or not t.stock_kind.begins_with("ported:"):return
@@ -48,6 +58,7 @@ static func update(w, t: Train, dt: float, defer_release: bool=false) -> float:
 		# and stop transfers. Ordinary controls are traction-interlocked below.
 		if t.speed>.05 or t.path[0].edge!=p.road:
 			_cancel(p);return -1.0
+		if p.has("held"):_hold(w,t,p,dt)
 		p.elapsed+=maxf(0,dt)
 		p.door_open=clampf(minf(p.elapsed/OPEN_SECONDS,(p.duration-p.elapsed)/CLOSE_SECONDS),0,1)
 		p.phase="opening" if p.elapsed<OPEN_SECONDS else ("closing" if p.elapsed>=p.duration-CLOSE_SECONDS else "exchange")
@@ -99,6 +110,10 @@ static func update(w, t: Train, dt: float, defer_release: bool=false) -> float:
 	if t.path[0].edge!=stop.block or t.path[0].dir!=stop.direction:return -1.0
 	var platform:=platform_at(w,stop.block)
 	if platform.is_empty() or not Berth.fits(w,t,stop.block,t.head_s,stop.direction):return -1.0
+	if manual(w,t):
+		p.door_call=tt.index # the player opens these doors (open_doors)
+		return -1.0
+	if p.has("door_call"):p.erase("door_call") # handed to AI before opening: AI serves the call
 	_begin(t,tt.index,tt.stops.size(),platform)
 	var release: float=w.clock_seconds()+p.duration
 	if not defer_release:tt.passenger_release=release
@@ -147,7 +162,9 @@ static func platform_at(w, road: String) -> Dictionary:
 		return {road=road,side=detail.platform_side,major=st.get("major",false),name=st.name}
 	return {}
 
-static func _begin(t: Train, call: int, calls: int, platform: Dictionary) -> void:
+## `waiting`, when given, caps each coach's boarders (reopened manual doors: only
+## those left on the platform board).
+static func _begin(t: Train, call: int, calls: int, platform: Dictionary, waiting: Array=[]) -> void:
 	var p:=t.passengers
 	p.visit=call;p.phase="opening";p.elapsed=0.0;p.duration=OPEN_SECONDS+CLOSE_SECONDS
 	p.road=platform.road;p.side=platform.side;p.station=platform.name;p.events=[];p.revision+=1
@@ -171,6 +188,7 @@ static func _begin(t: Train, call: int, calls: int, platform: Dictionary) -> voi
 			# demand differs, with more passengers at major stations.
 			var demand:=mini(available.size(),rng.randi_range(5,14) if call>0 else rng.randi_range(8,20))
 			if platform.major:demand=mini(available.size(),demand+4)
+			if not waiting.is_empty():demand=mini(demand,waiting[car])
 			for door in 2:queue[door]+=22.0 if queue[door]>OPEN_SECONDS else 0.0
 			for i in demand:
 				var at:=rng.randi_range(0,available.size()-1);var seat: int=available.pop_at(at);var door: int=seat%2
@@ -190,4 +208,120 @@ static func departure_blocked(t: Train) -> bool:
 static func snapshot(t: Train) -> Dictionary:
 	if t.passengers.is_empty():return {}
 	var p:=t.passengers
-	return {onboard=p.onboard,boarded=p.boarded,alighted=p.alighted,phase=p.phase,seconds=maxf(0,p.duration-p.elapsed),doors_open=p.door_open>.001}
+	var seconds: float=maxf(0,p.duration-p.elapsed)
+	if p.get("held",false):seconds=maxf(0,p.natural-p.elapsed) # manual doors: until the exchange is done
+	return {onboard=p.onboard,boarded=p.boarded,alighted=p.alighted,phase=p.phase,seconds=seconds,doors_open=p.door_open>.001}
+
+# ------------------------------------------------------------------ manual doors
+
+## Whether `t`'s doors are the player's: named by the game and driven by hand.
+static func manual(w, t: Train) -> bool:
+	return not t.automatic and w.door_control_train==t.id
+
+## Doors held open by the player: the slice counts towards MIN_DOORS_OPEN, and the
+## doors stay open (the closing time kept ahead, never before the exchange's own
+## end, so AI taking over closes them as it would have). Handed to AI: released.
+static func _hold(w, t: Train, p: Dictionary, dt: float) -> void:
+	if not p.held:return
+	if not manual(w,t):
+		p.held=false;return
+	p.open_total=float(p.get("open_total",0.0))+maxf(0,dt)
+	if p.open_total>=MIN_DOORS_OPEN:p.served=p.visit
+	p.duration=maxf(p.duration,p.elapsed+maxf(0,dt)+CLOSE_SECONDS+.01)
+
+static func _timetable_of(t: Train):
+	return t.completed_timetable if t.completed_timetable!=null else t.timetable
+
+## Why the player's doors cannot open now ("" when they can).
+static func open_reason(w, t: Train) -> String:
+	if not manual(w,t):return "The doors are automatic"
+	var tt=_timetable_of(t)
+	if t.passengers.is_empty() or tt==null:return "No passenger working"
+	if t.completed_timetable!=null and t.depot.get("phase","") in DEPOT_PHASES:return "Empty stock: no passengers"
+	var p:=t.passengers
+	if p.phase in DOOR_PHASES:return "The doors are open" if p.get("held",false) else "Wait for the doors to close"
+	if t.speed>.001:return "Stop the train first"
+	if not tt.at_stop:return "Not at a booked stop"
+	var stop: Dictionary=tt.stops[tt.index]
+	if t.path[0].edge!=stop.block or t.path[0].dir!=stop.direction:return "Not at a booked stop"
+	if platform_at(w,stop.block).is_empty():return "No platform here"
+	if not Berth.fits(w,t,stop.block,t.head_s,stop.direction):return "The whole train must be on the platform"
+	return ""
+
+## The player opens the doors (stopped at a booked call, the whole train on its
+## platform, on the platform side). Opening again at the same call boards only
+## those left on the platform; those who missed their stop get off.
+static func open_doors(w, t: Train) -> Dictionary:
+	var why:=open_reason(w,t)
+	if not why.is_empty():return {ok=false,reason=why}
+	var p:=t.passengers;var tt=_timetable_of(t)
+	var waiting:=[]
+	if p.visit==tt.index:
+		waiting.resize(p.cars.size());waiting.fill(0)
+		for e: Dictionary in p.get("left",[]):waiting[e.car]+=1
+	_begin(t,tt.index,tt.stops.size(),platform_at(w,tt.stops[tt.index].block),waiting)
+	p.held=true;p.natural=p.duration;p.left=[];p.door_call=tt.index
+	if p.get("open_call",-1)!=tt.index:
+		p.open_call=tt.index;p.open_total=0.0
+	tt.passenger_release=w.clock_seconds()+p.duration
+	return {ok=true,reason=""}
+
+## The player closes the doors. Anyone already at or through a doorway goes on
+## through; alighters not yet there sit down again (they get off at the next
+## call), and boarders not yet there stay on the platform (`left`).
+static func close_doors(w, t: Train) -> Dictionary:
+	var p:=t.passengers
+	if p.is_empty() or not manual(w,t) or not p.phase in DOOR_PHASES:return {ok=false,reason="The doors are closed"}
+	if not p.get("held",false):return {ok=false,reason="The doors are closing"}
+	var now: float=p.elapsed
+	var kept:=[];var left:=[]
+	for e: Dictionary in p.events:
+		if e.state==1:
+			if (now-e.begin)/(e.end-e.begin)>=(ALIGHT_AT_DOOR if e.kind=="alight" else BOARD_AT_DOOR):
+				_finish(p,e)
+			elif e.kind=="alight":
+				p.cars[e.car].seats[e.seat]=p.visit;continue
+			else:
+				left.append(e);continue
+		elif e.state==0:
+			if e.kind=="board":left.append(e)
+			continue
+		kept.append(e)
+	p.events=kept;p.left=left;p.held=false
+	# As far shut as they were open: a door still opening closes from where it is.
+	p.duration=now+CLOSE_SECONDS*clampf(now/OPEN_SECONDS,0,1)
+	p.revision+=1
+	var tt=_timetable_of(t)
+	if tt!=null:tt.passenger_release=w.clock_seconds()+p.duration-now
+	return {ok=true,reason=""}
+
+## The player's doors for the HUD (game/door_control.gd); empty when not manual.
+static func door_state(w, t: Train) -> Dictionary:
+	var tt=_timetable_of(t)
+	if t.passengers.is_empty() or tt==null or not manual(w,t):return {}
+	var p:=t.passengers
+	var state:="closed"
+	if p.phase in DOOR_PHASES:state=("opening" if p.elapsed<OPEN_SECONDS else "open") if p.get("held",false) else "closing"
+	var call: int=tt.index
+	var remaining:=0
+	if state!="closed":
+		for e: Dictionary in p.events:remaining+=int(e.state!=2)
+	var reason:=open_reason(w,t) if state=="closed" else ""
+	var stop: Dictionary=tt.stops[call]
+	var side_sign: int=int(p.side)*t.path[0].dir if state!="closed" else int(platform_at(w,stop.block).get("side",0))*int(stop.direction)
+	var here: bool=p.get("open_call",-1)==call
+	return {state=state,call=call,station=str(stop.name),at_stop=tt.at_stop and t.speed<=.001,can_open=reason.is_empty(),reason=reason,
+		open_total=float(p.get("open_total",0.0)) if here else 0.0,minimum=MIN_DOORS_OPEN,served=p.get("served",-1)==call,
+		remaining=remaining,left_behind=p.get("left",[]).size() if here else 0,side="right" if side_sign>0 else "left",
+		boarded=p.boarded,alighted=p.alighted,onboard=p.onboard}
+
+## A call the player's manual doors left unserved (not open MIN_DOORS_OPEN s).
+static func unserved(t: Train, call: int) -> bool:
+	var p:=t.passengers
+	return not p.is_empty() and p.get("door_call",-1)==call and p.get("served",-1)!=call
+
+## The terminus of a manual-door train not yet opened: unloading waits for the player.
+static func awaiting_doors(w, t: Train) -> bool:
+	if not manual(w,t) or t.passengers.is_empty():return false
+	var tt=_timetable_of(t)
+	return tt!=null and t.passengers.visit!=tt.index

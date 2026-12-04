@@ -26,7 +26,7 @@ static func build(hud, kind: String) -> void:
 		"train_controls":
 			hud._heading.text = "DRIVING & SIGNALS"
 			hud._body.text = "Obey signals and speed limits. Emergency release and changing ends still require a stand."
-			entries = [["AI / manual driver","padcmd:ai"],["Coast","padcmd:coast"],["Emergency brake / release","padcmd:emergency"],["Change driving ends","padcmd:reverse"],["Horn","padcmd:horn"],["Next signal route desk","padcmd:route"],["Manual point control…","points"],["Dispatch desk","padcmd:dispatch"],["Timetable","padcmd:timetable"],["Simulation speed ×1 / ×2 / ×4","padcmd:time"],["Train protection ON / OFF","padcmd:protection"],["Event history","padcmd:history"],["Back","controller_actions"]]
+			entries = [["AI / manual driver","padcmd:ai"],["Coast","padcmd:coast"],["Emergency brake / release","padcmd:emergency"],["Change driving ends","padcmd:reverse"],["Horn","padcmd:horn"],["Open / close doors","padcmd:doors"],["Next signal route desk","padcmd:route"],["Manual point control…","points"],["Dispatch desk","padcmd:dispatch"],["Timetable","padcmd:timetable"],["Simulation speed ×1 / ×2 / ×4","padcmd:time"],["Train protection ON / OFF","padcmd:protection"],["Event history","padcmd:history"],["Back","controller_actions"]]
 		"view_controls":
 			hud._heading.text = "CAMERA & PASSENGERS"
 			hud._body.text = "Y stands; AI takes over. A interacts or sits. D-pad up/down moves between carriages standing; hold either to return to the loco. Hold left/right to return to pilot, then hold X to take control. See Controller layout for all contexts."
