@@ -9,7 +9,6 @@ const Visibility := preload("res://game/train_visibility.gd")
 const GeographicWorld := preload("res://game/geographic_world.gd")
 const LEGACY_HIGH := {
 	scale=1.0,msaa=1,fxaa=true,vsync=true,fps=0,shadows=8192, # 2× MSAA from R90 (was 8×)
-	render_thread="separate", # the separate render thread from 4 Dec 2026
 	shadow_distance=300.0,shadow_filter=3,ssao=true,ssil=true,glow=true,
 	view_distance=2200.0,vegetation_density=1.0,vegetation_distance=1.0,
 	building_distance=1.0,mesh_detail=1.0,train_detail=1.0,passengers=1.0,

@@ -5,7 +5,7 @@ game builds it today (`lines/kozhikode.json`, R73), and the data that makes it r
 switches. Generator: `tools/maps/shoranur_lines.py` (`survey`, `nilambur`, `chord`, `check`).
 The Nilambur branch itself is in `docs/nilambur-line.md`.
 
-**Nothing here has been looked at in the game.** This PC cannot render: every position below is
+**Nothing here has been looked at in the game.** (Positions below are measured on the built railway against the map by `tests/test_rest_of_map.gd`.) This PC cannot render: every position below is
 from the map and the layout arithmetic of `sim/layouts/kerala_coast.gd`, checked by the generator's
 `check` step, not by `tools/look.gd`. The main PC must look at SRR, the chord, B cabin, the
 Bharathapuzha bridges and the Nilambur junction.
@@ -93,70 +93,72 @@ mapped ones minus 5.8 m (so the mapped Down main lies on the game's Down line).
   for the Palakkad junction (below).
 - `platform_numbers` gives each face its real number (schema addition).
 
-## The throats with every new line (from SRR, metres along the coast axis)
+## The real Shoranur end in the game (5 December: `palakkad_line`, `shoranur_chord`)
 
-| From SRR | West (Kozhikode, L) | | From SRR | East (Thrissur, R) |
-|---:|---|---|---:|---|
-| -782.5 | west fan | | +600 | east fan (was 782.5) |
-| -1027.5 | outer crossover, Down | | +640 | **Palakkad junction** joint on the Down line (`anchor: fan`) |
-| -1087.5 | Nilambur junction joint (stem 60) | | +700 | Palakkad junction point, 5.3 m outside the Down line |
-| -1225.5 | **Nilambur junction point**, lateral -10.6 | | +745 / +845 | outer crossovers D / U |
-| -2537.5 | LD stabling fan junction (setback 1510 m) | | +965 | RD fan junction (palakkad_line only) |
-| -4237.5 | LD fan roads end (Karakad's throat -4719) | | +1065 | RU fan junction |
-| | | | +1237..+1534 | Bharathapuzha bridge |
-| | | | +1351.5 | **chord junction point** (on the bridge, lateral -10.6) |
-| | | | +1549 | B cabin north outer crossover |
-| | | | **+2054** | **B cabin (SRRB)**, real +1223: **moved 831 m south** |
-| | | | +2559 | B cabin south outer crossover (Vallathol Nagar's: +3317) |
+The user (4 December): "as close to real life as we can do". The game now holds the mapped
+arrangement: the **Thrissur-Palakkad main line is double all the way** (over both
+Bharathapuzha bridges and the chord), and **Shoranur hangs off it on two single legs**. The
+coast axis still runs through the Shoranur platforms (Kozhikode side) and on along the Thrissur
+leg, so with every switch off nothing changes (bit-identical; A/B and the second-line/north-line
+signatures). The real east end is built whenever `palakkad_line` is on (the chord needs it);
+with `nilambur_line` alone the east end is as before (double, fans RD/RU).
 
-- **Nilambur** (`lines/nilambur.json`): a Kottayam-style single junction at the west throat on the
-  Down line (north side, where the branch runs). The LD stabling fan stands beyond where the branch
-  turns north (`depot_setback` 1510 m, computed so no fan track comes within 10 m of the branch).
-- **Palakkad** (recommendation in `lines/shoranur_chord.json` -> `palakkad_junction`; the palakkad
-  engineer owns the line from the point east). A standard junction beyond the outer crossovers is
-  already on the Thrissur curve, inside the triangle: every link from there to the east crosses the
-  chord, or hooks back with 30-80 m radii (tried). With the east fan at 600 m and the joint 40 m
-  beyond the Down fan node, a 60 m lead, a 300 m left arc and a transition join the mapped single
-  leg at world (-1764.7, -87607.9), 420 m along it from node 5996987806 (the palakkad axis
-  origin today); tightest 300 m, 43 m from the chord at the closest. Recommended **double**: A cabin's
-  west throat hosts the chord junction and the builder puts junctions on double throats only.
-- **B cabin** moves south of the river: the east throat (to +845 m) and the bridge (from +1237 m)
-  leave no room for a cabin's 260 m roads and 245 m crossovers north of it. Its north crossovers
-  start just off the bridge; the chord's stem, lead and point run back onto the bridge, where the
-  mapped chord track is the east bridge. With crossovers only at its south end (a schema option; a
-  northbound train crosses to the Down line there for the chord, nothing uses the north ones) it
-  could stand 245 m nearer, 586 m from the real place.
-- **Stabling.** RD: kept with palakkad_line (clear of the link); **not built with shoranur_chord**
-  (its lead would cross the chord at the north end of the bridge, and B cabin leaves no room to set
-  it back): exits then LU and RU instead of LU and RD. RU unchanged in position (+1065), west side.
+| Place (OSM node/way) | Mapped | Game | Off by |
+|---|---|---|---:|
+| East split: the Palakkad leg leaves the Thrissur leg (5996298187) | +597.8 m from SRR | `SRR_PJ` +597.8 (the Palakkad junction's joint, on the single line) | 0.7 m (the coast axis is 0.7 m from the node) |
+| Thrissur leg, split to B cabin (635768015, 635768027) | 628 m, single | coast single section `SRR_SRRB_M*` 625.5 m | track within 2.8 m |
+| Palakkad leg, split to E (1180723011, 827738579, crossover 635768007) | 869 m, single | lead `SRR_PLEAD` + single section `SRR_SRRA_M*` 869.2 m | track within 1.1 m |
+| B cabin junction (571782439): the leg meets the west bridge track (Up) and the chord's west track | +1223.3 m (official 1.23 km) | `SRRB_LM` +1223.3 | 0.74 m |
+| B cabin crossover, west to east track (380928876) | +1550 .. +1718 | `SRRB_XOVER_L0` | 0.07 / 0.05 m at its ends |
+| East Bharathapuzha bridge track (380920567) | 15-16 m east of the west track | B cabin's Down throat knots | within 1.5 m |
+| A cabin junction E (5996297904): the leg lands on the north track (Down) | palakkad s 828.4 (869 m from the split) | `SRRA_LM` | 0.02 m |
+| A cabin crossover, south to north track (514576194) | E+51 .. E+118 | `SRRA_XOVER_L0` | 0.05 / 0.03 m |
+| The chord: double, B cabin to E (west track 827738577/827738576/380921196; east 827738575/827738574/380920566) | 799 m (west track) | `SRRB_SRRA_D*` 799.3 m, `SRRB_SRRA_U*` 783.5 m | within 3.6 m |
 
-## The chord (`lines/shoranur_chord.json`, slot 5, switch `shoranur_chord`, requires coast and palakkad)
+**How it is built** (docs/rest-of-map.md, "Plain-line junctions"):
+- **Shoranur's east end is single** (`station_overrides/SRR.json` `switch_fields.palakkad_line`):
+  the east fan 440 m out, the single line's node `SRR_RM` 100 m beyond (`single_lead_R`), and the
+  Palakkad junction (`lines/palakkad.json` `junctions[0]`, lane `M`) with its joint at the split.
+  The Palakkad axis starts on the mapped leg 40 m beyond the split and runs single to A cabin as
+  one block, its lateral eased onto the north track by the builder's smoothstep (the axis was
+  generated so that track = mapped leg).
+- **B cabin and A cabin are plain-line junctions** (`cabins` in `lines/palakkad.json`): the leg
+  ends at the junction point on the mapped node; each lane follows its mapped knots to the
+  cabin's roads; the one mapped crossover; nothing else (no station crossovers). A line running
+  on through the junction (`kind: "through"`, the chord) continues the lanes: at B the chord's
+  Down line (west track) continues the coast's Up line, its Up line (east track) the coast's Down
+  line over the east bridge; at A both lanes run on as the Palakkad line's.
+- **Through trains**: Thrissur-Palakkad trains run B cabin, the chord and A cabin on double track
+  and never touch Shoranur station or the legs (tested: route and a run). Trains into Shoranur
+  from either end use the legs (tested both ways; the reversing logic is rest/shoranur's).
+- The cabins' **roads** (a game cabin needs room for a train to wait: 2 x 520 m) are the running
+  lines just beyond the crossover: B cabin +1798..+2838 m from SRR (Vallathol Nagar's throat
+  starts at +3317), A cabin 142..1182 m beyond E. Their station points (`s`) are the middle of
+  those roads, not the junction; the junction node holds the real position.
+- **Stabling**: no fan can hang off a single leg: with the Palakkad line Shoranur keeps the two
+  west fans (LD, set back 1510 m with the branch; LU), both with exit signals (`depots.exits`).
 
-972 m from the junction point on the bridge: 100 m easing out to the mapped east bridge track (16 m
-east of the axis), the east bridge's north end, the mapped chord curve (827738575, 827738574) and
-380920566 to beside the Palakkad line's north track, 61 m east of E. Tightest radius 343 m; 60 km/h.
-Bridges: the east Bharathapuzha bridge (first 118 m, OSM 380920567) and a 32 m bridge (827738574).
+### Still departs from the map (with every switch on)
 
-- **Single in the game, double on the map.** Both ends are junctions with one turnout each; the
-  coast already carries the chord's west track traffic on its double line; a second chord track
-  would need a second bridge beside the coast's. At 60 km/h a train occupies it for about a minute.
-- **A cabin (SRRA)** on the palakkad axis, s 1461.3 on the palakkad engineer's axis of 4 December
-  (world -731, -87530), just east of the abandoned Bharathapuzha halt; the chord joins its west
-  throat on the Up side at s 758.3, 4.92 m right of the axis (where the mapped chord track runs).
-  The real A cabin's km was not found.
-- Self-checks (`check`): the chord starts exactly on the coast junction point (0.00 m, heading 0.4 deg
-  off), ends exactly on the palakkad junction point (0.00 m) and on the mapped chord track (0.00 m).
+| What | Map | Game | By | Why |
+|---|---|---|---:|---|
+| Shoranur east throat topology | Down/Up mains converge near +560 m; the Palakkad leg is also fed directly by the north roads (1316519436, joins at +738 m); a second track (827738582) joins the Thrissur leg at about +690 m | all roads converge at `SRR_RM` (+540 m), then the split (+597.8) | one convergence instead of two feeds per leg | the builder's single end is one lead per lane to one node; every road still reaches both legs |
+| Inner east platform roads (6, 8) | platforms end +212..+274 m | ladder from +177.5 m (fan +440) | 35-97 m | the east fan must stand before the split |
+| B cabin roads, Down lateral | east track -5.5..-11 m beyond the crossover | -8.54 (median) | up to 3.1 m | a cabin road has one lateral |
+| Coast Down line south of B cabin to Vallathol Nagar | -8..-10 m | -5.3 (kozhikode.json, R73) | 3-5 m | the coast's own spacing, not changed here |
+| Chord Up line near A cabin | south track 5.9 m from the north track at E | ends on the palakkad axis (5.2 m) | up to 3.6 m | the chord ends exactly on the Palakkad line's Up line |
+| Stabling | coaching/goods yard roads south of the mains (roads 9-12), the west yard | reconstructed 4-road fans LD (1510 m out with the branch) and LU; RD/RU only with the branch alone | (reconstructed) | the builder has no stabling off station ladders; mapped yard roads stay unconnected storage |
+| A/B cabin station points | the cabin is the junction | the middle of the roads, 1095 m (B) / 662 m (A) beyond the junction | (label only) | dispatcher arithmetic works on a station's point and half-length |
 
-## Code needed from core (not in the as-built M0)
+Superseded by this (4 December): B cabin 831 m south of the river, the single chord, the Palakkad
+link from the east fan with a 300 m arc, the double Palakkad start, the dropped RD fan with the chord.
 
-1. `station_overrides/SRR.json`: replace SRR's roads when any of the three switches is on; honour
-   `yard_half_R` (a per-end fan distance) and `platform_numbers`/`platform_sides` per road.
-2. Junction `anchor: "fan"`: the joint `stem` m beyond the station's lane fan node, before the
-   crossovers (the Down crossover chain then starts from the joint).
-3. Optional `crossovers: ["R"]` on a cabin (B cabin 245 m nearer its real place).
-4. Depot changes per switch: `no_depot RD` and DEPOT_EXITS SRR `["LU","RU"]` with shoranur_chord.
-5. Nilambur: `capacity_loops: false` per line (the branch's halts must stay halts),
-   `line_speed` per line/section and `speed_zones` (mapped OSM maxspeed), `class` on stations.
+## Nilambur
+
+`lines/nilambur.json`: a Kottayam-style single junction at the west throat on the Down line
+(north side, where the branch runs). The LD stabling fan stands beyond where the branch turns
+north (`depot_setback` 1510 m, computed so no fan track comes within 10 m of the branch): a
+reconstruction, kept (the real stabling is in the yard, see above).
 
 ## Sources
 

@@ -37,15 +37,7 @@ func rebase(origin: Vector3) -> void:
 	material.set_shader_parameter("route_origin", origin)
 	for key in built: built[key].position = _origin(key) - origin
 
-## Absolute camera position. Behind the loading screen (`budget` over 2) tiles are
-## built here, at most `budget` a call. In play a tile's two meshes are made on a
-## worker thread, one tile at a time, and only attached here: they are two 65x65
-## grids worked out in script (relief, canopy lift, colours), 14 ms a tile on
-## average and up to 31 ms (measured 5 Dec 2026), and two were built in one frame
-## whenever new tiles came within RADIUS: 30-60 ms on the main thread.
-var _job := -1
-var _job_key := Vector2i()
-var _job_meshes := {}
+## Absolute camera position. Builds at most `budget` tiles per call.
 func update(focus: Vector3, budget: int = 2) -> void:
 	if Vector2(focus.x - _focus.x, focus.z - _focus.z).length_squared() > 1000.0 * 1000.0:
 		_focus = focus
@@ -60,42 +52,13 @@ func update(focus: Vector3, budget: int = 2) -> void:
 		for key in built.keys():
 			if _distance(key, focus) > KEEP:
 				built[key].queue_free(); built.erase(key)
-	if budget > 2:
-		_collect(true)
-		while budget > 0 and not _pending.is_empty():
-			var key: Vector2i = _pending.pop_front()
-			if built.has(key): continue
-			var node := _build(key)
-			if node != null:
-				add_child(node); built[key] = node
-			budget -= 1
-		return
-	_collect(false)
-	while _job < 0 and not _pending.is_empty():
+	while budget > 0 and not _pending.is_empty():
 		var key: Vector2i = _pending.pop_front()
 		if built.has(key): continue
-		_job_key = key
-		_job = WorkerThreadPool.add_task(_make.bind(key), false, "Distant hills tile")
-
-## On a worker thread: the tile's meshes, left for the main thread to attach.
-func _make(key: Vector2i) -> void:
-	var raw := _heights(key)
-	_job_meshes = {} if raw.is_empty() else {fine = mesh(raw, samples, step, 1), coarse = mesh(raw, samples, step, 4)}
-
-## Attaches the tile a worker finished (waiting for it if `wait`).
-func _collect(wait: bool) -> void:
-	if _job < 0 or not (wait or WorkerThreadPool.is_task_completed(_job)): return
-	WorkerThreadPool.wait_for_task_completion(_job)
-	_job = -1
-	if not _job_meshes.is_empty() and not built.has(_job_key) and _distance(_job_key, _focus) <= KEEP:
-		var node := _assemble(_job_key, _job_meshes.fine, _job_meshes.coarse)
-		add_child(node); built[_job_key] = node
-	_job_meshes = {}
-
-func _exit_tree() -> void:
-	if _job >= 0:
-		WorkerThreadPool.wait_for_task_completion(_job)
-		_job = -1
+		var node := _build(key)
+		if node != null:
+			add_child(node); built[key] = node
+		budget -= 1
 
 func pending() -> int:
 	return _pending.size()
@@ -120,17 +83,14 @@ func _heights(key: Vector2i) -> PackedInt32Array:
 func _build(key: Vector2i) -> Node3D:
 	var raw := _heights(key)
 	if raw.is_empty(): return null
-	return _assemble(key, mesh(raw, samples, step, 1), mesh(raw, samples, step, 4))
-
-func _assemble(key: Vector2i, fine_mesh: Mesh, coarse_mesh: Mesh) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "Horizon_%d_%d" % [key.x, key.y]
 	holder.position = _origin(key) - coordinate_origin
 	var fine := MeshInstance3D.new(); fine.name = "Fine"
-	fine.mesh = fine_mesh
+	fine.mesh = mesh(raw, samples, step, 1)
 	fine.visibility_range_end = FINE_RANGE
 	var coarse := MeshInstance3D.new(); coarse.name = "Coarse"
-	coarse.mesh = coarse_mesh
+	coarse.mesh = mesh(raw, samples, step, 4)
 	coarse.visibility_range_begin = FINE_RANGE
 	for m in [fine, coarse]:
 		m.material_override = material
