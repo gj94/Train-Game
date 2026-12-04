@@ -81,33 +81,6 @@ func _d(x: float) -> float:
 func _strip_start() -> float:
 	return _coast_end+preload("res://sim/line_frames.gd").STRIP_GAP
 
-## The strip a schematic position lies on: {start, km_offset}, or {} on the coast.
-## Each line's strip runs on from where its own starts (the last strip runs on).
-func _strip_at(x: float) -> Dictionary:
-	if _frames.is_empty():return {}
-	const Frames:=preload("res://sim/line_frames.gd")
-	var found:={}
-	for f: Dictionary in _frames:
-		var k:=Frames.slot(float(f.base))
-		var start:=Frames.strip_start(_frames,_coast_end,k)
-		if x<start-1.0:break
-		var offset:=0.0
-		for line: Dictionary in world.scenery.get("lines",[]):
-			if Frames.slot(float(line.base))==k:offset=float(line.get("km_offset",0.0))
-		found={start=start,km_offset=offset}
-	return found
-
-## Captions at the two ends of a line's strip.
-func _strip_ends(line: Dictionary) -> Array:
-	if not line.has("slot"):return ["From Ernakulam Jn (north end)","To Kayamkulam Jn"]
-	var ends:=["Line start","Line end"]
-	for j: Dictionary in line.get("junctions",[]):
-		var st:=preload("res://sim/line_frames.gd").by_code(world,str(j.station))
-		var name: String=str(st.get("name",j.station)).replace(" Junction"," Jn")
-		if str(j.end)=="start":ends[0]="From %s (%s end)" % [name,"north" if str(j.throat)=="L" else "south"]
-		else:ends[1]="To "+name
-	return ends
-
 func _s(edge: String,position_m: float) -> float:
 	return lerpf(_edges[edge].start,_edges[edge].end,position_m/world.graph.edges[edge].length)
 
@@ -202,18 +175,15 @@ func _draw() -> void:
 		draw_line(Vector2(p.x,0),Vector2(p.x,size.y-56),Color("#152635"))
 		var km: float=(s*tick-full_start)/1000
 		# On the second line's strip, kilometres count from Ernakulam along it.
-		var strip:=_strip_at(s*tick)
-		if not strip.is_empty():km=(s*tick-float(strip.start)+float(strip.km_offset))/1000
+		if not _frames.is_empty() and s*tick>=_strip_start()-1.0:km=(s*tick-_strip_start()+float(world.scenery.lines[0].get("km_offset",0.0)))/1000
 		elif not _frames.is_empty() and s*tick>_coast_end+500.0:continue
 		_text(Vector2(p.x+5,size.y-67),"%.1f km" % km,RAIL,11)
-	for line: Dictionary in (world.scenery.get("lines",[]) if not _frames.is_empty() else []):
-		# The strip's ends are junctions with other lines, drawn elsewhere.
-		var at: float=preload("res://sim/line_frames.gd").strip_start(_frames,_coast_end,preload("res://sim/line_frames.gd").slot(float(line.base)))
-		var from:=_p(at);var to:=_p(at+float(line.length))
-		var name: String=str(line.get("name","Second line"))
-		var ends:=_strip_ends(line)
-		if from.x>-260 and from.x<size.x:_text(Vector2(maxf(8,from.x-4),size.y*.48-92),ends[0]+"  ·  "+name,RAIL,12)
-		if to.x>0 and to.x<size.x+200:_text(Vector2(minf(size.x-170,to.x-150),size.y*.48+104),ends[1],RAIL,12)
+	if not _frames.is_empty():
+		# The strip's ends are junctions with the coast line, drawn elsewhere.
+		var from:=_p(_strip_start());var to:=_p(_strip_start()+float(_frames[0].length))
+		var name: String=str(world.scenery.lines[0].get("name","Second line"))
+		if from.x>-260 and from.x<size.x:_text(Vector2(maxf(8,from.x-4),size.y*.48-92),"From Ernakulam Jn (north end)  ·  "+name,RAIL,12)
+		if to.x>0 and to.x<size.x+200:_text(Vector2(minf(size.x-170,to.x-150),size.y*.48+104),"To Kayamkulam Jn",RAIL,12)
 	var reserved:={}
 	var preview:={}
 	var held_points:={}

@@ -52,7 +52,10 @@ static func train(w: RailWorld,t: Train) -> Dictionary:
 		# train makes a call, is given another road, or crosses to the other
 		# line's axis. Workers only ever see a copy (Worker.Job).
 		var first: int=tt.index+(1 if tt.at_stop else 0)
-		var side:=preload("res://sim/line_frames.gd").side(frames,here)
+		var side:=0
+		if not frames.is_empty():
+			var f: Dictionary=frames[0]
+			side=(1 if here>=float(f.base)-20000.0 else 0)+(2 if here>=float(f.south) else 0)
 		var next_road: String=tt.stops[first].block if first<tt.stops.size() else ""
 		var next_marker: float=tt.stops[first].s if first<tt.stops.size() else 0.0
 		var kept: Dictionary=t.forecast_calls

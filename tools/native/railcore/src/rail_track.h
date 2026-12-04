@@ -240,8 +240,7 @@ public:
 	// as conflict reads it, direction, length, speed, cruise speed, acceleration
 	// and the wait before it can leave (below zero: no timetable). `p_offsets`
 	// bounds each train's remaining calls in `p_places` / `p_adds`. `p_frame` is
-	// empty, the second line's base, length, north and south, or the compiled
-	// link network of several lines (LineFrames.packed / LineFrames.network).
+	// empty or the second line's base, length, north and south.
 	void set_arrivals(const PackedFloat64Array &p_rows, const PackedInt32Array &p_offsets, const PackedFloat64Array &p_places, const PackedFloat64Array &p_adds, const PackedFloat64Array &p_frame);
 	// For each train its estimate to `p_target`, then for each train its
 	// chainage as seen from `p_from` (LineFrames.seen).
@@ -356,7 +355,6 @@ private:
 	PackedFloat64Array arrival_rows, arrival_places, arrival_adds, arrival_frame;
 	PackedInt32Array arrival_offsets;
 	double frame_seen(double p_x, double p_from) const;
-	static double network_seen(const double *p_net, double p_x, double p_from);
 };
 
 } // namespace godot

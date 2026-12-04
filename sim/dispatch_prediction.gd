@@ -108,10 +108,11 @@ static func remaining_calls(w, t: Train, at: float, frames: Array, limit: float)
 	return calls
 
 ## What LineFrames.seen(frames, x, from) reads of `from`: whether it lies at or
-## beyond the second line's limit, and at or beyond the south junction
-## (LineFrames.side: with several lines, which link each other axis is seen by).
+## beyond the second line's limit, and at or beyond the south junction.
 static func _side(frames: Array, from: float) -> int:
-	return preload("res://sim/line_frames.gd").side(frames, from)
+	if frames.is_empty(): return 0
+	var f: Dictionary = frames[0]
+	return (1 if from >= float(f.base) - 20000.0 else 0) + (2 if from >= float(f.south) else 0)
 
 ## The same frames: no frames (seen is then the identity), or the very same list.
 static func _same_frames(kept: Array, frames: Array) -> bool:

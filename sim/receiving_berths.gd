@@ -1,10 +1,7 @@
 extends RefCounted
 ## Shared compatibility rule for admission and crossing/overtake predictions.
 ## A platform must fit this service and permit its following booked call.
-## `arrive`: the direction on the station's roads when it differs from the one
-## on `edge` (a line that joins with the sense reversed); 0 for the same.
-static func roads(w,t: Train,st: Dictionary,edge: String,direction: int,free: Array,arrive: int=0) -> Array:
-	var on_road: int=direction if arrive==0 else arrive
+static func roads(w,t: Train,st: Dictionary,edge: String,direction: int,free: Array) -> Array:
 	var call:={}
 	var final_call:=false
 	var following:={}
@@ -21,13 +18,13 @@ static func roads(w,t: Train,st: Dictionary,edge: String,direction: int,free: Ar
 		if call.is_empty():following=t.timetable.stop_ahead()
 	var result:=[]
 	for road: String in free:
-		if not w.graph.allows(road,on_road):continue
+		if not w.graph.allows(road,direction):continue
 		if not call.is_empty() and st.get("platform_details",{}).get(road,{}).get("platform_width",1)<=0:continue
 		if final_call and road!=call.block and not (w.scenery.get("geographic",false) and st.get("platform_details",{}).get(call.block,{}).get("platform_width",0)>0):continue
-		if final_call and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w,st,road,on_road):continue
+		if final_call and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w,st,road,direction):continue
 		if preload("res://sim/berth_clearance.gd").capacity(w,road,not call.is_empty())<t.length:continue
-		var goal:={block=road,direction=on_road,s=preload("res://sim/berth_clearance.gd").marker(w,t,road,on_road,not call.is_empty())}
+		var goal:={block=road,direction=direction,s=preload("res://sim/berth_clearance.gd").marker(w,t,road,direction,not call.is_empty())}
 		if is_inf(w._stop_distance(edge,direction,w.graph.entry_s(edge,direction),goal,[])):continue
-		if not following.is_empty() and is_inf(w._stop_distance(road,on_road,w.graph.entry_s(road,on_road),following,[])):continue
+		if not following.is_empty() and is_inf(w._stop_distance(road,direction,w.graph.entry_s(road,direction),following,[])):continue
 		result.append(road)
 	return result

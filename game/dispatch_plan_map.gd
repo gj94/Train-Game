@@ -40,7 +40,6 @@ var _bends := PackedFloat32Array()  # how sharply the line turns at each point: 
 var _ch := PackedFloat64Array()     # the chainage of each of those points
 var _line_start := 0                # first point of the second line; 0 when there is none
 var _line_base := INF
-var _axes: Array = []                # with further lines: [first, last, slot] of each axis's points
 var _medges := {}                   # edge -> {start, end, lateral, la, lb}, in true chainage
 var _boxes := {}                    # edge -> Rect2 around it, world
 var _bounds := Rect2()
@@ -114,13 +113,6 @@ func _index() -> void:
 	_outline.clear()
 	_trunk.clear()
 	var ranges := [[0, _ch.size() - 1]] if _line_start <= 0 else [[0, _line_start - 1], [_line_start, _ch.size() - 1]]
-	_axes = []
-	var starts: Array = route.get("axis_starts", []) if not _frames.is_empty() else []
-	if not starts.is_empty():
-		_axes.append([0, int(starts[0][1]) - 1, 0])
-		for k in starts.size():
-			_axes.append([int(starts[k][1]), (int(starts[k + 1][1]) if k + 1 < starts.size() else _ch.size()) - 1, int(starts[k][0])])
-		ranges = _axes.map(func(a): return [a[0], a[1]])
 	for span_of: Array in ranges:
 		var thin := PackedVector2Array()
 		for i in range(span_of[0], span_of[1] + 1, 240):
@@ -165,9 +157,9 @@ func _index() -> void:
 		var la: float = a.get("lateral", a.pos.z)
 		var lb: float = b.get("lateral", b.pos.z)
 		# A junction's point lies on both lines: its edge is measured on the other end's axis.
-		if Frames.slot(start) != Frames.slot(end): continue
-		if a.has("alias") and Frames.slot(float(a.get("chainage", start))) != Frames.slot(start): la = a.alias.lateral
-		if b.has("alias") and Frames.slot(float(b.get("chainage", end))) != Frames.slot(end): lb = b.alias.lateral
+		if (start >= _line_base - 20000.0) != (end >= _line_base - 20000.0): continue
+		if a.has("alias") and (float(a.get("chainage", start)) >= _line_base - 20000.0) != (start >= _line_base - 20000.0): la = a.alias.lateral
+		if b.has("alias") and (float(b.get("chainage", end)) >= _line_base - 20000.0) != (end >= _line_base - 20000.0): lb = b.alias.lateral
 		_medges[id] = {start = start, end = end, lateral = float(e.get("lateral", (la + lb) * .5)), la = la, lb = lb}
 		var first: Vector3 = world.graph.position(id, 0.0)
 		var box := Rect2(Vector2(first.x, first.z), Vector2.ZERO)
@@ -225,12 +217,7 @@ func _near(cells: Dictionary, all: Array) -> Array:
 func _at(s: float) -> Vector3i:
 	var lo := 0
 	var hi := _ch.size() - 1
-	if not _axes.is_empty():
-		var k := Frames.slot(s)
-		for axis: Array in _axes:
-			if axis[2] == k:
-				lo = axis[0]; hi = axis[1]
-	elif _line_start > 0:
+	if _line_start > 0:
 		if s >= _line_base - 20000.0: lo = _line_start
 		else: hi = _line_start - 1
 	return Vector3i(clampi(_ch.bsearch(clampf(s, _ch[lo], _ch[hi])) - 1, lo, hi - 1), lo, hi)
@@ -356,11 +343,7 @@ func _bearing() -> float:
 	var at := _nearest(centre)
 	var lo := 0
 	var hi := _xz.size() - 1
-	if not _axes.is_empty():
-		for axis: Array in _axes:
-			if at >= axis[0] and at <= axis[1]:
-				lo = axis[0]; hi = axis[1]
-	elif _line_start > 0:
+	if _line_start > 0:
 		if at >= _line_start: lo = _line_start
 		else: hi = _line_start - 1
 	var reach := maxi(40, int(span * .5 / 5.0))
