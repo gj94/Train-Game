@@ -54,7 +54,7 @@ func _ready() -> void:
 		push_error("Frame trace: cannot write "+path());queue_free();return
 	for name in ["PIPELINE_COMPILATIONS_CANVAS","PIPELINE_COMPILATIONS_MESH","PIPELINE_COMPILATIONS_SURFACE","PIPELINE_COMPILATIONS_DRAW","PIPELINE_COMPILATIONS_SPECIALIZATION"]:
 		if name in Performance:_monitors.append(Performance.get(name))
-	_file.store_line("frame,clock,time_scale,paused,frame_ms,physics_to_first_ms,physics_before_main_ms,physics_after_main_ms,sound_events,sound_latency_ms,sound_mix_ms,physics_main_ms,settle_ms,audio_ms,audio_parts,physics_ms,process_ms,flush_ms,draw_ms,present_ms,step_wait_ms,step_ms,main_ms,trains_ms,world_ms,journey_ms,hud_ms,crowd_ms,gpu_ms,nodes_added,pipelines,chunks_activated,builds_taken,retired_frees,upload_kb,upload_waits,activating,queue,loading,speed")
+	_file.store_line("frame,clock,time_scale,paused,frame_ms,physics_to_first_ms,physics_before_main_ms,physics_after_main_ms,sound_events,sound_latency_ms,sound_mix_ms,physics_main_ms,settle_ms,audio_ms,audio_parts,physics_ms,process_ms,flush_ms,draw_ms,present_ms,step_wait_ms,step_ms,main_ms,trains_ms,world_ms,journey_ms,hud_ms,crowd_ms,gpu_ms,nodes_added,pipelines,chunks_activated,builds_taken,retired_frees,upload_kb,upload_waits,activating,queue,loading,speed,world_parts,compiles")
 	get_tree().physics_frame.connect(_on_physics_frame)
 	get_tree().process_frame.connect(_on_process_frame)
 	RenderingServer.frame_pre_draw.connect(func():_pre_draw=Time.get_ticks_usec())
@@ -110,7 +110,7 @@ func _write(next_start: int) -> void:
 		"%.2f" % _span(_process_end,_pre_draw),"%.2f" % _span(_pre_draw,_post_draw),"%.2f" % _span(_post_draw,next_start),
 		"%.2f" % step_wait,"%.2f" % step,"%.2f" % float(costs.get("total",0.0)),"%.2f" % float(costs.get("trains",0.0)),
 		"%.2f" % float(costs.get("world",0.0)),"%.2f" % float(costs.get("journey",0.0)),"%.2f" % float(costs.get("hud",0.0)),"%.2f" % float(costs.get("crowd",0.0)),
-		"%.2f" % gpu,str(nodes-_nodes),str(pipelines-_pipelines),str(completed-_completed),str(_delta_of("builds_taken")),str(_delta_of("retired_frees")),str(_pacer("bytes_total")/1024),str(_pacer("waits")),str(activating),str(queue),str(int(loading)),"%.1f" % speed])))
+		"%.2f" % gpu,str(nodes-_nodes),str(pipelines-_pipelines),str(completed-_completed),str(_delta_of("builds_taken")),str(_delta_of("retired_frees")),str(_pacer("bytes_total")/1024),str(_pacer("waits")),str(activating),str(queue),str(int(loading)),"%.1f" % speed,_world_parts(),_compiles(_span(_process_end,_pre_draw))])))
 	_nodes=nodes;_pipelines=pipelines;_completed=completed
 	# Rows go to the file while the game is paused (between benchmark views: those frames
 	# are not analysed), so a crash loses at most the view in progress.
@@ -129,6 +129,38 @@ func _sound_state() -> String:
 	var events:=0
 	if game!=null and game.audio!=null and "_events" in game.audio:events=game.audio._events.size()
 	return "%d,%.1f,%.1f" % [events,float(Timing.output_latency)*1000.0,float(Timing.mix_period)*1000.0]
+
+## The world update's sections this frame, largest first (geographic_world.gd last_parts).
+func _world_parts() -> String:
+	if game==null or game.wv==null or not "last_parts" in game.wv:return ""
+	game.wv.collect_parts=true
+	var rows:=[]
+	for key: String in game.wv.last_parts:
+		if float(game.wv.last_parts[key])>=.5:rows.append([float(game.wv.last_parts[key]),key])
+	rows.sort();rows.reverse()
+	var text:=PackedStringArray()
+	for row in rows:text.append("%s %.1f" % [row[1],row[0]])
+	return " ".join(text)
+
+## Pipelines the renderer compiled since the last look, by kind, read only after a
+## frame in which the main thread waited long for the render thread (and every ten
+## seconds for a baseline): the read is itself a wait for the render thread, so it
+## must not run every frame. "draw 3 surface 12 (since 4.2 s)".
+var _compile_before := []
+var _compile_at := 0
+func _compiles(flush_ms: float) -> String:
+	var now:=Time.get_ticks_msec()
+	if flush_ms<60.0 and now-_compile_at<10000 and not _compile_before.is_empty():return ""
+	var names:=["canvas","mesh","surface","draw","specialization"]
+	var values:=[]
+	for i in names.size():values.append(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_CANVAS+i))
+	var text:=PackedStringArray()
+	if not _compile_before.is_empty():
+		for i in names.size():
+			if values[i]!=_compile_before[i]:text.append("%s %d" % [names[i],values[i]-_compile_before[i]])
+		text.append("(since %.1f s)" % ((now-_compile_at)*.001))
+	_compile_before=values;_compile_at=now
+	return " ".join(text)
 
 var _pacer_before := {}
 ## How much an upload pacer counter rose this frame (game/upload_pacer.gd).

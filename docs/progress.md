@@ -1,3 +1,32 @@
+## 5 December 2026, small hours - main PC: hitches on V011 traced (slot 5, one minute); not built
+The user judged the tree fix in the dev build ("the flicker is gone") and asked for frame times
+from their slot 5 save (V011, 60 trains, 4K, DX12, separate render thread, their graphics), then
+for the big hitches to be traced. `.local/drive-save5.sh <name>` runs it on a copy of the save
+(`--benchmark-save=5 --benchmark-saved-graphics`, frame tracer on); `.local/trace/hitches.py`.
+- **Before:** 60 fps, median 15.7 ms, p99 32.8; 36 frames over 33 ms, 3 over 100 (250, 412, 236).
+  **After:** median 15.6, p95 22.2, p99 27.7; 17 over 33 ms, none over 100 that is the game's.
+  The GPU is the limit at 4K (15 ms a frame); the game's main thread is 4 ms.
+- **250 ms, same frame every run:** a speed board beside a bridge, built on the main thread, asked
+  the terrain for a height; near a bridge that reads the roads passing under from up to four map
+  tiles (JSON) the first time. Now `geographic_world.gd _warm_underpasses` works them out on a
+  worker ahead of the camera, as far as scenery is prefetched, and hands them to the main copy
+  (`geographic_earthworks.gd tile_near_bridge`, `adopt`). Gone in the re-run.
+- **412 ms waiting on the render thread:** in the two runs straight after the billboard shader
+  changed, not in the five since: a first compile of a changed shader, cached afterwards (my
+  reading; not proven). A shader warm-up behind the loading screen would remove that class.
+- **236 ms at the minute's end and 1.7 s at unpause:** the benchmark itself (closing a capture;
+  saving the 4K picture of the paused view). Not in the game.
+- **Distant hills** tiles are made on a worker in play (14 ms a tile, two a frame before).
+- **Two faults in my own work, fixed:** the tree hand-over used an instance uniform (Godot allows
+  about 4,000; 1,046 errors in a real journey), now carried per tree; and a source run with
+  `--render-thread separate` stepped the simulation on the render thread (the R102 race): the
+  game now asks the engine (`render_thread.gd`). The dev build the user judged had both faults.
+- Frame tracer: `world_parts` (sections of the world update, each main-thread build by name) and
+  `compiles` (pipelines compiled, read only after a long wait for the render thread).
+- **Left:** 17 frames of 33-54 ms in clusters about every 12 s: train sound 13-19 ms with the
+  train update 8-21 ms when 26-34 sound events are in flight (joints and points). Next target.
+  The tree fix's GPU cost against the old code is still not measured.
+
 ## 4 December 2026, midnight - main PC: Shoranur/Palakkad merge (switches off), tree flicker fix; not built
 On `route/lines-and-kottayam`, after R104. **No build yet: the user evaluates the tree fix in the dev
 build first, and wants UI tweaks in before the next build.**
