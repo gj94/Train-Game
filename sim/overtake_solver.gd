@@ -22,12 +22,6 @@ func solve(frame: Dictionary) -> Dictionary:
 func _seen(x: float,from: float) -> float:
 	return preload("res://sim/line_frames.gd").seen(forecast.topology.get("frames",[]),x,from)
 
-## Where a station stands for `slow`: a station whose Down roads stand on a split
-## leg (`lane_axis`, Walayar) is there for a train on the Down line.
-func _station_s(st: Dictionary,slow: Dictionary) -> float:
-	if not st.has("lane_axis"):return st.s
-	return preload("res://sim/line_frames.gd").station_s(st,slow.chainage,forecast.topology.get("frames",[]),slow.direction)
-
 func for_train(frame: Dictionary,slow: Dictionary) -> Dictionary:
 	if slow.emergency or slow.missed or slow.operator_hold or slow.crossing or slow.platform_override:return {}
 	var contenders: Array=frame.trains.filter(func(fast):return fast.id!=slow.id and fast.direction==slow.direction and fast.priority>slow.priority and not fast.emergency and not fast.operator_hold and not fast.crossing and not fast.missed and (slow.chainage-_seen(fast.chainage,slow.chainage))*slow.direction>=0 and (slow.chainage-_seen(fast.chainage,slow.chainage))*slow.direction<MAX_AHEAD)
@@ -54,8 +48,8 @@ func pair(frame: Dictionary,slow: Dictionary,fast: Dictionary) -> Dictionary:
 	# A manual driver at a stand has no known departure time. Never manufacture
 	# a moving express or promise a later loop on assumed player acceleration.
 	if fast.manual and fast.speed<.1:return {}
-	var stations: Array=forecast.topology.stations.filter(func(st):return not st.halt and (_seen(_station_s(st,slow),slow.chainage)-slow.chainage)*slow.direction>=-st.half and (_seen(_station_s(st,slow),slow.chainage)-slow.chainage)*slow.direction<MAX_AHEAD)
-	stations.sort_custom(func(a,b):return _seen(_station_s(a,slow),slow.chainage)<_seen(_station_s(b,slow),slow.chainage) if slow.direction==1 else _seen(_station_s(a,slow),slow.chainage)>_seen(_station_s(b,slow),slow.chainage))
+	var stations: Array=forecast.topology.stations.filter(func(st):return not st.halt and (_seen(st.s,slow.chainage)-slow.chainage)*slow.direction>=-st.half and (_seen(st.s,slow.chainage)-slow.chainage)*slow.direction<MAX_AHEAD)
+	stations.sort_custom(func(a,b):return _seen(a.s,slow.chainage)<_seen(b.s,slow.chainage) if slow.direction==1 else _seen(a.s,slow.chainage)>_seen(b.s,slow.chainage))
 	var choices:=[];var checked:=0
 	for station: Dictionary in stations:
 		if checked>=MAX_STATIONS:break

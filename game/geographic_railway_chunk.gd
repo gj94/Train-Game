@@ -170,10 +170,22 @@ func build_station(index: int) -> Dictionary:
 
 
 
+## One font for every station's building name. A font made per label was a font file
+## read and an atlas of its own for each station (and one more picture handed to the
+## renderer each time: see font_warmup.gd).
+static var _label_font: SystemFont
+static var _label_font_lock:=Mutex.new()
+static func label_font() -> SystemFont:
+	_label_font_lock.lock()
+	if _label_font==null:
+		_label_font=SystemFont.new();_label_font.font_names=PackedStringArray(["Nirmala UI","Arial"])
+	var font:=_label_font
+	_label_font_lock.unlock()
+	return font
+
 func _label(text: String,position: Vector3,basis: Basis,pixel: float,color: Color,distance: float) -> void:
 	var label:=Label3D.new()
-	var font:=SystemFont.new(); font.font_names=PackedStringArray(["Nirmala UI","Arial"])
-	label.font=font
+	label.font=label_font()
 	label.text=text; label.font_size=64; label.pixel_size=pixel
 	label.modulate=color; label.outline_size=0
 	label.position=position; label.basis=basis

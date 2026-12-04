@@ -54,7 +54,13 @@ func finish(parent: Node3D,materials: Dictionary,label: String) -> void:
 		st.index()
 		var node := MeshInstance3D.new()
 		node.name=label+"_"+kind
-		node.mesh=st.commit()
+		# The same mesh as st.commit(), committed when this frame's upload budget allows
+		# (game/upload_pacer.gd).
+		var arrays:=st.commit_to_arrays()
+		preload("res://game/upload_pacer.gd").acquire(preload("res://game/upload_pacer.gd").size_of(arrays))
+		var mesh:=ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays)
+		node.mesh=mesh
 		node.material_override=materials["wire" if kind=="wire_shadow" else kind]
 		if kind=="architecture_detail":
 			node.visibility_range_end=650

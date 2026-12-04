@@ -20,6 +20,14 @@ var residential_lights
 var cache_hits := 0
 var completed_jobs := 0
 var last_stream_ms := 0.0
+## The sections of the last update(), in milliseconds, for the frame tracer
+## (game/frame_trace.gd sets collect_parts): which part of a long update it was.
+var collect_parts := false
+var last_parts := {}
+func _part(name: String,since: int) -> int:
+	var now:=Time.get_ticks_usec()
+	if collect_parts:last_parts[name]=float(last_parts.get(name,0.0))+(now-since)*.001
+	return now
 var collect_timing := false
 var job_trace := []
 var geo
@@ -190,6 +198,49 @@ func build(w: RailWorld,parent: Node3D) -> void:
 	StartupTrace.mark("scenery: first request")
 
 ## A builder thread's own view of the route data: the elevation cache is per copy.
+## Roads that pass under railway bridges, worked out ahead of the camera on a
+## worker thread and handed to the main thread's terrain data. A height asked for
+## near a bridge needs them (geographic_earthworks.gd underpass), and the terrain
+## data reads them the first time from the map tiles around the point: up to four
+## tiles of JSON and a walk along every road, about 200 ms. Signals, speed boards
+## and lineside furniture are built on the main thread and ask for such heights, as
+## far ahead as scenery is prefetched: a board beside a bridge was a 200 ms hitch
+## (5 Dec 2026, V011 south of Kuzhithurai, the same frame in every run).
+var _underpass_task := -1
+var _underpass_found := {}
+var _underpass_geo
+var _underpass_asked := {}
+var _underpass_cell := Vector2i(1<<30,0)
+func _warm_underpasses(focus: Vector3) -> void:
+	if _underpass_task>=0:
+		if not WorkerThreadPool.is_task_completed(_underpass_task):return
+		WorkerThreadPool.wait_for_task_completion(_underpass_task);_underpass_task=-1
+		preload("res://game/geographic_earthworks.gd").adopt(geo,_underpass_found)
+		_underpass_found={}
+	var cell:=Vector2i(floori(focus.x/512),floori(focus.z/512))
+	if cell==_underpass_cell:return
+	_underpass_cell=cell
+	var reach:=ceili((float(performance.get("prefetch_metres",3000.0))+600.0)/512.0)
+	var keys:=[]
+	for x in range(cell.x-reach,cell.x+reach+1):
+		for z in range(cell.y-reach,cell.y+reach+1):
+			var key:=Vector2i(x,z)
+			if _underpass_asked.has(key) or not geo.tile_keys.has(key):continue
+			_underpass_asked[key]=true;keys.append(key)
+	if keys.is_empty():return
+	# Nearest first: what is built soonest is ready soonest.
+	keys.sort_custom(func(a,b):return (a-cell).length_squared()<(b-cell).length_squared())
+	_underpass_task=WorkerThreadPool.add_task(_underpass_work.bind(keys),false,"Underpass roads ahead")
+
+func _underpass_work(keys: Array) -> void:
+	var Earthworks:=preload("res://game/geographic_earthworks.gd")
+	if _underpass_geo==null:_underpass_geo=_worker_data()
+	var found:={}
+	for key: Vector2i in keys:
+		if closing:break
+		if Earthworks.tile_near_bridge(_underpass_geo,key):found[key]=Earthworks.underpass_roads(_underpass_geo,key)
+	_underpass_found=found
+
 func _worker_data():
 	var data:=GeoData.new(world.scenery.route)
 	data.share_railway(geo)
@@ -363,7 +414,7 @@ func _request(focus: Vector3) -> void:
 	_collect(focus,previous)
 	# Hidden work never contributes to the visible footprint or loading gate.
 	# Retire old warm chunks before spending memory on speculative new sections.
-	if prefetch_enabled and _travel_train!=null and not _travel_train.path.is_empty() and Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)<float(performance.get("gpu_cache_ceiling",INF)):
+	if prefetch_enabled and _travel_train!=null and not _travel_train.path.is_empty() and _video_memory_used()<float(performance.get("gpu_cache_ceiling",INF)):
 		var head: Dictionary=_travel_train.path[0]
 		var ahead:=Lookahead.distance(_travel_train.speed,_travel_scale,performance.get("prefetch_metres",3000.0))
 		var points:=Lookahead.points(geo.route,world.graph.edges[head.edge],_travel_train.head_s,head.dir,ahead)
@@ -623,11 +674,29 @@ func _free_retired() -> void:
 			next.queue_free()
 		queued+=1;retired_frees+=1
 
+## Video memory in use, as the renderer last reported it. Asking from the main
+## thread (Performance.get_monitor, RenderingServer.get_rendering_info) is a round
+## trip to the render thread: with the renderer on its own thread the main thread
+## stood and waited for it, and _trim_warm asked in every frame of play (5 Dec
+## 2026). The render thread reads it for us twice a second instead; the answer is
+## at most that old, which is plenty for a memory ceiling.
+var _video_memory := 0.0
+var _video_memory_asked := -1000
+func _video_memory_used() -> float:
+	var frame:=Engine.get_process_frames()
+	if frame-_video_memory_asked>=30:
+		_video_memory_asked=frame
+		RenderingServer.call_on_render_thread(_read_video_memory)
+	return _video_memory
+
+func _read_video_memory() -> void:
+	_video_memory=float(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_VIDEO_MEM_USED))
+
 func _trim_warm() -> void:
 	if _warm.is_empty():return
 	var id: String=_warm.keys()[0]
 	var expired: bool=Time.get_ticks_msec()-_warm[id]>performance.warm_seconds*1000
-	var pressure:=Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)>float(performance.gpu_cache_ceiling)
+	var pressure:=_video_memory_used()>float(performance.gpu_cache_ceiling)
 	# Bound memory and destruction work. Never evict visible scenery for a budget.
 	if expired or pressure or _warm.size()>int(performance.warm_chunks):_remove(id)
 
@@ -675,6 +744,20 @@ func _refresh_loading() -> void:
 
 ## One pass of the loader: collect finished builds, hand out new ones, attach
 ## what is ready.
+## How many builders may work at once. All of them behind the loading screen and
+## for anything near the camera. In play, scenery well ahead is built by a few at a
+## time: with all eight busy at once (a burst each 220 m of travel) everything on
+## the main thread ran two to five times slower for half a second, sound, trains and
+## the simulation step alike (frames of 33-54 ms about every 12 s on V011, 5 Dec
+## 2026). Two at a time took three times as long over the same work and left no
+## such frames; one at a time was no better than two. Faster time needs them back.
+const URGENT_PRIORITY := 600.0*600.0 # squared metres from the camera, as jobs are ordered
+static var _play_workers_override := int(OS.get_environment("TRAIN_GAME_PLAY_WORKERS")) if OS.has_environment("TRAIN_GAME_PLAY_WORKERS") else 0
+func _builders_allowed() -> int:
+	if loading or queue.is_empty() or float(queue[0].priority)<URGENT_PRIORITY:return workers.size()
+	var calm:=_play_workers_override if _play_workers_override>0 else int(performance.get("play_workers",2))
+	return clampi(calm*maxi(1,_travel_scale),1,workers.size())
+
 func _stream_step() -> void:
 	if hang_watch!=null:hang_watch.at("stream_take")
 	var prepared: Dictionary=_asset_worker.take()
@@ -684,6 +767,9 @@ func _stream_step() -> void:
 		# Asset preparation parks station jobs at the back. Restore proximity order
 		# once ready so a large nearby station does not wait behind far scenery.
 		queue.sort_custom(func(a,b):return a.priority<b.priority)
+	var busy:=0
+	for worker in workers:
+		if not worker.runner.job.is_empty():busy+=1
 	for worker in workers:
 		var finished: Dictionary=worker.runner.take()
 		if not finished.is_empty():
@@ -695,36 +781,53 @@ func _stream_step() -> void:
 				if wanted.has(id):
 					_stage(id,result)
 				else: result.node.free()
-		if worker.runner.job.is_empty() and not queue.is_empty() and _activating.size()<(LOADING_BACKLOG if loading else workers.size()*2):
+		if not finished.is_empty():busy-=1
+		if worker.runner.job.is_empty() and not queue.is_empty() and busy<_builders_allowed() and _activating.size()<(LOADING_BACKLOG if loading else workers.size()*2):
 			var job: Dictionary=_next_job()
 			if job.kind in ["signal","speed_board","lineside"]:
 				if hang_watch!=null:hang_watch.at("stream_build",job.id)
+				var build_began:=Time.get_ticks_usec()
 				var result: Dictionary=_signal(job) if job.kind=="signal" else (lineside.build(job,geo) if job.kind=="lineside" else speed_boards.build(job,geo))
+				var build_done:=_part("build "+job.id,build_began)
 				result.node.position=result.origin-coordinate_origin
 				result.node.visible=not wanted[job.id].get("prefetch",false)
 				result.prefetched=not result.node.visible
 				if result.prefetched:prefetch_completed+=1
 				root.add_child(result.node); loaded[job.id]=result
 				if result.has("crossing"):level_crossings[job.id]=result.crossing
+				_part("attach "+job.id,build_done)
 			else:
 				if job.kind=="station" and not _station_prepared(job):
 					if _asset_worker.job.is_empty():_asset_worker.submit(job)
 					queue.append(job)
-				else:worker.runner.submit(job)
+				else:
+					worker.runner.submit(job);busy+=1
+	var activate_began:=Time.get_ticks_usec()
 	_activate()
+	_part("activate",activate_began)
 
 func update() -> void:
 	if closing: return
 	var began:=Time.get_ticks_usec()
+	# This frame's share of new mesh data for the renderer; all of it behind the loading screen.
+	preload("res://game/upload_pacer.gd").grant(loading)
+	if collect_parts:last_parts.clear()
+	var mark:=began
 	update_environment()
+	mark=_part("environment",mark)
 	var camera:=root.get_viewport().get_camera_3d()
 	if camera!=null:
 		camera_absolute=camera.global_position+coordinate_origin
 		if horizon!=null and horizon.visible:horizon.update(camera_absolute)
+		mark=_part("horizon",mark)
 		var cell:=Vector2i(floori(camera_absolute.x/512),floori(camera_absolute.z/512))
 		if _travel_dirty or cell!=_last_cell or Vector2(camera_absolute.x-_last_focus.x,camera_absolute.z-_last_focus.z).length_squared()>220*220:
 			_request(camera_absolute)
+		mark=_part("request",mark)
+		_warm_underpasses(camera_absolute)
+		mark=_part("underpasses",mark)
 	_stream_step()
+	mark=_part("stream",mark)
 	# Behind the loading screen, run the loader many times a frame, so handing out
 	# work, attaching finished pieces and answering the builder threads' renderer
 	# requests are not paced by the frame rate. Measured together with tiles-first
@@ -738,7 +841,9 @@ func update() -> void:
 			OS.delay_usec(200)
 	if hang_watch!=null:hang_watch.at("stream_trim")
 	_trim_warm()
+	mark=_part("trim",mark)
 	_free_retired()
+	mark=_part("retire",mark)
 	if hang_watch!=null:hang_watch.at("stream_points")
 	for id in loaded:
 		if not loaded[id].node.visible:continue
@@ -748,6 +853,7 @@ func update() -> void:
 			for node in adapter.graph.switches:
 				adapter.graph.switches[node].reversed=world.graph.switches[node].reversed
 			adapter.update_points()
+	mark=_part("points",mark)
 	_view_tick+=1
 	if _view_tick%6==0:
 		for sid in signal_lamps:
@@ -759,6 +865,7 @@ func update() -> void:
 			FeatherView.refresh(signal_feathers[sid],world,sid)
 		preload("res://game/level_crossing_view.gd").refresh(level_crossings,world)
 		_refresh_loading()
+	mark=_part("signals",mark)
 	if _joints_on and camera_absolute.distance_squared_to(_joint_focus)>150*150: _make_joint_markers()
 	last_stream_ms=(Time.get_ticks_usec()-began)*.001
 
@@ -828,6 +935,8 @@ func set_labels_visible(value: bool) -> void:
 
 func _shutdown() -> void:
 	closing=true
+	if _underpass_task>=0:
+		WorkerThreadPool.wait_for_task_completion(_underpass_task);_underpass_task=-1
 	_loading_render(false)
 	if _asset_worker!=null:_asset_worker.close()
 	for worker in workers:
