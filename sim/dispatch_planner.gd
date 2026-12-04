@@ -66,7 +66,7 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 				break
 		if is_inf(distance): reason = "Cannot reach next call: " + stop.name
 		var following_index: int=t.timetable.index+(1 if t.timetable.at_stop else 0)+1
-		if stopping and following_index>=t.timetable.stops.size() and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w,st,last.edge,last.dir):
+		if stopping and following_index>=t.timetable.stops.size() and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w,st,last.edge,last.dir,option.edges):
 			reason="Terminal platform must preserve the outgoing running line for depot clearance"
 		if stopping and following_index<t.timetable.stops.size():
 			var following: Dictionary=t.timetable.stops[following_index]

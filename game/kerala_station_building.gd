@@ -53,6 +53,8 @@ static func replaces(code: String) -> bool:
 static func style(station: Dictionary,id: String="") -> String:
 	if id=="TVC" or (id=="" and station.code=="TVC"):return "heritage"
 	if id=="ERS_EAST":return "large"
+	# A further line's stations name their class (docs/rest-of-map.md, `class`).
+	if id=="" and str(station.get("class","")) in ["halt","roadside","large","heritage"]:return str(station["class"])
 	if station.get("major",false):return "large"
 	if station.get("through_halt",false):return "halt"
 	return "roadside"

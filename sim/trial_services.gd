@@ -36,6 +36,8 @@ static func service(w: RailWorld, id: String, stock: String, calls: Array, depar
 				reach = w._stop_distance(previous.block, previous.direction, previous.position_m, goal, [])
 				if is_inf(reach): reach = w._stop_distance(previous.block, -int(previous.direction), previous.position_m, goal, [])
 				if is_inf(reach): continue
+			# The call after this one must be reachable from it too.
+			if i + 1 < calls.size() and not _reaches(w, t, candidate, dir, str(calls[i + 1][0])): continue
 			block = candidate; break
 		if block.is_empty(): return null
 		if i > 0: minutes += reach / 1000.0 / kmh * 60.0 + 1.0
@@ -54,6 +56,16 @@ static func service(w: RailWorld, id: String, stock: String, calls: Array, depar
 		t.lifecycle = "scheduled"
 		t.status = "Scheduled"
 	return t
+
+static func _reaches(w: RailWorld, t: Train, road: String, dir: int, code: String) -> bool:
+	var st := Frames.by_code(w, code)
+	for candidate: String in st.platform_tracks:
+		if st.platform_details[candidate].get("storage", false): continue
+		for d in [dir, -dir]:
+			if not w.graph.allows(candidate, d): continue
+			var goal := {block = candidate, direction = d, s = Berth.marker(w, t, candidate, d)}
+			if is_finite(w._stop_distance(road, dir, w.graph.edges[road].length * .5, goal, [])): return true
+	return false
 
 ## Shortest route over the track from (edge, dir) to (edge, dir), by length, with
 ## every set of points free to be set: [{edge, dir}], or [] when there is none.
@@ -126,17 +138,18 @@ static func audit(w: RailWorld, seconds: float, dt: float = 0.5) -> Dictionary:
 		var all_done := true
 		for t: Train in w.trains.values():
 			if not edges_seen.has(t.id): edges_seen[t.id] = {}
-			if t.lifecycle != "active":
-				if not t.service_complete: all_done = false
-				continue
-			if not t.service_complete: all_done = false
+			# Done: the service ran and its empty stock is stabled (or it left the map).
+			if not preload("res://sim/depot_workings.gd").finished(w, t): all_done = false
+			if t.lifecycle != "active": continue
 			for part in t.path: edges_seen[t.id][part.edge] = true
 			var head: String = t.path[0].edge
 			if zone_edges.has(head):
 				var zid: String = zone_edges[head] + ":" + w.timed_variant(zone_edges[head])
 				top[zid] = maxf(top.get(zid, 0.0), t.speed * 3.6)
 			var limit := w.speed_limit_for(t)
-			if t.speed > limit + .5 and overspeed.size() < 20:
+			# A lower limit coming into force finds trains above it: they brake down
+			# (not counted for the first two minutes).
+			if t.speed > limit + .5 and overspeed.size() < 20 and w.clock_seconds() - w.timed_changed_at > 120.0:
 				overspeed.append("%s %.1f km/h over %.0f on %s at %s" % [t.id, t.speed * 3.6, limit * 3.6, head, w.clock_text()])
 			var standing: bool = t.speed < .05 and not (t.timetable != null and t.timetable.at_stop)
 			waits[t.id] = waits.get(t.id, 0.0) + dt if standing else 0.0
@@ -144,7 +157,9 @@ static func audit(w: RailWorld, seconds: float, dt: float = 0.5) -> Dictionary:
 				longest[t.id] = {seconds = waits[t.id], at = head, clock = w.clock_text()}
 		if all_done: break
 	var finished := []
+	var stabled := []
 	for t: Train in w.trains.values():
 		if t.service_complete: finished.append(t.id)
-	return {finished = finished, trains = w.trains.size(), events = w.events.map(func(e): return "%s %s %s" % [e.kind, e.train, e.text]),
+		if preload("res://sim/depot_workings.gd").finished(w, t): stabled.append(t.id)
+	return {finished = finished, stabled = stabled, trains = w.trains.size(), events = w.events.map(func(e): return "%s %s %s" % [e.kind, e.train, e.text]),
 		longest = longest, top_speed = top, overspeed = overspeed, edges = edges_seen, clock = w.clock_text(), elapsed = elapsed}

@@ -22,6 +22,10 @@ static func station_for_block(world, block: String) -> Dictionary:
 
 ## Platform number as shown on the platform's own number boards.
 static func platform_number(st: Dictionary, road: String) -> int:
+	# A real yard names its platforms (station_overrides: `platform_numbers`, the
+	# first face's number when a road has two).
+	var numbers: Array=st.get("platform_details",{}).get(road,{}).get("platform_numbers",[])
+	if not numbers.is_empty():return int(numbers[0])
 	return st.platform_tracks.find(road)+1
 
 static func schedule(t: Train):

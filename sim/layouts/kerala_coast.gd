@@ -800,6 +800,7 @@ func _fan_joints(w: RailWorld, st: Dictionary, end: String, room: Dictionary) ->
 		_node(w,joint,w.graph.nodes[fan_node].chainage+signum*stem,w.graph.nodes[fan_node].lateral)
 		_edge_between(w,c+"_"+str(spec.tag)+"STEM",fan_node,joint,DOUBLE_LINE_SPEED)
 		joints[lane]=joint
+		st.fan_leads=st.get("fan_leads",[])+[c+"_"+str(spec.tag)+"LEAD"]
 		if not st.has("outer"):st.outer={}
 		st.outer[end+lane]=joint
 	return joints

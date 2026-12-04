@@ -6,9 +6,18 @@ const UNLOAD_SECONDS := 90.0
 ## Pause between searches for a stabling road when none can be reached.
 const RETRY_SECONDS := 30.0
 
-static func terminal_road_compatible(w, station: Dictionary, road: String, direction: int) -> bool:
+static func terminal_road_compatible(w, station: Dictionary, road: String, direction: int, via: Array = []) -> bool:
 	if w.depots.is_empty() or not w.scenery.get("geographic",false):return true
 	if preload("res://sim/line_frames.gd").tracks_beyond(w,station,direction)<2:return true
+	# A train that comes in through a junction at the station's fan (Shoranur's
+	# Palakkad junction, `anchor: "fan"`) can reach only that lane's roads; it
+	# leaves again through the crossovers at the far end. `via`: its route, or
+	# the edge it approaches on (on the other line's axis).
+	if station.has("fan_leads") and not via.is_empty():
+		const Frames := preload("res://sim/line_frames.gd")
+		for part in via:
+			if str(part.edge) in station.fan_leads:return true
+			if Frames.slot(float(w.graph.edges[part.edge].get("chainage_start",0.0)))!=Frames.slot(float(station.s)):return true
 	# A terminal still needs its forward empty-stock exit. Putting a northbound
 	# arrival on the D side at TVC traps it against an approaching southbound
 	# train on the same lead. Preserve the outgoing lane on a double line;

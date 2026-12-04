@@ -565,7 +565,7 @@ static func _highest_platform(w: RailWorld,t: Train,options: Array,stop: Diction
 		var last: Dictionary=option.edges[-1]
 		if last.edge not in st.platform_tracks or targeted.has(last.edge):continue
 		if st.platform_details[last.edge].get("platform_width",0)<=0:continue
-		if not starting and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w,st,last.edge,last.dir):continue
+		if not starting and not preload("res://sim/depot_workings.gd").terminal_road_compatible(w,st,last.edge,last.dir,option.edges if st.has("fan_leads") else []):continue
 		var own: bool=not double or str(st.platform_details[last.edge].get("lane",own_lane))==("D" if stop.direction==1 else "U")
 		ranked.append({option=option,last=last,rank=(1000 if own else 0)+int(last.edge.get_slice("_P",1))})
 	ranked.sort_custom(func(a,b):return a.rank>b.rank)

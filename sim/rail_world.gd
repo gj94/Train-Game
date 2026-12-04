@@ -37,6 +37,7 @@ var single_line_sections: Dictionary = {} # edge -> direction-locked section bet
 ## layout. Empty on every railway without such a zone: then nothing below runs.
 var timed_limits: Array = []
 var _timed_state: Array = []
+var timed_changed_at := -INF # clock time a timed limit last changed (not its first setting)
 var dispatch_notices: Dictionary = {} # advisory text; never grants or withholds authority
 var dispatch_holds: Dictionary = {}
 var dispatch_history: Array = []
@@ -497,6 +498,7 @@ func apply_timed_limits() -> bool:
 				active=k;break
 		state.append(active)
 	if state==_timed_state:return false
+	if not _timed_state.is_empty():timed_changed_at=clock_seconds()
 	_timed_state=state
 	for zone: Dictionary in timed_limits:
 		for id: String in zone.edges:graph.edges[id].speed_limit=graph.edges[id].base_limit
