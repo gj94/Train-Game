@@ -716,6 +716,8 @@ func _stream_step() -> void:
 func update() -> void:
 	if closing: return
 	var began:=Time.get_ticks_usec()
+	# This frame's share of new mesh data for the renderer; all of it behind the loading screen.
+	preload("res://game/upload_pacer.gd").grant(loading)
 	update_environment()
 	var camera:=root.get_viewport().get_camera_3d()
 	if camera!=null:
