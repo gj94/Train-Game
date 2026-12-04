@@ -1,3 +1,15 @@
+## 4 December 2026, late night - main PC: R102 could crash; R103 replaces it
+**R102 raced the simulation step against the main thread** (details in `docs/builds.md`, R103). With the
+separate render thread the step now runs on the main thread. **R103 built** (local), three clean
+benchmark runs, tests 1373 passed. x16 is back near R101's (84 ms frames at x14): R102's 29 ms was the race.
+**What the traces say the remaining driving hitches are** (uploads are not it: 138 MB a drive):
+shader pipeline compiles on first appearance; sound-route assignments in bursts (cap written, being
+tested); the scenery request rebuild every 220 m; train models built on the main thread.
+**Next:** the sound-route cap; a second run on a kept shader cache; spread the request rebuild; autosave
+capture off the main thread; x16 by running the step beside the main thread safely (needs every
+world reader to wait for it: input, deferred calls, notifications) or by cutting main-thread scenery work.
+**Playtest R103** as R102's list. R102 should not be played.
+
 ## 4 December 2026, night - main PC: R102 built (separate render thread); next: streaming by route, upload cap, autosave capture, split stations
 **R102 built** (local, `D:/Games/TrainGame-Kerala-Coast-R102-Windows`), tests 1373 passed. Everything in
 the evening entry below, plus:
