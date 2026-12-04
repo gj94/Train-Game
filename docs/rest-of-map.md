@@ -157,6 +157,46 @@ plan above left room:
   on another axis through the frames, and use the sense on its roads (a single line that
   leaves an L throat, as Nilambur's does, arrives reversed).
 
+### M1/M2 as built (rest/core integration, 4 December)
+
+The Palakkad line (slot 2, splits 7-9), the Nilambur branch (3) and the Shoranur chord (5)
+build and run with their switches on, in every combination `requires` allows (palakkad;
+nilambur; palakkad+chord; all three). The switches stay off. Tests:
+`tests/test_rest_of_map.gd`; trial: `tools/trial_new_lines.gd`. Schema additions the
+builder now reads:
+
+- **Station overrides** `station_overrides/<code>.json` (`applies_with`: switch names):
+  the station's roads (with `platform_numbers`, `platform_sides`), `yard_half_R`/`_L` (one
+  end's fan distance), `register_platforms`, `building_side`, `depots` per switch
+  (`build: false` leaves a stabling fan out, `depot_setback`, `exits`). Applied only when a
+  named switch builds its line (Shoranur's real yard).
+- **Junction `anchor: "fan"`**: the joint `stem` m beyond the station's lane fan node,
+  before the crossovers (whose chain then starts at the joint); no stabling change. A
+  train that comes in through it may terminate on that lane's roads
+  (`depot_workings.terminal_road_compatible`, `fan_leads`).
+- **`crossovers`** on a cabin or on a station's operations entry: the ends with Down-Up
+  crossovers (default both). B and A cabins have them at their far end only; Walayar has
+  none, Kanjikode only at its west end (the ghat legs leave and rejoin the main axis
+  outside the throats, see docs/palakkad-line.md).
+- **Cabins** take their `yard_half` exactly (520 m for SRRA/SRRB: shorter roads leave no
+  room to wait and the dispatcher will not route into them). A cabin may stand on a
+  further line's axis before its first station (SRRA, between the junction and Mannanur).
+- **Per line**: `capacity_loops: false`; `line_speed`/`line_speed_kmh` (and a section's
+  `line_speed`) caps the sectional 130/110; `speed_zones` with `limit` are fixed
+  restrictions on the line or a split (lanes optional); zones with `variants` are
+  **time-of-day limits** (below). Stations' `class` picks the building type.
+- **Time-of-day limits** (the ghat's elephant limits): every edge of the zone's axis that
+  overlaps it goes in `RailWorld.timed_limits`; `RailWorld.apply_timed_limits()` (each
+  step, only when the list is not empty) sets each edge's `speed_limit` to its base
+  lowered by the variant in force at the simulated clock (65 km/h 06:00-18:00, 45 km/h
+  18:00-06:00) and rebuilds the native mirror, so every train, the look-ahead and the
+  route-ahead read it. The layout signature reads `static_limit` (the loosest variant),
+  so saves do not depend on the clock. Goods variants (25 km/h) stay data: the sim has no
+  goods trains. The 30 km/h court-order `alternatives` are unused.
+- The Palakkad line leaves Shoranur **double** in the game (the real leg is single for
+  about 700 m): A cabin splits that section and cabins and junctions stand on double
+  lines.
+
 ### Scenery
 `data/routes/kerala_<line>/{elevation,tiles,index.json}`, as `kerala_north`. A tile there
 replaces any earlier tile of the same key, so near a junction it must hold every corridor's

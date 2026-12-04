@@ -269,3 +269,35 @@ and `tools/verify-timetable-variants.mjs` fails the same way; with the file move
 passes ("sealed (replay check)"). The game itself does not read the file yet (the current loader
 opens `kottayam.json` and `kozhikode.json` by name), so with `palakkad_line` off nothing else changes.
 `node --test tests/day_seal.test.mjs` passes. Godot tests were not run on this PC.
+
+## Integration in the game (rest/core, 4 December)
+
+The line builds and runs behind `palakkad_line` (docs/rest-of-map.md, "M1/M2 as built").
+`plan` now makes these changes to what is described above (the tables above are the
+mapped facts; these are the game's):
+
+- **Junction.** The shoranur engineer's fan junction (`lines/shoranur_chord.json`
+  `palakkad_junction`): joint 40 m beyond Shoranur's east Down fan (fan at 600 m,
+  `station_overrides/SRR.json`), point 700 m east of SRR, 10.6 m left of the coast axis.
+  The axis starts there, follows the recommended link (300 m left arc, transition) onto
+  the mapped single leg 420 m along it, then the mapped track. Length 100.859 km. **Double
+  from the junction** (the real leg is single for ~700 m): A cabin splits the first
+  section. Stations carry `km` (= `km_from_srr`, the km posts).
+- **Ghat leg ends.** A split leaves and rejoins line A outside the station throats the
+  game builds, 100 m beyond the Down line's outer node. Where the mapped B does so inside
+  a throat, the leg starts on the throat's Down line and eases onto the mapped B with a
+  cubic curve of at least 250 m radius where it can (`reconstructed_ends` per split):
+  - Kanjikode east: 503 m reconstructed, at most 41 m off the mapped B (R 251 m).
+  - Walayar west (end of split 7): 1.6 km, **up to 453 m off** the mapped B, R 176 m;
+    split 7 then climbs at up to 1 in 80 (mapped 1 in 100) since its end is shorter.
+  - Walayar east (start of split 8): 2.1 km, **up to 413 m off**, R 251 m.
+  - Ettimadai east: 212 m, 21 m off, R 266 m.
+  Why Walayar is so far off: line B meets line A within about 250 m of the station, at a
+  steep angle from the north, but a game station has 1040 m of straight roads plus its
+  throat on line A's axis. To keep that short, **Walayar has no crossovers**
+  (`crossovers: []`; the twin single lines are worked one way each) and **Kanjikode has
+  them at its west end only** (`["L"]`). The faithful fix (Walayar's Down roads on line
+  B's own axis) needs station roads on a split axis: not built.
+- **Elephant limits** are in force in the sim at the simulated clock (65 by day, 45 from
+  18:00 to 06:00) on every track overlapping the zones, station roads included. The
+  zone starts at split 7's diverge (57.96 km).
