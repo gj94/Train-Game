@@ -250,3 +250,33 @@ func test_trains_run_across_the_junctions():
 		if not w.trains[id].service_complete: return "%s did not finish: %s" % [id, w.trains[id].status]
 	if not seen.C.has("XC2_CLEAD"): return "C never reached XC2"
 	return true
+
+func test_maps_keep_every_line_on_its_own_axis():
+	var w := world()
+	var frames: Array = Frames.of(w)
+	# Schematic strips: each line after the one before, none overlapping.
+	var coast_end := 278048.0
+	var previous := coast_end
+	for f: Dictionary in frames:
+		var a := Frames.strip(frames, coast_end, float(f.base)); var b := Frames.strip(frames, coast_end, float(f.base) + float(f.length))
+		if a < previous + Frames.STRIP_GAP - 1e-6 or b <= a: return "Strip of slot %d at %.0f-%.0f" % [f.slot, a, b]
+		if not is_equal_approx(a, Frames.strip_start(frames, coast_end, int(f.slot))): return "strip_start of slot %d" % f.slot
+		previous = b
+	if not is_equal_approx(previous, Frames.strip_end(frames, coast_end)): return "strip_end"
+	# Kilometre posts per line.
+	if not is_equal_approx(Frames.km(w.scenery, _st(w, "FA2").s), 9.0): return "FA2 at km %.2f" % Frames.km(w.scenery, _st(w, "FA2").s)
+	# Look-ahead along a line stays on its axis.
+	var edge: Dictionary = w.graph.edges[_road(w, "FA1", "D")]
+	var ahead: Array = preload("res://game/stream_lookahead.gd").points(w.scenery.route, edge, 0.0, 1, 4000.0)
+	if ahead.size() < 5: return "Look-ahead stopped after %d points" % ahead.size()
+	var from: Vector3 = w.graph.position(_road(w, "FA1", "D"), 0.0)
+	if ahead[-1].distance_to(from) > 4500.0 or ahead[-1].distance_to(from) < 3000.0: return "Look-ahead left fxa"
+	# Scenery data: every axis sampled on its own, the lines' own roots listed.
+	Kerala.test_lines = FIXTURE
+	var data = preload("res://game/geographic_data.gd").new(w.scenery.route)
+	Kerala.test_lines = []
+	if data.axis_ranges.size() != 7: return "Scenery axes %d" % data.axis_ranges.size()
+	if "res://data/routes/kerala_fxa/" not in data.scenery_roots: return "Roots " + str(data.scenery_roots)
+	for segment in data.segments:
+		if segment.has("end_s") and Frames.slot(segment.s) != Frames.slot(segment.end_s): return "A scenery segment joins two axes at %.0f" % segment.s
+	return true
