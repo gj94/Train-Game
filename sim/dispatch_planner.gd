@@ -4,7 +4,6 @@ const Policy := preload("res://sim/priority_dispatch.gd")
 const Resources := preload("res://sim/dispatch_resources.gd")
 const Precedence := preload("res://sim/precedence.gd")
 const Frames := preload("res://sim/line_frames.gd")
-const Reversal := preload("res://sim/reversal.gd")
 const MAX_EXIT_LOOKAHEAD := 8
 ## How far ahead (s) a higher-category opposing train is protected on a single line.
 const HIGHER_HORIZON := 900.0
@@ -71,16 +70,8 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 			reason="Terminal platform must preserve the outgoing running line for depot clearance"
 		if stopping and following_index<t.timetable.stops.size():
 			var following: Dictionary=t.timetable.stops[following_index]
-			# A reversing call: the following call is reached the other way, from where
-			# the train's new head will stand (sim/reversal.gd).
-			if Reversal.is_reversal(stop):
-				if not Reversal.serves(w,t,last.edge,last.dir,following):reason="Road cannot reverse towards following call: "+following.name
-			elif is_inf(w._stop_distance(last.edge,last.dir,w.graph.entry_s(last.edge,last.dir),following,[])):
+			if is_inf(w._stop_distance(last.edge,last.dir,w.graph.entry_s(last.edge,last.dir),following,[])):
 				reason="Road cannot reach following call: "+following.name
-		# A call booked on the real platforms (`platforms`): another road only when
-		# none of them can be had soon (each holds a train standing there).
-		if stopping and reason.is_empty() and stop.has("platforms") and not Policy.real_platform(st,last.edge,stop.platforms) and _booked_platform_ahead(w,t,st,stop,options):
-			reason="Waiting for a booked platform (PF %s)" % ", ".join(stop.platforms.map(func(n):return str(n)))
 		cost += distance * .00001
 		if not preferred.is_empty() and preferred.option.destination == option.destination:
 			cost -= 1000
@@ -105,23 +96,6 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 	_evaluating=false;_claim_cache.clear();_approach_cache.clear()
 	result.sort_custom(func(a,b): return a.cost < b.cost if a.cost != b.cost else a.destination < b.destination)
 	return result
-
-## A road of the call's booked platforms that one of these routes leads to and
-## that will be free soon: it fits the train, a reversing call can turn back on
-## it, and no train stands on it (one still moving in or out of it clears it).
-func _booked_platform_ahead(w, t: Train, st: Dictionary, stop: Dictionary, options: Array) -> bool:
-	var occupancy: Dictionary = w.occupancy()
-	var following_index: int = t.timetable.index + (1 if t.timetable.at_stop else 0) + 1
-	for option in options:
-		var last: Dictionary = option.edges[-1]
-		if last.edge not in st.get("platform_tracks", []) or not Policy.real_platform(st, last.edge, stop.platforms): continue
-		if preload("res://sim/berth_clearance.gd").capacity(w, last.edge) < t.length: continue
-		if Reversal.is_reversal(stop) and following_index < t.timetable.stops.size() and not Reversal.serves(w, t, last.edge, last.dir, t.timetable.stops[following_index]): continue
-		var holder: String = occupancy.get(last.edge, "")
-		if not holder.is_empty() and holder != t.id and w.trains[holder].speed < .1: continue
-		if not w.dispatcher().future_clearances.owner(last.edge) in ["", t.id]: continue
-		return true
-	return false
 
 func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 	if not w.scenery.get("geographic", false): return {}
@@ -153,7 +127,7 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 					blockers=claims.map(func(c):return {train=c.id,kind="receiving_capacity",resource=arrival.code})}
 			var protected_exits:=_preserve_arrival_exits(w,t,arrival,[last.edge])
 			if not protected_exits.is_empty():return protected_exits
-		var exit_check:=_escape_capacity(w,t,arrival,Reversal.out_direction(t,arrival,last.dir),[last.edge])
+		var exit_check:=_escape_capacity(w,t,arrival,last.dir,[last.edge])
 		if not exit_check.is_empty():return exit_check
 	for entry in option.edges:
 		var section: String = w.single_line_sections.get(entry.edge, "")
@@ -182,7 +156,7 @@ func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 				blocked.append({train=occupancy[road], kind="receiving_road", resource=road})
 			elif not approaches.has(road): available.append(road)
 		var own_roads:=_receiving_roads(w,t,destination,entry.edge,entry.dir,available,arrive)
-		var exit_check:=_escape_capacity(w,t,destination,Reversal.out_direction(t,destination,arrive),own_roads)
+		var exit_check:=_escape_capacity(w,t,destination,arrive,own_roads)
 		if not exit_check.is_empty():return exit_check
 		var protected_exits:=_preserve_arrival_exits(w,t,destination,own_roads)
 		if not protected_exits.is_empty():return protected_exits
@@ -446,7 +420,9 @@ func _exit_station(w, section: String, direction: int) -> Dictionary:
 	var frames: Array = w.scenery.get("frames", [])
 	var network: bool = not frames.is_empty() and frames[0].has("net")
 	for st in w.stations:
-		if st.get("through_halt", false): continue
+		# A halt where a junction on plain line is (Punkunnam, the Guruvayur branch's)
+		# receives the single line's trains: beyond it they run on the double line.
+		if st.get("through_halt", false) and not st.get("plain_junction", false): continue
 		var at: float = st.s
 		if network and Frames.slot(at) != Frames.slot(lo): at = Frames.seen(frames, at, lo if direction == -1 else hi)
 		var d: float = at-hi if direction == 1 else lo-at
@@ -616,14 +592,14 @@ func _preserve_arrival_exits(w,t: Train,st: Dictionary,roads: Array) -> Dictiona
 		if claim.id==t.id:continue
 		var other: Train=w.trains.get(claim.id)
 		if other==null or other.path.is_empty():continue
-		var check:=_escape_capacity(w,other,st,Reversal.out_direction(other,st,other.path[0].dir),claim.roads,proposed)
+		var check:=_escape_capacity(w,other,st,other.path[0].dir,claim.roads,proposed)
 		if check.is_empty():continue
 		# An admitted approach already consumes a compatible receiving berth.
 		# Do not strand it outside the home for an onward restriction that
 		# exists with its current flexible claim too: stopping here can itself
 		# block the opponent's departure. Still reject a road choice that
 		# creates a new restriction, and check this arrival's own exit below.
-		if admitted and not _escape_capacity(w,other,st,Reversal.out_direction(other,st,other.path[0].dir),claim.roads).is_empty():continue
+		if admitted and not _escape_capacity(w,other,st,other.path[0].dir,claim.roads).is_empty():continue
 		return {reason="Preserve the onward crossing route for "+other.id+" at "+st.name,
 			blockers=[{train=other.id,kind="onward_capacity",resource=st.code}]+check.get("blockers",[])}
 	return {}

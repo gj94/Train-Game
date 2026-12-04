@@ -1,5 +1,4 @@
 extends RefCounted
-const Reversal := preload("res://sim/reversal.gd")
 ## Shared compatibility rule for admission and crossing/overtake predictions.
 ## A platform must fit this service and permit its following booked call.
 ## `arrive`: the direction on the station's roads when it differs from the one
@@ -29,9 +28,6 @@ static func roads(w,t: Train,st: Dictionary,edge: String,direction: int,free: Ar
 		if preload("res://sim/berth_clearance.gd").capacity(w,road,not call.is_empty())<t.length:continue
 		var goal:={block=road,direction=on_road,s=preload("res://sim/berth_clearance.gd").marker(w,t,road,on_road,not call.is_empty())}
 		if is_inf(w._stop_distance(edge,direction,w.graph.entry_s(edge,direction),goal,[])):continue
-		# A reversing call: the following call the other way (sim/reversal.gd).
-		if not following.is_empty() and Reversal.is_reversal(call):
-			if not Reversal.serves(w,t,road,on_road,following):continue
-		elif not following.is_empty() and is_inf(w._stop_distance(road,on_road,w.graph.entry_s(road,on_road),following,[])):continue
+		if not following.is_empty() and is_inf(w._stop_distance(road,on_road,w.graph.entry_s(road,on_road),following,[])):continue
 		result.append(road)
 	return result
