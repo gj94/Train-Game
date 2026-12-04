@@ -374,7 +374,7 @@ func _flush_tree(kind: String) -> void:
 			var node:=Lod.instance(group,part)
 			node.name=("Canopy_" if silhouette else "District_")+kind
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",silhouette)
-			if silhouette:Lod.billboard(node,group,Lod.model_end(group,_range(kind)),2700)
+			if silhouette:Lod.billboard(node,group,Lod.model_end(group,_range(kind)),2700,kind)
 			else:Lod.level(node,0,Lod.model_end(group,_range(kind)))
 			if silhouette:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			view.root.add_child(node)

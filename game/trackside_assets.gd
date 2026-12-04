@@ -86,7 +86,7 @@ static func flush(library,kind: String) -> void:
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",part.impostor)
 			# The last model level may stay a little longer than its nominal range (Lod.model_end).
 			var last: float=Lod.model_end(group,chain[-1].end)
-			if part.impostor:Lod.billboard(node,group,last,part.end)
+			if part.impostor:Lod.billboard(node,group,last,part.end,kind)
 			elif handed:Lod.level(node,part.begin,last if part.end==chain[-1].end and not part.get("shadow",false) else part.end)
 			else:
 				# No billboard to hand over to: the kind fades out at the end of its

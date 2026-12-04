@@ -53,7 +53,7 @@ static func _batch(library,kind: String,group: Dictionary,mesh: Mesh,offset: Tra
 	node.name="HouseLOD_"+str(role)+"_"+kind
 	node.set_meta("house_lod_role",role);node.set_meta("scenery_kind",kind)
 	var Lod:=preload("res://game/scenery_lod.gd")
-	if role==1:Lod.billboard(node,group,start,finish)
+	if role==1:Lod.billboard(node,group,start,finish,kind,true)
 	else:Lod.level(node,start,finish)
 	if role==1:
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

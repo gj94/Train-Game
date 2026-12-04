@@ -53,6 +53,10 @@ anti_aliasing/quality/screen_space_aa=1.0
 
 [shader_globals]
 
+detail_hand_over={
+"type": "vec4",
+"value": Vector4(1, 1, 2, 12)
+}
 train_night_glow={
 "type": "float",
 "value": 0.0

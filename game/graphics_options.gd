@@ -109,6 +109,7 @@ func label_for(key: String) -> String:
 
 func apply() -> void:
 	EpicVisuals.set_surface_detail(values.surface_detail)
+	preload("res://game/scenery_lod.gd").set_distance(values.vegetation_distance,values.building_distance)
 	if game==null:return
 	var vp: Viewport=game.get_viewport()
 	var fsr2: bool=values.upscaler=="fsr2"
@@ -205,10 +206,8 @@ func apply_geometry(node: GeometryInstance3D) -> void:
 	node.visibility_range_end=base.end if silhouette else base.end*factor
 	node.visibility_range_begin_margin=base.begin_margin*factor
 	node.visibility_range_end_margin=base.end_margin if silhouette else base.end_margin*factor
-	if node.has_meta("hand_over"):
-		# The billboard follows the model batch it takes over from (scenery_lod.gd).
-		var Lod:=preload("res://game/scenery_lod.gd")
-		Lod.hand_over(node,float(node.get_meta("hand_over").model_end)*factor,Lod.HYSTERESIS*factor)
+	# The billboard follows the model batch it takes over from (scenery_lod.gd).
+	if node.has_meta("hand_over"):preload("res://game/scenery_lod.gd").hand_over(node,factor)
 	if node.get_meta("scenery_shadow",false):
 		# Tree shadows have their own cheap geometry and follow the shadow
 		# budget, not the changing distance of the visible foliage mesh.

@@ -30,7 +30,12 @@ Nothing that hands over fades through the engine, so nothing leaves the opaque p
   outright, with 2 m of hysteresis so a level does not chatter at its distance.
 - **Billboard** (`Lod.billboard`, `Lod.hand_over`): appears tree by tree over 12 m of
   that tree's own distance from the eye, through a fixed screen pattern in
-  `scenery_impostor.gdshader` (the `hand_over` instance uniform). While the model may
+  `scenery_impostor.gdshader`. Each billboard carries its batch's model end and reach
+  in the MultiMesh's per-instance data, and the shader reads the player's distance
+  factors from the `detail_hand_over` shader global. (The first version used an
+  instance uniform on each batch: Godot allows those on about 4,000 objects, the map
+  has more billboard batches, and the rest logged "Too many instances using shader
+  instance variables" and got no hand-over.) While the model may
   still stand, the billboard is drawn a crown's radius nearer the eye at the same place
   on screen, so it covers the model rather than cutting through its middle.
 - A model batch is measured from its centre and goes all at once; its trees stand up to
@@ -43,7 +48,8 @@ Nothing that hands over fades through the engine, so nothing leaves the opaque p
   models until their nearest plant is at the kind's own range (`Lod.model_end`): no
   plant turns into a billboard nearer than its range, or 110 m, whichever is less.
 - The vegetation and building distance settings move the hand-over with the model
-  (`graphics_options.gd` `apply_geometry`).
+  (`graphics_options.gd` sets the shader global in `apply`, and each billboard batch's
+  own start in `apply_geometry`).
 - Kinds with no billboard (rice tufts, grass, small furniture) still fade out through
   the engine at the end of their range: small, soft, and a hard edge would show.
 

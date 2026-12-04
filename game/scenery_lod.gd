@@ -42,9 +42,8 @@ static func instance(group: Dictionary,part: Dictionary) -> MultiMeshInstance3D:
 	for i in group.transforms.size():
 		var pose: Transform3D=group.transforms[i]
 		mm.set_instance_transform(i,pose*part.transform)
-		var p: Vector3=group.origin+pose.origin
-		var seed:=float(posmod(roundi(p.x*17+p.z*31),127))/126.0
-		mm.set_instance_custom_data(i,Color(seed,.5,.5,1))
+		# Billboards: no model to hand over from until billboard() says so.
+		mm.set_instance_custom_data(i,Color(_seed(group,pose),0,0,0) if part.get("impostor",false) else Color(_seed(group,pose),.5,.5,1))
 	# Explicit static bounds avoid repeated instance-bound scans and keep all
 	# LOD/density variants at exactly the same distance from the observer.
 	mm.custom_aabb=group.bounds
@@ -82,21 +81,59 @@ static func level(node: GeometryInstance3D,begin: float,end: float) -> void:
 	node.visibility_range_end_margin=HYSTERESIS
 	node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 
-## The billboard that takes over from a model batch that ends at `model_end`.
-static func billboard(node: GeometryInstance3D,group: Dictionary,model_end: float,far: float) -> void:
-	node.set_meta("hand_over",{reach=float(group.get("reach",45.0)),model_end=model_end})
+## Which distance setting moves a kind's ranges (graphics_options.gd): 1 the
+## vegetation distance, 2 the building distance, 3 neither.
+static func distance_class(kind: String,house: bool=false) -> int:
+	kind=kind.to_lower()
+	for token in ["grass","verge","palm","tree","shrub","reeds","banana","rice","coconut","jackfruit"]:
+		if token in kind:return 1
+	if house or "bld_" in kind or kind in ["kerala_veranda","laterite_cottage","coastal_shop","workshop"]:return 2
+	return 3
+
+## The billboard batch that takes over from a model batch ending at `model_end`.
+## Each billboard carries its batch's model end and reach beside its seed (the
+## MultiMesh's per-instance data: an instance uniform on the node would be simpler,
+## but Godot allows those on about 4,000 objects and the map has more batches).
+## The shader turns them into distances with the player's distance setting, the
+## `detail_hand_over` shader global (x vegetation factor, y building factor,
+## z hysteresis, w band).
+static func billboard(node: MultiMeshInstance3D,group: Dictionary,model_end: float,far: float,kind: String,house: bool=false) -> void:
+	var reach:=float(group.get("reach",45.0))
+	var scaled_by:=distance_class(kind,house)
+	node.set_meta("hand_over",{reach=reach,model_end=model_end})
+	var mm:=node.multimesh
+	for i in mm.instance_count:
+		mm.set_instance_custom_data(i,carried(_seed(group,group.transforms[i]),model_end,reach,scaled_by))
 	node.visibility_range_end=far;node.visibility_range_end_margin=0.0
 	node.visibility_range_begin_margin=0.0
 	node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-	hand_over(node,model_end,HYSTERESIS)
+	hand_over(node,1.0)
 
-## Sets where each tree's billboard appears. The model batch is measured from
-## its centre and goes all at once; a tree in it stands up to `reach` nearer
-## or farther. Every billboard is whole before the batch can go, and stays
-## drawn in front of the model until the batch is certainly gone.
-static func hand_over(node: GeometryInstance3D,model_end: float,margin: float) -> void:
-	var reach: float=node.get_meta("hand_over").reach
-	var whole:=maxf(model_end-margin-reach,0.0)
-	var appear:=maxf(whole-HAND_OVER_BAND,0.0)
-	node.visibility_range_begin=maxf(appear-reach,0.0)
-	node.set_instance_shader_parameter("hand_over",Vector3(appear,whole,model_end+margin+reach))
+## What one billboard carries: r its seed (palette, variety), g where its model
+## batch ends, b the batch's reach, a which distance setting scales the range.
+static func carried(seed: float,model_end: float,reach: float,scaled_by: int) -> Color:
+	return Color(seed,model_end,reach,scaled_by)
+
+static func _seed(group: Dictionary,pose: Transform3D) -> float:
+	var p: Vector3=group.origin+pose.origin
+	return float(posmod(roundi(p.x*17+p.z*31),127))/126.0
+
+## Where one billboard appears (x), is whole (y) and where its model is certainly
+## gone (z), in metres from the eye; the shader computes the same. The model
+## batch is measured from its centre and goes all at once; a tree in it stands
+## up to `reach` nearer or farther. Every billboard is whole before the batch
+## can go, and stays drawn in front of the model until the batch is certainly gone.
+static func bands(model_end: float,reach: float,factor: float) -> Vector3:
+	var margin:=HYSTERESIS*factor
+	var whole:=maxf(model_end*factor-margin-reach,0.0)
+	return Vector3(maxf(whole-HAND_OVER_BAND,0.0),whole,model_end*factor+margin+reach)
+
+## The billboard batch is drawn from where its nearest tree can start to appear.
+static func hand_over(node: GeometryInstance3D,factor: float) -> void:
+	var data: Dictionary=node.get_meta("hand_over")
+	node.visibility_range_begin=maxf(bands(data.model_end,data.reach,factor).x-float(data.reach),0.0)
+
+## The shader global the billboards read (graphics_options.gd sets it; the
+## project's default is the full distance).
+static func set_distance(vegetation: float,building: float) -> void:
+	RenderingServer.global_shader_parameter_set("detail_hand_over",Vector4(vegetation,building,HYSTERESIS,HAND_OVER_BAND))
