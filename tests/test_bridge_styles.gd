@@ -43,7 +43,19 @@ func test_every_researched_bridge_is_on_the_map_and_styled():
 	var listed: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/terrain/bridge_types.json")).bridges
 	var found := {}
 	for span in styled():found[str(span.style.source)] = true
+	# Bridges of further lines that are switched off (docs/rest-of-map.md) are not on this map.
+	var off := {}
+	var K := preload("res://sim/layouts/kerala_coast.gd")
+	for name: String in K.EXTRA_LINES:
+		var path: String = K.LINE_ROOT + K.EXTRA_LINES[name] + ".json"
+		if K.switch_on(name) or not FileAccess.file_exists(path):continue
+		var line: Dictionary = JSON.parse_string(FileAccess.get_file_as_string(path))
+		var bridges: Array = line.get("bridges", []).duplicate()
+		for split in line.get("splits", []):bridges.append_array(split.get("bridges", []))
+		for b in bridges:
+			for source in b.get("sources", []):off[str(source)] = true
 	for entry in listed:
+		if off.has(str(entry.source)):continue
 		if not found.has(str(entry.source)):return "Not on the map: %s (%s)" % [entry.name, entry.source]
 	return true
 
