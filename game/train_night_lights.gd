@@ -46,14 +46,14 @@ static func headlight(car: Node3D, z: float, facing_back: bool) -> SpotLight3D:
 	lamp.shadow_bias=.06
 	lamp.shadow_normal_bias=1.5
 	lamp.distance_fade_enabled=true;lamp.distance_fade_begin=450;lamp.distance_fade_length=150
-	lamp.distance_fade_shadow=140
+	lamp.distance_fade_shadow=SHADOW_REACH
 	car.add_child(lamp)
 	beams.append(lamp)
 	var lens:=MeshInstance3D.new()
 	lens.name="HeadlightGlare"
-	var quad:=QuadMesh.new();quad.size=Vector2(1.1,1.1)
+	var quad:=QuadMesh.new();quad.size=Vector2(1,1)   # the shader sizes it
 	lens.mesh=quad
-	lens.rotation=Vector3(-BEAM_DIP,PI,0)   # face forward, along the track
+	lens.rotation=Vector3(-BEAM_DIP,0,0)   # points along the track, as the far lamps do
 	lens.position=Vector3(0,0,-.05)
 	lens.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	lens.material_override=_lens()
@@ -94,6 +94,16 @@ static func _shape(lamp: SpotLight3D,shadowed: bool) -> void:
 	lamp.light_projector=_beam_pattern() if shadowed else null
 	lamp.spot_angle=BEAM_HALF_ANGLE if shadowed else 5.0
 	lamp.spot_angle_attenuation=1.2 if shadowed else 2.5
+
+## A lamp beyond SHADOW_REACH of the camera casts no shadow (distance_fade_shadow),
+## so its projector would leave it dark: the train's view says when its lamp is
+## near the camera, and a far lamp gets the plain narrow cone.
+static func set_near(lamp: SpotLight3D,near: bool) -> void:
+	if bool(lamp.get_meta("near",true))==near:return
+	lamp.set_meta("near",near)
+	_shape(lamp,near and _night>.3)
+
+const SHADOW_REACH := 140.0
 
 ## Beam geometry. The cones are only the frame of the projector patterns below.
 const BEAM_HALF_ANGLE := 12.0
@@ -139,27 +149,46 @@ static func _pattern(f: Callable) -> ImageTexture:
 			data[i]=b;data[i+1]=b;data[i+2]=b
 	return ImageTexture.create_from_image(Image.create_from_data(n,n,false,Image.FORMAT_RGB8,data))
 
+## The lamp's glare (game/shaders/train_lamp_glare.gdshader): the same point
+## of light the far lamps draw (far_train_lights.gd) for trains not drawn, so a
+## train coming into range keeps its light without a jump.
 static func _lens() -> ShaderMaterial:
 	if _lens_material==null:
 		_lens_material=ShaderMaterial.new()
-		var shader:=Shader.new()
-		shader.code="""shader_type spatial;
-render_mode unshaded, blend_add, depth_draw_never, cull_back, shadows_disabled;
-global uniform float train_night_glow;
-void fragment() {
-	vec2 p = UV * 2.0 - 1.0;
-	float r = length(p);
-	// Bright core with a soft halo, strongest when looked at head-on.
-	// Front face only: from the cab (behind the lamp) nothing is drawn.
-	float facing = pow(clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
-	float core = exp(-r * r * 40.0) * 6.0 + exp(-r * r * 6.0) * .55;
-	float glow = core * facing * train_night_glow * .45; // invisible by day
-	ALBEDO = vec3(1.0, .93, .80) * glow;
-	ALPHA = clamp(glow, 0.0, 1.0);
-}
-"""
-		_lens_material.shader=shader
+		_lens_material.shader=GlareShader
 	return _lens_material
+
+static func _tail() -> ShaderMaterial:
+	if _tail_material==null:
+		_tail_material=ShaderMaterial.new()
+		_tail_material.shader=GlareShader
+		_tail_material.set_shader_parameter("lamp_tint",TAIL_TINT)
+		_tail_material.set_shader_parameter("flashing",true)
+	return _tail_material
+
+## The red flashing tail lamp on the outer end of the last vehicle (Indian
+## Railways: an LED flasher at buffer height). Glare only, no light. Hidden
+## until the view shows it on the train's last vehicle.
+static func tail_lamp(car: Node3D, z: float, facing_back: bool) -> MeshInstance3D:
+	var lamp:=MeshInstance3D.new()
+	lamp.name="TailLamp"
+	var quad:=QuadMesh.new();quad.size=Vector2(1,1)
+	lamp.mesh=quad
+	lamp.position=Vector3(0,TAIL_HEIGHT,z)
+	# The glare points along -Z: outward from the coach end.
+	if facing_back:lamp.rotation.y=PI
+	lamp.scale=Vector3.ONE*TAIL_SCALE   # a smaller lamp than the headlight (the shader reads the scale)
+	lamp.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	lamp.material_override=_tail()
+	lamp.visible=false
+	car.add_child(lamp)
+	return lamp
+
+const TAIL_TINT := Color(1.0,.06,.03)
+const TAIL_SCALE := .6
+const TAIL_HEIGHT := 1.25           # over the body origin (rail top)
+const GlareShader := preload("res://game/shaders/train_lamp_glare.gdshader")
+static var _tail_material: ShaderMaterial
 
 ## Window light on both sides of a passenger coach of length `pitch`.
 static func window_spill(car: Node3D, pitch: float) -> void:
@@ -216,7 +245,8 @@ static func set_night(night: float) -> void:
 	var lit: Array[SpotLight3D]=[]
 	for lamp in beams:
 		if not is_instance_valid(lamp):continue
-		if lamp.shadow_enabled!=(night>.3):_shape(lamp,night>.3)
+		var want: bool=night>.3 and bool(lamp.get_meta("near",true))
+		if lamp.shadow_enabled!=want:_shape(lamp,want)
 		set_mode(lamp,int(lamp.get_meta("beam_mode",2)))
 		lit.append(lamp)
 	beams=lit
