@@ -73,8 +73,9 @@ As the map shows it (game x/z, coast chainage from `kozhikode.json`):
 - From it the Palakkad leg is **single** for 697 m (OSM 827738579; Kerala Kaumudi 2024: single for
   about 1 km) to node 5996297904, where the **B-cabin chord's double line** (OSM 380921196 /
   380920566) joins (`chord_join`, s 697.1); double from there on.
-- Shoranur yard, its east throat, A cabin, the chord and B cabin are the shoranur engineer's
-  (`C:\w\shared\palakkad-notes.md`). `cabins` is empty here.
+- Shoranur yard, its east throat and the chord: docs/shoranur-junction.md. As built (5 December)
+  the axis starts on the leg 40 m beyond the east split and B and A cabins are in `cabins` here
+  (see "Integration in the game" below).
 
 ## Stations
 
@@ -92,11 +93,11 @@ and the raw cross-section in `osm_transect`.
 | PLL | Parli | 34.895 | 35.63 | 35.6 | | 62 (63) | roadside | KL | 2 | 2 (0) | 4 | Platforms on the outer loops |
 | PGT | Palakkad Jn | 43.518 | 44.26 | 44.2 | 534.47 | 81 (78/84) | large | KL | 5 | 5 (5) | 5 platform roads; 3 sidings (MEMU shed side) as goods lines | none |
 | KJKD | Kanjikode | 57.148 | 57.89 | 57.8 | 520.83 | 116 (84 town) | roadside | KL | 2 | 2 (0) | D main 9.7 m from U, a loop between, a loop outside | Faces on the outer loop and the U main |
-| WRA | Walayar | 68.426 | 69.16 | 70.2 | 509.59 | 213 (214) | roadside | KL | 2 | 2 (0) | lines A (U) and B (D) 25.8 m apart, a loop beside each; 4 cement-siding roads as goods lines | Faces on the loops |
+| WRA | Walayar | 68.426 | 69.16 | 70.2 | 509.59 | 213 (214) | roadside | KL | 2 | 2 (0) | lines A (U) and B (D) 25.8 m apart at the station point, a loop beside each; the Down roads stand on line B's own axis (split 7); 4 cement-siding roads as goods lines | Faces on the loops |
 | ETMD | Ettimadai | 77.206 | 77.94 | 78.9 | 500.52 | 310 (313) | roadside | TN | 2 | 2 (0) | the two lines only, 5 m apart | Platforms on the running lines (Wikipedia: 2 tracks) |
 | MDKI | Madukkarai | 82.383 | 83.12 | 84.1 | 495.58 | 342 (344) | roadside | TN | 3 (IRI) / 2 (Wikipedia) | 2 (0) | 4; 5 yard/cement roads as goods lines | Only 2 faces fit the mapped roads (a third has no room) |
 | PTJ | Podanur Jn | 92.090 | 92.83 | 94.0 | | 401 | large | TN | 5 | 5 (5) | D (west) and U 24 m apart round a wide island; the Irugur bypass road; 2 more platform roads | none |
-| CBE | Coimbatore Jn | 98.216 | 98.95 | 99.9 | | 415 (411) | large | TN | 6 | 5 (0) | 6 roads; 9 coaching-yard roads (west) as goods lines | OSM maps no platforms and no station node (the two stop positions stand for it); 5 of 6 faces fit the mapped roads |
+| CBE | Coimbatore Jn | 98.216 | 98.95 | 99.9 | | 415 (411) | large | TN | 6 | 6 (0) | 6 roads; 9 coaching-yard roads (west) as goods lines | OSM maps no platforms and no station node (the two stop positions stand for it); all 6 faces reconstructed (road 4 faces both ways, an island with the Up main) |
 
 - Names: Malayalam from OSM `name:ml` (Kerala), Tamil from Wikipedia titles (Tamil Nadu), Hindi in
   `signs`: Palakkad Jn, Ettimadai and Coimbatore Jn from Wikipedia titles, the rest **drafts to check
@@ -256,7 +257,7 @@ the roots.
   underpass and fence/tower positions, forest kinds and heights, the cut materials.
 - Rail heights are SRTM-derived and grade-limited, not surveyed (Kanjikode 116 m against 84 m given
   for the town; Chullimada 144 m against 178 m).
-- Madukkarai has 2 faces against 3 (IRI); Coimbatore 5 against 6.
+- Madukkarai has 2 faces against 3 (IRI): no mapped road has room for a third. Coimbatore 6 (one island face reconstructed).
 - Hindi names other than PGT, ETMD and CBE are drafts.
 - The level crossings Onmanorama says are closed may still be in OSM.
 
@@ -276,28 +277,34 @@ The line builds and runs behind `palakkad_line` (docs/rest-of-map.md, "M1/M2 as 
 `plan` now makes these changes to what is described above (the tables above are the
 mapped facts; these are the game's):
 
-- **Junction.** The shoranur engineer's fan junction (`lines/shoranur_chord.json`
-  `palakkad_junction`): joint 40 m beyond Shoranur's east Down fan (fan at 600 m,
-  `station_overrides/SRR.json`), point 700 m east of SRR, 10.6 m left of the coast axis.
-  The axis starts there, follows the recommended link (300 m left arc, transition) onto
-  the mapped single leg 420 m along it, then the mapped track. Length 100.859 km. **Double
-  from the junction** (the real leg is single for ~700 m): A cabin splits the first
-  section. Stations carry `km` (= `km_from_srr`, the km posts).
-- **Ghat leg ends.** A split leaves and rejoins line A outside the station throats the
-  game builds, 100 m beyond the Down line's outer node. Where the mapped B does so inside
-  a throat, the leg starts on the throat's Down line and eases onto the mapped B with a
-  cubic curve of at least 250 m radius where it can (`reconstructed_ends` per split):
-  - Kanjikode east: 503 m reconstructed, at most 41 m off the mapped B (R 251 m).
-  - Walayar west (end of split 7): 1.6 km, **up to 453 m off** the mapped B, R 176 m;
-    split 7 then climbs at up to 1 in 80 (mapped 1 in 100) since its end is shorter.
-  - Walayar east (start of split 8): 2.1 km, **up to 413 m off**, R 251 m.
-  - Ettimadai east: 212 m, 21 m off, R 266 m.
-  Why Walayar is so far off: line B meets line A within about 250 m of the station, at a
-  steep angle from the north, but a game station has 1040 m of straight roads plus its
-  throat on line A's axis. To keep that short, **Walayar has no crossovers**
-  (`crossovers: []`; the twin single lines are worked one way each) and **Kanjikode has
-  them at its west end only** (`["L"]`). The faithful fix (Walayar's Down roads on line
-  B's own axis) needs station roads on a split axis: not built.
+- **Junction (5 December: as mapped).** The axis starts on the mapped single leg 40 m beyond
+  the east split (node 5996298187, 597.8 m from SRR; Shoranur's joint is the split, lane `M`
+  of its single east end) and follows the leg (1180723011, 827738579, crossover 635768007) to
+  the east junction E on the north track, then the double line. The leg is **single**: A cabin
+  (`cabins`, SRRA, a plain-line junction at E with the mapped crossover 514576194) splits the
+  first section with `single_before`. B cabin (SRRB, on the coast, the Thrissur leg's junction)
+  is in this file too, since the real Shoranur end exists whenever this line does. West of E
+  the axis runs beside the leg so that the game's leg (lateral eased from 0 to the north
+  track by smoothstep) lies on the mapped leg (within 1.1 m). Length 100.898 km. The old
+  fan junction with its 300 m arc and the double start are gone. docs/shoranur-junction.md.
+- **Walayar (5 December: as mapped).** Walayar's Down roads stand on line B: the station's
+  Down lane is on split 7's axis (`lane_axis` in its operations entry, offsets from the Down
+  main), split 7 runs on through them to their east fan (`station_end`) and split 8 starts
+  there (`station_start`). Line B's roads follow the mapped track within 1.4 m (the loop
+  within 1.4 m of its mapped offset); the 1.6 km / 453 m and 2.1 km / 413 m reconstructions
+  and the 1 in 80 grade cap on split 7 are gone. Split 7 is 12.14 km, split 8 7.98 km.
+  Walayar still has no crossovers (none mapped between the lines at the station).
+- **Still reconstructed in the ghat** (`reconstructed_ends`): Kanjikode east, 503 m, at most
+  41 m off line B (R 251 m); Ettimadai east (split 9), 212 m, 21 m off (R 266 m). Both legs
+  leave line A inside the station's own throat: Kanjikode's Down roads are line B's track at
+  -9.7 m with station crossovers at the west end (crossovers between two axes are not built),
+  and Ettimadai is a two-road halt whose Down road is both legs' meeting point. Putting their
+  Down lanes on the split axes (as Walayar) would need crossovers across axes (Kanjikode) or a
+  split starting inside a halt's roads (Ettimadai): not done.
+- **Platforms against the research.** Coimbatore now has 6 faces (road 4, +20.8 m, faces both
+  ways: an island between it and the Up main, as the research's 6 platforms). Madukkarai keeps
+  2 of 3: its mapped roads are 3.3-5.2 m apart (no island fits beside any of them); the third
+  platform has no mapped track to stand on.
 - **Elephant limits** are in force in the sim at the simulated clock (65 by day, 45 from
   18:00 to 06:00) on every track overlapping the zones, station roads included. The
   zone starts at split 7's diverge (57.96 km).
