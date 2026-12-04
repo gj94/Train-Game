@@ -170,7 +170,7 @@ static func _merge_extras(all: Dictionary, paths: Array) -> void:
 		axes.append({slot=int(l.slot),base=base,chainage=l.chainage,alignment=l.alignment})
 		for st: Dictionary in l.stations:
 			var copy:=st.duplicate(true);copy.s=float(st.s)+base;copy.line=str(l.id);stations.append(copy)
-		operations.append_array(l.operations.stations)
+		operations.append_array(l.get("operations",{}).get("stations",[]))
 		for section: Dictionary in l.sections:
 			var copy:=section.duplicate(true);copy.start=float(section.start)+base;copy.end=float(section.end)+base;copy.line=str(l.id);sections.append(copy)
 		for span: Dictionary in l.get("spans",[]):
@@ -298,7 +298,7 @@ static func _insert_cabin(stations: Array, operations: Array, sections: Array, c
 	var roads:=[{offset=down,road=1,lane="D",service="main",platform_side=-1,platform_width=0.0},
 		{offset=up,road=2,lane="U",service="main",platform_side=1,platform_width=0.0}]
 	stations.insert(at,st)
-	var entry:={code=st.code,through=false,roads=roads,passenger_open=false,minimum_yard_half=half,cabin=true,
+	var entry:={code=st.code,through=false,roads=roads,passenger_open=false,minimum_yard_half=half,cabin_yard_half=half,cabin=true,
 		register_name=st.name,source="Junction cabin (docs/rest-of-map.md): block station, no platforms"}
 	# Crossovers at one end only (`crossovers: ["R"]`), when the other is not needed.
 	if cabin.has("crossovers"):entry.crossovers=cabin.crossovers.duplicate()
@@ -517,6 +517,8 @@ func _build(boundary_network: bool=false) -> RailWorld:
 			for j in maxi(0,roads.size()-2):length+=_ladder_span(roads[j].offset,roads[j+1].offset)
 			ladder_length=maxf(ladder_length,length)
 		st.yard_half=maxf(520.0+ladder_length,station_operations[i].get("minimum_yard_half",0.0))
+		# A cabin's two roads end where its file says (docs/rest-of-map.md: yard_half + 245 m of room).
+		if station_operations[i].has("cabin_yard_half"):st.yard_half=float(station_operations[i].cabin_yard_half)
 		st.platform_details={}
 		st.adjacent_tracks=adjacent[st.code]
 		w.stations.append(st)
