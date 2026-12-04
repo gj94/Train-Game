@@ -167,8 +167,23 @@ D/U stay "direction of chainage".)
 
 ## Bridges
 
-14 mapped bridges on the main axis and one per B leg (plus the two underpasses). The 178 m bridge at
-48.0 km is the river crossing between Palakkad and Kottekad (research: about 170 m). OSM tags a
+15 mapped bridges on the main axis and one on each of the first two B legs (plus the two
+underpasses). What each crosses (OSM features under the span):
+
+| Axis, km | Length | Crosses |
+|---|---:|---|
+| main 12.63 | 44 m | river (Ottappalam) |
+| main 48.00 | 178 m | river between Palakkad and Kottekad (research: about 170 m) |
+| main 49.38, 49.72 | 44, 41 m | Malampuzha canals |
+| main 55.10 | 16 m | stream |
+| main 58.40 | 31 m | road (line A, just past the split) |
+| main 68.31 | 28 m | Cement Factory Road (Walayar station south end; line B's twin is at its converge) |
+| main 69.22 | 59 m | Walayar Lake outflow: line A's state-border bridge (OSM 961831849) |
+| main 82.04 | 27 m | Palghat road SHU52 at Madukkarai (research says 72-77 m: OSM maps 27 m) |
+| main 93.43 | 534 m | the Noyyal river and SH162, north of Podanur |
+| main 96.66-99.21 | 22-38 m | Coimbatore city roads (Tiruchi Road NH181, Avinashi Road NH948) |
+| split 7, 0.46 | 28 m | Velancheri Canal (research: "a pair of short bridges over the Velancheri Canal") |
+| split 8, 2.04 | 21 m | Walayar Irrigation Canal (research: 10.865 N 76.831 E; OSM 10.8647 N 76.8308 E) | OSM tags a
 2.7 km way north of Podanur `bridge=yes` (way 66068609): it is the embankment past the Coimbatore
 tanks, left out (`suspect_spans`). Styles: `data/terrain/bridge_types.json` (sections for the 1862
 line, its doubling, and line B; the A-line border bridge and the underpasses individually).
@@ -185,11 +200,15 @@ Lakkidi's is the only one still open between Shoranur and Palakkad; the others t
 As `kerala_north`: `elevation/` (SRTM, 4096 m tiles, only keys no other root has), `tiles/` (512 m,
 OSM land cover, water, roads, buildings, railways, platforms, the tile mask), `index.json`
 (`elevation_tiles`, `scenery_tiles`, `feature_counts`, `replaces_kerala_north_tiles`), `ghat.json`
-(below). The corridor is 1.8 km either side of the main axis **and of every B leg**, so the forest
+(below). 1,683 scenery tiles, 154 elevation tiles (39 more keys already exist in other roots), 45 MB;
+48,638 buildings, 11,954 road ways, 1,051 water bodies, 895 streams, 1,020 land-use areas, 94 forest
+polygons, 64 named industrial sites (Malabar Cements at Walayar, ACC Madukkarai, BEML, Instrumentation
+Ltd, the Kanjikode steel works, HPCL...). OSM maps no wind turbines in the corridor. The corridor is 1.8 km either side of the main axis **and of every B leg**, so the forest
 between the two ghat lines is complete.
 
 **Overlap.** Near Shoranur the line runs inside kerala_north's corridor: those tile keys are listed in
-`index.json` `replaces_kerala_north_tiles`. A tile here replaces kerala_north's tile of the same key,
+`index.json` `replaces_kerala_north_tiles`: **54 keys, x -8..-1, z -175..-167** (the first 4 km
+east of Shoranur). A tile here replaces kerala_north's tile of the same key,
 so this root's tiles there also carry the Kozhikode line's corridor (the coast axis' 1.8 km band
 within 4.5 km of this line). They do **not** carry the Nilambur branch's or the chord's corridor
 beyond that: the shoranur engineer's root must be complete for any key it shares, or the lead orders
@@ -226,7 +245,7 @@ the roots.
 4. **Station boards in Tamil.** `signs[].script == 'Tamil'` for Ettimadai, Madukkarai, Podanur and
    Coimbatore: the nameboard needs a Tamil-capable font (none is in the project; e.g. Noto Sans Tamil,
    OFL, would need an asset-register entry) and the Tamil Nadu order (Tamil, Hindi, English).
-5. **Horizon.** `horizon` adds distant-hill tiles for the Gap (Nilgiris/Walayar hills north, Anamalai
+5. **Horizon.** `horizon` added 123 distant-hill tiles for the Gap (Nilgiris/Walayar hills north, Anamalai
    and Nelliampathy south); `build_horizon.py` now includes this line for a full rebuild.
 6. **Level crossings** of the new axes (`tools/maps/build_level_crossings.gd` reads the coast's).
 
@@ -240,3 +259,13 @@ the roots.
 - Madukkarai has 2 faces against 3 (IRI); Coimbatore 5 against 6.
 - Hindi names other than PGT, ETMD and CBE are drafts.
 - The level crossings Onmanorama says are closed may still be in OSM.
+
+## The prepared day
+
+`lines/palakkad.json` is under `data/routes/kerala_coast/`, so it un-seals the shipped day, as
+expected for a new line: `node tools/reseal-day.mjs --check` prints "NOT sealed. Railway data
+changed since the day was made (a real re-make is needed): data/routes/kerala_coast/lines/palakkad.json"
+and `tools/verify-timetable-variants.mjs` fails the same way; with the file moved aside the check
+passes ("sealed (replay check)"). The game itself does not read the file yet (the current loader
+opens `kottayam.json` and `kozhikode.json` by name), so with `palakkad_line` off nothing else changes.
+`node --test tests/day_seal.test.mjs` passes. Godot tests were not run on this PC.
