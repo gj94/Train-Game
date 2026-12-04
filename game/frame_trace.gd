@@ -54,12 +54,21 @@ func _ready() -> void:
 		push_error("Frame trace: cannot write "+path());queue_free();return
 	for name in ["PIPELINE_COMPILATIONS_CANVAS","PIPELINE_COMPILATIONS_MESH","PIPELINE_COMPILATIONS_SURFACE","PIPELINE_COMPILATIONS_DRAW","PIPELINE_COMPILATIONS_SPECIALIZATION"]:
 		if name in Performance:_monitors.append(Performance.get(name))
-	_file.store_line("frame,clock,time_scale,paused,frame_ms,physics_to_first_ms,physics_before_main_ms,physics_after_main_ms,sound_events,sound_latency_ms,sound_mix_ms,physics_main_ms,settle_ms,audio_ms,audio_parts,physics_ms,process_ms,flush_ms,draw_ms,present_ms,step_wait_ms,step_ms,main_ms,trains_ms,world_ms,journey_ms,hud_ms,crowd_ms,gpu_ms,nodes_added,pipelines,chunks_activated,builds_taken,retired_frees,upload_kb,upload_waits,activating,queue,loading,speed,world_parts,compiles")
+	_file.store_line("frame,clock,time_scale,paused,frame_ms,physics_to_first_ms,physics_before_main_ms,physics_after_main_ms,sound_events,sound_latency_ms,sound_mix_ms,physics_main_ms,settle_ms,audio_ms,audio_parts,physics_ms,process_ms,flush_ms,draw_ms,present_ms,step_wait_ms,step_ms,main_ms,trains_ms,world_ms,journey_ms,hud_ms,crowd_ms,gpu_ms,nodes_added,pipelines,chunks_activated,builds_taken,retired_frees,upload_kb,upload_waits,activating,queue,loading,speed,world_parts,compiles,start_usec")
 	get_tree().physics_frame.connect(_on_physics_frame)
 	get_tree().process_frame.connect(_on_process_frame)
 	RenderingServer.frame_pre_draw.connect(func():_pre_draw=Time.get_ticks_usec())
-	RenderingServer.frame_post_draw.connect(func():_post_draw=Time.get_ticks_usec())
+	RenderingServer.frame_post_draw.connect(_drawn)
 	if game!=null:game.profiling=true
+
+## When each frame left the renderer (after the buffer swap), on whichever thread draws:
+## the pacing the player sees. Written beside the trace as <name>.present.csv at exit.
+var _presents := PackedInt64Array()
+var _present_lock := Mutex.new()
+func _drawn() -> void:
+	var now:=Time.get_ticks_usec()
+	_post_draw=now
+	_present_lock.lock();_presents.append(now);_present_lock.unlock()
 
 func _begin_iteration(now: int) -> void:
 	if Engine.get_process_frames()==_frame:return
@@ -110,7 +119,7 @@ func _write(next_start: int) -> void:
 		"%.2f" % _span(_process_end,_pre_draw),"%.2f" % _span(_pre_draw,_post_draw),"%.2f" % _span(_post_draw,next_start),
 		"%.2f" % step_wait,"%.2f" % step,"%.2f" % float(costs.get("total",0.0)),"%.2f" % float(costs.get("trains",0.0)),
 		"%.2f" % float(costs.get("world",0.0)),"%.2f" % float(costs.get("journey",0.0)),"%.2f" % float(costs.get("hud",0.0)),"%.2f" % float(costs.get("crowd",0.0)),
-		"%.2f" % gpu,str(nodes-_nodes),str(pipelines-_pipelines),str(completed-_completed),str(_delta_of("builds_taken")),str(_delta_of("retired_frees")),str(_pacer("bytes_total")/1024),str(_pacer("waits")),str(activating),str(queue),str(int(loading)),"%.1f" % speed,_world_parts(),_compiles(_span(_process_end,_pre_draw))])))
+		"%.2f" % gpu,str(nodes-_nodes),str(pipelines-_pipelines),str(completed-_completed),str(_delta_of("builds_taken")),str(_delta_of("retired_frees")),str(_pacer("bytes_total")/1024),str(_pacer("waits")),str(activating),str(queue),str(int(loading)),"%.1f" % speed,_world_parts(),_compiles(_span(_process_end,_pre_draw)),str(_iteration_start)])))
 	_nodes=nodes;_pipelines=pipelines;_completed=completed
 	# Rows go to the file while the game is paused (between benchmark views: those frames
 	# are not analysed), so a crash loses at most the view in progress.
@@ -222,3 +231,10 @@ func _exit_tree() -> void:
 	if _file!=null:
 		for row in _rows:_file.store_line(row)
 		_file.flush();_file.close();_file=null
+		var present:=FileAccess.open(path().get_basename()+".present.csv",FileAccess.WRITE)
+		if present!=null:
+			_present_lock.lock()
+			present.store_line("present_usec")
+			for at in _presents:present.store_line(str(at))
+			_present_lock.unlock()
+			present.close()

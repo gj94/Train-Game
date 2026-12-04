@@ -127,6 +127,9 @@ func apply() -> void:
 				var kv:=pair.split("=")
 				if kv.size()==2 and kv[0] in vp:vp.set(kv[0],str_to_var(kv[1]))
 	Engine.max_fps=values.fps
+	# Development: `--frame-cap=55` tries a limit the menu does not offer (pacing experiments).
+	for argument in OS.get_cmdline_user_args():
+		if argument.begins_with("--frame-cap="):Engine.max_fps=int(argument.trim_prefix("--frame-cap="))
 	if DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if values.vsync else DisplayServer.VSYNC_DISABLED)
 		RenderingServer.directional_shadow_atlas_set_size(maxi(2048,values.shadows),true)
