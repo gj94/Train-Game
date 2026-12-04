@@ -11,7 +11,7 @@ var placements := {}
 var far_placements := {} # impostor-only canopy beyond the detailed corridor
 var counts := {}
 var impostors := {}
-const LOD_FADE := 16.0 # fade-out band of small ground cover at the end of its range (not trees: see scenery_lod.gd)
+const LOD_FADE := 16.0 # dithered fade band at the billboard/mesh switch; temporal AA blends it (6 m without TAA shimmered less)
 const TREES := {
 	"coconut_palm":Vector2(13.644375,6.201989),
 	"young_palm":Vector2(12.346182,3.796909),
@@ -71,9 +71,8 @@ func _flush_far() -> void:
 			var node:=Lod.instance(group,part)
 			node.name="FarCanopy_"+kind
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",true)
-			# No engine fade: it never showed on these (the shader's ALPHA replaces
-			# it) and only moved the cards into the transparent pass.
-			node.visibility_range_end=FAR_RANGE
+			node.visibility_range_end=FAR_RANGE;node.visibility_range_end_margin=180
+			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			view.root.add_child(node)
 	far_placements.clear()
@@ -374,7 +373,10 @@ func _flush_tree(kind: String) -> void:
 			var node:=Lod.instance(group,part)
 			node.name=("Canopy_" if silhouette else "District_")+kind
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",silhouette)
-			if silhouette:Lod.billboard(node,group,Lod.model_end(group,_range(kind)),2700,kind)
-			else:Lod.level(node,0,Lod.model_end(group,_range(kind)))
+			node.visibility_range_begin=_range(kind) if silhouette else 0
+			node.visibility_range_end=2700 if silhouette else _range(kind)
+			# Short dithered hand-over between billboard and tree (see LOD_FADE).
+			node.visibility_range_begin_margin=LOD_FADE;node.visibility_range_end_margin=180 if silhouette else LOD_FADE
+			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 			if silhouette:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			view.root.add_child(node)
