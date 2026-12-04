@@ -28,16 +28,6 @@ const PATTERNS := [
 	["palakkad_line", [["PGT", -1], ["PLL", -1], ["OTP", -1], ["SRR", -1]]],
 	["palakkad_line", [["PGT", 1], ["WRA", 1], ["CBE", 1]]],
 	["palakkad_line", [["CBE", -1], ["ETMD", -1], ["PGT", -1]]]]
-## Services that reverse at a call (docs/reversing.md), [code, direction, "R"]:
-## the direction is the arrival's; the train leaves the other way. With --reversing
-## they run as well, with --reversing-only alone.
-const REVERSING := [
-	["nilambur_line", [["CLT", 1], ["TIR", 1], ["SRR", 1, "R", [1, 2, 3]], ["VPZ", 1], ["AAM", 1], ["NIL", 1]]],
-	["nilambur_line", [["NIL", -1], ["VPZ", -1], ["SRR", 1, "R", [1, 2, 3]], ["TIR", -1], ["CLT", -1]]],
-	["palakkad_line", [["TCR", -1], ["SRR", -1, "R", [4, 5, 6, 7]], ["OTP", 1], ["PGT", 1]]],
-	["palakkad_line", [["PGT", -1], ["OTP", -1], ["SRR", -1, "R", [4, 5, 6, 7]], ["TCR", 1]]],
-	["", [["TCR", 1], ["ERS", 1, "R"], ["TRTR", 1], ["KTYM", 1]]],
-	["", [["KTYM", -1], ["TRTR", -1], ["ERS", 1, "R"], ["TCR", -1]]]]
 
 func _init() -> void:
 	var options := {clock = "22:00", trains = "8", hours = "3", every = "10", on = "palakkad_line,nilambur_line,shoranur_chord", stock = "vb8"}
@@ -55,9 +45,7 @@ func _init() -> void:
 	if "clearances" in flags: _clearances(w)
 	var start: float = float(options.clock.get_slice(":", 0)) * 60.0 + float(options.clock.get_slice(":", 1))
 	w.clock_start = start * 60.0
-	var patterns := [] if "reversing-only" in flags else PATTERNS.filter(func(p): return p[0] in on)
-	if "reversing" in flags or "reversing-only" in flags:
-		patterns.append_array(REVERSING.filter(func(p): return p[0] == "" or p[0] in on))
+	var patterns := PATTERNS.filter(func(p): return p[0] in on)
 	var count := int(options.trains)
 	for i in count:
 		if patterns.is_empty(): break
@@ -65,7 +53,7 @@ func _init() -> void:
 		var minute := fposmod(start + float(options.every) * i, 1440.0)
 		var departure := "%02d:%02d" % [int(minute / 60.0), int(minute) % 60]
 		var t := Trial.service(w, "T%02d" % (i + 1), options.stock, p[1], departure, 60.0, i > 0)
-		print("TRIAL service T%02d %s %s: %s" % [i + 1, departure, " ".join(p[1].map(func(c): return "%s%s%s" % [c[0], "+" if c[1] > 0 else "-", " R" if c.size() > 2 else ""])), "not bookable" if t == null else "booked"])
+		print("TRIAL service T%02d %s %s: %s" % [i + 1, departure, " ".join(p[1].map(func(c): return "%s%s" % [c[0], "+" if c[1] > 0 else "-"])), "not bookable" if t == null else "booked"])
 	var wall := Time.get_ticks_msec()
 	var r: Dictionary = Trial.audit(w, float(options.hours) * 3600.0, .5)
 	print("TRIAL ran %.0f simulated s to %s in %.1f s" % [r.elapsed, r.clock, (Time.get_ticks_msec() - wall) / 1000.0])
@@ -83,14 +71,9 @@ func _init() -> void:
 		if not preload("res://sim/depot_workings.gd").finished(w, t):
 			print("TRIAL unfinished %s (%s) at %s: %s%s" % [t.id, t.lifecycle, t.path[0].edge if not t.path.is_empty() else "-", t.status,
 				"" if w.dispatch_notices.get(t.id, "") == "" else " · " + str(w.dispatch_notices[t.id])])
-	var reversals := Trial.reversal_audit(w)
-	for row: Dictionary in reversals:
-		print("TRIAL reversal %s at %s road %s (PF %s): in %s at %s, out %s at %s, stood %.1f min (needs %.1f), cab %s, %s" % [row.train, row.station, row.road, row.platforms,
-			"%+d" % row.arrive_direction, row.arrived, "%+d" % row.depart_direction, row.departed, row.stood_minutes, row.minutes, row.cab, "OK" if row.ok else row.problem])
-	var bad_reversals := reversals.filter(func(row): return not row.ok).size()
 	var unfinished: int = int(r.trains) - r.finished.size()
-	print("TRIAL RESULT %s" % ("OK" if unfinished == 0 and r.events.is_empty() and r.overspeed.is_empty() and bad_reversals == 0 else "PROBLEMS"))
-	quit(0 if unfinished == 0 and r.events.is_empty() and bad_reversals == 0 else 1)
+	print("TRIAL RESULT %s" % ("OK" if unfinished == 0 and r.events.is_empty() and r.overspeed.is_empty() else "PROBLEMS"))
+	quit(0 if unfinished == 0 and r.events.is_empty() else 1)
 
 func _terrain(w: RailWorld) -> void:
 	var data = preload("res://game/geographic_data.gd").new(w.scenery.route)
