@@ -126,30 +126,6 @@ static func underpass(geo,x: float,z: float,rail: Dictionary,height: float) -> f
 ## Road segments (world xz, with half width) of the tile's ways that pass under
 ## a rail bridge (within 6 m of a bridge span's centre line somewhere along
 ## them). Cached per geo, so once per worker and tile.
-## Whether a height asked for somewhere in this 512 m tile could need the tile's
-## underpass roads: a rail within reach of it, itself within reach of a bridge
-## (the tests underpass() makes before it reads any tile, widened a little).
-static func tile_near_bridge(geo,key: Vector2i) -> bool:
-	var reach:=UNDERPASS_REACH*2.0
-	for cx in range(floori((key.x*512.0-reach)/geo.CELL),floori((key.x*512.0+512.0+reach)/geo.CELL)+1):
-		for cz in range(floori((key.y*512.0-reach)/geo.CELL),floori((key.y*512.0+512.0+reach)/geo.CELL)+1):
-			for index in geo.rail_bins.get(Vector2i(cx,cz),[]):
-				var segment: Dictionary=geo.segments[index]
-				var from: float=segment.s
-				var to: float=segment.get("end_s",from+64.0)
-				for bin in range(floori((minf(from,to)-reach)/500),floori((maxf(from,to)+reach)/500)+1):
-					for span in geo.bridge_bins.get(bin,[]):
-						if maxf(from,to)>=span.start-reach and minf(from,to)<=span.end+reach:return true
-	return false
-
-## Underpass roads another copy of the terrain data worked out (on a worker
-## thread, ahead of the camera): kept as this copy's own.
-static func adopt(geo,found: Dictionary) -> void:
-	if not geo.has_meta("underpass_roads"):geo.set_meta("underpass_roads",{})
-	var cache: Dictionary=geo.get_meta("underpass_roads")
-	for key in found:
-		if not cache.has(key):cache[key]=found[key]
-
 static func underpass_roads(geo,key: Vector2i) -> Array:
 	if not geo.has_meta("underpass_roads"):geo.set_meta("underpass_roads",{})
 	var cache: Dictionary=geo.get_meta("underpass_roads")

@@ -4,6 +4,7 @@ const Policy := preload("res://sim/priority_dispatch.gd")
 const Resources := preload("res://sim/dispatch_resources.gd")
 const Precedence := preload("res://sim/precedence.gd")
 const Frames := preload("res://sim/line_frames.gd")
+const Reversal := preload("res://sim/reversal.gd")
 const MAX_EXIT_LOOKAHEAD := 8
 ## How far ahead (s) a higher-category opposing train is protected on a single line.
 const HIGHER_HORIZON := 900.0
@@ -70,8 +71,16 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 			reason="Terminal platform must preserve the outgoing running line for depot clearance"
 		if stopping and following_index<t.timetable.stops.size():
 			var following: Dictionary=t.timetable.stops[following_index]
-			if is_inf(w._stop_distance(last.edge,last.dir,w.graph.entry_s(last.edge,last.dir),following,[])):
+			# A reversing call: the following call is reached the other way, from where
+			# the train's new head will stand (sim/reversal.gd).
+			if Reversal.is_reversal(stop):
+				if not Reversal.serves(w,t,last.edge,last.dir,following):reason="Road cannot reverse towards following call: "+following.name
+			elif is_inf(w._stop_distance(last.edge,last.dir,w.graph.entry_s(last.edge,last.dir),following,[])):
 				reason="Road cannot reach following call: "+following.name
+		# A call booked on the real platforms (`platforms`): another road only when
+		# none of them can be had soon (each holds a train standing there).
+		if stopping and reason.is_empty() and stop.has("platforms") and not Policy.real_platform(st,last.edge,stop.platforms) and _booked_platform_ahead(w,t,st,stop,options):
+			reason="Waiting for a booked platform (PF %s)" % ", ".join(stop.platforms.map(func(n):return str(n)))
 		cost += distance * .00001
 		if not preferred.is_empty() and preferred.option.destination == option.destination:
 			cost -= 1000
@@ -96,6 +105,23 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 	_evaluating=false;_claim_cache.clear();_approach_cache.clear()
 	result.sort_custom(func(a,b): return a.cost < b.cost if a.cost != b.cost else a.destination < b.destination)
 	return result
+
+## A road of the call's booked platforms that one of these routes leads to and
+## that will be free soon: it fits the train, a reversing call can turn back on
+## it, and no train stands on it (one still moving in or out of it clears it).
+func _booked_platform_ahead(w, t: Train, st: Dictionary, stop: Dictionary, options: Array) -> bool:
+	var occupancy: Dictionary = w.occupancy()
+	var following_index: int = t.timetable.index + (1 if t.timetable.at_stop else 0) + 1
+	for option in options:
+		var last: Dictionary = option.edges[-1]
+		if last.edge not in st.get("platform_tracks", []) or not Policy.real_platform(st, last.edge, stop.platforms): continue
+		if preload("res://sim/berth_clearance.gd").capacity(w, last.edge) < t.length: continue
+		if Reversal.is_reversal(stop) and following_index < t.timetable.stops.size() and not Reversal.serves(w, t, last.edge, last.dir, t.timetable.stops[following_index]): continue
+		var holder: String = occupancy.get(last.edge, "")
+		if not holder.is_empty() and holder != t.id and w.trains[holder].speed < .1: continue
+		if not w.dispatcher().future_clearances.owner(last.edge) in ["", t.id]: continue
+		return true
+	return false
 
 func admission_reason(w, t: Train, option: Dictionary) -> Dictionary:
 	if not w.scenery.get("geographic", false): return {}

@@ -57,7 +57,7 @@ static func arrival_seconds(w, t: Train, target: float) -> float:
 			var s: float = preload("res://sim/line_frames.gd").seen(frames, lerpf(e.get("chainage_start", 0), e.get("chainage_end", 0), stop.s / e.length), at)
 			if (target - s) * direction <= 500: break
 			if (s - at) * direction <= 100: continue
-			scripted += stop.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5
+			scripted += INF if stop.get("reverse", false) and not stop.get("reversed", false) else stop.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5
 		if scripted != fast_seconds:
 			RailWorld.native_mismatches += 1
 			push_error("Fast path differs from the script: arrival estimate for " + t.id)
@@ -70,7 +70,8 @@ static func arrival_seconds(w, t: Train, target: float) -> float:
 		var s: float = preload("res://sim/line_frames.gd").seen(frames, lerpf(e.get("chainage_start", 0), e.get("chainage_end", 0), stop.s / e.length), at)
 		if (target - s) * direction <= 500: break
 		if (s - at) * direction <= 100: continue
-		seconds += stop.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5
+		# Beyond a reversal still to be made the train is not on its way (sim/reversal.gd).
+		seconds += INF if stop.get("reverse", false) and not stop.get("reversed", false) else stop.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5
 	return seconds
 
 ## Fast path only: where a timetabled train's remaining calls lie on its own
@@ -101,7 +102,8 @@ static func remaining_calls(w, t: Train, at: float, frames: Array, limit: float)
 			var call: Dictionary = tt.stops[i]
 			var road: Dictionary = w.graph.edges[call.block]
 			places.append(preload("res://sim/line_frames.gd").seen(frames, lerpf(road.get("chainage_start", 0), road.get("chainage_end", 0), call.s / road.length), at))
-			adds.append(call.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5)
+			# Beyond a reversal still to be made the train is not on its way (sim/reversal.gd).
+			adds.append(INF if call.get("reverse", false) and not call.get("reversed", false) else call.dwell_minutes * 60 + limit / maxf(.1, t.max_accel) * .5 + limit / maxf(.1, t.service_decel) * .5)
 		calls = {side = side, frames = frames, first = first, table = tt, limit = limit, count = tt.stops.size(), road = next_road, marker = next_marker,
 			accel = t.max_accel, decel = t.service_decel, places = places, adds = adds}
 		t.eta_calls = calls

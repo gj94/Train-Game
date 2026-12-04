@@ -94,11 +94,7 @@ var profiling := false
 var frame_costs := {}
 var simulation_ms := 0.0
 ## Stepping while the frame is drawn (see `_step_loop`).
-## Not with the renderer on its own thread: the draw signals then come from the render
-## thread and the main thread does not wait in the draw, so a step started there ran
-## beside the next frame's game code (R102: crashes, most at x16). The step then runs
-## on the main thread, which has the time: it no longer waits for the GPU.
-var step_in_draw := "--step-on-main" not in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless" and not preload("res://game/render_thread.gd").separate()
+var step_in_draw := "--step-on-main" not in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
 var step_ms := 0.0        # the last step, on its own thread
 var step_wait_ms := 0.0   # how long the main thread then had to wait for it
 var step_count := 0
