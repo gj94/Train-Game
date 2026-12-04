@@ -1,3 +1,25 @@
+## 4 December 2026, night - main PC: R102 built (separate render thread); next: streaming by route, upload cap, autosave capture, split stations
+**R102 built** (local, `D:/Games/TrainGame-Kerala-Coast-R102-Windows`), tests 1373 passed. Everything in
+the evening entry below, plus:
+- **Separate render thread by default** (`project.godot` thread_model 2; Graphics > Display > Rendering
+  thread goes back to the main thread through `user://engine-overrides.cfg`, on restart). The remaining
+  10-15 ms stalls were the main thread waiting on newly built scenery's mesh uploads; on its own
+  thread the renderer takes them. Benchmark vs R101: cab running median 11.2 vs 17.9 ms, p99 21 vs
+  33 ms, frames over 16.7 ms 3% vs 68%; x16 median 29 vs 69 ms.
+- The frame tracer's own renderer queries and file writes had been part of some measured "spikes":
+  it now keeps rows in memory and has a light mode (`TRAIN_GAME_FRAME_TRACE_LIGHT=1`).
+**Next (the user's list, 4 Dec night), in this order:** (1) prefetch by time along the train's own
+path, with more lead before big stations; (2) one finished chunk a frame, nearest first, budgeted
+in milliseconds; (3) autosave capture off the main thread (the write already is; `Snapshot.capture`
+of up to 83 MB is not), restores proven identical; (4) stations and dense tiles split into several
+jobs by content.
+**Open:** 5 upload hitches of 32-71 ms a minute around big stations (items 1, 2, 4); x16 main-thread
+scenery work; "p_image is null" errors under the separate render thread (picture identical).
+**Playtest R102:** drive K1 from the platform and from the depot (Start in the depot); work the doors
+with O at each stop (20 s minimum; close early once to see NOT SERVED); the three new sorts; watch for
+any flicker or crash (the new render thread) and, if so, Graphics > Display > Rendering thread > Main
+thread; x8 and x16.
+
 ## 4 December 2026, evening - main PC: day seal, browser sorts and depot starts, doors, stutter hunt; handover
 Not built yet (R102 waits for the user). On `route/lines-and-kottayam`:
 - **Speed round four** merged (other PC); day re-made with snapshots: SAME DAY, installed (`8f7e83c4`).
