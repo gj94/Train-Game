@@ -1,33 +1,35 @@
-"""Ernakulam C cabin â€“ D cabin chord and the Kottayam line's real north end
-(docs/ernakulam-chord.md), built only with `Kerala.ernakulam_chord` on.
+"""Ernakulam C cabin – D cabin chord (slot 6): trains between the north and the
+Kottayam line need not reverse at Ernakulam Junction.
 
-What the map says (1 October 2026 OSM extract): the Kottayam leg leaves
-Ernakulam Junction's east platform track 797 m north of the station node
-(coast -53) as a single line (way 640487672, R about 195 m, 1.1 km) and meets
-the double Kottayam line 0.6 km west of D cabin (ERSD). The chord is double:
-its southbound track leaves the coast line's east (Down) track at -906 (way
-640487634), its northbound track joins that track at -706 (ways 640487631 and
-640487666), and a crossover (640487629) takes northbound trains from the east
-track at -842 to the west (Up) track at -910. The chord's tracks become the
-double Kottayam line at the same place as the leg (D).
+What the map says (1 October 2026 OSM extract): the Kottayam leg leaves the
+coast line's east track about 0.8 km north of Ernakulam Jn's station node; the
+chord leaves the same track 1.45 km (single way 640487631) and 1.65 km (double
+way 640487634) north of it, with a crossover to the west track at the second.
+Both run east; the chord's two tracks and the Kottayam leg run side by side for
+about 0.6 km and meet the double Kottayam line at D cabin. The chord is double,
+1.2 km, tightest radius about 200 m.
 
-What the game builds with the switch on (kerala_coast.gd):
-- the Kottayam line's north end re-laid along the mapped track
-  (`kottayam_north`: the leg from a fan junction at the real turnout, single,
-  to D cabin; the double line from D cabin on, joining the old alignment where
-  it is the mapped track); everything beyond moves by the difference;
-- D cabin (ERSD) as a block station of the Kottayam line at its mapped node,
-  its west end taking the single leg and both chord tracks (`anchor: "road"`);
-- the chord as two one-way lines on their own mapped alignments: this file
-  (slot 6, southbound, C -> D) and lines/ernakulam_chord_up.json (slot 10,
-  northbound), each leaving the coast line's Down track at a plain-line
-  junction (`plain: true`) at its mapped turnout, with the mapped crossover;
-- Ernakulam's east stabling fan (reconstructed, across the real chord) is not
-  built (`depot_rules`).
+What the game has: Ernakulam's north throat is longer than the real one, so the
+game's Kottayam leg (lines/kottayam.json) leaves 0.45 km further north than the
+real leg and loops north to coast chainage -913 before heading east: it lies
+where the real chord is. Ernakulam Town's 1 km platform roads end at -1311 and
+Ernakulam's east stabling fan (depot_setback 740) runs from -1101 to -2801.
+
+The only chord that neither crosses the game's Kottayam leg nor reverses must
+leave the coast line north of about -1100 and turn east north of the leg's
+loop: Ernakulam Town's south throat. So, with `ernakulam_chord` on:
+- C cabin is worked from Ernakulam Town: ERN becomes a block station (its two
+  roads unchanged, crossovers at both ends) and the chord leaves its east
+  (Down) road at the south platform end, inside the south crossovers, so a
+  train from the chord to the north calls at ERN and crosses to the Up line at
+  ERN's north crossovers (as the 12626 Kerala Express calls at ERN in reality).
+- D cabin is a block station inserted into the Kottayam line where the chord
+  joins it, the chord joining its west (L) end on the north (Down) track.
+- Ernakulam's east stabling fan must move: the chord crosses its lead.
 
 Outputs:
-  data/routes/kerala_coast/lines/ernakulam_chord.json      (with kottayam_north)
-  data/routes/kerala_coast/lines/ernakulam_chord_up.json
+  data/routes/kerala_coast/lines/ernakulam_chord.json   railway-defining data
+No new scenery root: the chord lies inside the existing corridors (see the doc).
 Steps: plan.
 """
 from __future__ import annotations
@@ -38,76 +40,24 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import branch_common as bc
 from branch_common import ROOT, COAST, SPACING, kr
 import numpy as np
-from scipy.ndimage import gaussian_filter1d
 from shapely.geometry import LineString, Point
 
 LINE = COAST/'lines/ernakulam_chord.json'
-LINE_UP = COAST/'lines/ernakulam_chord_up.json'
 WORK = ROOT/'.local/ernakulam_chord'
-SLOT, SLOT_UP = 6, 10
+SLOT = 6
+BASE = 400000.0*SLOT
+KOTTAYAM_BASE = 400000.0
 YARD_HALF = 520.0
-LEAD_C = 80.0     # the chord turnouts' leads: each chord line starts this far along its mapped track
-LEAD_K = 100.0    # the Kottayam leg's lead from Ernakulam Jn
-ROAD_LEAD = 60.0  # the chord tracks' leads into D cabin's fan nodes
-CUT_OLD = 2400.0  # old Kottayam chainage from which the old alignment is the mapped track (within 1 m)
-LEAD_KMH = 50.0   # the leads on R 190-200 m curves
-CHORD_KMH = 55.0  # R 196-199 m: 4.18 sqrt(R)
-
-
-def way(data, wid):
-    return next(w for w in data['ways'] if w['id'] == wid)
-
-
-def chain_of(*parts):
-    """Points of ways in order: each (way, reversed)."""
-    out = []
-    for w, rev in parts:
-        p = w['points'][::-1] if rev else w['points']
-        out += p if not out else p[1:]
-    return out
-
-
-def cut_at(points, s_from, s_to=None):
-    """A polyline from arc length s_from (to s_to) of `points`, resampled at 5 m."""
-    line = LineString(points)
-    s_to = line.length if s_to is None else s_to
-    n = max(2, int(round((s_to-s_from)/5.0))+1)
-    return np.array([line.interpolate(s).coords[0] for s in np.linspace(s_from, s_to, n)])
-
-
-def onto_game_lane(pts, axis, game_lat, taper=300.0):
-    """The mapped track moved sideways (along the host axis' normal) at its start
-    so that it leaves the game's lane where the mapped one leaves the mapped
-    track; the move tapers out over `taper` metres. Returns (points, metres)."""
-    xz = bc.resample(pts, 5.0)
-    s0, lat0 = axis.frame(xz[0])
-    delta = game_lat - lat0
-    n = axis.tangent(s0); normal = np.array([-n[1], n[0]])
-    cum = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xz, axis=0), axis=1))]
-    w = 1 - np.clip(cum/taper, 0, 1); w = w*w*(3-2*w)
-    return xz + normal[None, :]*delta*w[:, None], delta
-
-
-def smooth_between(xz, sigma=6.0, keep_start=0.0, keep_end=0.0):
-    """Gentle Gaussian plan smoothing, none within keep_start/keep_end of the ends."""
-    cum = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xz, axis=0), axis=1))]
-    target = gaussian_filter1d(xz, sigma, axis=0, mode='nearest')
-    taper = np.clip(np.minimum((cum-keep_start)/100.0, (cum[-1]-keep_end-cum)/100.0), 0, 1); taper = taper*taper*(3-2*taper)
-    return xz + (target-xz)*taper[:, None]
-
-
-def profile(xz, ends):
-    chain = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xz, axis=0), axis=1))]
-    rail, ground, covered = bc.rail_profile(xz, chain, ends)
-    if covered < .5:
-        rail = ends[0][1] + (ends[-1][1]-ends[0][1])*chain/chain[-1]
-    return chain, rail
+C_STEM = 20.0       # from ERN's south platform-road end (the fan node), inside its crossovers
+D_STEM = 60.0
+LEAD = 138.0        # joint to junction point, as the Kottayam junctions
+MIN_RADIUS = 190.0  # the mapped chord's tightest is about 200 m
 
 
 def plan():
     data = bc.load(bc.RAILS)
+    graph, points, segments = bc.rail_graph(data)
     coast, route, north = bc.coast_axis()
-    coast = coast.local(-6000, 3000)
     kot, kdata = bc.kottayam_axis()
     st = {}
     for s in data['stations']:
@@ -115,162 +65,137 @@ def plan():
         st.setdefault(s['tags'].get('ref'), []).append(s)
     ers = next(s for s in st['ERS'] if 'Junction' in s['tags'].get('name', ''))
     ersd = st['ERSD'][0]
-    ers_s = next(s['s'] for s in route['stations'] if s['code'] == 'ERS')
-    # --- the mapped tracks -------------------------------------------------------
-    leg = way(data, 640487672); down = way(data, 640487634); up1 = way(data, 640487631); up2 = way(data, 640487666)
-    xover = way(data, 640487629); upline = way(data, 285881581)
-    leg_pts = leg['points'][::-1]                      # from Ernakulam Jn (-53) to D
-    down_pts = down['points'][::-1]                    # from C (-906) to D
-    up_pts = chain_of((up1, True), (up2, True))        # from C (-706) to D
-    upline_pts = upline['points'][::-1]                # the double line's south (Up) track from D eastwards
-    for name, pts in (('leg', leg_pts), ('chord down', down_pts), ('chord up', up_pts)):
-        r = float(np.min(bc.radii(bc.resample(pts, 5.0).tolist(), 6)))
-        print(f'{name}: {LineString(pts).length:.0f} m, tightest about {r:.0f} m; from coast {coast.frame(pts[0])[0]:.1f} (lateral {coast.frame(pts[0])[1]:+.1f})', flush=True)
-    c1_s, c1_lat = coast.frame(down_pts[0]); c2_s, c2_lat = coast.frame(up_pts[0])
-    xa, xb = coast.frame(xover['points'][0]), coast.frame(xover['points'][-1])
-    x_east, x_west = (xa, xb) if xa[1] < xb[1] else (xb, xa)
-    leg_s, leg_lat = coast.frame(leg_pts[0])
-    print(f'C: Down-track turnouts {c1_s:.1f} (southbound chord) and {c2_s:.1f} (northbound chord); crossover east end {x_east[0]:.1f}, west end {x_west[0]:.1f}', flush=True)
-    # --- Ernakulam Jn's north fan (kerala_coast.gd: 520 m + the U lane's ladder) --
-    ops = bc.load(COAST/'operations.json')
-    ers_op = next(o for o in ops['stations'] if o['code'] == 'ERS')
-    u_roads = [r['offset'] for r in ers_op['roads'] if r['lane'] == 'U']
-    d_roads = [r['offset'] for r in ers_op['roads'] if r['lane'] == 'D']
-    ladder = max(sum(bc.ladder_span(a, b) for a, b in zip(r[:-2], r[1:-1])) if len(r) > 2 else 0.0 for r in (u_roads, d_roads))
-    ers_fan = ers_s - (YARD_HALF + ladder)
-    k_stem = max(5.0, ers_fan - leg_s)
-    print(f'ERS: L fan {ers_fan:.1f}; the leg\'s turnout {leg_s:.1f}: stem {k_stem:.1f} m from the Up-side fan node', flush=True)
-    # The game's tracks here lie east of the mapped ones (its coast axis: about 5 m
-    # at C; Ernakulam Jn's widened east roads): each mapped track is moved
-    # sideways at its start so that it leaves the game's track as the real one
-    # leaves the real track, the move tapering out over 300 m.
-    leg_pts, leg_move = onto_game_lane(leg_pts, coast, float(ers_op['roads'][1]['offset']))
-    down_pts, down_move = onto_game_lane(down_pts, coast, -SPACING)
-    up_pts, up_move = onto_game_lane(up_pts, coast, -SPACING)
-    print(f'moved sideways at the start (tapering over 300 m): leg {leg_move:+.1f} m, southbound chord {down_move:+.1f} m, northbound chord {up_move:+.1f} m', flush=True)
-    leg_pts = leg_pts.tolist(); down_pts = down_pts.tolist(); up_pts = up_pts.tolist()
-    # --- the Kottayam line's new north end ----------------------------------------
-    p_k = LineString(leg_pts).interpolate(LEAD_K).coords[0]
-    pk_s, pk_lat = coast.frame(p_k)
-    leg_line = LineString(leg_pts); up_line = LineString(upline_pts)
-    old_cut = kot.xy(CUT_OLD); old_dir = kot.tangent(CUT_OLD)
-    up_cut = up_line.project(Point(old_cut))
-    print(f'old Kottayam {CUT_OLD:.0f}: {up_line.distance(Point(old_cut)):.2f} m from the mapped Up track ({up_cut:.0f} m along it)', flush=True)
-    # The leg to 120 m before its end, a blend onto the Up track 120 m beyond D's
-    # meeting point, the Up track to the old alignment's point at CUT_OLD.
-    a_leg = cut_at(leg_pts, LEAD_K, leg_line.length-120.0)
-    b_up = cut_at(upline_pts, 120.0, up_cut)
-    blend = bc.hermite(a_leg[-1].tolist(), list((a_leg[-1]-a_leg[-2])/np.linalg.norm(a_leg[-1]-a_leg[-2])),
-                       b_up[0].tolist(), list((b_up[1]-b_up[0])/np.linalg.norm(b_up[1]-b_up[0])), 48, 1.0)
-    k_xz = np.vstack([a_leg, np.array(blend), b_up[:-1], np.asarray(old_cut)])
-    k_xz = bc.resample(k_xz, 5.0)
-    k_xz = smooth_between(k_xz, 4.0, keep_start=60.0, keep_end=60.0)
-    k_xz[0] = p_k; k_xz[-1] = old_cut
-    k_chain, k_rail = profile(k_xz, [(0.0, coast.height(pk_s), 300.0)])
-    y_cut = kot.height(CUT_OLD)
-    blend_w = np.clip((k_chain-(k_chain[-1]-400.0))/400.0, 0, 1); k_rail = k_rail*(1-blend_w) + y_cut*blend_w
-    cut_new = float(k_chain[-1]); shift = cut_new - CUT_OLD
-    k_new = bc.Axis([[p[0], y, p[1]] for p, y in zip(k_xz, k_rail)], k_chain)
-    m_s = k_new.frame(leg_pts[-1])[0]
-    print(f'new Kottayam north end: {cut_new:.1f} m to the old {CUT_OLD:.0f} (everything beyond moves {shift:+.1f} m); the leg meets the double line at {m_s:.1f}', flush=True)
-    # D cabin at its mapped node.
-    d_s, d_lat = k_new.frame(ersd['point'])
-    d_fan = d_s - YARD_HALF; d_lm = d_fan - 200.0
-    print(f'ERSD node: new Kottayam {d_s:.1f} (lateral {d_lat:+.1f}); L fan {d_fan:.1f} ({d_fan-m_s:+.1f} m from where the leg meets the double line), single-line split {d_lm:.1f}', flush=True)
+    # Mapped facts.
+    mapped = {}
+    for name, wid, end in (('kottayam_leg_leaves', 640487672, -1), ('chord_single_leaves', 640487631, -1), ('chord_double_leaves', 640487634, -1),
+                           ('chord_meets_leg', 640487634, 0), ('leg_meets_chord', 640487672, 0)):
+        w = next(x for x in data['ways'] if x['id'] == wid)
+        p = w['points'][end]
+        cs, cl = coast.frame(p); ks, kl_ = kot.frame(p)
+        mapped[name] = dict(osm_way=wid, point=p, coast_s=round(cs, 1), coast_lateral=round(cl, 1), kottayam_s=round(ks, 1), kottayam_lateral=round(kl_, 1))
+    mapped['ERS_node'] = dict(point=ers['point'], coast_s=round(coast.frame(ers['point'])[0], 1))
+    mapped['ERSD_node'] = dict(point=ersd['point'], osm_id=ersd['id'], coast_s=round(coast.frame(ersd['point'])[0], 1),
+        kottayam_s=round(kot.frame(ersd['point'])[0], 1), kottayam_lateral=round(kot.frame(ersd['point'])[1], 1))
+    chord_way = next(x for x in data['ways'] if x['id'] == 640487634)
+    chord_len = sum(math.dist(a, b) for a, b in zip(chord_way['points'], chord_way['points'][1:]))
+    chord_r = float(np.min(bc.radii(bc.resample(chord_way['points'], 5.0).tolist(), 6)))
+    for k, v in mapped.items(): print(k, v, flush=True)
+    print(f'mapped chord (way 640487634, passenger_lines=2): {chord_len:.0f} m, tightest about {chord_r:.0f} m', flush=True)
+    # Game: Ernakulam Town as a block station; the chord leaves its Down road at the south fan.
+    ern = next(s for s in north['stations'] if s['code'] == 'ERN')
+    ern_fan = ern['s'] + YARD_HALF
+    span = bc.ladder_span(-SPACING, 0.0)
+    joint_c = ern_fan + C_STEM
+    point_c = joint_c + LEAD
+    lat_c = -SPACING - 2*SPACING     # outside (east of) the Down line
+    # The game's Kottayam leg and Ernakulam's east fan, for clearance checks.
+    kxz = kot.xz
+    k_line = kot.line
+    j = kdata['junctions']['north']
+    ers_xlu1 = j['coast_s'] + 138.0 + j['stem']
+    ers_kj = ers_xlu1 - j['stem']
+    lu_depot_j = ers_kj - j['depot_setback']
+    fan_s = ers_kj - (j['depot_setback'] - 220.0)      # kerala_coast.gd _depot_exit / _depot_fan
+    gate = fan_s - 600.0
+    fan_lead = LineString([coast.point(lu_depot_j, -16.0), coast.point(gate, -96.0)])
+    fan_roads = [LineString([coast.point(gate - 30*min(r, 3), -96.0), coast.point(fan_s - 1800 - 30*r, -16.0 - 80 - (5-r)*9)]) for r in range(1, 5)]
+    fan_end = fan_s - 1920.0
+    print(f'ERN {ern["s"]:.1f}: south fan {ern_fan:.1f}, crossovers to {ern_fan+45+2*span:.1f}; chord joint {joint_c:.1f}, point {point_c:.1f} lateral {lat_c:+.1f}', flush=True)
+    print(f'ERS north throat: Kottayam joint {ers_kj:.1f}, point {j["coast_s"]}; east fan junction {lu_depot_j:.1f}, gate {gate:.1f}, roads to {fan_end:.1f}', flush=True)
+    # Search the D end on the Kottayam axis and the chord shape.
+    lat_d = -SPACING - 2*SPACING    # north of the Kottayam Down line (its left)
+    # Arc-straight-arc paths of constant radius from C's point (heading south)
+    # to D's point (heading along the Kottayam line), the largest radius that
+    # fits, then the shortest. Every candidate C point further south is trapped
+    # between the coast line and the game's Kottayam leg (checked: none fit
+    # from ERN's ordinary outer node, -948).
+    def search(pc):
+        p0 = coast.point(pc, lat_c); h0 = coast.tangent(pc)
+        for radius in (300.0, 275.0, 250.0, 225.0, 200.0, MIN_RADIUS):
+            found = []
+            for kp in np.arange(300.0, 1800.1, 25.0):
+                p1 = kot.point(kp, lat_d); h1 = kot.tangent(kp)
+                for length, path, kind, a0, a1 in bc.dubins(p0, h0, p1, h1, radius):
+                    if a0 > math.pi*1.2 or a1 > math.pi*1.2: continue
+                    body = LineString(path[:-6])
+                    if body.crosses(k_line) or body.distance(k_line) < 8.0: continue
+                    if min(abs(coast.frame(p)[1]) for p in path[len(path)//3:]) < 12.0: continue
+                    found.append((length, float(kp), path, radius)); break
+            if found: return min(found, key=lambda f: f[0])
+        return None
+    trapped = search(ern_fan + 45.0 + span + 60.0 + LEAD) is None   # ERN's ordinary outer node on the Down line
+    best = search(point_c)
+    if best is None:
+        raise SystemExit('NO CHORD fits from ERN\'s south fan: see the doc')
+    length, kp, shape, r = best
+    print(f'from ERN\'s ordinary outer node (point {ern_fan+45.0+span+60.0+LEAD:.1f}): {"no chord fits (trapped by the Kottayam leg)" if trapped else "a chord fits"}', flush=True)
+    crosses_fan = LineString(shape).intersects(fan_lead) or any(LineString(shape).intersects(f) for f in fan_roads)
+    print(f'chord: C point coast {point_c:.1f}, D point Kottayam {kp:.1f}; {length:.0f} m; tightest {r:.0f} m; crosses ERS east fan: {crosses_fan}', flush=True)
+    xz = bc.resample(shape)
+    chain = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xz, axis=0), axis=1))]
+    line = LineString(xz)
+    rail, ground, covered = bc.rail_profile(xz, chain, [(0.0, coast.height(point_c), 300.0), (chain[-1], kot.height(kp), 300.0)])
+    # Pin the ends exactly and grade between.
+    y0, y1 = coast.height(point_c), kot.height(kp)
+    rail = y0 + (y1-y0)*chain/chain[-1] if covered < .5 else rail
+    grade = float(np.abs(np.diff(rail)/np.maximum(np.diff(chain), 1e-6)).max())
+    # D cabin on the Kottayam axis: junction at its L end on the Down lane.
+    d_outer = kp + LEAD + D_STEM
+    d_fan = d_outer + 45.0 + 2*span       # Down arrives at an L end: crossovers 25 and 45+2L out
+    d_s = d_fan + YARD_HALF
+    d_r_outer = d_s + YARD_HALF + 45.0 + 2*span
     trtr = next(s for s in kdata['stations'] if s['code'] == 'TRTR')
-    km_offset_old = trtr['km_from_ers']*1000 - trtr['s']
-    d_km = (km_offset_old - shift + d_s)/1000.0
-    # --- the chord's two tracks ----------------------------------------------------
-    def chord_track(pts, lane_lat, tag, turnout_s):
-        p0 = LineString(pts).interpolate(LEAD_C).coords[0]
-        p0_s, p0_lat = coast.frame(p0)
-        end_s = d_fan - ROAD_LEAD
-        end_xy = k_new.point(end_s, lane_lat)
-        line = LineString(pts)
-        along = line.project(Point(end_xy))
-        off = line.distance(Point(end_xy))
-        xz = cut_at(pts, LEAD_C, along)
-        xz[-1] = end_xy
-        xz = bc.resample(xz, 5.0)
-        xz = smooth_between(xz, 3.0, keep_start=30.0, keep_end=30.0)
-        xz[0] = p0; xz[-1] = end_xy
-        chain, rail = profile(xz, [(0.0, coast.height(p0_s), 200.0)])
-        y1 = k_new.height(end_s)
-        w_ = np.clip((chain-(chain[-1]-300.0))/300.0, 0, 1); rail = rail*(1-w_) + y1*w_
-        r = float(np.min(bc.radii(xz.tolist(), 6)))
-        print(f'chord {tag}: turnout coast {turnout_s:.1f}, line start coast {p0_s:.1f} lateral {p0_lat:+.2f}; ends at ERSD lead {end_s:.1f} '
-              f'(snapped {off:.2f} m onto the game lane); {chain[-1]:.0f} m, tightest {r:.0f} m', flush=True)
-        return dict(p0_s=p0_s, p0_lat=p0_lat, end_s=end_s, xz=xz, chain=chain, rail=rail, snap=off, radius=r)
-    down_t = chord_track(down_pts, -SPACING, 'southbound (C1, ERSD Down)', c1_s)
-    up_t = chord_track(up_pts, 0.0, 'northbound (C2, ERSD Up)', c2_s)
-    # --- self-checks ----------------------------------------------------------------
-    assert x_east[0] > c1_s and x_east[0] < c2_s, 'the crossover lies between the two turnouts'
-    assert d_lm > 150.0, 'D cabin\'s single-line split stays on the leg'
-    assert d_s + YARD_HALF + 45 + 2*bc.ladder_span(-SPACING, 0) < trtr['s'] + shift - 520 - 245, 'D cabin reaches Thrippunithura'
-    assert math.dist(k_xz[0], coast.point(pk_s, pk_lat)) < .05 and math.dist(k_xz[-1], old_cut) < .01
-    # --- the files ------------------------------------------------------------------
-    ers_km = (ers_s - leg_s)/1000.0
-    mapped = dict(
-        kottayam_leg_turnout=dict(osm_way=640487672, coast_s=round(leg_s, 1), coast_lateral=round(leg_lat, 1), from_ers_node_m=round(ers_s-leg_s, 1)),
-        chord_southbound_turnout=dict(osm_way=640487634, coast_s=round(c1_s, 1), coast_lateral=round(c1_lat, 1)),
-        chord_northbound_turnout=dict(osm_way=640487631, coast_s=round(c2_s, 1), coast_lateral=round(c2_lat, 1)),
-        crossover=dict(osm_way=640487629, east_s=round(x_east[0], 1), west_s=round(x_west[0], 1)),
-        d_meeting=dict(kottayam_s=round(m_s, 1)),
-        ERSD_node=dict(osm_id=ersd['id'], kottayam_s=round(d_s, 1), kottayam_lateral=round(d_lat, 1)),
-        ERS_node=dict(coast_s=round(ers_s, 1)))
-    k_stations = [dict(code='ERSD', name='Ernakulam D Cabin', local_name='à´Žà´±à´£à´¾à´•àµà´³à´‚ à´¡à´¿ à´•àµà´¯à´¾à´¬à´¿àµ»', osm_id=ersd['id'], s=round(d_s, 3),
-        km_from_ers=round(d_km, 3), line='kottayam', cabin=True, halt=False, major=False, point=ersd['point'], station_node_lateral=round(d_lat, 1))]
-    k_ops = [dict(code='ERSD', through=False, roads=[
-            dict(offset=-SPACING, road=1, lane='D', service='main', platform_side=-1, platform_width=0.0),
-            dict(offset=0.0, road=2, lane='U', service='main', platform_side=1, platform_width=0.0)],
-        passenger_open=False, cabin=True, minimum_yard_half=YARD_HALF, cabin_yard_half=YARD_HALF, crossovers=['R'], register_name='Ernakulam D Cabin',
-        source='OSM 2026-10-01 node 9924628170 (ref ERSD); IRI: double electric line (stations.md D)',
-        geometry_scope='Block cabin at its mapped node: its west end takes the single leg from Ernakulam Jn and the chord\'s two tracks (mapped: they meet the double line %.0f m west of the node); crossovers at its east end only (the real ones are just east of the meeting point).' % (d_s-m_s))]
-    trtr_new = trtr['s'] + shift
-    k_sections = [dict(a='ERS', b='ERSD', start=0.0, end=round(d_lm, 3), tracks=1, parallel_offset=0.0, line='kottayam',
-            evidence='OSM: way 640487672, one track, Ernakulam Jn to D'),
-        dict(a='ERSD', b='TRTR', start=round(d_s+YARD_HALF, 3), end=round(trtr_new-500.0, 3), tracks=2, parallel_offset=-SPACING, down_offset=-SPACING, up_offset=0, line='kottayam')]
-    junction = dict(station='ERS', end='L', lane='U', stem=round(k_stem, 3), coast_s=round(pk_s, 3), coast_lateral=round(pk_lat, 3), heading=-1,
-        anchor='fan', single=True, lead_kmh=LEAD_KMH,
-        note='The leg\'s mapped turnout (OSM node on way 640487672) %.1f m from Ernakulam Jn\'s Up-side (east) fan node; the line starts %.0f m along the mapped leg.' % (k_stem, LEAD_K))
-    kottayam_north = dict(cut_old=CUT_OLD, cut_new=round(cut_new, 3), shift_m=round(shift, 3), junction=junction,
-        stations=k_stations, operations=k_ops, sections=k_sections, spans=[], bridges=[],
-        alignment=[[round(float(p[0]), 3), round(float(y), 3), round(float(p[1]), 3)] for p, y in zip(k_xz, k_rail)],
-        chainage=[round(float(s), 3) for s in k_chain],
-        note='Only with ernakulam_chord on (kerala_coast.gd _kottayam_north): the mapped leg from Ernakulam Jn, D cabin, the double line to the old alignment at %.0f, which is the mapped track from there (within 1 m).' % CUT_OLD)
-
-    def line_file(track, slot, lid, name, tag, turnout_s, lane, one_way, extra):
-        xz = track['xz']; chain = track['chain']; rail = track['rail']
-        j0 = dict(end='start', plain=True, station='ERS', tag=tag, throat='R', single=True, lane='D', turnout_s=round(turnout_s, 3),
-                  other_s=round(track['p0_s'], 3), other_lateral=round(track['p0_lat'], 3), heading=1, lead_kmh=LEAD_KMH)
-        j0.update(extra)
-        j1 = dict(end='end', anchor='road', station='ERSD', tag='C' + lane, throat='L', lane=lane, single=True,
-                  other_s=round(track['end_s'], 3), other_lateral=-SPACING if lane == 'D' else 0.0, heading=1, lead_kmh=60.0)
-        return dict(id=lid, name=name, kind='chord', slot=slot, base=400000.0*slot, switch='ernakulam_chord', requires=['', 'kottayam'],
-            length_m=round(float(chain[-1]), 3), tracks=1, capacity_loops=False, line_speed_kmh=CHORD_KMH, line_speed=CHORD_KMH,
-            source=data['source'], source_md5=data.get('md5', ''),
-            junctions=[j0, j1], cabins=[], stations=[], terminus={},
-            sections=[dict(a='ERS', b='ERSD', start=0.0, end=round(float(chain[-1]), 3), tracks=1, one_way=one_way, edge_prefix='ERSC_ERSD_' + lane,
-                parallel_offset=0.0, line=lid, line_speed=CHORD_KMH,
-                evidence='One track of the double chord (IRI: both cabins "Double Electric-Line"), worked %s only' % ('towards D' if one_way > 0 else 'towards C'))],
-            spans=[], bridges=[], curves=bc.curve_zones(xz, chain, 130.0), gradients=bc.gradients(chain, rail),
-            alignment=[[round(float(p[0]), 3), round(float(y), 3), round(float(p[1]), 3)] for p, y in zip(xz, rail)],
-            chainage=[round(float(s), 3) for s in chain],
-            attribution=bc.ATTRIBUTION)
-    down_file = line_file(down_t, SLOT, 'ernakulam_chord', 'Ernakulam chord (Câ€“D, southbound track)', 'C1', c1_s, 'D', 1, {})
-    up_file = line_file(up_t, SLOT_UP, 'ernakulam_chord_up', 'Ernakulam chord (Dâ€“C, northbound track)', 'C2', c2_s, 'U', -1,
-        dict(crossover=dict(lane='D', s=round(x_east[0], 3), to_lane='U', to_s=round(x_west[0], 3)),
-             both_ways=[{'lane': 'D', 'from': round(x_east[0], 3), 'to': round(c2_s, 3)}]))
-    down_file.update(companions=['ernakulam_chord_up'], mapped=mapped, kottayam_north=kottayam_north,
-        depot_rules=dict(ERS=dict(no_depot=['LU'], reason='Ernakulam\'s reconstructed east stabling fan (north of the throat, east side) lies across the real chord.')),
-        reconstruction=dict(
-            c_turnouts_moved_m=0.0, crossover_moved_m=0.0, start_moved_sideways_m=dict(leg=round(leg_move, 1), chord_southbound=round(down_move, 1), chord_northbound=round(up_move, 1)), kottayam_turnout_moved_m=round(leg_s-(ers_fan-k_stem), 1),
-            ersd_moved_m=0.0, d_meeting_vs_fan_m=round(d_fan-m_s, 1), chord_end_snaps_m=[round(down_t['snap'], 2), round(up_t['snap'], 2)],
-            note='The turnouts, the crossover and D cabin are at their mapped places. Each line\'s alignment is its mapped track beyond a lead (chord 80 m, leg 100 m) laid on the host axis; the chord tracks\' last 60 m run into D cabin\'s fan on the Kottayam axis. Game tracks lie on the game\'s coast axis, about 5 m east of the mapped tracks at C. Heights: SRTM-derived, pinned to both lines. Not surveyed.'))
-    kr.write_json(LINE, down_file)
-    kr.write_json(LINE_UP, up_file)
+    ers_km = 744.044 - j['coast_s']
+    junctions = [
+        dict(end='start', station='ERN', throat='R', lane='D', stem=C_STEM, anchor='fan', other_line='', other_s=round(point_c, 3), other_lateral=round(lat_c, 3),
+             heading=1, tag='C', single=False),
+        dict(end='end', station='ERSD', throat='L', lane='D', stem=D_STEM, other_line='kottayam', other_s=round(kp, 3), other_lateral=round(lat_d, 3),
+             heading=1, tag='D', single=False)]
+    cabins = [dict(code='ERSD', name='Ernakulam D Cabin', line='kottayam', s=round(d_s, 3), yard_half=YARD_HALF, local_name='എറണാകുളം ഡി ക്യാബിൻ',
+        osm_id=ersd['id'], mapped_s=mapped['ERSD_node']['kottayam_s'], moved_m=round(d_s - mapped['ERSD_node']['kottayam_s'], 1),
+        crossovers='both ends (the L-end inner crossover takes trains from Kottayam on the Up line to the chord)',
+        km_from_ers=round((d_s + ers_km)/1000, 3))]
+    station_changes = [
+        dict(code='ERN', through=False, when='ernakulam_chord',
+             reason='Ernakulam Town works C cabin: a train from the chord to the north enters ERN\'s Down road from the south (both ways inside station limits) and crosses to the Up line at the north crossovers; a train from the north to the chord calls on the Down road and leaves straight onto the chord.',
+             moves=f'ERN roads end at +-520 m instead of +-500 m; crossovers to {ern["s"]-YARD_HALF-45-2*span:.0f} (north) and {ern_fan+45+2*span:.0f} (south).'),
+        dict(code='ERS', no_depot=['LU'], when='ernakulam_chord',
+             reason=f'Ernakulam\'s east stabling fan (junction {lu_depot_j:.0f}, lead to {gate:.0f}, roads to {fan_end:.0f}) lies across the chord; ERN\'s south crossovers would also reach {ern_fan+45+2*span:.0f}, {lu_depot_j-(ern_fan+45+2*span):.0f} m past its junction.',
+             replacement=dict(station='ERSD', end='R', lane='U', side=1, note='A four-road fan off D cabin\'s Kottayam-side (R) end on the Up side (south), where the real Ernakulam marshalling yard and coaching lines lie along the Kottayam line (OSM yard ways east of ERSD). Reached from Ernakulam\'s north throat through the Kottayam junction. Reconstructed.'))]
+    result = dict(id='ernakulam_chord', name='Ernakulam C cabin–D cabin chord', kind='chord', slot=SLOT, base=BASE, switch='ernakulam_chord',
+        requires=['', 'kottayam'], length_m=round(float(chain[-1]), 3), mapped_length_m=round(chord_len, 1), tracks=2, line_speed_kmh=None,
+        source=data['source'], source_md5=data.get('md5', ''),
+        junctions=junctions, cabins=cabins, station_changes=station_changes, terminus=None,
+        mapped=mapped,
+        reconstruction=dict(c_point_coast_s=round(point_c, 1), c_moved_m=round(point_c - mapped['chord_double_leaves']['coast_s'], 1),
+            c_moved_from_single_m=round(point_c - mapped['chord_single_leaves']['coast_s'], 1),
+            d_point_kottayam_s=round(kp, 1), d_point_vs_mapped_meet_m=round(kp - mapped['chord_meets_leg']['kottayam_s'], 1), tightest_radius_m=round(r),
+            crosses_ers_east_fan=bool(crosses_fan),
+            note='Reconstructed throughout: the game\'s Kottayam leg is laid where the real chord runs, so the chord leaves from Ernakulam Town\'s south throat (about 0.4-0.6 km north of the real C cabin), turns east north of the Kottayam leg\'s loop and joins the Kottayam line from the north at D cabin. Flat-blend SRTM heights pinned to both lines. Not surveyed.'),
+        sections=[dict(a='ERN', b='ERSD', start=0.0, end=round(float(chain[-1]), 3), tracks=2, parallel_offset=-SPACING, down_offset=-SPACING, up_offset=0.0, line='ernakulam_chord',
+            evidence='OSM: way 640487634 passenger_lines=2 plus way 640487666/640487631; IRI: both cabins "Double Electric-Line" (stations.md D)')],
+        kottayam_sections_when_on=[dict(a='ERS', b='ERSD', line='kottayam'), dict(a='ERSD', b=trtr['code'], line='kottayam')],
+        stations=[], spans=[], bridges=[], curves=bc.curve_zones(xz, chain, 130.0), gradients=bc.gradients(chain, rail),
+        alignment=[[round(float(p[0]), 3), round(float(y), 3), round(float(p[1]), 3)] for p, y in zip(xz, rail)],
+        chainage=[round(float(s), 3) for s in chain],
+        attribution=bc.ATTRIBUTION)
+    # Self-checks: chainage, and both ends on their lines within a few metres.
+    assert abs(result['chainage'][-1] - result['length_m']) < .01
+    c_xy = coast.point(point_c, lat_c); d_xy = kot.point(kp, lat_d)
+    e0 = math.dist(c_xy, xz[0]); e1 = math.dist(d_xy, xz[-1])
+    s0, l0 = coast.frame(xz[0]); s1, l1 = kot.frame(xz[-1])
+    print(f'ends: C {e0:.3f} m from its junction point (coast {s0:.1f}, lateral {l0:+.2f}); D {e1:.3f} m (Kottayam {s1:.1f}, lateral {l1:+.2f})', flush=True)
+    assert e0 < 3.0 and e1 < 3.0, (e0, e1)
+    assert abs(l0 - lat_c) < 3 and abs(l1 - lat_d) < 3
+    assert d_r_outer < trtr['s'] - 520 - 245, 'D cabin reaches Thrippunithura'
+    assert not LineString(xz[:-12]).crosses(k_line)
+    print(f'D cabin: Kottayam {d_s:.1f} (ERSD node {mapped["ERSD_node"]["kottayam_s"]}: moved {d_s-mapped["ERSD_node"]["kottayam_s"]:+.0f} m), L outer {d_outer:.1f}, R outer {d_r_outer:.1f}; {(d_s+ers_km)/1000:.2f} km from ERS', flush=True)
+    print(f'rail {rail.min():.1f}..{rail.max():.1f} m, steepest {grade*100:.2f}%', flush=True)
+    kr.write_json(LINE, result)
     WORK.mkdir(parents=True, exist_ok=True)
-    print('written', LINE.name, LINE_UP.name, flush=True)
+    keys = sorted({(math.floor(x/512), math.floor(z/512)) for x, z in line.buffer(60).exterior.coords} | {(math.floor(x/512), math.floor(z/512)) for x, z in xz})
+    kr.write_json(WORK/'tile_keys.json', dict(keys=keys))
+    print('scenery tile keys the chord crosses:', keys)
 
 
 if __name__ == '__main__':

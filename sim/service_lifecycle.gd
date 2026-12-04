@@ -105,8 +105,7 @@ static func update(w) -> void:
 			if t.id == w.dispatcher().manual_service or not t.automatic: continue
 			if w.signals.values().any(func(s): return s.owner == t.id): continue
 			# Only a full train inside a dedicated depot can enter offstage storage.
-			# Or a rake standing on the roads of a terminus that stables in place (Guruvayur).
-			if t.path.size() != 1 or not (w.depots.has(t.path[0].edge) or preload("res://sim/priority_dispatch.gd").station(w, t.path[0].edge).get("stable_in_place", false)): continue
+			if t.path.size() != 1 or not w.depots.has(t.path[0].edge): continue
 			t.lifecycle = "stored"
 			t.status = "Service complete · in depot storage"
 			w.depot_reservations.erase(t.path[0].edge)
