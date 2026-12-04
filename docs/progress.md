@@ -1,3 +1,13 @@
+## 4 December 2026, early afternoon - main PC: speed round three and the terminal-limits timetable installed, R101
+Merged at the user's word (their order): `perf/round-the-clock-step-2` round three, then
+`timetable/round-the-clock-waits`. Round three proven SAME DAY on the old pack (normal and delayed).
+New day made with snapshots, installed: exactly the other PC's table (normal 33.7 min V011, 505
+overtakes; delayed 32.3 min L012, 498). Tests 1350 passed. **R101 built** (local). K1 now leaves
+Ernakulam at 07:10. Skip ahead measured: about x49 real time at 08:00 (planning inline costs 5% against
+asynchronous); dispatch and signals are now over half of the step. Open: x8 in the R101 benchmark
+reached only x5.2 with smooth frames (new observer scene) - to look at.
+**Playtest R101:** K1 from 07:10; skip ahead from the pause menu (the page shows x real time);
+x8 and x16.
 ## 4 December 2026, late morning - other PC: Round the Clock with terminal limits (shorter longest waits)
 On `timetable/round-the-clock-waits` (backup), from `8690f070` (the speed-ups in the entry below).
 **Status: a new timetable, ready for the main PC to make and install.** The user approved re-making
