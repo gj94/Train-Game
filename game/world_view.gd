@@ -717,7 +717,11 @@ func _build_switch(nid: String) -> void:
 	var node := Node3D.new()
 	node.position = pos
 	root.add_child(node)
-	box_m(Vector3(1.0, 0.6, 0.6), Vector3(0, 0.3, 0), steel(), node)   # point machine
+	# IR electric point machine (the streamed track draws the one at the points,
+	# track_view.gd _point_machine): grey-green housing and lid on a concrete base.
+	box(Vector3(1.1, 0.18, 0.7), Vector3(0, 0.09, 0), Color("8a877f"), node)
+	box(Vector3(0.98, 0.24, 0.40), Vector3(0, 0.30, 0), Color("5f6b5a"), node)
+	box(Vector3(1.03, 0.045, 0.45), Vector3(0, 0.44, 0), Color("72806c"), node)
 	var lamp := MeshInstance3D.new()
 	var cm := CylinderMesh.new()
 	cm.top_radius = 0.13
@@ -725,7 +729,7 @@ func _build_switch(nid: String) -> void:
 	cm.height = 0.22
 	cm.radial_segments = 4
 	lamp.mesh = cm
-	lamp.position = Vector3(0, 0.66, 0)
+	lamp.position = Vector3(0, 0.58, 0)
 	node.add_child(lamp)
 	var label := Label3D.new()
 	label.position = Vector3(0, 3.0, 0)
