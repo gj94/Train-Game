@@ -36,7 +36,10 @@ func update() -> void:
 	if doors.is_empty(): return
 	var tt = game.train.timetable
 	# Power with the doors open: traction stays cut (the interlock); say why once.
-	if doors.state != "closed" and game.train.controller > .05:
+	# (The interlock puts the handle back to brake every step, so ask for the request.)
+	var asking: bool = game.train.controller > .05 or Input.is_physical_key_pressed(KEY_W) or Input.is_physical_key_pressed(KEY_UP)
+	if game.controller != null and game.controller.drive_input() > 0: asking = true
+	if doors.state != "closed" and asking:
 		if not _warned_power:
 			_warned_power = true
 			game.hud.toast("Doors open: no traction until they are closed · " + _key() + " closes them")
