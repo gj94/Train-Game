@@ -281,6 +281,25 @@ class Rails:
 # 740 m along the track from the station node. West of it is Shoranur yard (the
 # shoranur engineer's); the Thrissur line has curved away south 100-150 m before.
 JUNCTION_NODE = 5996987806
+# The real Shoranur end (docs/shoranur-junction.md, "As built"): the east split where
+# the Palakkad leg leaves the Thrissur leg, the leg's mapped nodes to the east
+# junction E (A cabin) on the double line's north track, the crossover east of E.
+SPLIT_NODE = 5996298187
+E_NODE = 5996297904
+LEG_NODES = (SPLIT_NODE, JUNCTION_NODE, 5996297905, E_NODE)
+A_XOVER_WAY = 514576194
+# B cabin: the Thrissur leg meets the west Bharathapuzha bridge track; the east
+# track; the bridge ends; the crossover south of the bridges.
+B_NODE = 571782439
+B_EAST_NODES = (3842161530, 3842160194)
+B_XOVER_WAY = 380928876
+# Shoranur's east end with the Palakkad line: fan 440 m from the station, a 100 m
+# lead to the single line, the split (the junction's joint) on it; the junction
+# point LEAD_P m along the leg beyond the split.
+SRR_FAN_R = 440.0
+SRR_LEAD_R = 100.0
+LEAD_P = 40.0
+CABIN_ROADS = 520.0
 # Ways of the B-cabin chord's double line (it continues east as the Palakkad
 # line's double track): the single leg meets it at the chord junction.
 CHORD_WAYS = (380921196, 380920566)
@@ -491,6 +510,18 @@ def station_roads(T, code, s, platforms_research, b_ways=()):
             if not room[side]: side = -side
             r['platform_sides'] = [side]; r['evidence'] += '; platform face reconstructed (not mapped in OSM)'
             reconstructed.append(r['way']); need -= 1
+        # Still short of the research: a second face on a road that has room on its
+        # other side too (an island between it and the next road; Coimbatore).
+        for r in sorted(roads, key=lambda r: -abs(r['offset'])):
+            if need <= 0: break
+            if len(r['platform_sides']) != 1: continue
+            other = -r['platform_sides'][0]
+            gap = min([abs(o['offset']-r['offset']) for o in roads if o is not r and (o['offset']-r['offset'])*other > 0], default=99.0)
+            beside = [o for o in roads if o is not r and (o['offset']-r['offset'])*other > 0 and abs(o['offset']-r['offset']) == gap]
+            # An island wide enough for both faces (two 3.43 m faces and 4.1 m clear).
+            if gap < 2*3.43+4.1 or (beside and -other in beside[0]['platform_sides'] and gap < 2*3.43+4.1): continue
+            r['platform_sides'] = sorted(r['platform_sides']+[other]); r['evidence'] += '; second face reconstructed (island, research platform count)'
+            reconstructed.append(r['way']); need -= 1
     if mapped_faces:
         # Roads beyond the outermost platform road (none faced) are sidings or
         # stabling (Palakkad's MEMU shed side): goods_lines, not station roads.
@@ -586,40 +617,50 @@ def plan():
     cbf = np.array(R.station('CBF')['point'])
     near_cbf = set(R.ids[i] for i in R.tree.query_ball_point(cbf, R.tree.query(cbf)[0]+40))
     path += R.search((path[-2], path[-1]), lambda stt, d: stt[1] in near_cbf)
-    assert JUNCTION_NODE in path, 'junction node not on the selected path'
-    full = LineString([P[n] for n in path])
-    srr_before = full.project(Point(P[JUNCTION_NODE])) - full.project(Point(st['SRR']['point']))
-    path = path[path.index(JUNCTION_NODE):]
+    assert E_NODE in path, 'the east junction (A cabin) is not on the selected path'
+    # The real Shoranur end (docs/shoranur-junction.md): the Palakkad leg leaves the
+    # Thrissur leg at the east split (node 5996298187, 598 m from SRR), runs single
+    # (OSM 1180723011, 827738579, crossover 635768007) and lands on the double line's
+    # north track at the east junction E (node 5996297904, A cabin). The axis starts
+    # LEAD_P m along the leg from the split (the junction point; Shoranur's joint is the
+    # split itself) and is the mapped track from there.
+    leg = [LEG_NODES[0]]
+    for n in LEG_NODES[1:]:
+        leg += R.search((leg[-2] if len(leg) > 1 else None, leg[-1]), lambda stt, d, n=n: stt[1] == n)
+    path = leg + path[path.index(E_NODE)+1:]
     raw = np.array([P[n] for n in path]); rcum = chain_of(raw)
-    # Shoranur's game junction (lines/shoranur_chord.json, palakkad_junction): from a
-    # point 5.3 m outside the Down line 700 m east of SRR (the joint at the station's
-    # east fan, `anchor: fan`), the recommended link (a 300 m left arc and a transition)
-    # onto the mapped single leg; the mapped track from there.
-    link = read(COAST/'lines/shoranur_chord.json')['palakkad_junction']
-    lk = np.asarray(link['recommended_link'], dtype=float)
     cpts0, cchain0 = coast_axis()
-    lk_s = np.array([on_axis(cpts0, cchain0, q)[0] for q in lk])
-    i_point = int(np.argmin(np.abs(lk_s-link['other_s'])))
-    joins = np.asarray(link['link_joins_mapped_leg_at'], dtype=float)
-    i_join = int(np.argmin(np.linalg.norm(lk-joins, axis=1)))
-    mapped = LineString(raw); d_join = mapped.project(Point(joins))
-    k_next = int(np.searchsorted(rcum, d_join+1.0))
-    path = path[k_next:]
-    raw = np.vstack([lk[i_point:i_join+1], raw[k_next:]]); rcum = chain_of(raw)
     srr_coast = next(s['s'] for s in read(COAST/'lines/kozhikode.json')['stations'] if s['code'] == 'SRR')
-    srr_before = float(link['other_s'])-srr_coast
+    split_s, split_lat, _ = on_axis(cpts0, cchain0, P[SPLIT_NODE])
+    d_point = LEAD_P
+    p_start = np.array(LineString(raw).interpolate(d_point).coords[0])
+    k_next = int(np.searchsorted(rcum, d_point+1.0))
+    path = path[k_next:]
+    raw = np.vstack([p_start[None, :], raw[k_next:]]); rcum = chain_of(raw)
+    point_s, point_lat, _ = on_axis(cpts0, cchain0, p_start)
+    srr_before = point_s-srr_coast
     cbe_raw = LineString(raw).project(Point(st['CBE']['point']))
     keep = int(np.searchsorted(rcum, cbe_raw+BEYOND)); path = path[:keep+1]; raw = raw[:keep+1]
     linear = resample(raw); lchain = chain_of(linear); lline = LineString(linear)
-    chord_node = next(n for n in path if any(n in w['nodes'] for w in R.data['ways'] if w['id'] in CHORD_WAYS))
-    s_chord = lline.project(Point(P[chord_node]))
-    print(f'junction node {JUNCTION_NODE} is {srr_before:.0f} m along the track from the SRR station node; chord join at {s_chord:.0f} m', flush=True)
+    chord_node = E_NODE
+    s_chord = lline.project(Point(P[E_NODE]))
+    print(f'Palakkad leg: split {split_s-srr_coast:.1f} m from SRR (lateral {split_lat:+.1f}), axis start {srr_before:.1f} m (coast lateral {point_lat:+.1f}); E at {s_chord:.1f} m', flush=True)
     at = {c: lline.project(Point(st[c]['point'])) for c in STATIONS}
     # The axis onto the right-hand running line (U): measured on plain double line.
+    # West of E the axis runs beside the single leg, so that the game's leg (one
+    # block from the junction point to E, its lateral eased from 0 to the north
+    # track's by smoothstep, Kerala._plain) lies on the mapped leg and reaches E
+    # on the Down (north) line; from E it is the south track (U).
     zones = [(at[c]-700, at[c]+700) for c in STATIONS] + [(at['KJKD'], at['MDKI'])]
     shift = u_shift(R, linear, zones)
-    shift[lchain <= s_chord+150] = 0.0
-    ramp = np.clip((lchain-(s_chord+150))/400, 0, 1); shift *= ramp*ramp*(3-2*ramp)
+    T0 = Transect(R, linear)
+    d_e = next(t['offset'] for t in T0(s_chord+10.0, 12.0)[0] if t['way'] == 380920566 and t['offset'] > 0)
+    west = lchain <= s_chord
+    u = np.clip(lchain/s_chord, 0, 1)
+    shift[west] = d_e*(u*u*(3-2*u))[west]
+    east = (lchain > s_chord) & (lchain < s_chord+400)
+    v = np.clip((lchain-s_chord)/400, 0, 1); v = v*v*(3-2*v)
+    shift[east] = (d_e*(1-v)+shift*v)[east]
     axis = apply_shift(linear, shift)
     # Station-by-station: put the mapped U running line exactly on the axis.
     T = Transect(R, axis)
@@ -656,7 +697,7 @@ def plan():
     # 40 m Gaussian plan smoothing as on the other lines, none over the first 300 m
     # (the junction point stays the mapped node).
     target = gaussian_filter1d(axis, 8.0, axis=0, mode='nearest')
-    taper = np.clip((lchain-0)/300, 0, 1); taper = taper*taper*(3-2*taper)
+    taper = np.clip((lchain-(s_chord+150))/300, 0, 1); taper = taper*taper*(3-2*taper)
     axis = axis + (target-axis)*taper[:, None]
     chain = chain_of(axis); line = LineString(axis)
     print('largest shift to the U line', round(float(np.abs(shift+bumps).max()), 1), 'm; plan length', round(chain[-1]), flush=True)
@@ -727,6 +768,13 @@ def plan():
     assert all(a['s'] < b['s'] for a, b in zip(stations, stations[1:])), order
 
     splits = []
+    # Walayar's Down roads stand on line B (the station's Down side on split 7's axis,
+    # docs/rest-of-map.md "A station on a split"): split 7 runs on through them to
+    # their east fan, split 8 starts there. Line B runs beside A at the station for
+    # only about 500 m; on its own axis the roads follow it.
+    bl_all = LineString(bpts); bcum = chain_of(bpts)
+    wra_b = bl_all.project(Point(st['WRA']['point']))
+    k_wra = int(np.searchsorted(bcum, wra_b+throat_out['WRA']['R']))
     for a, b, slot in GHAT:
         idx = np.where((along >= at[a]+150) & (along <= at[b]-150))[0]
         # B's distance from A at each end station (9.7 m at Kanjikode, 26 m at
@@ -738,6 +786,8 @@ def plan():
         i0 = int(far[0]); i1 = int(far[-1])
         while i0 > idx[0] and sep[i0] > base_a + 1.0: i0 -= 1
         while i1 < idx[-1] and sep[i1] > base_b + 1.0: i1 += 1
+        if b == 'WRA': i1 = k_wra
+        if a == 'WRA': i0 = k_wra
         legpts = bpts[i0:i1+1].copy()
         lc = chain_of(legpts)
         tgt = gaussian_filter1d(legpts, 8.0, axis=0, mode='nearest')
@@ -750,9 +800,9 @@ def plan():
         need_d = at[a]+throat_out[a]['R']+SPLIT_MARGIN; need_c = at[b]-throat_out[b]['L']-SPLIT_MARGIN
         blended = {}
         mapped_leg = legpts.copy()
-        if ds < need_d:
+        if ds < need_d and a != 'WRA':
             legpts, blended['diverge'] = blend_end(axis, chain, legpts, need_d, down_lateral[a])
-        if cs > need_c:
+        if cs > need_c and b != 'WRA':
             rev, blended['converge'] = blend_end(axis, chain, legpts[::-1], need_c, down_lateral[b], backwards=True)
             legpts = rev[::-1]
         if blended:
@@ -783,6 +833,15 @@ def plan():
             curves=curves(legpts, lc, 110), gradients=gradients(brail, lc),
             rail_range_m=[round(float(brail.min()), 1), round(float(brail.max()), 1)],
             **(dict(reconstructed_ends=blended) if blended else {})))
+        if b == 'WRA':
+            # Walayar's Down roads on this axis: the station point half a yard short of the end.
+            splits[-1]['station_end'] = 'WRA'
+            s_on = round(float(lc[-1])-throat_out['WRA']['R'], 3)
+            op_w = next(o for o in operations if o['code'] == 'WRA')
+            op_w['lane_axis'] = dict(D=dict(slot=slot, s=s_on, ref=down_lateral['WRA'],
+                note=('The Down roads (line B and its loop) stand on line B own axis (split %d), offsets taken from the Down main; '
+                      'line B runs beside line A for only about 500 m at the station.' % slot)))
+        if a == 'WRA': splits[-1]['station_start'] = 'WRA'
         print(f'split {a}-{b} slot {slot}: B {lc[-1]:.0f} m against A {cs-ds:.0f} m, apart up to {sep[i0:i1+1].max():.0f} m; diverge {ds:.0f} ({dl:.1f} m), converge {cs:.0f} ({cl:.1f} m)', flush=True)
 
     # ---- sections
@@ -804,7 +863,7 @@ def plan():
             sec.update(split=dict(lane='D', slot=sp['slot'], diverge_s=sp['diverge_s'], converge_s=sp['converge_s']),
                 note='Twin single lines: U (line A, 1861) on this axis, D (line B, 1974) on its own alignment (splits).')
         if a == 'SRR':
-            sec['mapped_single_lead'] = dict(start=0.0, end=round(s_chord, 3), note='Mapped single Palakkad leg out of Shoranur to the chord junction (Kerala Kaumudi 2024: single for about 1 km); double in the game (see junctions[0].single_note).')
+            sec['note'] = 'A cabin (cabins, SRRA) splits this section: single from the junction point to A cabin (the mapped leg), double beyond.'
         sections.append(sec)
 
     # ---- structures, curves, gradients
@@ -812,34 +871,79 @@ def plan():
     main_curves = curves(axis, chain, 110)
     main_grades = gradients(rail, chain)
 
-    # ---- the junction at Shoranur and the chord join, as the map shows them
+    # ---- the junction at Shoranur and the two cabins, as the map shows them
     cpts, cchain = coast_axis()
     js, jl, jt = on_axis(cpts, cchain, axis[0])
     t0 = (axis[4]-axis[0])/np.linalg.norm(axis[4]-axis[0])
-    feeds = []
-    for wid in (1316519436, 1180723011):
-        w = next(w for w in R.data['ways'] if w['id'] == wid)
-        q = w['points'][0] if w['nodes'][-1] == JUNCTION_NODE else w['points'][-1]
-        fs, fl, _ = on_axis(cpts, cchain, q)
-        feeds.append(dict(osm_way=wid, far_end=q, coast_s=round(fs, 1), coast_lateral=round(fl, 2)))
-    cj = np.array(P[chord_node]); cs_, cl_, _ = on_axis(axis, chain, cj)
-    chord_w = next(w for w in R.data['ways'] if w['id'] == CHORD_WAYS[0])
-    junction = dict(end='start', station='SRR', throat='R', lane='D', anchor='fan', stem=float(link['stem']), other_s=round(float(link['other_s']), 3),
-        other_lateral=float(link['other_lateral']), heading=1 if float(np.dot(t0, jt)) > 0 else -1, tag='P', single=False,
-        single_note=('The real leg is single from node 5996987806 (737 m from SRR) to the chord junction (OSM 827738579, about 700 m). '
-                     'The game keeps it double from the junction: A cabin (SRRA, lines/shoranur_chord.json) splits this section, and cabins '
-                     'and junctions stand on double lines only. Recommended by the shoranur engineer (palakkad_junction).'),
-        mapped_single_m=round(s_chord, 1), osm_node=JUNCTION_NODE, point=[round(float(axis[0][0]), 3), round(float(axis[0][1]), 3)],
-        direction=[round(float(t0[0]), 4), round(float(t0[1]), 4)], angle_to_coast_deg=round(math.degrees(math.acos(max(-1, min(1, float(np.dot(t0, jt)))))), 1),
-        srr_station_coast_s=srr_coast, from_srr_station_m=round(srr_before, 1), feeds=feeds,
-        note=('Mapped: two tracks leave Shoranur east (OSM 1316519436 from the south platform roads, 1180723011 from the north) '
-              'and meet at node 5996987806, from where the Palakkad leg runs single (OSM 827738579) to the chord junction. '
-              'The game junction is the fan junction the shoranur engineer recommends (lines/shoranur_chord.json palakkad_junction): '
-              'the joint 40 m beyond SRR\'s east Down fan (station_overrides/SRR.json: fan at 600 m), a 60 m lead to the point 700 m east '
-              'of SRR, 10.6 m left of the coast axis; this axis starts there and follows the recommended link (300 m arc, transition) '
-              'onto the mapped leg.'))
-    chord_join = dict(s=round(cs_, 1), lateral=round(cl_, 2), osm_node=chord_node, point=[round(float(cj[0]), 3), round(float(cj[1]), 3)], chord_ways=list(CHORD_WAYS),
-        note='The B-cabin chord (double, OSM 380921196/380920566) meets the single leg here and the line runs double eastwards.')
+    # Shoranur's east end in the game with this line (station_overrides/SRR.json,
+    # switch_fields): fan SRR_FAN_R m out, the single line's node SRR_LEAD_R beyond,
+    # the joint (the split) on the single line; the lead from it to this axis' start.
+    m_s = srr_coast+SRR_FAN_R+SRR_LEAD_R
+    stem = split_s-m_s
+    assert stem > 20, stem
+    junction = dict(end='start', station='SRR', throat='R', lane='M', stem=round(stem, 3), other_s=round(js, 3), other_lateral=round(jl, 2),
+        heading=1 if float(np.dot(t0, jt)) > 0 else -1, tag='P', single=True,
+        osm_split_node=SPLIT_NODE, split_from_srr_m=round(split_s-srr_coast, 1), point=[round(float(axis[0][0]), 3), round(float(axis[0][1]), 3)],
+        srr_station_coast_s=srr_coast, from_srr_station_m=round(srr_before, 1),
+        note=('Mapped: the Palakkad leg (OSM 1180723011) leaves the Thrissur leg at the east split (node 5996298187), where the platform roads end; '
+              'it runs single (827738579, crossover 635768007) to the east junction E (node 5996297904, A cabin) on the double line\'s north track. '
+              'Game: Shoranur\'s east end is single (the Thrissur leg is the coast line); the joint is the split, a lead runs to this '
+              f'axis\' start {LEAD_P:.0f} m along the leg, and the leg is one single block to A cabin.'))
+    cj = np.array(P[E_NODE]); cs_, cl_, _ = on_axis(axis, chain, cj)
+    chord_join = dict(s=round(cs_, 1), lateral=round(cl_, 2), osm_node=E_NODE, point=[round(float(cj[0]), 3), round(float(cj[1]), 3)], chord_ways=list(CHORD_WAYS),
+        note='The east junction E: the single leg lands on the double line\'s north track (Down). A cabin\'s junction point.')
+    # A cabin (SRRA): its junction is E; the mapped crossover (OSM 514576194) from the
+    # north track (near) to the south track (far) just east; its roads beyond.
+    xa = next(w for w in R.data['ways'] if w['id'] == A_XOVER_WAY)
+    xs = sorted([on_axis(axis, chain, q)[:2] for q in (xa['points'][0], xa['points'][-1])])
+    (near_s, near_lat), (far_s, far_lat) = xs
+    e_s, e_lat = cs_, cl_
+    fan_a = far_s+25.0
+    TA = Transect(R, axis)
+    d_road = float(np.median([-max(t['offset'] for t in TA(x, 12.0)[0] if t['way'] == 380921196) for x in np.arange(fan_a, fan_a+2*CABIN_ROADS, 50.0)]))
+    srra = dict(code='SRRA', name="Shoranur 'A' Cabin", line='palakkad', s=round(fan_a+CABIN_ROADS, 3), yard_half=CABIN_ROADS, crossovers=[], single_before=True,
+        roads=dict(D=-round(d_road, 2), U=0.0),
+        throat=dict(end='L', leg_lane='D', junction_s=round(e_s, 3),
+            lanes=dict(D=[[round(e_s, 3), round(e_lat, 2)], [round(near_s, 3), round(near_lat, 2)]], U=[[round(e_s, 3), 0.0], [round(far_s, 3), round(far_lat, 2)]]),
+            crossover=dict(near=round(near_s, 3), far=round(far_s, 3), osm_way=A_XOVER_WAY)),
+        osm_node=E_NODE, junction_from_srr_m=round(e_s+srr_before, 1),
+        note=('A cabin: the mapped east junction E, where the single Palakkad leg lands on the north track (Down) of the Thrissur-Palakkad double line, '
+              'and the crossover just east of it (south track to north track, for westbound trains into the leg). The cabin\'s two roads are the running '
+              'lines beyond the crossover (a game cabin needs room for a train to wait); no crossovers at the east end.'))
+    # B cabin (SRRB) on the coast: the Thrissur leg meets the west Bharathapuzha bridge
+    # track at node 571782439; the east track is the chord's east track and the east
+    # bridge; the crossover south of the bridges (OSM 380928876); the roads beyond.
+    ccum = chain_of(cpts); TC = Transect(R, cpts)
+    def coast_cut(s, way):
+        hit = [t['offset'] for t in TC(float(np.interp(s, cchain, ccum)), 25.0)[0] if t['way'] == way]
+        return min(hit, key=abs) if hit else None
+    jb, jb_lat, _ = on_axis(cpts, cchain, P[B_NODE])
+    xb = next(w for w in R.data['ways'] if w['id'] == B_XOVER_WAY)
+    xbs = sorted([on_axis(cpts, cchain, q)[:2] for q in (xb['points'][0], xb['points'][-1])])
+    (bn_s, bn_lat), (bf_s, bf_lat) = xbs
+    east = [on_axis(cpts, cchain, P[n])[:2] for n in B_EAST_NODES]
+    lat_jb = coast_cut(jb, 827738575)
+    fan_b = bf_s+80.0
+    east_lat = lambda s: next(t['offset'] for t in TC(float(np.interp(s, cchain, ccum)), 25.0)[0] if t['way'] in (57373434, 827738570))
+    d_b = float(np.median([east_lat(x) for x in np.arange(fan_b, fan_b+2*CABIN_ROADS, 50.0)]))
+    knots_d = [[jb, lat_jb]] + [[s_, l_] for s_, l_ in east] + [[bf_s, bf_lat], [fan_b-40.0, east_lat(fan_b-40.0)]]
+    kz = read(COAST/'lines/kozhikode.json'); vtk = next(x for x in kz['stations'] if x['code'] == 'VTK')
+    vtk_ops = next(o for o in kz['operations']['stations'] if o['code'] == 'VTK')
+    vtk_out = vtk['s']-throat_extent(vtk_ops['roads'], vtk_ops['through'], ['L', 'R'])['L']
+    assert fan_b+2*CABIN_ROADS < vtk_out-300, (fan_b+2*CABIN_ROADS-srr_coast, vtk_out-srr_coast)
+    srrb = dict(code='SRRB', name="Shoranur 'B' Cabin", line='', s=round(fan_b+CABIN_ROADS, 3), yard_half=CABIN_ROADS, crossovers=[], single_before=True,
+        roads=dict(D=round(d_b, 2), U=0.0),
+        throat=dict(end='L', leg_lane='U', junction_s=round(jb, 3),
+            lanes=dict(U=[[round(jb, 3), 0.0], [round(bn_s, 3), 0.0]], D=[[round(s_, 3), round(l_, 2)] for s_, l_ in knots_d]),
+            crossover=dict(near=round(bn_s, 3), far=round(bf_s, 3), osm_way=B_XOVER_WAY)),
+        osm_node=B_NODE, junction_from_srr_m=round(jb-srr_coast, 1), mapped_lateral=round(jb_lat, 2),
+        note=('B cabin: node 571782439, 1.22 km from SRR (official 1.23 km), where the single Thrissur leg meets the west Bharathapuzha bridge track '
+              '(the Up line, northbound) and the chord\'s west track; the east track (Down) is the east bridge, 15 m apart over the river; the mapped crossover '
+              '(west to east track) south of the bridges. The cabin\'s two roads are the running lines beyond it; no crossovers at the south end. '
+              f'Vallathol Nagar\'s west throat starts {vtk_out-srr_coast:.0f} m from SRR.'))
+    cabins = [srrb, srra]
+    print(f"B cabin junction {jb-srr_coast:+.1f} m from SRR, crossover {bn_s-srr_coast:+.1f}..{bf_s-srr_coast:+.1f}, roads {fan_b-srr_coast:+.0f}..{fan_b+2*CABIN_ROADS-srr_coast:+.0f} (VTK throat {vtk_out-srr_coast:+.0f}); "
+          f"A cabin junction s {e_s:.1f} ({e_s+srr_before:.0f} m along from SRR), crossover {near_s:.1f}..{far_s:.1f}, roads from {fan_a:.1f}; leg lateral at E {e_lat:+.2f}", flush=True)
     terminus = dict(kind='portal', station='CBE', end='R', beyond_m=BEYOND, portal_s=round(float(chain[-1]), 3), depot=True,
         toward='Coimbatore North (CBF), then Irugur/Erode and Mettupalayam',
         reason=('Coimbatore Jn is a through junction: the main line runs on north to Coimbatore North and turns east for '
@@ -923,7 +1027,7 @@ def plan():
         line_speed_note='Shoranur-Podanur sanctioned 110 km/h, 130 planned (Onmanorama 2022); "Group B" up to 130 (Wikipedia). Not confirmed raised.',
         lanes=dict(D='eastbound, increasing chainage (towards Coimbatore); in the ghat line B', U='westbound (towards Shoranur); in the ghat line A',
             note='Game lanes, left-hand running. Indian Railways call the Shoranur-bound direction Down here; the game keeps its own D/U = direction of chainage.'),
-        junctions=[junction], chord_join=chord_join, cabins=[], terminus=terminus,
+        junctions=[junction], chord_join=chord_join, cabins=cabins, terminus=terminus,
         splits=splits, stations=stations, other_stations=others, sections=sections, spans=spans, bridges=bridges,
         curves=main_curves, gradients=main_grades, speed_zones=speed_zones, level_crossings=lcs,
         operations=dict(stations=operations), signs=signs,
@@ -968,7 +1072,11 @@ def check(r):
     at = {s['code']: s['s'] for s in r['stations']}
     for sp in r['splits']:
         tag = f"split {sp['a']}-{sp['b']}"
-        if not at[sp['a']] < sp['diverge_s'] < sp['converge_s'] < at[sp['b']]: out.append(f'ERROR {tag} does not leave and rejoin between its stations')
+        # A split that runs on through a station's Down roads (`station_end`/`station_start`,
+        # Walayar) links to the main axis abeam that station's Down fan, beyond its point.
+        lo_ok = at[sp['a']] < sp['diverge_s'] or sp.get('station_start') == sp['a']
+        hi_ok = sp['converge_s'] < at[sp['b']] or sp.get('station_end') == sp['b']
+        if not (lo_ok and hi_ok and sp['diverge_s'] < sp['converge_s']): out.append(f'ERROR {tag} does not leave and rejoin between its stations')
         a = np.asarray(sp['alignment']); c = np.asarray(sp['chainage'])
         if abs(c[-1]-sp['length_m']) > .01 or np.abs(c-chain_of(a[:, [0, 2]])).max() > .05: out.append(f'ERROR {tag} chainage')
         for end, s_, lat in ((a[0], sp['diverge_s'], sp['diverge_lateral']), (a[-1], sp['converge_s'], sp['converge_lateral'])):

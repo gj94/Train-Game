@@ -1,7 +1,7 @@
 param(
     [ValidateSet('1440p','4K','900p','Both')][string]$Resolution='Both',
     [ValidateRange(1,3)][int]$Passes=1,
-    [ValidateSet('safe','separate')][string]$RenderThread='separate',
+    [ValidateSet('safe','separate')][string]$RenderThread='safe',
     [string]$Executable='',
     [string]$ProjectPath='',
     [switch]$Quick,
