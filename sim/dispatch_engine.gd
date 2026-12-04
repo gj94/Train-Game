@@ -256,7 +256,9 @@ func _effective_priority(w, t: Train) -> float:
 	return Precedence.effective(t.dispatch_priority, waited)
 
 ## The approach chain _prepare_approach found for the train being decided, with
-## the world's signal-write count then: [train, chain, writes], or [] (perf).
+## the world's signal-write count then: [train, chain, writes, mirror chain], or
+## [] (perf). The chain list is null until asked for when the mirror's chain
+## (Planner.approach_chain) is kept instead: it is made from that on demand.
 var _kept_approach: Array = []
 
 ## _planner.approach_signals(w, t), or the chain _prepare_approach just found
@@ -264,21 +266,35 @@ var _kept_approach: Array = []
 ## change it) and nothing else in the slice can (RailWorld.dispatch_memo).
 func _approach_of(w, t: Train) -> Array:
 	if not _kept_approach.is_empty() and w._memo_on and is_same(_kept_approach[0], t) and _kept_approach[2] == w._memo_writes:
+		if _kept_approach[1] == null:_kept_approach[1] = _planner.chain_list(w, _kept_approach[3])
 		return _kept_approach[1]
 	return _planner.approach_signals(w,t)
+
+## The mirror chain kept for t when _approach_of(w, t) would make its list from
+## it (the list not made yet), or null.
+func _kept_chain(w, t: Train) -> Variant:
+	if not _kept_approach.is_empty() and w._memo_on and is_same(_kept_approach[0], t) and _kept_approach[2] == w._memo_writes and _kept_approach[1] == null:
+		return _kept_approach[3]
+	return null
 
 func _prepare_approach(w, t: Train) -> void:
 	# Plan the station entrance about three running minutes ahead. Traverse only
 	# clear automatic routes; never reserve through a leader or an earlier call.
 	if not t.automatic and t.id!=manual_service:return
-	var approach: Array=_planner.approach_signals(w,t)
-	if w._memo_on:_kept_approach=[t,approach,w._memo_writes]
-	if approach.size()<2:return
-	var home_id: String=approach[-1].id
+	# Perf (exact): where approach_signals would make its list from the mirror's
+	# chain (Planner.approach_chain), the chain itself is read: its last signal and
+	# distance, its first signal, each the same value the list holds, and the list
+	# is made only if asked for (_approach_of). Most trains read nothing more.
+	var chain = _planner.approach_chain(w,t)
+	var approach: Array=_planner.approach_signals(w,t) if chain == null else []
+	if w._memo_on:_kept_approach=[t,approach if chain == null else null,w._memo_writes,chain]
+	var count: int=approach.size() if chain == null else chain.size()/2
+	if count<2:return
+	var home_id: String=approach[-1].id if chain == null else w._native_signal_ids[int(chain[2*count-2])]
 	if w.is_automatic(home_id):return
 	var home: Dictionary=w.signals[home_id]
 	if not home.route.is_empty():return
-	var distance: float=approach[-1].distance
+	var distance: float=approach[-1].distance if chain == null else chain[2*count-1]
 	var horizon:=clampf(maxf(t.braking_distance()+500,t.speed*180),2500,6000)
 	if distance>horizon:return
 	var call: Dictionary=t.timetable.stop_ahead() if t.timetable!=null else {}
@@ -286,7 +302,7 @@ func _prepare_approach(w, t: Train) -> void:
 		var to_call: float=w._stop_distance(t.path[0].edge,t.path[0].dir,t.head_s,call,[])
 		if to_call<distance:return
 	var prepared:=_decide_ahead(w,t,{id=home_id,distance=distance})
-	if prepared.status=="cleared":_record(w,"approach_route",t.id,"Prepared "+home_id+" ahead of "+approach[0].id)
+	if prepared.status=="cleared":_record(w,"approach_route",t.id,"Prepared "+home_id+" ahead of "+(approach[0].id if chain == null else w._native_signal_ids[int(chain[0])]))
 
 ## A train running through a station should not meet a yellow at the home when
 ## the starter beyond could be cleared (3 December 2026). Once it is between the
@@ -402,9 +418,19 @@ func _evaluate(w, t: Train, route_trains: bool, approach: Dictionary = {}) -> Di
 			# Show the full contiguous clearance, including an already-prepared
 			# home, while retaining the immediate route destination for the desk.
 			var authority: String=sig.destination
-			for ahead in _approach_of(w,t):
-				if w.is_red(ahead.id):break
-				authority=w.signals[ahead.id].destination
+			# Perf (exact): the mirror chain _prepare_approach kept for t, while
+			# _approach_of would still make its list from it, is read in place: the
+			# same signals in the same order, so the list is not made.
+			var chain = _kept_chain(w,t)
+			if chain != null:
+				for i in range(0,chain.size(),2):
+					var ahead_id: String=w._native_signal_ids[int(chain[i])]
+					if w.is_red(ahead_id):break
+					authority=w.signals[ahead_id].destination
+			else:
+				for ahead in _approach_of(w,t):
+					if w.is_red(ahead.id):break
+					authority=w.signals[ahead.id].destination
 			state.reason="Authority to "+authority
 		if state.status=="waiting":
 			state.blockers=Resources.blockers(w,ns.id,{edges=sig.route}).filter(func(b):return b.train!=t.id)

@@ -276,6 +276,9 @@ func advice(w,t: Train) -> String:
 	return ""
 
 func section_reason(w,t: Train,option: Dictionary) -> String:
+	# With no plan no section is reserved and no road has an owner (owner() is ""
+	# for every road), so the answer is "" without the walk (perf, exact).
+	if plans.is_empty():return ""
 	for p in plans:
 		for entry in option.edges:
 			var section: String=w.single_line_sections.get(entry.edge,"")

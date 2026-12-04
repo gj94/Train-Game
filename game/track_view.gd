@@ -69,14 +69,6 @@ func _materials() -> void:
 	hardware.metallic = .5
 	hardware.roughness = .78
 	materials.hardware = hardware
-	# Point machines and cast crossings: one vertex-coloured material, so each
-	# assembly stays a single draw (grey-green housing, concrete, cast steel).
-	var fittings := StandardMaterial3D.new()
-	fittings.vertex_color_use_as_albedo = true
-	fittings.vertex_color_is_srgb = true
-	fittings.metallic = .3
-	fittings.roughness = .74
-	materials.fittings = fittings
 	var stones := StandardMaterial3D.new()
 	stones.vertex_color_use_as_albedo = true
 	stones.albedo_color = Color("5f5851") # weathered granite, darker than the PSC sleepers
@@ -409,106 +401,49 @@ func _build_check_rails() -> void:
 						a.pos+a.right*(off0+u.x)+Vector3.UP*u.y,b.pos+b.right*(off1+u.x)+Vector3.UP*u.y],
 						[Vector2.ZERO,Vector2.ZERO,Vector2.ZERO,Vector2.ZERO],Color(.4,.4,.4))
 			_finish(st,root,materials.rail,"CrossingCheckRail")
-			_fade(root.get_child(-1),450.0,40.0)
 			stats.crossings += 1
 			if j.primary: _crossing_hardware(eid,j)
 
-## Cast manganese crossing (IR 1 in 12 / 1 in 8.5): a V nose at rail height whose two
-## legs carry polished running tops, wing rails flanking it at flangeway distance and
-## flaring away past the nose, and a dark cast body in between: the flangeways and the
-## V well are cast floors 45-50 mm below the rail top, not a bright flat plate.
-## One mesh per crossing (rail material; COLOR.r is the polish of each face).
 func _crossing_hardware(eid: String, j: Dictionary) -> void:
-	var cast := SurfaceTool.new()
-	cast.begin(Mesh.PRIMITIVE_TRIANGLES)
-	cast.set_smooth_group(-1)
-	# The cast body (floors, skirts, nose flanks): dark oily cast steel, fittings material.
-	var body := SurfaceTool.new()
-	body.begin(Mesh.PRIMITIVE_TRIANGLES)
-	body.set_smooth_group(-1)
-	var casting := Color("3b3632")
-	var top := Color(.86,.86,.86)
-	var wing_top := Color(.55,.55,.55)
-	var dull := Color(.04,.04,.04)
-	var floor_y := .452
-	# Each route builds its own half: wing, flangeway floor and half of the V well.
-	for route in [eid,j.other]:
-		var other_route: String = j.other if route==eid else eid
-		var rows := []
-		var steps := 30
-		for k in steps+1:
-			var d: float = j.frog-1.4+k*(3.3/steps)
-			var a := _from_node(route,j.node,d)
-			var b := _from_node(other_route,j.node,d)
-			var side := signf((b.pos-a.pos).dot(a.right))
-			var gap: float = (b.pos-a.pos).dot(a.right)*side # this route's centre to the other's
-			var flare := .06*smoothstep(j.frog+1.3,j.frog+1.9,d)
-			var wing := RAIL_CENTRE-.117-flare        # wing rail centre, from this route's centre
-			var middle := maxf(gap*.5,RAIL_CENTRE-.08) # V midline (the throat before the frog)
-			rows.append({p=a.pos,r=a.right*side,wing=wing,middle=middle,d=d})
-		for k in steps:
-			var r0: Dictionary = rows[k]
-			var r1: Dictionary = rows[k+1]
-			var at := func(r: Dictionary, x: float, y: float) -> Vector3: return r.p+r.r*x+Vector3.UP*y
-			# Wing rail: outer flank sloping into the cast skirt, worn top, inner face.
-			var w0: float = r0.wing
-			var w1: float = r1.wing
-			var faces := [[-.09,.345,-.03,.44,dull],[-.03,.44,-.03,.497,dull],[-.03,.497,.03,.497,wing_top],[.03,.497,.03,floor_y,dull]]
-			var out: Vector3 = r0.r
-			var facings := [Vector3.UP-out,-out,Vector3.UP,out]
-			for n in faces.size():
-				var f: Array = faces[n]
-				_face(body if n==0 else cast,[at.call(r0,w0+f[0],f[1]),at.call(r1,w1+f[0],f[1]),at.call(r0,w0+f[2],f[3]),at.call(r1,w1+f[2],f[3])],
-					[Vector2(w0,r0.d),Vector2(w1,r1.d),Vector2(w0+.05,r0.d),Vector2(w1+.05,r1.d)],casting if n==0 else f[4],facings[n])
-			# Flangeway floor and V well, out to the midline the other route meets.
-			_face(body,[at.call(r0,w0+.03,floor_y),at.call(r1,w1+.03,floor_y),at.call(r0,r0.middle,floor_y),at.call(r1,r1.middle,floor_y)],
-				[Vector2(w0,r0.d),Vector2(w1,r1.d),Vector2(r0.middle,r0.d),Vector2(r1.middle,r1.d)],casting,Vector3.UP)
-	# The nose: both legs merged into one head from the blunt tip until the running
-	# rails take over; its tip is planed a little below the rail top.
-	var nose_rows := []
-	for k in 9:
-		var d: float = j.frog+.18+k*(.87/8)
+	var casting := SurfaceTool.new()
+	casting.begin(Mesh.PRIMITIVE_TRIANGLES)
+	casting.set_smooth_group(-1)
+	var ends := []
+	for d in [j.frog+.45,j.frog+2.8]:
 		var a := _from_node(eid,j.node,d)
 		var b := _from_node(j.other,j.node,d)
 		var side := signf((b.pos-a.pos).dot(a.right))
-		var inner_a: Vector3 = a.pos+a.right*side*RAIL_CENTRE
-		var inner_b: Vector3 = b.pos-b.right*side*RAIL_CENTRE
-		var across: Vector3 = a.right*side
-		var t := clampf((d-j.frog-.18)/.3,0,1)
-		var half := lerpf(.012,.036,sqrt(t))
-		var y := lerpf(.488,.497,t)
-		nose_rows.append([inner_a-across*half,inner_b+across*half,y,d])
-	for k in 8:
-		var n0: Array = nose_rows[k]
-		var n1: Array = nose_rows[k+1]
-		var up0 := Vector3.UP*float(n0[2])
-		var up1 := Vector3.UP*float(n1[2])
-		_face(cast,[n0[0]+up0,n1[0]+up1,n0[1]+up0,n1[1]+up1],[Vector2(0,n0[3]),Vector2(0,n1[3]),Vector2(.07,n0[3]),Vector2(.07,n1[3])],top,Vector3.UP)
-		var across: Vector3 = (n0[1]-n0[0]).normalized()
-		var low := Vector3.UP*(floor_y-.01)
-		for e in [0,1]:
-			_face(body,[n0[e]+low,n1[e]+low,n0[e]+up0,n1[e]+up1],[Vector2(0,n0[3]),Vector2(0,n1[3]),Vector2(.05,n0[3]),Vector2(.05,n1[3])],
-				casting,across if e==1 else -across)
-	# Nose tip face, towards the throat.
-	var tip: Array = nose_rows[0]
-	var tip_up := Vector3.UP*float(tip[2])
-	var tip_low := Vector3.UP*(floor_y-.01)
-	var throat: Vector3 = (tip[0]+tip[1])*.5-(nose_rows[1][0]+nose_rows[1][1])*.5
-	_face(body,[tip[1]+tip_up,tip[1]+tip_low,tip[0]+tip_up,tip[0]+tip_low],[Vector2.ZERO,Vector2.UP,Vector2.RIGHT,Vector2.ONE],casting,throat)
-	# One node, two surfaces: polished/rusted rail steel and the dark cast body.
-	var mesh: ArrayMesh
-	for pair in [[cast,materials.rail],[body,materials.fittings]]:
-		var st: SurfaceTool = pair[0]
-		st.generate_normals()
-		st.generate_tangents()
-		st.index()
-		mesh = st.commit(mesh)
-		mesh.surface_set_material(mesh.get_surface_count()-1,pair[1])
-	var mi := MeshInstance3D.new()
-	mi.name = "CastCrossing"
-	mi.mesh = mesh
-	root.add_child(mi)
-	_fade(mi,450.0,40.0)
+		ends.append([a.pos+a.right*(side*RAIL_CENTRE),b.pos-b.right*(side*RAIL_CENTRE)])
+	var nose: Vector3 = (ends[0][0]+ends[0][1])*.5
+	var triangle := [nose,ends[1][0],ends[1][1]]
+	for i in 3:
+		var a: Vector3 = triangle[i]
+		var b: Vector3 = triangle[(i+1)%3]
+		_quad(casting,[a+Vector3.UP*.35,b+Vector3.UP*.35,a+Vector3.UP*.494,b+Vector3.UP*.494],
+			[Vector2.ZERO,Vector2.RIGHT,Vector2.UP,Vector2.ONE],Color.BLACK)
+	var order := [0,1,2] if (triangle[1]-triangle[0]).cross(triangle[2]-triangle[0]).y<0 else [0,2,1]
+	for k in order:
+		casting.set_color(Color(.8,.8,.8))
+		casting.set_uv(Vector2(triangle[k].x,triangle[k].z))
+		casting.add_vertex(triangle[k]+Vector3.UP*.494)
+	_finish(casting,root,materials.rail,"CastCrossingNose")
+	# Short wing rails bend clear of the V; a visible flange channel remains.
+	for route in [eid,j.other]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in 24:
+			var rows := []
+			for d in [j.frog-3+k*.15,j.frog-3+(k+1)*.15]:
+				var a := _from_node(route,j.node,d)
+				var b := _from_node(j.other if route==eid else eid,j.node,d)
+				var side := signf((b.pos-a.pos).dot(a.right))
+				var offset := side*(RAIL_CENTRE-.125-.07*clampf((d-j.frog+.3)/.8,0,1))
+				rows.append([a.pos+a.right*(offset-.022)+Vector3.UP*.34,a.pos+a.right*(offset-.022)+Vector3.UP*.488,
+					a.pos+a.right*(offset+.022)+Vector3.UP*.488,a.pos+a.right*(offset+.022)+Vector3.UP*.34])
+			for n in 3:
+				_quad(st,[rows[0][n],rows[1][n],rows[0][n+1],rows[1][n+1]],
+					[Vector2.ZERO,Vector2.UP,Vector2.RIGHT,Vector2.ONE],Color(.75,.75,.75) if n==1 else Color.BLACK)
+		_finish(st,root,materials.rail,"CrossingWingRail")
 
 func _cap_rail(st: SurfaceTool, p: Dictionary, side: float, origin: Vector3, facing: float) -> void:
 	var indices := Geometry2D.triangulate_polygon(PackedVector2Array(PROFILE))
@@ -528,13 +463,6 @@ func _quad(st: SurfaceTool, q: Array, uv: Array, color: Color = Color.WHITE) -> 
 		st.set_uv(uv[k])
 		st.set_color(color)
 		st.add_vertex(q[k])
-
-## A quad whose front face looks along `facing` (whatever order its corners arrive in).
-func _face(st: SurfaceTool, q: Array, uv: Array, color: Color, facing: Vector3) -> void:
-	if (q[1]-q[0]).cross(q[2]-q[0]).dot(facing)>0:
-		q = [q[0],q[2],q[1],q[3]]
-		uv = [uv[0],uv[2],uv[1],uv[3]]
-	_quad(st,q,uv,color)
 
 func _build_points() -> void:
 	for nid in graph.switches:
@@ -585,94 +513,29 @@ func _build_points() -> void:
 			_finish(st,pivot,materials.rail,"MachinedTongue")
 			blades.append({node=pivot, closed=pivot.transform.basis, angle=-side*.12/(j.heel-j.toe), normal=eid==sw.normal})
 		point_blades[nid] = blades
-		# The machine stands on the far side from the diverging road, in the cess.
-		var machine_side := 1.0
-		for j in junctions[sw.reverse]:
-			if j.node!=nid: continue
-			var r := _from_node(sw.reverse,nid,j.toe)
-			var n := _from_node(sw.normal,nid,j.toe)
-			machine_side = signf((n.pos-r.pos).dot(n.right))
-		if machine_side==0.0: machine_side = -1.0
 		var first: Dictionary = junctions[sw.normal].filter(func(v): return v.node==nid)[0]
 		var p := _from_node(sw.normal,nid,first.toe+1.2)
-		# Centre the assembly on a crib, so the rods lie between two turnout bearers.
-		var crib_s := roundf(p.s/SLEEPER_PITCH)*SLEEPER_PITCH
-		var crib_pos := graph.position(sw.normal,crib_s)
-		var crib_fwd := graph.tangent(sw.normal,crib_s,p.direction)
 		var assembly := Node3D.new()
 		assembly.name = "SwitchMechanism_"+nid
-		assembly.transform = Transform3D(Basis.looking_at(crib_fwd,Vector3.UP),crib_pos)
+		assembly.transform = Transform3D(Basis.looking_at(p.fwd,Vector3.UP),p.pos)
 		root.add_child(assembly)
 		var kit := SurfaceTool.new()
 		kit.begin(Mesh.PRIMITIVE_TRIANGLES)
-		kit.set_smooth_group(-1)
-		_point_machine(kit,machine_side)
-		_finish(kit,assembly,materials.fittings,"PointMachine")
-		_fade(assembly.get_child(-1),320.0,30.0)
+		_box(kit,Vector3(.62,.27,.95),Vector3(-2.05,.34,0))
+		_box(kit,Vector3(.72,.10,1.2),Vector3(-2.05,.13,0))
+		for x in [-.874,.874]:
+			for z in [-.45,.45]: _box(kit,Vector3(.34,.02,.30),Vector3(x,.321,z))
+		_finish(kit,assembly,materials.hardware,"PointMotorAndSlideChairs")
 		var rods := Node3D.new()
 		rods.name = "StretcherRods"
 		assembly.add_child(rods)
 		var rod_mesh := SurfaceTool.new()
 		rod_mesh.begin(Mesh.PRIMITIVE_TRIANGLES)
-		rod_mesh.set_smooth_group(-1)
-		var m := machine_side
-		# Drive rod from the machine's gland to the stretcher bar across both tongues.
-		_box(rod_mesh,Vector3(2.32,.035,.045),Vector3(m*(1.47-1.16),.298,0))
-		# Detection rods, one to each tongue, either side of the drive rod.
-		_box(rod_mesh,Vector3(.70,.024,.03),Vector3(m*(1.47-.35),.292,.11))
-		_box(rod_mesh,Vector3(2.28,.024,.03),Vector3(m*(1.47-1.14),.292,-.11))
+		_box(rod_mesh,Vector3(2.75,.035,.045),Vector3(-.65,.298,0))
+		_box(rod_mesh,Vector3(1.75,.025,.045),Vector3(0,.292,.38))
 		for x in [-.79,.79]: _box(rod_mesh,Vector3(.06,.055,.075),Vector3(x,.312,0))
-		for x in [.79,-.79]: _box(rod_mesh,Vector3(.05,.045,.05),Vector3(m*x,.305,.11 if x>0 else -.11))
 		_finish(rod_mesh,rods,materials.hardware,"DriveAndDetectionRods")
-		_fade(rods.get_child(-1),160.0,20.0)
 		point_rods[nid] = rods
-
-## Indian Railways electric point machine on two extended turnout bearers, on the
-## `side` (+1 right, -1 left) of the track: grey-green cast housing with its lid,
-## motor end, drive gland towards the track, a steel mounting plate and the cable
-## duct and earth strap going down into the ground. Slide chairs on the bearers.
-func _point_machine(st: SurfaceTool, side: float) -> void:
-	var concrete := Color("8a877f")
-	var steel := Color("34373a")
-	var body := Color("5f6b5a")
-	var lid := Color("72806c")
-	var copper := Color("6d4b2f")
-	var half := SLEEPER_PITCH*.5
-	for z in [-half,half]:
-		# Bearer ends carried out under the machine, bedded deep in the shoulder.
-		_part(st,Vector3(1.50,.45,.25),Vector3(side*2.08,.096,z),concrete)
-		for x in [-.874,.874]: _part(st,Vector3(.34,.02,.22),Vector3(x,.331,z),Color("403a32"))
-	_part(st,Vector3(1.22,.024,.80),Vector3(side*2.06,.333,0),steel)       # mounting plate
-	_part(st,Vector3(.98,.235,.40),Vector3(side*2.08,.463,0),body)         # housing
-	_part(st,Vector3(1.03,.045,.45),Vector3(side*2.08,.602,0),lid)         # lid
-	_part(st,Vector3(.70,.022,.12),Vector3(side*2.10,.635,0),lid)          # lid stiffener
-	_part(st,Vector3(.24,.19,.30),Vector3(side*2.66,.44,0),body.darkened(.12)) # motor end
-	_part(st,Vector3(.03,.07,.05),Vector3(side*2.795,.47,.07),steel)        # padlock hasp
-	_part(st,Vector3(.12,.11,.13),Vector3(side*1.54,.40,0),steel)          # drive gland
-	for z in [-.11,.11]: _part(st,Vector3(.08,.06,.06),Vector3(side*1.56,.33,z),steel)
-	# Cable duct out of the motor end and down into the ground.
-	_part(st,Vector3(.14,.06,.06),Vector3(side*2.84,.44,-.08),steel)
-	_part(st,Vector3(.06,.62,.06),Vector3(side*2.90,.16,-.08),steel)
-	# Earth strap from the mounting plate into the ground.
-	_part(st,Vector3(.035,.40,.008),Vector3(side*2.30,.15,.405),copper)
-
-## A box into a vertex-coloured batch (colours are sRGB, see materials.fittings).
-func _part(st: SurfaceTool, size: Vector3, pos: Vector3, colour: Color) -> void:
-	var box := BoxMesh.new()
-	box.size = size
-	var arrays := box.get_mesh_arrays()
-	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-	for i in indices:
-		st.set_color(colour)
-		st.set_uv(uvs[i])
-		st.add_vertex(verts[i]+pos)
-
-static func _fade(node: GeometryInstance3D, distance: float, margin: float) -> void:
-	node.visibility_range_end = distance
-	node.visibility_range_end_margin = margin
-	node.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 
 func update_points(immediate: bool = false) -> void:
 	var now := Time.get_ticks_msec()

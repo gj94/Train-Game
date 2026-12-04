@@ -306,7 +306,6 @@ func _make_materials() -> void:
 	materials.furniture.shader=load("res://game/shaders/station_furniture.gdshader")
 	materials.furniture.set_shader_parameter("grain",ph_tex("brushed_concrete","rough"))
 	materials.merge(preload("res://game/station_board_screens.gd").make_materials())
-	materials.merge(preload("res://game/kerala_station_building.gd").make_materials())
 	# 25 kV overhead line: brown glazed porcelain, weathered galvanised masts and
 	# fittings (vertex colour darkens the balance weights), dull copper wire.
 	materials.insulator=StandardMaterial3D.new()

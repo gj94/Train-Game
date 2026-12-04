@@ -41,7 +41,7 @@ def audit(report,context):
         for index in stations.query(path,predicate='intersects'):
             if path.intersection(station_shapes[index]).area>.015:failures.append(dict(building=row['building'],kind='station_clearance'))
         road,tags=roads[row['road']]
-        half={'residential':1.8,'unclassified':1.8,'service':1.5,'tertiary':2.5,'secondary':3.25,'track':1.3,'path':.5,'footway':.75}.get(tags.get('highway'),1.8)
+        half={'residential':2.25,'service':1.8,'tertiary':2.75,'secondary':3.25,'track':1.4,'path':.5,'footway':.75}.get(tags.get('highway'),2)
         from shapely.geometry import Point
         distance=road.distance(Point(row['b'][0],row['b'][2]))
         if distance>half+.04:failures.append(dict(building=row['building'],kind='road_join',distance=distance,expected=half-.1))

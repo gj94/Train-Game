@@ -10,10 +10,7 @@ const POLE_SPACING := 36.0
 const WALL_COLOURS := [Color(.80,.78,.72),Color(.56,.38,.27),Color(.60,.60,.57),Color(.74,.70,.58)]
 
 static func add(c) -> Dictionary:
-	var counts:={walls=0,poles=0,bikes=0,shops=0}
-	# Town cores first: their shop rows take the road frontage, and poles and
-	# compound walls then keep clear of them.
-	counts.shops=preload("res://game/kerala_towns.gd").add(c)
+	var counts:={walls=0,poles=0,bikes=0}
 	_poles(c,counts) # poles stand on the shoulder; walls then keep clear of them
 	_walls_and_bikes(c,counts)
 	return counts
