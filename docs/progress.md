@@ -22,8 +22,10 @@ existing ones, trials, audit tables, the main PC's commands.
     then 48.7 (L188 at AFK), 46.1 (M134 at ERN_ERS_D3), 40.0 (M113 at SRR), 39.9 (M121 at ERN);
     538 overtakes at 52 places (142 overnight), 3,566 crossings; Palakkad line 3 overtakes and 29
     crossings, Nilambur 7 crossings, Guruvayur 1. The same figures as the agent's run.
-  - Lead's delayed trial (`--delay=600 --delay-at=27000`): running; result added when it ends.
-    (A first run with the delay at 00:00 by the lead's mistake: 448/448, 0 events, 60.7 min.)
+  - Lead's own delayed trial (`--delay=600 --delay-at=27000`): **448/448, 0 events**, longest wait
+    60.5 min (L188 at AFK), then 44.2 (L100 at ERSD), 43.9 (S028 at ERSD), 42.5 (M012 at TNU),
+    39.3 (K1 at KVU); 539 overtakes at 54 places (125 overnight), 3,528 crossings; Palakkad line
+    4 overtakes and 31 crossings, Nilambur 7 crossings, Guruvayur 1. The same figures as the agent's.
 - **Main PC:** rebuild railcore; then the commands in `docs/new-day.md` (make both days with
   snapshots, verify, install, `operating_days.gd` count 356 -> 448, `service-traffic.mjs`,
   `reseal-day.mjs --bootstrap`, suite, build). The installed day stays R101's until then.
