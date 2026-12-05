@@ -56,6 +56,7 @@ var traffic_presentation
 var _journey_snapshot := {}
 var _line_ahead := preload("res://game/line_ahead.gd").new()
 var door_control = preload("res://game/door_control.gd").new(self) # the player's doors (docs/doors.md)
+var reversal_prompt = preload("res://game/reversal_prompt.gd").new(self) # booked reversals (docs/reversing.md)
 var _journey_refresh := 0.0
 var paused := false
 var time_scale := 1
@@ -567,6 +568,7 @@ func _physics_tick(delta: float) -> void:
 		train.controller=minf(key_target,pad_target) if dir<0 or pad_target<train.controller else maxf(key_target,pad_target)
 	if traffic_drive and not train.automatic:world.dispatcher().manual_service=train.id
 	door_control.update()
+	reversal_prompt.update(delta)
 	# delta x speed, less what this frame can no longer afford when fast-forwarding.
 	var amount: float=step_pacer.grant(delta*time_scale,time_scale,Engine.get_process_frames())
 	var left: float=step_pacer.step_ms_left()
@@ -1006,7 +1008,8 @@ func _unhandled_input(event: InputEvent) -> void:
 						audio.set_axles(tv.sound_axles())
 						tv.update()
 						tv.set_cab_view(cam.mode == CameraRig.Mode.CAB)
-					train.destination = "Kadalur" if train.path[0].dir > 0 else "Chennapuram"
+					# A booked reversal keeps the service's own destination (docs/reversing.md).
+					if train.timetable == null: train.destination = "Kadalur" if train.path[0].dir > 0 else "Chennapuram"
 				_report(res, "Changed ends — you are now driving from the other cab")
 			KEY_J:
 				wv.set_joints_visible(not wv.joints_visible())
