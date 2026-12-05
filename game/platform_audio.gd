@@ -763,9 +763,13 @@ func _cancel_events(all: bool) -> void:
 		_recent.erase(event.key)
 		_events.remove_at(i)
 
+var _axle_prefix := PackedStringArray()
+
 func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	if reference_mode and (contact.edge!=_selection.edge or contact.id!=_selection.joint): return
-	var key: String = str(axle)+"/"+contact.key
+	# str(axle)+"/" made once per axle: looking ahead finds each contact some ten frames running.
+	while _axle_prefix.size()<=axle: _axle_prefix.append(str(_axle_prefix.size())+"/")
+	var key: String = _axle_prefix[axle]+contact.key
 	if _recent.has(key):
 		if relative<=0:
 			for previous in _events:
