@@ -1,3 +1,33 @@
+## 5 December 23:10 - 6 December 2026, 02:00 - main PC: faults found playing R107, the tied camera, R108
+The user played R107 on the new lines and reported faults; `docs/builds.md` (R108) has the build.
+- **Walls and a sea-level plain beside the new lines:** my packaging omission. `.bin` files go
+  into the pack only when `export_presets.cfg` names them, and the three new roots' elevation was
+  not named. Fixed there; `tools/check_prepared_pack.gd <pck> <project root>` now refuses a
+  package without any route's elevation or tiles; the ground keeps the coarse height where
+  elevation is missing (`docs/map-edges.md`).
+- **Three-minute load at V016:** the same cause (a Coimbatore tile 61 s instead of 10 s). Also
+  the regional scenery data read on a pool thread at start-up and the elephant trench's search
+  without 1,280 failed assertions a tile (`docs/regional-loading.md`,
+  `tools/profile_regional_tiles.gd`). V016 from source ready after 65.9 s.
+- **Signal on the track at Madukkarai:** 32 of 1,996 posts stood in or beside another track.
+  `game/signal_post_place.gd` gives the nearest clear place; the index is built on a pool task.
+  `tools/survey_signal_clearance.gd` lists them (none left).
+- **Sharp turns in the track:** surveyed, not fixed (layout data, needs a re-made day):
+  `tools/survey_track_kinks.gd`, `docs/track-kinks.md` (96 over 3 degrees, 18 over 10). The user
+  has a note for the other PC, which owns the layout.
+- **Camera tied to the train** (the user's wish): G from any train view; on a controller the
+  left stick press at a head-out view, again to return (`game/camera_rig.gd` `tethered`,
+  `game/controller_camera.gd` `detach`).
+- **Dispatcher desk** opens on the player's train and follows it.
+- The Claude app updated itself at 00:43 while the user was playing from source and ended the
+  game with it (the game was a child of the session). Not a crash.
+- **Playtest:** the wall at the slot 2 save; V016's load time in the package; signals at
+  Madukkarai; the tied camera with keyboard and controller (the controller gesture has not been
+  tried on a controller); the desk opening on your train.
+- **Next:** the other PC merges this and works on the track kinks; `git gc` still owed; the dev
+  launcher (for later); other lineside objects (speed boards, cabinets) have not been surveyed
+  for standing in a track.
+
 ## 5 December 2026, 21:00-23:10 - main PC: the waits pass merged and re-made (445 services), R107 built
 The user: "Before you publish a build, bring in other agents work and remake the day. Skip
 remaking delayed ... remake the day from rest/waits, and register 445 services", then "If
