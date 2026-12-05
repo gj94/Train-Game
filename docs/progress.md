@@ -308,6 +308,34 @@ evening): dropping the events of completed visits in the sim would shrink saves 
 into view (11-18 ms); x16 at about 12 fps.
 **Playtest R104:** as R102's list; also let it autosave late in a long session (20:00 onwards) and
 see whether the save hitch is acceptable.
+## 5 December 2026, evening - other PC: the waits pass on the new day (rest/waits) - 445 services, longest wait 33.6 / 39.4 min
+Branch `rest/waits` (local), from `route/rest-of-map` at 851dc42e. Timetable only (no `sim/`,
+`native/`, `game/`, `data/routes/`). Details, the list of every wait over 20 min with its cause,
+and the tables: `docs/new-day.md`, "The waits pass".
+- **Cause list first:** of the 448-service day's long waits, most came from four timing
+  problems: four locals leaving Thrissur southbound in 21 min ahead of five expresses (L196 61
+  min); four locals among six expresses northbound out of Ernakulam 17:15-18:25 (L188 49/61 min);
+  M134's Ernakulam Jn reversal in the 16:00-17:20 crush on the D cabin leg (46 min, M121 40
+  behind it); opposing trains booked onto Shoranur's single Thrissur leg minutes apart (M113,
+  M021, M132, M015, L171 40-49 min). Dispatcher, left alone: mutual waits on the two single legs,
+  Ernakulam depot rakes on a road that cannot reach the Kottayam line, Thiruvananthapuram depot
+  rakes waiting for a platform. Planner: the Ernakulam Jn-D cabin leg is booked as double line.
+- **Fixed departures:** every train is now planned from a fixed time
+  (`tools/timetables/round_the_clock_fixed_departures.json`; `--check` REPRODUCED the 448 pack
+  with it), with `MOVES`, `FREE` and `CUT` in `kerala_round_the_clock.gd`. Tools:
+  `tools/new_day_waits.py` (long waits with causes), `tools/new_day_leg_meets.py` (booked meets on
+  the single legs).
+- **Moved:** L196 -45, M134 -60, M132 -20 (new); M015 -10, L171 +10 (the day's own, for the
+  Shoranur leg). **Cut:** L188, L191, L192 (three of the 18 extra main-line trains). **Shortened:**
+  L226 ends at Thrissur (Guruvayur branch keeps its 16). New-line coverage unchanged (Palakkad 42,
+  Nilambur 16, Guruvayur 16, Ernakulam chord 22, 12 reversals).
+- **Trials (native, no snapshots), round 6:** normal 445/445, 0 events, longest 33.6 (L223 at
+  Angamaly), waits over 20/30 min 18 / 2 (was 30 / 9), 512 overtakes (538), 3,542 crossings;
+  delayed 445/445, 0 events, longest 39.4 (L089 at Cherthala; K1 39.3), 21 / 4 (was 32 / 15),
+  550 overtakes (539), 3,540 crossings. 12 of 12 reversals both days.
+- **Main PC:** as in `docs/new-day.md` (count 356 -> 445 in `persistence/operating_days.gd`).
+- **Falls short:** delayed day longest 39.4 (old coast trains: L089 overtaken by V011 on the
+  single line; K1 itself after its delay); normal-day overtakes 5% fewer (cuts and L226).
 
 ## 5 December 2026, 08:00 - other PC: the new day (M5), 448 services, the new lines on - READY for the main PC
 `route/rest-of-map` (backup). Everything in `docs/new-day.md`: services, what changed among the
