@@ -431,20 +431,24 @@ func _bogie_points() -> PackedVector3Array:
 
 ## _point_at(back,dt) over the ear-track grid (TRACK_FROM..TRACK_TO), once a frame for
 ## every train's sound that listens from this train.
-func _grid_points(back: float) -> PackedVector3Array:
+## _point_at(back,TRACK_FROM+i*TRACK_STEP): point i of the ear-track grid, worked out
+## when first asked for in a frame and kept for every train's sound that listens from
+## this train (the solver needs only the few around each clack's arrival).
+func _grid_point(back: float,i: int) -> Vector3:
 	var snap:=_route_snap()
-	var count:=int(round((TRACK_TO-TRACK_FROM)/TRACK_STEP))+1
-	if snap==null:
-		var points:=PackedVector3Array()
-		for i in count: points.append(_point_at(back,TRACK_FROM+i*TRACK_STEP))
-		return points
+	if snap==null: return _point_at(back,TRACK_FROM+i*TRACK_STEP)
 	if snap.grid_speed!=train.speed or snap.grid_frame!=Engine.get_process_frames():
 		snap.grids.clear();snap.grid_speed=train.speed;snap.grid_frame=Engine.get_process_frames()
-	if not snap.grids.has(back):
-		var points:=PackedVector3Array()
-		for i in count: points.append(_point_at(back,TRACK_FROM+i*TRACK_STEP,snap))
-		snap.grids[back]=points
-	return snap.grids[back]
+	var grid: Array=snap.grids.get(back,[])
+	if grid.is_empty():
+		var points:=PackedVector3Array();points.resize(TRACK_COUNT)
+		var known:=PackedByteArray();known.resize(TRACK_COUNT)
+		grid=[points,known];snap.grids[back]=grid
+	var known: PackedByteArray=grid[1]
+	var points: PackedVector3Array=grid[0]
+	if known[i]==0:
+		points[i]=_point_at(back,TRACK_FROM+i*TRACK_STEP,snap);known[i]=1
+	return points[i]
 
 func _prepare_receiver() -> void:
 	_owner_context.clear()
@@ -487,24 +491,29 @@ const TRACK_TO := 1.5
 var _track_frame := -1
 var _track_time := -INF
 var _track_points := PackedVector3Array()
+var _track_known := PackedByteArray()
+const TRACK_COUNT := 51 # int(round((TRACK_TO-TRACK_FROM)/TRACK_STEP))+1
 
 func _receiver_track(dt: float) -> Vector3:
 	if _owner_context.is_empty() or dt<TRACK_FROM or dt>TRACK_TO:return _receiver_at(dt)
 	if _track_frame!=Engine.get_process_frames() or _track_time!=_time:
 		_track_frame=Engine.get_process_frames();_track_time=_time
-		_track_points.resize(0)
-		# _receiver_at(TRACK_FROM+i*TRACK_STEP), with the coach's ends from the owner's grid.
-		var ctx := _owner_context
-		var fronts: PackedVector3Array=ctx.owner._grid_points(ctx.front)
-		var rears: PackedVector3Array=ctx.owner._grid_points(ctx.rear)
-		for i in fronts.size():
-			var front: Vector3=fronts[i]
-			var rear: Vector3=rears[i]
-			var tangent := (front-rear).normalized()
-			_track_points.append((front+rear)*.5+tangent*ctx.along+tangent.cross(Vector3.UP)*ctx.side+Vector3.UP*ctx.height)
+		_track_points.resize(TRACK_COUNT);_track_known.resize(TRACK_COUNT);_track_known.fill(0)
 	var x:=(dt-TRACK_FROM)/TRACK_STEP
-	var i:=mini(int(x),_track_points.size()-2)
-	return _track_points[i].lerp(_track_points[i+1],x-i)
+	var i:=mini(int(x),TRACK_COUNT-2)
+	return _track_point(i).lerp(_track_point(i+1),x-i)
+
+## _receiver_at(TRACK_FROM+i*TRACK_STEP), with the coach's ends from the owner's grid;
+## each point worked out the first time it is needed in the frame.
+func _track_point(i: int) -> Vector3:
+	if _track_known[i]==0:
+		var ctx := _owner_context
+		var front: Vector3=ctx.owner._grid_point(ctx.front,i)
+		var rear: Vector3=ctx.owner._grid_point(ctx.rear,i)
+		var tangent := (front-rear).normalized()
+		_track_points[i]=(front+rear)*.5+tangent*ctx.along+tangent.cross(Vector3.UP)*ctx.side+Vector3.UP*ctx.height
+		_track_known[i]=1
+	return _track_points[i]
 
 ## Acoustics.curved_arrival(source,contact_time,_receiver_track), its arithmetic as there,
 ## calling the ear track directly rather than through a Callable made at each call.
@@ -1297,6 +1306,8 @@ static func squeal_character(id: String) -> Dictionary:
 func _update_squeal(v: float,delta: float) -> void:
 	var candidates := []
 	var power := 0.0
+	var timed: bool=game!=null and game.get("profiling")==true
+	var began:=Time.get_ticks_usec()
 	if v>.001 and squeal_amount>0 and not reference_mode:
 		for b in _bogies:
 			# Even at the maximum recent speed, a five-second history cannot
@@ -1308,6 +1319,7 @@ func _update_squeal(v: float,delta: float) -> void:
 			var state := _heard_state(b)
 			if state.is_empty() or state.received<=.0015 or state.distance>1600: continue
 			power+=state.received*state.received; candidates.append(state)
+	if timed:_part("sq_heard",began)
 	candidates.sort_custom(func(a,b): return a.received>b.received)
 	if candidates.size()>MAX_SQUEAL_VOICES: candidates.resize(MAX_SQUEAL_VOICES)
 	active_squeal=candidates
