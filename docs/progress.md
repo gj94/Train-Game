@@ -1,3 +1,37 @@
+## 5 December 2026, 15:00-15:45 - main PC: the benchmark is an arrival; what it shows at 4K
+The user: "the current benchmark is useless. A better benchmark would be a train pulling into a
+station with more trains in it already. And then ... the camera changes from Cab view to outside
+head out view and then the camera is rotated to look at the back of the train. All while train is
+under AI control." Built (`game/performance_benchmark.gd`, `docs/performance.md`, 7 tests):
+- The 08:50 state, **S023 running in to Thiruvananthapuram Central** (stops 08:53, four other
+  trains): cab view from 3.7 km, head out from 900 m on the side the other trains are, turned to
+  look back from 300 m until it has stood 20 s. Then x8 and x16. Home: the full run, or the
+  arrival only. Chosen from the made day's two-second positions (Kollam 07:33 crawls in behind
+  signals; the Vande Bharat into Ernakulam at 16:18 is lighter: 20 ms where this is 36 at 1600x900).
+- The earlier cases stay for development (`--benchmark-only`, `--benchmark-service/-drive`,
+  `--benchmark-watch`); `--benchmark-day=HH:MM --benchmark-observer=<id>` tries another arrival.
+- **As played (4K, DX12, separate render thread, the user's graphics, quiet machine):**
+  | View | Frame median | p95 | p99 | GPU |
+  |---|---|---|---|---|
+  | Cab, running in | 16.7 ms | 27.7 | 35.9 | 13.8 ms |
+  | Head out, entering the platforms | 24.0 ms | 35.8 | 41.7 | 12.0 ms |
+  | Looking back, coming to a stand | 24.4 ms | 32.9 | 41.9 | 11.4 ms |
+- **What the frame tracer says the outside views and the hitches are** (`.local/trace/arrival-4k.csv`):
+  1. **Outside the cab the main thread is the limit, not the GPU:** sound control 9-11 ms a frame
+     (squeal 3.3, history 1.5, events 1.4, lookahead 1.3, rolling 1.3) and the train views 7 ms.
+  2. **Train models built on the main thread, 115-140 ms each:** twenty frames of about 135 ms in
+     the first four seconds after the journey starts (every train in sight), and one more each
+     time a train comes into view.
+  3. **The railway step peaks at 30-65 ms** nine times in three and a half minutes on the new
+     day (448 services, 83 trains running): frames of 50-67 ms. R105's V011 drive had none over 50.
+  4. First-visit pipeline compiles: 0.15, 0.7, 0.25, 1.6 and 0.7 s (once per shader cache).
+  (The 1.0-1.4 s frames at each change of view in a command-line run are the benchmark's own
+  4K picture; a run from Home takes none.)
+- The proof of the twelve re-derived service rows finished: 436 rows recomputed from their saved
+  start states, 0 differ from what the day maker wrote.
+**Next:** items 1-3 above, in the user's "frame spikes before anything else" order; then the
+development launcher. A build waits for the user's word.
+
 ## 5 December 2026, 12:25-15:00 - main PC: the other PC's new day merged, made and installed (448 services, five further lines on); not built
 The 10:45 job (run at 12:25). `route/rest-of-map` at `851dc42e` merged (only this file conflicted),
 railcore rebuilt, pack source `--check` REPRODUCED, new-line tests pass.
