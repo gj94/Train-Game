@@ -78,7 +78,14 @@ func distance_to(id: String) -> float:
 	if game.world.trains[id].lifecycle != "active": return INF
 	var motion=game.train_motions[id]
 	# Include the tail: long formations must not vanish beside the camera.
-	return minf(motion.point(0).distance_to(game.cam.global_position),motion.point(game.world.trains[id].length).distance_to(game.cam.global_position))
+	if not motion.has_method("points_into"):
+		return minf(motion.point(0).distance_to(game.cam.global_position),motion.point(game.world.trains[id].length).distance_to(game.cam.global_position))
+	_ends[1]=game.world.trains[id].length
+	motion.points_into(_ends,_end_points)
+	if _end_points.size()<2:return INF
+	return minf(_end_points[0].distance_to(game.cam.global_position),_end_points[1].distance_to(game.cam.global_position))
+var _ends:=PackedFloat64Array([0.0,0.0])
+var _end_points:=PackedVector3Array()
 
 func update(delta: float) -> void:
 	if not game.geographic_drive: return
@@ -110,13 +117,37 @@ func update(delta: float) -> void:
 	elif not _horn_queue.is_empty():_start_horn()
 	if profiling:game.frame_costs.train_horns=(Time.get_ticks_usec()-_p)*.001;_p=Time.get_ticks_usec()
 	_check_in-=delta
-	if _check_in>0 and not hidden:
-		if profiling:game.frame_costs.train_scan=0.0
-		return
-	_check_in=.5
-	var candidate:=""
-	var nearest:=INF
-	for id in game.world.trains:
+	if _check_in>1e6:_scan_ids.clear() # scanning switched off (traffic_benchmark.gd)
+	if hidden:
+		# Behind the loading screen: the whole scan at once, every frame.
+		_scan_ids=game.world.trains.keys();_scan_at=0;_scan_candidate="";_scan_nearest=INF
+		_check_in=.5
+		_scan(_scan_ids.size())
+	elif _scan_at<_scan_ids.size():
+		_scan(SCAN_PER_FRAME)
+	elif _check_in<=0:
+		# Every half second a new pass over the trains, a few active ones a frame (all at
+		# once, 1.5-2 ms with 80 trains running, was a step in the frame time).
+		_check_in=.5
+		_scan_ids=game.world.trains.keys();_scan_at=0;_scan_candidate="";_scan_nearest=INF
+		_scan(SCAN_PER_FRAME)
+	if profiling:game.frame_costs.train_scan=(Time.get_ticks_usec()-_p)*.001
+
+## Which trains to draw: a pass over every train (load the nearest one in range that has
+## no view, release views gone far), `budget` active trains a call. At the end of a pass
+## the nearest candidate is asked for.
+const SCAN_PER_FRAME:=12
+var _scan_ids:=[]
+var _scan_at:=0
+var _scan_candidate:=""
+var _scan_nearest:=INF
+
+func _scan(budget: int) -> void:
+	var looked:=0
+	while _scan_at<_scan_ids.size() and looked<budget:
+		var id: String=_scan_ids[_scan_at]
+		_scan_at+=1
+		if not game.world.trains.has(id):continue
 		if game.world.trains[id].lifecycle != "active":
 			if id==followed_service:
 				followed_service=""
@@ -131,15 +162,18 @@ func update(delta: float) -> void:
 				else:release(id)
 			continue
 		if id==game.train.id or id==followed_service: continue
+		looked+=1
 		var distance:=distance_to(id)
 		if roots.has(id):
 			if distance>UNLOAD_DISTANCE: release(id)
-		elif distance<LOAD_DISTANCE and distance<nearest:
-			candidate=id
-			nearest=distance
+		elif distance<LOAD_DISTANCE and distance<_scan_nearest:
+			_scan_candidate=id
+			_scan_nearest=distance
 	# Resources load in the background; at most one coach assembles per frame.
-	if not candidate.is_empty():request_view(candidate)
-	if profiling:game.frame_costs.train_scan=(Time.get_ticks_usec()-_p)*.001
+	if _scan_at>=_scan_ids.size() and not _scan_candidate.is_empty():
+		var candidate:=_scan_candidate
+		_scan_candidate=""
+		if not roots.has(candidate) and game.world.trains.has(candidate) and game.world.trains[candidate].lifecycle=="active":request_view(candidate)
 
 ## Sounds the blasts the practice says are due. A blast is the train's own horn
 ## (platform_audio.horn(): the same player, sound and channel as your H key), so

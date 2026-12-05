@@ -41,6 +41,7 @@ func reset() -> void:
 func _show(state: Dictionary) -> void:
 	_points.clear()
 	_segments_valid=false
+	version+=1
 	_current_path = state.path
 	_current_s = state.s
 	_current_odometer = state.odometer
@@ -85,6 +86,7 @@ func take_up() -> void:
 		if _route.path.slice(_route.path.size() - overlap) == _before_path.slice(0, overlap):
 			_route.path.append_array(_before_path.slice(overlap))
 			_segments_valid=false
+			version+=1
 			break
 	var past := _route.locate_behind(graph, travelled)
 	var before: Dictionary = _before_path[0]
@@ -125,6 +127,8 @@ func odometer() -> float:
 ## The shown route as plain arrays, for many look-ups a frame (points_into, locate_into):
 ## the same walk as Train.locate_behind on `_route`, without its dictionaries.
 var _segments_valid := false
+## Grows whenever the shown route changes (a view's poses then change too).
+var version := 0
 var _seg_edges := PackedStringArray()
 var _seg_dirs := PackedInt32Array()
 var _seg_avail := PackedFloat64Array()
@@ -147,9 +151,10 @@ func _segments() -> void:
 func points_into(backs: PackedFloat64Array,out: PackedVector3Array) -> void:
 	_sync_external_change()
 	_segments()
-	out.resize(backs.size())
 	var n:=_seg_avail.size()
-	if n==0: return
+	if n==0:
+		out.resize(0);return
+	out.resize(backs.size())
 	var last:=n-1
 	for k in backs.size():
 		var remaining: float=backs[k]+_lag

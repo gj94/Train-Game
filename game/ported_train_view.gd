@@ -397,6 +397,8 @@ var _radius := PackedFloat64Array()
 ## This frame's distances behind the head and their track positions (reused buffers).
 var _backs := PackedFloat64Array()
 var _spots := PackedVector3Array()
+## What placed the vehicles at the last update (update()): unchanged, nothing moves.
+var _still_key: Array = []
 
 func _fixed_parts() -> void:
 	if _half.size()==cars.size(): return
@@ -418,10 +420,22 @@ func _positions() -> void:
 
 func update() -> void:
 	var _p:=Time.get_ticks_usec() if profiling else 0
+	if profiling:part_us.n_trains=int(part_us.get("n_trains",0))+1000
 	var equipment_changed:=_equipment_cab!=train.cab_end
 	var distance: float = motion.odometer() if motion != null else train.odometer
 	var travelled := distance - _last_odometer
 	_last_odometer = distance
+	# Nothing that places a vehicle has changed since the last update (a train at a stand,
+	# settled on its springs): every pose would come out the same, so none is worked out.
+	var key:=[distance,train.head_s,train.cab_end,distant,ride_shown,ride.version if ride!=null else -1]
+	if motion!=null:key.append_array([motion.coordinate_origin,motion.get("version")])
+	else:key.append(train.path.hash())
+	if key==_still_key and not equipment_changed:
+		if profiling:_p=_part("view_still",_p)
+		_lamps_near()
+		if cab_on or passenger_on or walk_car>=0:update_interior_lighting();tune_interior_lighting()
+		return
+	var moved:=0
 	_fixed_parts()
 	var skip_parts:=distant and not equipment_changed
 	var length:=train.length
@@ -449,8 +463,9 @@ func update() -> void:
 			k+=3*bogie_count;continue
 		var pose:=Transform3D(Basis.looking_at((front - rear) * sign_dir, Vector3.UP), (front + rear) * .5 + Vector3.UP * RAIL_TOP)
 		if ride!=null and ride_shown:pose*=ride.offset(i)
-		if cars[i].global_transform!=pose:cars[i].global_transform=pose
-		if profiling:_p=_part("view_bodies",_p)
+		if cars[i].global_transform!=pose:
+			cars[i].global_transform=pose
+			moved+=1
 		if skip_parts: continue
 		for j in bogie_count:
 			var position: Vector3 = _bogie_at[i][j]
@@ -461,7 +476,6 @@ func update() -> void:
 			if a.distance_squared_to(b) > .0001:
 				var bogie_pose:=Transform3D(Basis.looking_at((a - b) * sign_dir, Vector3.UP), centre + Vector3.UP * (RAIL_TOP + position.y))
 				if bogies[i][j].global_transform!=bogie_pose:bogies[i][j].global_transform=bogie_pose
-		if profiling:_p=_part("view_bogies",_p)
 		_wheel_angles[i] -= travelled * sign_dir / _radius[i]
 		if travelled!=0:
 			for axle in axles[i]:axle.rotation.x=_wheel_angles[i]
@@ -473,8 +487,12 @@ func update() -> void:
 			var trailing := i == (0 if train.cab_end == 2 else cars.size() - 1)
 			tail_lamps[i][0].visible = trailing and sign_dir < 0
 			tail_lamps[i][1].visible = trailing and sign_dir > 0
-		if profiling:_p=_part("view_axles",_p)
 	_equipment_cab=train.cab_end
+	_still_key=key
+	if profiling:
+		# A count, not a time: vehicles moved this frame (the tracer shows "n_moved 23.00").
+		part_us.n_moved=int(part_us.get("n_moved",0))+moved*1000
+		_p=_part("view_cars",_p)
 	_lamps_near()
 	if profiling:_p=_part("view_lamps",_p)
 	if gangways!=null:gangways.update()
