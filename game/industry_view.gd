@@ -72,7 +72,7 @@ static func _away(geo,p: Vector2) -> Vector3:
 	var d: float=geo.nearest_rail(p.x,p.y).distance
 	var g:=Vector2(geo.nearest_rail(p.x+4,p.y).distance-geo.nearest_rail(p.x-4,p.y).distance,
 		geo.nearest_rail(p.x,p.y+4).distance-geo.nearest_rail(p.x,p.y-4).distance)
-	if g.length()<.001:g=Vector2.RIGHT
+	if not g.is_finite() or g.length()<.001:g=Vector2.RIGHT
 	g=g.normalized()
 	return Vector3(g.x,g.y,d)
 

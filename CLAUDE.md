@@ -21,7 +21,7 @@ Full design: `docs/design-brief.md`. Current state: `docs/progress.md`.
 - PowerShell execution policy blocks `npm.ps1`/`npx.ps1`; call `npm.cmd` / `npx.cmd` instead.
 
 Fresh launches open Home, with journeys, saved games, time exploration and settings.
-Only one operating day ships: Kerala Round the Clock (448 services since 5 Dec 2026, busy through the night,
+Only one operating day ships: Kerala Round the Clock (445 services since 5 Dec 2026, busy through the night,
 Predictive V2 dispatcher; id `round_the_clock`, `docs/round-the-clock-timetable.md`; it replaced
 Coastal Overtakes on 3 Dec 2026); the service browser defaults to K1. Rendering data never goes
 in `data/routes/kerala_coast/` (every file there seals the prepared day). The map has two
