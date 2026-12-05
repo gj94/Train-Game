@@ -10,6 +10,7 @@ extends RefCounted
 ## numbers: the coast, Kottayam and Kozhikode tiles are built exactly as before.
 const Regions := preload("res://game/scenery_regions.gd")
 const N := 5
+static var _old := OS.get_environment("TRAIN_GAME_OLD_FLORA") == "1"
 
 ## Species built by tools/blender/build_regional_flora.py (scenery_library.gd TREES).
 const PALMYRA := "palmyra_palm"
@@ -24,6 +25,8 @@ const TALL := [PALMYRA, NEEM, TEAK, BAMBOO, "rain_tree", "tree_small_02"]
 
 ## The tile's lattice, or {} on plain coast. `size` is the tile's edge (512 m).
 static func field(origin: Vector3, size: float = 512.0) -> Dictionary:
+	# Paired measurements only: TRAIN_GAME_OLD_FLORA=1 builds every tile as the coast (R106).
+	if _old: return {}
 	var tn := PackedFloat32Array(); var forest := PackedFloat32Array(); var teak := PackedFloat32Array()
 	var dry := PackedFloat32Array(); var clearance := PackedFloat32Array(); var kinds: Array = []
 	var any := false
