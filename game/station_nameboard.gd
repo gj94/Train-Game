@@ -9,14 +9,10 @@ static func font() -> SystemFont:
 		_font.font_weight=700
 		_font.font_names=PackedStringArray(["Nirmala UI","Noto Sans Malayalam","Noto Sans Tamil","Arial"])
 	return _font
-## Hindi rows whose sealed sign data was saved double-encoded (the Guruvayur
-## branch's line file shows mojibake there; data/routes is sealed, so the right
-## spelling lives here, keyed by station code).
-const HINDI_FIXES := {"GUV":"गुरुवायूर","AMLR":"अमला नगर"}
 static func lines(station: Dictionary) -> Array:
 	var local: String=station.get("board_local_name",station.get("local_name",""))
 	var english: String=station.get("board_name",station.name).to_upper()
-	var hindi: String=HINDI_FIXES.get(str(station.get("code","")),station.get("board_hindi",""))
+	var hindi: String=station.get("board_hindi","")
 	var result: Array=[]
 	if not local.is_empty():result.append(local)
 	if not hindi.is_empty():result.append(hindi)

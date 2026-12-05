@@ -1,7 +1,6 @@
 extends RefCounted
 ## Read-only menu metadata. Distances follow railway topology between booked markers.
 const Clock:=preload("res://sim/world_clock.gd")
-const Reversal:=preload("res://sim/reversal.gd")
 
 static func describe(w: RailWorld,t: Train) -> Dictionary:
 	var tt=t.timetable
@@ -9,9 +8,7 @@ static func describe(w: RailWorld,t: Train) -> Dictionary:
 	for i in tt.stops.size():
 		var stop: Dictionary=tt.stops[i]
 		if i>0:
-			# After a booked reversal the train leaves the other way, from its other end
-			# (docs/reversing.md): measured from the call itself the next one is unreachable.
-			var before: Dictionary=Reversal.leaving(tt.stops[i-1])
+			var before: Dictionary=tt.stops[i-1]
 			var leg:=w._stop_distance(before.block,before.direction,before.s,stop,[])
 			if not is_finite(leg) or leg<0:return {}
 			distance+=leg

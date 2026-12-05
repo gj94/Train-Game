@@ -35,18 +35,6 @@ const TILE_PAINT := Color(1,1,1)
 ## the Kerala idiom), Viranialur's open shelters, the closed Tirunettur and the
 ## ERS depot workshop.
 const KEEP_MODEL := ["NCJ","VRLR","TNU","ERS_WORKSHOP"]
-const Regions := preload("res://game/scenery_regions.gd")
-
-## Southern Railway's Tamil Nadu stations on the Palakkad line (Ettimadai to
-## Coimbatore): the same plan and colours, but "Madras terrace" flat roofs behind
-## a plastered parapet and a flat porch with a raised pediment for the clock,
-## instead of Kerala's Mangalore-tile hips and teak gable (docs/tamil-nadu-look.md).
-static func tamil(station: Dictionary) -> bool:
-	if preload("res://game/tamil_towns.gd").OFF:return false
-	if str(station.get("state",""))!="TN":return false
-	var at=station.get("origin",null)
-	if not (at is Vector3):return false
-	return Regions.tamil_nadu(at.x,at.z)>.5
 
 static func make_materials() -> Dictionary:
 	var m:=ShaderMaterial.new()
@@ -128,10 +116,8 @@ static func _simple(d: Drawer,root: Node3D,station: Dictionary,length: float,bac
 	_plinth(d,x0,x1,zf,back,f)
 	_block(d,x0,x1,zf,zb,f,height,wall)
 	var pitch:=.58
-	var tn:=tamil(station)
-	if tn:_terrace(d,x0,x1,zf,zb,f+height,wall)
-	else:_hip_roof(d,x0-.8,x1+.8,zf-.8,zb+.3,f+height,pitch)
-	_veranda(d,x0,x1,zb,back,f,height,wall,tn)
+	_hip_roof(d,x0-.8,x1+.8,zf-.8,zb+.3,f+height,pitch)
+	_veranda(d,x0,x1,zb,back,f,height,wall)
 	# Front: entrance in the middle, arched windows either side.
 	var bays:=_bays(length,3.3)
 	for x in bays:
@@ -161,14 +147,12 @@ static func _large(d: Drawer,root: Node3D,station: Dictionary,length: float,back
 	var centre: float=minf(26.0,length*.36)
 	var h:=4.6
 	var x0: float=-length*.5;var x1: float=length*.5
-	var tn:=tamil(station)
 	_plinth(d,x0,x1,zf,zb,f)
 	# Wings, then the taller centre over them.
 	for side in [-1.0,1.0]:
 		var a: float=side*centre*.5;var b: float=side*length*.5
 		_block(d,minf(a,b),maxf(a,b),zf+.6,zb,f,h,wall)
-		if tn:_terrace(d,minf(a,b),maxf(a,b),zf+.6,zb,f+h,wall)
-		else:_hip_roof(d,minf(a,b)-(.8 if side<0 else 0.0),maxf(a,b)+(.8 if side>0 else 0.0),zf-.2,zb+.8,f+h,.58)
+		_hip_roof(d,minf(a,b)-(.8 if side<0 else 0.0),maxf(a,b)+(.8 if side>0 else 0.0),zf-.2,zb+.8,f+h,.58)
 		for x in _bays(absf(b-a)-1.0,3.4):
 			var at: float=(a+b)*.5+x
 			_window(d,Vector3(at,f+1.0,zf+.6),Vector3.RIGHT,Vector3.FORWARD,1.2,1.7)
@@ -176,8 +160,7 @@ static func _large(d: Drawer,root: Node3D,station: Dictionary,length: float,back
 		_window(d,Vector3(b,f+1.0,(zf+zb)*.5),Vector3(0,0,side),Vector3(side,0,0),1.2,1.7)
 	_block(d,-centre*.5,centre*.5,zf,zb,f,h*2,wall)
 	d.box(Vector3(0,f+h+.12,zf-.06),Vector3(centre+.2,.26,.2),WHITE,TRIM)
-	if tn:_terrace(d,-centre*.5,centre*.5,zf,zb,f+h*2,wall,1.4)
-	else:_hip_roof(d,-centre*.5-.9,centre*.5+.9,zf-.9,zb+.9,f+h*2,.58)
+	_hip_roof(d,-centre*.5-.9,centre*.5+.9,zf-.9,zb+.9,f+h*2,.58)
 	for x in _bays(centre-2.0,3.4):
 		_window(d,Vector3(x,f+h+.9,zf),Vector3.RIGHT,Vector3.FORWARD,1.2,1.8)
 		_window(d,Vector3(x,f+h+.9,zb),Vector3.LEFT,Vector3.BACK,1.2,1.8)
@@ -253,17 +236,12 @@ static func _block(d: Drawer,x0: float,x1: float,z0: float,z1: float,f: float,he
 		for z in [z0,z1]:d.box(Vector3(x,f+height*.5,z),Vector3(.5,height,.5),WHITE,TRIM,true)
 
 ## Platform veranda: posts on the platform's rear edge and a tiled lean-to roof.
-static func _veranda(d: Drawer,x0: float,x1: float,zb: float,back: float,f: float,height: float,wall: Color,tn: bool=false) -> void:
+static func _veranda(d: Drawer,x0: float,x1: float,zb: float,back: float,f: float,height: float,wall: Color) -> void:
 	var low: float=f+3.05
 	var high: float=f+height-.35
 	for x in _bays(x1-x0-.6,3.3)+[x0+.3,x1-.3]:
 		d.box(Vector3(x,(f+low)*.5,back-.25),Vector3(.32,low-f,.32),wall,WALL,true)
 		d.box(Vector3(x,f+.3,back-.25),Vector3(.4,.6,.4),MAROON,TRIM,true)
-	if tn:
-		# A flat RCC slab on the posts, with a plastered fascia.
-		d.box(Vector3(0,low+.08,(zb+back+.35)*.5),Vector3(x1-x0+.6,.18,back+.35-zb),Color(.60,.58,.54),FLOOR)
-		d.box(Vector3(0,low+.02,back+.30),Vector3(x1-x0+.7,.42,.14),wall,WALL,true)
-		return
 	d.box(Vector3(0,low-.12,back-.25),Vector3(x1-x0,.24,.3),TEAK,WOOD)
 	_lean_to(d,x0-.3,x1+.3,zb,back+.35,high,low-.05)
 
@@ -294,9 +272,6 @@ static func _porch(d: Drawer,root: Node3D,station: Dictionary,cx: float,width: f
 	d.box(Vector3(cx,beam_bottom+.02,(zp+zf)*.5),Vector3(width-.4,.06,zf-zp),SOFFIT,WOOD)
 	_board(d,root,station,Vector3(cx,(beam_bottom+eave)*.5,zp),Vector3.RIGHT,Vector3.FORWARD,width-.7,board_h)
 	_steps(d,cx-width*.5+.6,cx+width*.5-.6,zp,f)
-	if tamil(station):
-		_flat_porch(d,cx,width,zp,zf,eave,wall,clock)
-		return
 	# Gable roof, ridge running back into the main roof.
 	var over:=.7
 	var half: float=width*.5+over
@@ -333,39 +308,6 @@ static func _steps(d: Drawer,x0: float,x1: float,z0: float,f: float) -> void:
 		var top: float=f-(i+1)*rise
 		if top<=.02:break
 		d.box(Vector3((x0+x1)*.5,top*.5,z0-.15-i*.3),Vector3(x1-x0,top,.3),FLOOR_GREY,FLOOR)
-
-## Madras terrace roof over the walls x0..x1, z0..z1 at height y: a flat slab with a
-## plastered parapet in the wall colour, a white coping and rain spouts.
-static func _terrace(d: Drawer,x0: float,x1: float,z0: float,z1: float,y: float,wall: Color,parapet: float=.95) -> void:
-	d.box(Vector3((x0+x1)*.5,y+.11,(z0+z1)*.5),Vector3(x1-x0+.3,.22,z1-z0+.3),Color(.86,.84,.78),TRIM,true)
-	d.box(Vector3((x0+x1)*.5,y+.24,(z0+z1)*.5),Vector3(x1-x0-.2,.04,z1-z0-.2),Color(.50,.47,.43),FLOOR)
-	var t:=.22
-	for side in [[Vector3((x0+x1)*.5,0,z0),Vector3(x1-x0,0,t)],[Vector3((x0+x1)*.5,0,z1),Vector3(x1-x0,0,t)],
-			[Vector3(x0,0,(z0+z1)*.5),Vector3(t,0,z1-z0)],[Vector3(x1,0,(z0+z1)*.5),Vector3(t,0,z1-z0)]]:
-		var c: Vector3=side[0];var s: Vector3=side[1]
-		d.box(Vector3(c.x,y+.22+parapet*.5,c.z),Vector3(s.x,parapet,s.z),wall,WALL,true)
-		d.box(Vector3(c.x,y+.22+parapet+.05,c.z),Vector3(s.x+.1,.1,s.z+.1),WHITE,TRIM,true)
-	# Rain spouts through the parapet on the long sides.
-	for x in _bays(x1-x0-2.0,7.0):
-		for z in [z0-.25,z1+.25]:
-			d.box(Vector3((x0+x1)*.5+x,y+.30,z),Vector3(.14,.12,.5),Color(.30,.30,.30),METAL)
-
-## The Tamil Nadu porch: a flat slab over the posts, a parapet and a stepped
-## pediment in the middle carrying the clock (Southern Railway TN stations).
-static func _flat_porch(d: Drawer,cx: float,width: float,zp: float,zf: float,eave: float,wall: Color,clock: bool) -> void:
-	d.box(Vector3(cx,eave+.1,(zp+zf)*.5-.15),Vector3(width+.4,.2,zf-zp+.3),Color(.86,.84,.78),TRIM,true)
-	var top: float=eave+.2
-	d.box(Vector3(cx,top+.4,zp-.2),Vector3(width+.4,.8,.2),wall,WALL,true)
-	d.box(Vector3(cx,top+.85,zp-.2),Vector3(width+.5,.1,.3),WHITE,TRIM,true)
-	for side in [-1.0,1.0]:
-		d.box(Vector3(cx+side*(width*.5+.1),top+.4,(zp+zf)*.5),Vector3(.2,.8,zf-zp),wall,WALL,true)
-	var pw: float=minf(width*.42,5.0)
-	var ph: float=1.5 if clock else 1.0
-	d.box(Vector3(cx,top+.8+ph*.5,zp-.2),Vector3(pw,ph,.3),wall,WALL,true)
-	d.box(Vector3(cx,top+.8+ph+.06,zp-.2),Vector3(pw+.2,.12,.4),WHITE,TRIM,true)
-	d.box(Vector3(cx,top+.8+ph+.35,zp-.2),Vector3(pw*.45,.5,.3),wall,WALL,true)
-	d.box(Vector3(cx,top+.8+ph+.62,zp-.2),Vector3(pw*.45+.16,.08,.38),WHITE,TRIM,true)
-	if clock:_clock(d,Vector3(cx,top+.8+ph*.5,zp-.36),Vector3.FORWARD,minf(.6,ph*.38))
 
 static func _parapet(d: Drawer,x0: float,x1: float,z0: float,z1: float,top: float) -> void:
 	d.box(Vector3((x0+x1)*.5,top+.03,(z0+z1)*.5),Vector3(x1-x0-.2,.04,z1-z0-.2),Color(.36,.35,.33),FLOOR)

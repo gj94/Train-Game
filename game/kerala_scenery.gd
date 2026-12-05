@@ -1,9 +1,7 @@
 extends RefCounted
 ## Contextual reconstruction, NOT surveyed property/boat positions. Uses mapped
 ## land/water/roads and the same railway/station exclusions as the base renderer.
-const ASSETS:=["banana_clump","country_canoe","fishing_skiff","courtyard_well","fishing_net_rack","rice_green","rice_ripe",
-	# The new lines' plants (game/regional_flora.gd), read at start-up with the rest.
-	"palmyra_palm","neem_tree","thorn_scrub","teak_tree","bamboo_clump"]
+const ASSETS:=["banana_clump","country_canoe","fishing_skiff","courtyard_well","fishing_net_rack","rice_green","rice_ripe"]
 const Sites:=preload("res://game/coastal_station_sites.gd")
 const Occupancy:=preload("res://game/geographic_scenery_occupancy.gd")
 
@@ -47,8 +45,6 @@ static func crops(c) -> void:
 	for z in range(3,512,2):
 		for x in range(3,512,2):
 			if c._class_at(x,z)!=2:continue
-			# Tamil Nadu's fields are dry crops and fallow, not rice (the ground draws them).
-			if not c.flora.is_empty() and float(preload("res://game/regional_flora.gd").at(c.flora,x,z).tn)>.5:continue
 			var p:=Vector2(x,z);var absolute:=p+Vector2(c.origin.x,c.origin.z)
 			var plot:=parcel(absolute)
 			if plot.edge<(2.4 if plot.main else 1.3):continue

@@ -1,28 +1,13 @@
 extends RefCounted
 ## Five seconds of timestamped physical wheel poses, independent of audio/rendering.
 var frames := []
-## frames[i].time, for finding a moment without reading every frame's record.
-var times := PackedFloat64Array()
 
 func clear() -> void:
 	frames.clear()
-	times.clear()
 
 func append(time: float,speed: float,positions: PackedVector3Array,tangents: PackedVector3Array,curvatures: PackedFloat32Array) -> void:
 	frames.append({time=time,speed=speed,positions=positions,tangents=tangents,curvatures=curvatures})
-	times.append(time)
-	while frames.size()>2 and frames[1].time<time-5.0:
-		frames.pop_front();times.remove_at(0)
-
-## The two records `sample` interpolates between at `time`, as [low, high] (equal when
-## there is one record), or an empty array before the first. The same pair as sample's
-## own search: times only ever increase.
-func span(time: float) -> PackedInt32Array:
-	var count := times.size()
-	if count==0 or time<times[0]: return PackedInt32Array()
-	if count==1: return PackedInt32Array([0,0])
-	var low := mini(times.bsearch(time,false)-1,count-2)
-	return PackedInt32Array([low,low+1])
+	while frames.size()>2 and frames[1].time<time-5.0: frames.pop_front()
 
 func sample(time: float,indices: Array=[]) -> Dictionary:
 	if frames.is_empty(): return {}

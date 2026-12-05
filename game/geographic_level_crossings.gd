@@ -68,8 +68,7 @@ static func site_cells() -> Dictionary:
 	_sites_lock.lock()
 	if not _sites_loaded:
 		_sites_loaded=true
-		var path:=preload("res://game/level_crossing_view.gd").sites_path()
-		var data=JSON.parse_string(FileAccess.get_file_as_string(path)) if FileAccess.file_exists(path) else null
+		var data=JSON.parse_string(FileAccess.get_file_as_string(SITES_PATH)) if FileAccess.file_exists(SITES_PATH) else null
 		if data is Dictionary:
 			for row: Dictionary in data.get("crossings",[]):
 				var p:=Vector2(row.point[0],row.point[2])

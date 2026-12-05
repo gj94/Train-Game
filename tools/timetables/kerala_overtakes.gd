@@ -182,6 +182,19 @@ static var pinned_departures: Dictionary = {}
 ## Slots tried around a kept departure (minutes): it moves only where the changed
 ## railway leaves its old path no good (a booked stand far longer than before).
 const PINNED_SLOTS := [0, 5, -5, 10, -10, 15, -15, 20, -20, 30, -30]
+## Departures fixed by hand (id -> "HH:MM", any phase; the waits pass, 5 Dec 2026,
+## docs/new-day.md): a train listed is planned from exactly that time (no slot
+## search) with its holds anew. Empty: as before.
+static var fixed_departures: Dictionary = {}
+## After plan(): the time each train was planned from (id -> seconds: the requested
+## departure plus the slot the planner chose), the form fixed_departures takes.
+static var chosen_departures: Dictionary = {}
+## Services left out of the day (ids), after numbering, so the others keep theirs.
+static var cut: Array = []
+## Trains of fixed_departures planned from that time with PINNED_SLOTS tried around
+## it (a move costing two minutes of waiting a minute), where a fixed time no
+## longer fits after the changes around it.
+static var free: Array = []
 
 static func definitions() -> Array:
 	var rows := []
@@ -610,16 +623,27 @@ static func plan(w) -> Dictionary:
 	later.sort_custom(order)
 	entries.append_array(later)
 	var plans := {}
+	chosen_departures = {}
+	entries = entries.filter(func(e):return not cut.has(e.row.id))
 	for e in entries:
 		if e.row.pattern == "route":
-			plans[e.row.id] = planner.add(_route_request(e, Clock.parse_time(e.row.departure)))
+			var rr := _route_request(e, Clock.parse_time(e.row.departure))
+			if fixed_departures.has(e.row.id):
+				rr.departure = Clock.parse_time(fixed_departures[e.row.id]); rr.slots = [0]
+				if free.has(e.row.id):rr.slots = PINNED_SLOTS; rr.keep = true
+			plans[e.row.id] = planner.add(rr)
+			chosen_departures[e.row.id] = rr.departure + plans[e.row.id].slot
 			continue
 		var request := {id=e.row.id, direction=e.row.direction, priority=PRIORITIES[e.row.category], pace=PACE[e.row.category], cap=SPEED_CAP[e.row.category] / 3.6, accel=.55 if e.row.category == "vb" else .28,
 			departure=Clock.parse_time(e.row.departure), fixed=e.row.id == "K1", calls=e.calls, accel_s=e.accel_s, decel_s=e.decel_s}
 		if not e.path.is_empty():request.path = e.path
 		if e.row.get("phase", 0) == 0 and pinned_departures.has(e.row.id):
 			request.departure = Clock.parse_time(pinned_departures[e.row.id]); request.slots = PINNED_SLOTS; request.keep = true
+		if fixed_departures.has(e.row.id):
+			request.departure = Clock.parse_time(fixed_departures[e.row.id]); request.slots = [0]; request.erase("keep")
+			if free.has(e.row.id):request.slots = PINNED_SLOTS; request.keep = true
 		plans[e.row.id] = planner.add(request)
+		chosen_departures[e.row.id] = request.departure + plans[e.row.id].slot
 	return {planner=planner, entries=entries, plans=plans}
 
 static func pack(w, predictive: bool=true) -> Dictionary:

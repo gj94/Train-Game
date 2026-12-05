@@ -42,9 +42,9 @@ func _ready() -> void:
 	var space:=Control.new();space.custom_minimum_size.y=18;col.add_child(space)
 	var hero:=Style.label(col,"KERALA\nCOAST",68);hero.add_theme_constant_override("line_spacing",-6)
 	hero.add_theme_font_override("font",Style.font(700,100,false,1))
-	subtitle=Style.label(col,"Kozhikode and Coimbatore to Nagercoil. One living railway.",20,Style.ACCENT)
+	subtitle=Style.label(col,"Kozhikode to Nagercoil. One living railway.",20,Style.ACCENT)
 	var places:=HBoxContainer.new();places.add_theme_constant_override("separation",8);col.add_child(places)
-	for place in ["Kozhikode","Coimbatore","Palakkad","Shoranur","Ernakulam","Kottayam","Thiruvananthapuram","Nagercoil"]:
+	for place in ["Kozhikode","Shoranur","Ernakulam","Alappuzha","Kottayam","Thiruvananthapuram","Nagercoil"]:
 		if places.get_child_count()>0:Style.label(places,"·",15,Style.FAINT)
 		Style.label(places,place,15,Style.MUTED)
 	var main:=HBoxContainer.new();main.size_flags_vertical=SIZE_EXPAND_FILL;main.add_theme_constant_override("separation",40);col.add_child(main)
@@ -144,15 +144,15 @@ func show_benchmark(latest: Dictionary={}) -> void:
 	_setting("Back",func():back())
 	var runs: Array=Benchmark.history(6)
 	if not latest.is_empty() and (runs.is_empty() or str(runs[0].get("when",""))!=str(latest.get("when",""))):runs.push_front(latest)
-	var explain:=Style.label(option_list,"The game takes the %s railway with all %d services and rides the express that is running in to %s, where other trains are standing, with the AI driving: first from the cab, then with your head out, then turned to look back along the train as it comes to a stand. Then it fast-forwards at ×8 and ×16. Nothing is saved to your journeys." % [Benchmark.ARRIVAL.clock,int(preload("res://persistence/operating_days.gd").definition("round_the_clock").count),Benchmark.ARRIVAL.station],16,Style.MUTED)
+	var explain:=Style.label(option_list,"The game takes the 08:00 railway with all 256 services, rides in a cab, stands at the four busiest stations with trains running and paused, then fast-forwards at ×8 and ×16. Nothing is saved to your journeys.",16,Style.MUTED)
 	explain.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	_setting("Run the full benchmark  ·  about 6 minutes",func():chosen.emit("benchmark_full"))
-	_setting("Run the arrival only  ·  about 4 minutes, no fast-forward",func():chosen.emit("benchmark_quick"))
+	_setting("Run a quick check  ·  about 2 minutes, rougher figures",func():chosen.emit("benchmark_quick"))
 	if runs.is_empty():
 		Style.label(option_list,"No runs yet. Results will be kept here, newest first.",16,Style.MUTED)
 	else:
 		var before:={}
-		if _state(runs[0]) in ["full run","arrival only","quick check"]:
+		if _state(runs[0]) in ["full run","quick check"]:
 			for index in range(1,runs.size()):
 				if _state(runs[index])==_state(runs[0]):
 					before=runs[index];break
@@ -172,14 +172,13 @@ static func _when(run: Dictionary) -> String:
 static func _state(run: Dictionary) -> String:
 	if run.get("cancelled",false):return "stopped early"
 	if not str(run.get("error","")).is_empty():return "did not finish"
-	if run.get("arrival_only",false):return "arrival only"
 	return "quick check" if run.get("quick",false) else "full run"
 
 ## Typical frame rate with the railway running: the middle of the running views.
 static func _typical(run: Dictionary) -> float:
 	var rates:=[]
 	for row: Dictionary in run.get("views",[]):
-		if str(row.view).begins_with("arrival_") or str(row.view).ends_with("_live") or str(row.view)=="day_live_cab":rates.append(float(row.fps))
+		if str(row.view).ends_with("_live") or str(row.view)=="day_live_cab":rates.append(float(row.fps))
 	if rates.is_empty():
 		for row: Dictionary in run.get("views",[]):rates.append(float(row.fps))
 	if rates.is_empty():return 0.0
@@ -219,7 +218,7 @@ func _benchmark_result(run: Dictionary, before: Dictionary, fresh: bool) -> void
 	var change:=""
 	if not before.is_empty() and _typical(before)>0:
 		var difference:=typical-_typical(before)
-		var kind:=_state(run)
+		var kind:="full run" if _state(run)=="full run" else "quick check"
 		change=("no change since the last %s" % kind) if absf(difference)<.5 else "%s%d fps since the last %s" % ["+" if difference>0 else "−",roundi(absf(difference)),kind]
 	_figure(tiles,"Typical, railway running","%d fps" % roundi(typical),change if not change.is_empty() else "the middle of the running views")
 	var worst: Dictionary=views[0]

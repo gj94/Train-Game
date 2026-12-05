@@ -42,9 +42,6 @@ var shore_refinement_cache:={}
 var water_bank_roads
 
 const Homesteads := preload("res://game/kerala_homesteads.gd")
-## The new lines' regions (docs/regional-scenery.md): {} on plain coast, where nothing changes.
-const Flora := preload("res://game/regional_flora.gd")
-var flora: Dictionary = {}
 const PLANTING_ATTEMPTS := 3200
 const UNDERGROWTH_ATTEMPTS := 4200
 const LANDSCAPE_CANOPY_ATTEMPTS := 6800
@@ -73,10 +70,8 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 				var patch:=Node3D.new();patch.name="TerrainPatch_%d_%d" % [tile.x,tile.y]
 				patch.position=origin-base
 				mask=_tile_mask(tile);_relief=PackedFloat32Array()
-				flora=Flora.field(origin)
 				_terrain(512,4,true);batch.finish(patch,materials,"Terrain")
 				_far_canopy(tile,patch)
-				preload("res://game/industry_view.gd").add_far(self,patch) # built: ghat.json industry silhouettes
 				root.add_child(patch);patches[tile]=patch
 		origin=base
 		return {node=root,origin=origin,terrain_patches=patches}
@@ -84,14 +79,12 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 	tile_features=tile.get("features",[])
 	mask=Marshalls.base64_to_raw(tile.get("mask",""))
 	rng.seed=hash(str(key))
-	flora=Flora.field(origin)
 	for feature in tile.get("features",[]):
 		if feature.kind=="water":
 			water_levels.append({geometry=feature.geometry,height=feature.get("water_height",0.0)})
 	_index_shores()
 	# Shared 8 m edge samples keep landscape/detail tile seams watertight.
 	_terrain(512,64,false)
-	preload("res://game/industry_view.gd").add(self) # built: ghat.json industry, before homes take the plots
 	if not detailed:
 		# Preserve mapped backwaters and land cover without off-route objects.
 		for feature in tile_features:
@@ -107,7 +100,6 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 		library.single_view_canopy=true
 		_register_occupied(tile_features)
 		_outer_canopy(LANDSCAPE_CANOPY_ATTEMPTS,0.0)
-		if not flora.is_empty():Flora.forest_fill(self,flora)
 		library.flush()
 		library=null
 		return {node=root,origin=origin}
@@ -133,8 +125,6 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 	Kerala.dress(self,tile_features)
 	root.set_meta("roadside",preload("res://game/kerala_roadside.gd").add(self))
 	preload("res://game/trackside_dressing.gd").add(self)
-	# Culverts, the railway's boundary walls and fences, material on the cess.
-	preload("res://game/trackside_details.gd").add(self)
 	batch.finish(root,materials,"Geography")
 	root.set_meta("homesteads",{infill=infill.size(),garden_trees=Homesteads.gardens(self)})
 	_planting()
@@ -286,100 +276,7 @@ func _inside(point: Vector2,geometry: Dictionary) -> bool:
 		if not hole: return true
 	return false
 
-## The railway's strip for the ground shader (docs/lineside-growth.md), as UV2 of
-## every detailed ground vertex: x = signed lateral offset from the middle of the
-## railway's formation (its outer track centres either side), y = half the formation's
-## width (outer track centre to outer track centre) + STRIP_DATA. The offset is linear
-## in position across a straight line, so the 8 m lattice (and the 2 m cells, which
-## interpolate it) carries it exactly; the shader takes |x| - (y - STRIP_DATA) as the
-## distance beyond the outer track and draws the worn cess path and the rank growth
-## of railway land from it. Far tiles carry no UV2 (reads 0: no strip).
-const STRIP_DATA := 1000.0
-const STRIP_PROBE := 25.0
-const STRIP_NEAR := 60.0
-var strip_uv2:=PackedVector2Array()
-var _strip_edges:={}
-func _strip_at(p: Vector2,candidates=null) -> Vector2:
-	var at:=p+Vector2(origin.x,origin.z)
-	var best:=INF;var lateral:=0.0;var foot:=Vector2.ZERO;var normal:=Vector2.ZERO;var key:=-1
-	if candidates==null:candidates=_strip_candidates(geo.rail_bins.get(Vector2i(floori(at.x/geo.CELL),floori(at.y/geo.CELL)),[]))
-	var starts: PackedVector2Array=candidates.a;var spans: PackedVector2Array=candidates.ab
-	var lengths: PackedFloat32Array=candidates.ls;var indices: PackedInt32Array=candidates.index
-	var best_t:=0.0;var best_k:=-1
-	for k in starts.size():
-		var a:=starts[k];var ab:=spans[k]
-		var t:=clampf((at-a).dot(ab)/lengths[k],0,1)
-		var d:=at.distance_squared_to(a+ab*t)
-		if d<best:best=d;best_k=k;best_t=t
-	if best_k>=0:
-		var a:=starts[best_k];var ab:=spans[best_k]
-		best=sqrt(best);normal=Vector2(-ab.y,ab.x).normalized();lateral=(at-a).dot(normal)
-		foot=a+ab*best_t;key=indices[best_k]*1000+roundi(best_t*sqrt(lengths[best_k])/8.0)
-	# Beyond the strip: no data (y 0), but the offset keeps its sign, so a triangle
-	# between a near and a far vertex never interpolates through the line.
-	if key<0:return Vector2(STRIP_DATA,0)
-	if best>STRIP_NEAR:return Vector2(lateral,0)
-	if not _strip_edges.has(key):
-		# Outer track centres either side of the reference alignment, from the
-		# actual running roads (geographic_formation_support.gd) probed beside it.
-		var support=geo.get("formation_support")
-		var right:=0.0;var left:=0.0
-		if support!=null:
-			right=STRIP_PROBE-minf(STRIP_PROBE,support.nearest(foot+normal*STRIP_PROBE).distance)
-			left=STRIP_PROBE-minf(STRIP_PROBE,support.nearest(foot-normal*STRIP_PROBE).distance)
-		_strip_edges[key]=Vector2((right-left)*.5,(right+left)*.5)
-	var edges: Vector2=_strip_edges[key]
-	return Vector2(lateral-edges.x,edges.y+STRIP_DATA)
-
-## Alignment segments as packed arrays for _strip_at's inner loop.
-func _strip_candidates(chosen: Array) -> Dictionary:
-	var starts:=PackedVector2Array();var spans:=PackedVector2Array();var lengths:=PackedFloat32Array();var indices:=PackedInt32Array()
-	var segments: Array=geo.segments
-	for index: int in chosen:
-		var segment: Dictionary=segments[index]
-		var a:=Vector2(segment.a.x,segment.a.z);var ab:=Vector2(segment.b.x,segment.b.z)-a
-		if ab.length_squared()<.0001:continue
-		starts.append(a);spans.append(ab);lengths.append(ab.length_squared());indices.append(index)
-	return {a=starts,ab=spans,ls=lengths,index=indices}
-
-## UV2 of a point inside the tile, bilinear over the lattice (exact for a straight line).
-func _strip_uv2_at(p: Vector2) -> Vector2:
-	if strip_uv2.size()!=65*65:return Vector2.ZERO
-	var u:=clampf(p.x/8.0,0.0,64.0);var v:=clampf(p.y/8.0,0.0,64.0)
-	var x0:=mini(floori(u),63);var z0:=mini(floori(v),63)
-	var fx:=u-x0;var fz:=v-z0
-	var top:=strip_uv2[z0*65+x0].lerp(strip_uv2[z0*65+x0+1],fx)
-	var bottom:=strip_uv2[(z0+1)*65+x0].lerp(strip_uv2[(z0+1)*65+x0+1],fx)
-	return top.lerp(bottom,fz)
-
 func _terrain(size: float,steps: int,far_tile: bool) -> void:
-	if not far_tile and steps==64 and geo!=null and not OS.get_environment("TRAIN_GAME_OLD_LINESIDE") in ["1","ground"]:
-		var began:=Time.get_ticks_usec()
-		strip_uv2.resize(65*65)
-		# Per 64 m block, only the alignment segments that can be nearest to one of
-		# its vertices (within the nearest's distance from the block centre plus the
-		# block's diagonal): a full bin scan for each vertex took 90 ms a tile.
-		var segments: Array=geo.segments
-		for bz in 8:
-			for bx in 8:
-				var centre:=Vector2(bx*64.0+32.0,bz*64.0+32.0)+Vector2(origin.x,origin.z)
-				var near:=[];var distances:=[];var least:=INF;var nearest:=-1
-				for index: int in geo.rail_bins.get(Vector2i(floori(centre.x/geo.CELL),floori(centre.y/geo.CELL)),[]):
-					var segment: Dictionary=segments[index]
-					var d:=Geometry2D.get_closest_point_to_segment(centre,Vector2(segment.a.x,segment.a.z),Vector2(segment.b.x,segment.b.z)).distance_to(centre)
-					near.append(index);distances.append(d)
-					if d<least:least=d;nearest=index
-				var chosen:=[]
-				# A block wholly beyond the strip only needs the side of its nearest segment.
-				if least>STRIP_NEAR+48.0:chosen=[nearest] if nearest>=0 else []
-				else:
-					for k in near.size():
-						if distances[k]<=least+92.0:chosen.append(near[k])
-				var candidates:=_strip_candidates(chosen)
-				for z in range(bz*8,bz*8+9 if bz==7 else bz*8+8):
-					for x in range(bx*8,bx*8+9 if bx==7 else bx*8+8):
-						strip_uv2[z*65+x]=_strip_at(Vector2(x*8.0,z*8.0),candidates)
-		if OS.get_environment("TRAIN_GAME_STRIP_DEBUG")=="1":print("STRIP tile %s %.1f ms" % [str(origin),(Time.get_ticks_usec()-began)*.001])
 	var vertices:=PackedVector3Array()
 	var colors:=PackedColorArray()
 	var normals:=PackedVector3Array()
@@ -412,12 +309,6 @@ func _terrain(size: float,steps: int,far_tile: bool) -> void:
 			vertices.append(Vector3(p.x,height,p.y))
 			normals.append(terrain_normals.at(p))
 			colors.append(vertex_tints[z*65+x] if not vertex_tints.is_empty() else (_far_tint(p) if far_tile else land_tint(_class_at(p.x,p.y))))
-	# The new lines' regions: drier tints and the ground's region channel (CUSTOM0).
-	var regions:=PackedColorArray()
-	if not flora.is_empty():
-		var made: Dictionary=Flora.ground(self,flora,vertices,colors)
-		regions=made.regions;colors=made.tints
-		if land_tints.size()==colors.size() and steps==64:land_tints=colors
 	for z in steps:
 		for x in steps:
 			if far_tile and Vector2i(floori((origin.x+(x+.5)*size/steps)/512),floori((origin.z+(z+.5)*size/steps)/512)) in near_tiles: continue
@@ -431,22 +322,14 @@ func _terrain(size: float,steps: int,far_tile: bool) -> void:
 			var farmland:=not far_tile
 			for corner in [a,b,c,d]:
 				if _class_at(corner.x,corner.z)!=2:farmland=false;break
-			var kind:="paddy" if farmland else "ground"
-			if not regions.is_empty():
-				# Tamil Nadu's fields are dry crops and fallow on red and black soil, not paddy.
-				if farmland and Flora.dry_fields(flora,(a.x+c.x)*.5,(a.z+c.z)*.5):farmland=false
-				if not farmland:kind="ground_dry"
-				if not batch.surfaces.has(kind):batch.surface(kind).set_custom_format(0,SurfaceTool.CUSTOM_RGBA8_UNORM)
-			var surface: SurfaceTool=batch.surface(kind)
+			var surface: SurfaceTool=batch.surface("paddy" if farmland else "ground")
 			for index in [i,i+1,i+steps+2,i,i+steps+2,i+steps+1]:
 				var p: Vector3=vertices[index]
 				surface.set_normal(normals[index])
 				var tint:=colors[index]
 				if farmland:tint.a=Kerala.parcel_stage(Vector2((a.x+c.x)*.5+origin.x,(a.z+c.z)*.5+origin.z))
-				if kind=="ground_dry":surface.set_custom(0,regions[index])
 				surface.set_color(tint)
 				surface.set_uv(Vector2(p.x+origin.x,p.z+origin.z)/3.5)
-				if not far_tile:surface.set_uv2(_strip_uv2_at(Vector2(p.x,p.z)))
 				surface.add_vertex(p)
 
 var _earth_normals
@@ -468,14 +351,14 @@ func _shore_cell(start: Vector2,width: float,corners: Array,terrain_normals=null
 			normals.append(terrain_normals.at(Vector2(p.x,p.z)))
 		if not earth:
 			if land_tints.is_empty():
-				_ground_quad(points,normals,PackedColorArray([Color(.32,.44,.23,.18),Color(.32,.44,.23,.18),Color(.32,.44,.23,.18),Color(.32,.44,.23,.18)]),uvs)
+				batch.quad_normals("ground",points,normals,Color(.32,.44,.23,.18),uvs)
 			else:
 				# The coarse lattice's land cover, not one flat grass tint: a
 				# grass-only 2 m band round rails and water drew yard pads
 				# and sand with 8 m saw-tooth edges.
 				var tints:=PackedColorArray()
 				for p in points:tints.append(_land_tint_at(Vector2(p.x,p.z)))
-				_ground_quad(points,normals,tints,uvs)
+				batch.quad_colours("ground",points,normals,tints,uvs)
 			continue
 		# Tint each corner from the slope over 8 m round it: one tint per 2 m
 		# quad drew the rock/grass line of every cut and bank as a staircase of
@@ -484,14 +367,7 @@ func _shore_cell(start: Vector2,width: float,corners: Array,terrain_normals=null
 		# corners for the interpolated rock line to run straight.
 		var colours:=PackedColorArray()
 		for p in points:colours.append(earthwork_tint(_tint_normal(Vector2(p.x,p.z))))
-		_ground_quad(points,normals,colours,uvs)
-
-## As batch.quad_colours on the ground, with the railway strip's UV2 (_strip_at).
-func _ground_quad(points: PackedVector3Array,normals: PackedVector3Array,colours: PackedColorArray,uv: Array) -> void:
-	var st: SurfaceTool=batch.surface("ground")
-	for index in [0,1,2,0,2,3]:
-		st.set_normal(normals[index]);st.set_color(colours[index]);st.set_uv(uv[index])
-		st.set_uv2(_strip_uv2_at(Vector2(points[index].x,points[index].z)));st.add_vertex(points[index])
+		batch.quad_colours("ground",points,normals,colours,uvs)
 
 var _tint_normals:={}
 func _tint_normal(p: Vector2) -> Vector3:
@@ -821,9 +697,6 @@ func _outer_canopy(attempts: int,inner: float=IMPOSTOR_RAIL) -> void:
 			# storey is billboarded (palms there are meshes; a billboard palm
 			# this close would look soft).
 			if i%2==0 or pick.kind in ["coconut_palm","young_palm"]:continue
-		if not flora.is_empty():
-			pick=Flora.swap(flora,rng,p,pick,"canopy",rail.distance,kind,p.y-float(rail.height))
-			if pick.is_empty():continue
 		library.place_far(pick.kind,p,rng.randf()*TAU,pick.scale)
 		taken[cell]=true
 
@@ -848,7 +721,6 @@ func _far_canopy(tile: Vector2i,patch: Node3D) -> void:
 	var taken:={}
 	var centre:=Vector2.ZERO
 	var members:=0
-	var patch_flora:=flora
 	for i in FAR_PATCH_ATTEMPTS:
 		var p:=Vector3(rng.randf_range(0,512),0,rng.randf_range(0,512))
 		if members>0:
@@ -881,9 +753,6 @@ func _far_canopy(tile: Vector2i,patch: Node3D) -> void:
 		if pick.kind=="banana_clump":continue
 		if pick.kind=="young_palm":pick.kind="coconut_palm"
 		if pick.kind=="mango_tree":pick.scale*=1.15
-		if not patch_flora.is_empty():
-			pick=Flora.swap(patch_flora,rng,p,pick,"far",INF,kind,p.y-geo.nearest_rail(absolute.x,absolute.y).height)
-			if pick.is_empty() or pick.kind=="banana_clump":continue
 		library.place_far(pick.kind,p,rng.randf()*TAU,pick.scale)
 		taken[cell]=true
 	library.flush()
@@ -1021,11 +890,6 @@ func _corridor_groves() -> void:
 		elif roll<.92:
 			if GROVE_BROADLEAF:choice="rain_tree";scale=Vector3.ONE*rng.randf_range(.7,1.0)
 		else:choice="tree_small_02";scale=Vector3.ONE*rng.randf_range(.9,1.3)
-		if not flora.is_empty():
-			var alt:=Flora.swap(flora,rng,p,{kind=choice,scale=scale},"grove",rail.distance,kind,p.y-float(rail.height))
-			if alt.is_empty():continue
-			choice=alt.kind;scale=alt.scale
-			if rail.distance<GROVE_PALMS_FROM and choice in Flora.TALL:continue
 		library.place(choice,p,rng.randf()*TAU,scale)
 		taken[cell]=true
 		occupancy.add_road(Vector2(p.x,p.z),Vector2(p.x,p.z),.8)
@@ -1049,11 +913,6 @@ func _boundary_hedges() -> void:
 		if not occupancy.clear(Vector2(p.x,p.z),1.6):continue
 		p.y=preload("res://game/geographic_planting_site.gd").height(self,Vector2(p.x,p.z),.4)
 		if not is_finite(p.y):continue
-		if not flora.is_empty():
-			var pick:={kind="tf3_KL_LS_Pandanus_Clump",scale=Vector3.ONE*rng.randf_range(.9,1.4)} if i%4==0 else {kind="shrub",scale=Vector3(rng.randf_range(1.5,2.4),rng.randf_range(.9,1.5),rng.randf_range(1.5,2.4))}
-			pick=Flora.swap(flora,rng,p,pick,"hedge",rail.distance,kind)
-			if not pick.is_empty():library.place(pick.kind,p,rng.randf()*TAU,pick.scale)
-			continue
 		if i%4==0:library.place("tf3_KL_LS_Pandanus_Clump",p,rng.randf()*TAU,Vector3.ONE*rng.randf_range(.9,1.4))
 		else:library.place("shrub",p,rng.randf()*TAU,Vector3(rng.randf_range(1.5,2.4),rng.randf_range(.9,1.5),rng.randf_range(1.5,2.4)))
 
@@ -1104,17 +963,10 @@ func _planting() -> void:
 			var w:=rng.randf_range(.9,1.08)
 			scale=Vector3(w,rng.randf_range(1.0,1.15) if rail.distance<45.0 else rng.randf_range(1.2,1.55),w)
 		elif choice=="mango_tree":scale*=1.1
-		if not flora.is_empty():
-			var alt:=Flora.swap(flora,rng,p,{kind=choice,scale=scale},"near",rail.distance,kind,p.y-float(rail.height))
-			if alt.is_empty():continue
-			choice=alt.kind;scale=alt.scale
-			# As above: no tall crowns in the first 22 m.
-			if rail.distance<NEAR_CROWNS and choice in Flora.TALL:continue
 		library.place(choice,p,rng.randf()*TAU,scale)
 	_corridor_groves()
 	_boundary_hedges()
 	_outer_canopy(CORRIDOR_CANOPY_ATTEMPTS,UNDERSTOREY_RAIL)
-	if not flora.is_empty():Flora.forest_fill(self,flora)
 	# Undergrowth: the extra attempts (past 2200) fill only the 12-65 m strip
 	# beside the line, which otherwise reads as mown lawn from the cab.
 	for i in UNDERGROWTH_ATTEMPTS:
@@ -1131,10 +983,6 @@ func _planting() -> void:
 		p.y=preload("res://game/geographic_planting_site.gd").height(self,Vector2(p.x,p.z),.35)
 		if not is_finite(p.y):continue
 		var choice: String=["shrub","tf3_KL_LS_Fern_Clump","tf3_KL_LS_Colocasia_Clump","reeds","tf3_KL_LS_Pandanus_Clump"][i%5]
-		if not flora.is_empty():
-			var pick:=Flora.swap(flora,rng,p,{kind=choice,scale=Vector3.ONE*rng.randf_range(.7,1.25)},"under",rail.distance,kind)
-			if not pick.is_empty():library.place(pick.kind,p,rng.randf()*TAU,pick.scale)
-			continue
 		library.place(choice,p,rng.randf()*TAU,Vector3.ONE*rng.randf_range(.7,1.25))
 	preload("res://game/coastal_vegetation.gd").groundcover(self)
 	Kerala.crops(self)

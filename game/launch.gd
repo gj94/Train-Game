@@ -121,10 +121,6 @@ func _ready() -> void:
 	if get_tree().has_meta("benchmark_result"):
 		var measured: Dictionary=get_tree().get_meta("benchmark_result");get_tree().remove_meta("benchmark_result")
 		home.show_benchmark(measured)
-	# Development: `-- --service=V016` boards that service straight from the launch (once).
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--service=") and not get_tree().has_meta("service_argument_used"):
-			get_tree().set_meta("service_argument_used",true);get_tree().set_meta("launch_service",arg.trim_prefix("--service="))
 	var restart: String=get_tree().get_meta("launch_service","")
 	if not restart.is_empty():
 		get_tree().remove_meta("launch_service")
@@ -462,18 +458,8 @@ func _build_traffic() -> void:
 static func _route_km(chainage: float) -> String:
 	var layout=preload("res://sim/layouts/kerala_coast.gd")
 	if layout.branch_lines:
-		# Each line counts its own kilometres from its own datum (game/line_kilometres.gd).
-		var merged: Dictionary=layout.merged()
-		var LineKm:=preload("res://game/line_kilometres.gd")
-		var axes:=LineKm.axes([merged.line]+merged.get("extras",[]))
-		var axis:=LineKm.axis(axes,chainage)
-		if not axis.is_empty():
-			var id:=str(axis.id) if str(axis.id)!="" else "kottayam"
-			var names:={kottayam="Kottayam line",palakkad="Palakkad line",nilambur="Nilambur line",guruvayur="Guruvayur line",
-				shoranur_chord="Shoranur chord",ernakulam_chord="Ernakulam chord",ernakulam_chord_up="Ernakulam chord"}
-			var name:=str(names.get(id.get_slice(":",0),id.capitalize()))
-			if ":" in id:name+=" (B line)"
-			return "%s km %.1f" % [name,LineKm.route_metres(axes,chainage)/1000.0]
+		var line: Dictionary=layout.merged().line
+		if chainage>=float(line.base)-20000.0:return "Kottayam line km %.1f" % ((chainage-float(line.base)+float(line.km_offset))/1000.0)
 	if chainage<0.0:return "%.1f km north of Ernakulam" % (-chainage/1000.0)
 	return "route km %.1f" % (chainage/1000.0)
 
@@ -693,10 +679,9 @@ func _home_action(action: String) -> void:
 			# The game itself runs it (game/performance_benchmark.gd) and comes back here with the result.
 			if worker!=null or starting:return
 			starting=true
-			# The shorter run is the arrival alone, without fast-forward.
-			get_tree().set_meta("benchmark_request",{arrival_only=action=="benchmark_quick"})
+			get_tree().set_meta("benchmark_request",{quick=action=="benchmark_quick"})
 			home.hide();busy_panel.show();cancel_button.hide()
-			busy_label.text="Preparing the benchmark…\nThe %s railway, all services running." % preload("res://game/performance_benchmark.gd").ARRIVAL.clock
+			busy_label.text="Preparing the benchmark…\nThe 08:00 railway, all services running."
 			get_tree().change_scene_to_file.call_deferred("res://game/main.tscn")
 		"quit":_quit()
 

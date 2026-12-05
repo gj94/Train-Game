@@ -20,7 +20,7 @@ const Relief := preload("res://game/relief_extent.gd")
 static var _relief: Texture2D
 static var _relief_sought := false
 const GRID := Color(1, 1, 1, .035)
-const KEY_STATIONS := ["CLT", "SRR", "TCR", "ERS", "ALLP", "QLN", "TVC", "NCJ", "KTYM", "PGT", "CBE", "NIL", "GUV"]
+const KEY_STATIONS := ["CLT", "SRR", "TCR", "ERS", "ALLP", "QLN", "TVC", "NCJ", "KTYM"]
 var geographic := true
 ## The map turned so that the coast line runs across the view (Kozhikode at the left,
 ## Nagercoil at the right) instead of north being up: the whole railway then fills a
@@ -165,19 +165,7 @@ func _index() -> void:
 		var la: float = a.get("lateral", a.pos.z)
 		var lb: float = b.get("lateral", b.pos.z)
 		# A junction's point lies on both lines: its edge is measured on the other end's axis.
-		if Frames.slot(start) != Frames.slot(end):
-			# An edge with its ends on two axes (Ernakulam's yard lead, ERS_DEPOT_LY_LEAD0, runs
-			# from the coast onto the re-laid Kottayam line's axis): measured on the lower
-			# slot's axis, its far end its length beyond along that axis, at its own offset.
-			var on_start := Frames.slot(start) < Frames.slot(end)
-			var kept: float = start if on_start else end
-			var laid_a: Vector3 = world.graph.position(id, 0.0)
-			var laid_b: Vector3 = world.graph.position(id, e.length)
-			var way := Vector2(laid_b.x - laid_a.x, laid_b.z - laid_a.z) * (1.0 if on_start else -1.0)
-			var sense := 1.0 if way.dot(_tangent(kept)) >= 0.0 else -1.0
-			if on_start: end = start + sense * e.length
-			else: start = end + sense * e.length
-			la = float(e.get("lateral", la)); lb = la
+		if Frames.slot(start) != Frames.slot(end): continue
 		if a.has("alias") and Frames.slot(float(a.get("chainage", start))) != Frames.slot(start): la = a.alias.lateral
 		if b.has("alias") and Frames.slot(float(b.get("chainage", end))) != Frames.slot(end): lb = b.alias.lateral
 		_medges[id] = {start = start, end = end, lateral = float(e.get("lateral", (la + lb) * .5)), la = la, lb = lb}
@@ -920,7 +908,7 @@ func _draw_stations(avoid: Array = []) -> void:
 		if not _seen.has_point(here): continue
 		var key_station: bool = st.code in KEY_STATIONS
 		var major: bool = st.get("major", true)
-		if span > 22000 and not major and not key_station and index != focus_index:
+		if span > 22000 and not major and index != focus_index:
 			# The smaller stations are still there: a dot on the line, unnamed at this scale.
 			if span <= 170000: draw_circle(_view * here, 1.9, RAIL.lightened(.35))
 			continue
