@@ -375,7 +375,47 @@ func _locate_at(back: float,dt: float=0,snap: RouteSnap=null) -> Dictionary:
 
 func _point_at(back: float,dt: float=0,snap: RouteSnap=null) -> Vector3:
 	var loc := _locate_at(back,dt,snap)
-	return world.graph.position(loc.edge,loc.s)
+	var e: Dictionary=world.graph.edges[loc.edge]
+	return _edge_position(e,_segment_of(e,loc.s),loc.s)
+
+## TrackGraph's own arithmetic on an edge's record, for the many wheelset poses a frame
+## (5 Dec 2026): position, tangent and curvature at one point share one look-up of the
+## edge and one search for the segment, instead of one each. Bit for bit TrackGraph's
+## _segment_index, position (and position_relative to the origin) and tangent.
+static func _segment_of(e: Dictionary,s: float) -> int:
+	var cum: PackedFloat32Array = e.cum
+	var i := cum.bsearch(clampf(s, 0.0, e.length)) - 1
+	return clampi(i, 0, cum.size() - 2)
+
+static func _edge_position(e: Dictionary,i: int,s: float) -> Vector3:
+	if e.has("local_points"):
+		var length: float = e.cum[i+1]-e.cum[i]
+		var weight := clampf((s-e.cum[i])/length,0,1) if length>0 else 0.0
+		var p: Vector3 = e.local_points[i].lerp(e.local_points[i+1],weight)
+		return Vector3(float(e.metric_origin[0])-0.0+float(p.x),
+			float(e.metric_origin[1])-0.0+float(p.y),float(e.metric_origin[2])-0.0+float(p.z))
+	var seg_len: float = e.cum[i + 1] - e.cum[i]
+	var t: float = 0.0 if seg_len <= 0.0 else (s - e.cum[i]) / seg_len
+	return e.points[i].lerp(e.points[i + 1], clampf(t, 0.0, 1.0))
+
+static func _edge_tangent(e: Dictionary,i: int,dir) -> Vector3:
+	var pts: PackedVector3Array = e.get("local_points",e.points)
+	return (pts[i + 1] - pts[i]).normalized() * dir
+
+## Acoustics.stereo with the ear's front and right worked out once for all sources.
+static func _stereo(source: Vector3, receiver: Vector3, front: Vector3, right: Vector3, cap: float=1600.0) -> Vector2:
+	var d := source-receiver
+	var azimuth := rad_to_deg(atan2(d.dot(right),d.dot(front)))
+	if azimuth>90: azimuth=180-azimuth
+	if azimuth< -90: azimuth=-180-azimuth
+	var angle := (azimuth+90)/180*PI/2
+	return Vector2(cos(angle),sin(angle))*Model.falloff(minf(cap,d.length()),false)
+
+## The ear's [front, right] as Acoustics.stereo works them out.
+func _ear_axes() -> Array:
+	var forward: Vector3=_ear.forward
+	var up: Vector3=_ear.up
+	return [forward.normalized(),forward.normalized().cross(up).normalized()]
 
 ## _point_at(b.x) for each of this train's bogies, worked out once while it stands as it is.
 func _bogie_points() -> PackedVector3Array:
@@ -1005,6 +1045,8 @@ func _update_events(delta: float) -> void:
 	# Profiling (frame trace): where this loop's time goes, in part_us as ev_*.
 	var timed: bool=game!=null and game.get("profiling")==true
 	var t_arrival:=0;var t_start:=0;var t_heard:=0;var t_stop:=0;var t_volume:=0;var mark:=0
+	var level: float=received().x
+	var axes:=_ear_axes()
 	for i in range(_events.size()-1,-1,-1):
 		var event: Dictionary=_events[i]
 		if not event.started:
@@ -1035,7 +1077,7 @@ func _update_events(delta: float) -> void:
 			continue
 		if not event.ids.is_empty():
 			if timed:mark=Time.get_ticks_usec()
-			var gains: Vector2 = Acoustics.stereo(event.source,_ear.position,_ear.forward,_ear.up)*event.gain*received().x
+			var gains: Vector2 = _stereo(event.source,_ear.position,axes[0],axes[1])*event.gain*level
 			for side in event.ids.size(): event.playback.set_stream_volume(event.ids[side],linear_to_db(maxf(.000001,gains[side])))
 			if mix_log!=null:_log(["ev_vol",event.key,gains.x,gains.y])
 			if timed:t_volume+=Time.get_ticks_usec()-mark
@@ -1053,10 +1095,13 @@ func _update_events(delta: float) -> void:
 func _update_rolling(v: float,delta: float) -> void:
 	var distances := []
 	var snap:=_route_snap()
+	var edges: Dictionary=world.graph.edges
 	for b in _bogies:
 		var loc := _locate_at(b.x,0,snap)
-		b.target=world.graph.position(loc.edge,loc.s)+Vector3.UP*.7
-		b.velocity=world.graph.tangent(loc.edge,loc.s,loc.dir)*v
+		var e: Dictionary=edges[loc.edge]
+		var i:=_segment_of(e,loc.s)
+		b.target=_edge_position(e,i,loc.s)+Vector3.UP*.7
+		b.velocity=_edge_tangent(e,i,loc.dir)*v
 		distances.append(b.target.distance_to(_ear.position))
 	last_normalizer=Model.normalizer(distances)
 	nearest_distance=distances.min() if not distances.is_empty() else 0.0
@@ -1075,12 +1120,22 @@ func _update_rolling(v: float,delta: float) -> void:
 		_restart_rolling(_buses[0])
 	var shell := db_to_linear(remote_balance().x)
 	var fade := track_fade()
+	# What is the same for every bogie, worked out once: the same values as before.
+	var onboard:=_onboard()
+	var follow:=1-exp(-delta/(.008 if onboard else .04))
+	var glide:=1-exp(-delta/.04)
+	var level: float=received().x
+	var axes:=_ear_axes()
+	var still: bool=enhanced() and onboard and game.train==train
+	var doppler: bool=enhanced()
 	for i in _bogies.size():
 		var b: Dictionary=_bogies[i]
-		b.position=b.position.lerp(b.target,1-exp(-delta/(.008 if _onboard() else .04))) if b.started else b.target
+		b.position=b.position.lerp(b.target,follow) if b.started else b.target
 		b.started=true
-		b.pitch=lerpf(b.pitch,source_pitch(b.target,b.velocity,true),1-exp(-delta/.04))
-		var gains := Acoustics.stereo(b.position,_ear.position,_ear.forward,_ear.up,600)*_roll_gain*Data.MASTER*track_level*received().x*shell*fade
+		# source_pitch(b.target,b.velocity,true)
+		var pitch: float=1.0 if still else (Space.doppler(b.target,_ear.position,b.velocity,_receiver_velocity) if doppler else source_pitch(b.target,b.velocity,true))
+		b.pitch=lerpf(b.pitch,pitch,glide)
+		var gains := _stereo(b.position,_ear.position,axes[0],axes[1],600)*_roll_gain*Data.MASTER*track_level*level*shell*fade
 		for side in 2:
 			_roll_pb.set_stream_volume(b.ids[side],linear_to_db(maxf(gains[side],.000001)))
 			_roll_pb.set_stream_pitch_scale(b.ids[side],b.pitch)
@@ -1095,12 +1150,18 @@ func _record_history(positions: Array,v: float) -> void:
 	var points := PackedVector3Array()
 	var tangents := PackedVector3Array()
 	var curves := PackedFloat32Array()
+	var edges: Dictionary=world.graph.edges
+	var edge_id=null
+	var e: Dictionary
 	for loc in positions:
-		points.append(world.graph.position(loc.edge,loc.s))
+		if loc.edge!=edge_id: edge_id=loc.edge;e=edges[edge_id]
+		var s: float=loc.s
+		var i:=_segment_of(e,s)
+		points.append(_edge_position(e,i,s))
 		# Reverse BOTH tangent and signed curvature: their normal product keeps
 		# the same physical inner rail and stays continuous across oriented edges.
-		tangents.append(world.graph.tangent(loc.edge,loc.s,loc.dir))
-		curves.append(layout.curvature(loc.edge,loc.s)*loc.dir)
+		tangents.append(_edge_tangent(e,i,loc.dir))
+		curves.append(layout.curvature_at(e,i,s)*loc.dir)
 	_history.append(_time,v,points,tangents,curves)
 	# Remember when each bogie was last on a curve sharp enough to squeal at all
 	# (Acoustics.squeal_demand is exactly zero below this curvature).
@@ -1228,6 +1289,11 @@ func _update_squeal(v: float,delta: float) -> void:
 	if candidates.size()>MAX_SQUEAL_VOICES: candidates.resize(MAX_SQUEAL_VOICES)
 	active_squeal=candidates
 	var norm := 1/maxf(1,sqrt(power))
+	var enclosed:=_enclosed_cab()
+	var level: float=received().x
+	var heard_cutoff: float=received().y
+	var fade:=track_fade()
+	var axes:=_ear_axes()
 	for voice in _squeals: voice.wanted=false
 	for state in candidates:
 		var voice := {}
@@ -1258,7 +1324,7 @@ func _update_squeal(v: float,delta: float) -> void:
 		if voice.release>=0 and _time-voice.release>=.3:
 			_stop_squeal(voice); _squeals.remove_at(i); continue
 		var state: Dictionary=voice.get("state",{})
-		var goal: float=squeal_amount*state.get("level",0)*norm*(.85 if _enclosed_cab() else 1.0) if voice.wanted else 0.0
+		var goal: float=squeal_amount*state.get("level",0)*norm*(.85 if enclosed else 1.0) if voice.wanted else 0.0
 		# Stick-slip: real squeal comes and goes in bursts; stronger demand keeps it singing longer.
 		var character: Dictionary=voice.get("character",{})
 		if not character.is_empty() and voice.wanted:
@@ -1274,13 +1340,13 @@ func _update_squeal(v: float,delta: float) -> void:
 			voice.position=voice.position.lerp(state.source,1-exp(-delta/.012))
 			var note: float=1.0 if character.is_empty() else character.note*(1.0+voice.wander)
 			voice.pitch=lerpf(voice.pitch,source_pitch(state.source,state.velocity)*note,1-exp(-delta/.06))
-			var cutoff: float=(3200 if _enclosed_cab() else 12000)/(1+maxf(0,state.distance-4)/30)
-			cutoff=minf(cutoff,received().y)
+			var cutoff: float=(3200 if enclosed else 12000)/(1+maxf(0,state.distance-4)/30)
+			cutoff=minf(cutoff,heard_cutoff)
 			voice.cutoff=lerpf(voice.cutoff,cutoff,1-exp(-delta/.06))
 			voice.filter.cutoff_hz=voice.cutoff
 			voice.edge_db=lerpf(voice.edge_db,state.edge_db,1-exp(-delta/.08))
 			voice.texture.gain=pow(10,voice.edge_db/40)
-		var gains: Vector2 = Acoustics.stereo(voice.position,_ear.position,_ear.forward,_ear.up)*voice.gain*Data.MASTER*track_level*received().x*track_fade()
+		var gains: Vector2 = _stereo(voice.position,_ear.position,axes[0],axes[1])*voice.gain*Data.MASTER*track_level*level*fade
 		for side in 2:
 			voice.playback.set_stream_volume(voice.ids[side],linear_to_db(maxf(.000001,gains[side])))
 			voice.playback.set_stream_pitch_scale(voice.ids[side],voice.pitch)
