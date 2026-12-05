@@ -318,6 +318,7 @@ class RouteSnap extends RefCounted:
 	## `grid_frame`: looking ahead past the head follows the points as set now).
 	var bogies: Array = []
 	var bogie_points := PackedVector3Array()
+	var bogie_tangents := PackedVector3Array()
 	var grids := {}
 	var grid_speed := NAN
 	var grid_frame := -1
@@ -425,8 +426,14 @@ func _bogie_points() -> PackedVector3Array:
 		for b in _bogies: points.append(_point_at(b.x))
 		return points
 	if not is_same(snap.bogies,_bogies) or snap.bogie_points.size()!=_bogies.size():
-		snap.bogies=_bogies;snap.bogie_points.resize(0)
-		for b in _bogies: snap.bogie_points.append(_point_at(b.x,0,snap))
+		snap.bogies=_bogies;snap.bogie_points.resize(0);snap.bogie_tangents.resize(0)
+		var edges: Dictionary=world.graph.edges
+		for b in _bogies:
+			var loc := _locate_at(b.x,0,snap)
+			var e: Dictionary=edges[loc.edge]
+			var i:=_segment_of(e,loc.s)
+			snap.bogie_points.append(_edge_position(e,i,loc.s))
+			snap.bogie_tangents.append(_edge_tangent(e,i,loc.dir))
 	return snap.bogie_points
 
 ## _point_at(back,dt) over the ear-track grid (TRACK_FROM..TRACK_TO), once a frame for
@@ -1126,14 +1133,22 @@ func _update_events(delta: float) -> void:
 
 func _update_rolling(v: float,delta: float) -> void:
 	var distances := []
-	var snap:=_route_snap()
+	# The bogies' points and tangents, shared with the listener's coach search when this
+	# is the listener's train (the same frame's points, worked out once).
+	var points:=_bogie_points()
+	var snap:=_snap if motion!=null and "_route" in motion else null # _bogie_points has just made it current
 	var edges: Dictionary=world.graph.edges
-	for b in _bogies:
-		var loc := _locate_at(b.x,0,snap)
-		var e: Dictionary=edges[loc.edge]
-		var i:=_segment_of(e,loc.s)
-		b.target=_edge_position(e,i,loc.s)+Vector3.UP*.7
-		b.velocity=_edge_tangent(e,i,loc.dir)*v
+	for k in _bogies.size():
+		var b: Dictionary=_bogies[k]
+		if snap!=null:
+			b.target=points[k]+Vector3.UP*.7
+			b.velocity=snap.bogie_tangents[k]*v
+		else:
+			var loc := _locate_at(b.x)
+			var e: Dictionary=edges[loc.edge]
+			var i:=_segment_of(e,loc.s)
+			b.target=_edge_position(e,i,loc.s)+Vector3.UP*.7
+			b.velocity=_edge_tangent(e,i,loc.dir)*v
 		distances.append(b.target.distance_to(_ear.position))
 	last_normalizer=Model.normalizer(distances)
 	nearest_distance=distances.min() if not distances.is_empty() else 0.0
