@@ -129,6 +129,15 @@ var simulation_rate := 1.0
 var _last_history := -1.0
 var _events := []
 var _recent := {}
+## _recent's keys in the order they were made, with their times: the expired ones are
+## found from the front instead of by listing every key each frame (hundreds for a
+## moving train). Times only grow, and a key made again goes to the back.
+var _recent_keys := PackedStringArray()
+var _recent_times := PackedFloat64Array()
+var _recent_head := 0
+
+func _forget_recent() -> void:
+	_recent.clear();_recent_keys.clear();_recent_times.clear();_recent_head=0
 var _routes := []
 var _squeals := []
 var _squeal_waves := []
@@ -231,7 +240,7 @@ func reset_positions() -> void:
 		_body_player.stop();_body_pb=null
 	_sweep.reset(); _history.clear(); _last_history=-1
 	_cancel_events(true)
-	_recent.clear(); _owner_context.clear()
+	_forget_recent(); _owner_context.clear()
 	for voice in _squeals: _stop_squeal(voice)
 	_squeals.clear(); active_squeal.clear()
 
@@ -726,7 +735,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	var hits := _sweep.advance(positions,layout,delta)
 	if profiling:mark=_part("sweep",mark)
 	if _sweep.discontinuity or train.cab_end!=_last_cab:
-		_cancel_events(true); _history.clear(); _recent.clear()
+		_cancel_events(true); _history.clear(); _forget_recent()
 		for voice in _squeals: _stop_squeal(voice)
 		_squeals.clear()
 	_last_cab=train.cab_end
@@ -806,7 +815,7 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 			for previous in _events:
 				if previous.key==key and not previous.started: previous.contact_time=_time+relative
 		return
-	_recent[key]=_time
+	_recent[key]=_time;_recent_keys.append(key);_recent_times.append(_time)
 	var source: Vector3=contact.source
 	if source.distance_squared_to(_ear.position)>IMPACT_PREFETCH_DISTANCE*IMPACT_PREFETCH_DISTANCE:
 		culled_impacts += 1
@@ -1094,8 +1103,13 @@ func _update_events(delta: float) -> void:
 		# The bogie midpoint travels at most v*dt. Its offset can rotate by
 		# at most twice its length, including a turnout/coach-end transition.
 		receiver_travel=_owner_context.owner.train.speed*window+2*(absf(_owner_context.along)+absf(_owner_context.side))+1.0
-	for key in _recent.keys():
-		if _time-_recent[key]>5.5: _recent.erase(key)
+	while _recent_head<_recent_times.size() and _time-_recent_times[_recent_head]>5.5:
+		var key: String=_recent_keys[_recent_head]
+		# Only the key as made then: one cancelled and made again since is kept.
+		if _recent.get(key,NAN)==_recent_times[_recent_head]: _recent.erase(key)
+		_recent_head+=1
+	if _recent_head>256:
+		_recent_keys=_recent_keys.slice(_recent_head);_recent_times=_recent_times.slice(_recent_head);_recent_head=0
 	# Profiling (frame trace): where this loop's time goes, in part_us as ev_*.
 	var timed: bool=game!=null and game.get("profiling")==true
 	var t_arrival:=0;var t_start:=0;var t_heard:=0;var t_stop:=0;var t_volume:=0;var mark:=0
