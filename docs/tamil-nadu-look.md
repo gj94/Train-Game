@@ -33,7 +33,7 @@ Shop rows in Tamil Nadu: the same plan, Tamil Nadu colours, a parapet on the ter
 roof tanks on most, corrugated tin over about half the shop fronts, **Tamil shop
 names** on the boards and Tamil wall adverts on exposed side walls. Coimbatore's
 centre gets four- and five-storey blocks. New town weights for the new lines'
-stations: CBE 1.0 (city), PGT .85, PTJ .62, GUV .62, OTP .5, MDKI .45, NIL .45, KJKD .4,
+stations: CBE 1.0 (city), PGT .55 (Olavakkode, a suburb), PTJ .62, GUV .62, OTP .5, MDKI .45, NIL .45, KJKD .4,
 WRA .32, ETMD .28.
 
 ## Extras (`tamil_towns.gd extras`, called from `game/kerala_roadside.gd`)

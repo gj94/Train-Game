@@ -259,9 +259,11 @@ static func _shed(batch,base: Vector3,basis: Basis,size: Vector3,far: bool,roll:
 		if n.y<0:n=-n
 		batch.quad("architecture",e0,e1,r1,r0,n,roof)
 		batch.triangle("architecture",top+x*s*size.x*.5-z*size.z*.5,top+x*s*size.x*.5+z*size.z*.5,ridge+x*s*size.x*.5,x*s,_c(clad,METAL))
-	if far:return
+	# Brick dado and the glazing band: kept in the far patches too, so a distant
+	# shed reads as a factory and not as a plain grey block.
 	batch.box("architecture",base+Vector3.UP*1.4,Vector3(size.x+.1,1.8,size.z+.1),_c(Color(.55,.30,.22),PLAIN),basis)
 	batch.box("architecture",base+Vector3.UP*(h-.8),Vector3(size.x+.06,1.1,size.z+.06),Color(.14,.18,.20,GLASS),basis)
+	if far:return
 	for k in maxi(1,int(size.x/18.0)):
 		var dx:=((k+.5)/maxi(1,int(size.x/18.0))-.5)*size.x
 		batch.box("architecture",base+x*dx-z*(size.z*.5)+Vector3.UP*3.0,Vector3(4.5,5.0,.12),_c(Color(.42,.44,.45),METAL),basis)
