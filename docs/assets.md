@@ -515,3 +515,13 @@ into `.local/kerala-route` (not committed):
   shapely 2.2.0, scipy 1.18.1, numpy 2.5.3, Pillow 12.3.0) from PyPI into
   `.local/kerala-route/python`. Build tools only; nothing of them ships.
 No imagery, map tiles or third-party artwork were added. See `docs/rest-of-map.md`.
+
+## Tamil Nadu look (2026-12-05)
+- `assets/textures/tamil_signs.png`: made here. Tamil, Malayalam and English sign words
+  (`game/tamil_sign_words.gd`) set in Nirmala UI (the Windows system font, rendered by
+  Godot's text server with `tools/make_tamil_sign_atlas.gd`) as white lettering on
+  transparent. Lettering of plain words only; no font file is shipped.
+- `data/scenery/tn-border-boards.json`: made here from `ghat.json` border boards on the
+  Palakkad line's alignment.
+- Houses, shrines, gopuram, tea stalls, godowns, mills, cement works and sheds are
+  procedural geometry in `game/tamil_towns.gd` and `game/industry_view.gd`. No downloads.

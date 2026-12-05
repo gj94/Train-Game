@@ -39,7 +39,12 @@ static func _h(a: float,b: float,salt: int) -> float:
 # --- where -------------------------------------------------------------------
 
 ## Tamil Nadu weight 0..1 at an absolute point, from a 64 m lattice cached per tile.
+## Measuring aid: TAMIL_LOOK_OFF=1 builds the new lines' towns as R106 did (the
+## Kerala look everywhere, no industry), for before/after pictures at one checkout.
+static var OFF:=OS.has_environment("TAMIL_LOOK_OFF")
+
 static func tn(c,abs_at: Vector2) -> float:
+	if OFF:return 0.0
 	if not c.has_meta("tn_cells"):
 		# Most tiles are nowhere near Tamil Nadu: one look at the tile's middle and
 		# corners decides whether the lattice is needed at all.
@@ -154,6 +159,7 @@ static func village(c,abs_at: Vector2) -> bool:
 
 ## Reserve forest where nobody builds: the ghat forest away from station towns.
 static func reserve(c,abs_at: Vector2) -> bool:
+	if OFF:return false
 	if forest(c,abs_at)<=.45:return false
 	var towns: Array=preload("res://game/kerala_towns.gd")._towns(c)
 	return preload("res://game/kerala_towns.gd").intensity(towns,abs_at)<.04
@@ -489,7 +495,9 @@ static func _rail_along(c,p: Vector2) -> Vector2:
 
 static func extras(c) -> Dictionary:
 	var counts:={stalls=0,shrines=0,gopurams=0,godowns=0,mills=0,borders=0}
+	if OFF:return counts
 	_borders(c,counts)
+	_timber(c,counts)
 	if not tile_in_tn(c):return counts
 	var origin:=Vector2(c.origin.x,c.origin.z)
 	var towns: Array=preload("res://game/kerala_towns.gd")._towns(c)
@@ -672,7 +680,7 @@ static func _borders(c,counts: Dictionary) -> void:
 		var p:=Vector2(x,z)+left*5.2
 		var y: float=c._ground(p.x,p.y)
 		if not is_finite(y):y=float(board.y)-.6
-		var f:=Frame.new(p,-left,-forward) # local -z faces the oncoming train
+		var f:=Frame.new(p,left,forward) # local -z (the lettered face) faces the oncoming train
 		var tamil_nadu:=str(board.facing)=="eastbound"
 		var field:=Color(.06,.30,.58) if tamil_nadu else Color(.05,.40,.20)
 		var w:=4.2;var h:=2.6;var bottom:=y+2.4
@@ -686,3 +694,43 @@ static func _borders(c,counts: Dictionary) -> void:
 			var y1:=bottom+h-.15-row_h*k;var y0:=y1-row_h
 			lettering(c,f.at(-w*.5+.1,y0,zf),f.at(w*.5-.1,y0,zf),f.at(w*.5-.1,y1,zf),f.at(-w*.5+.1,y1,zf),-f.z,rows[k],field,false)
 		counts.borders+=1
+
+## Nilambur Road: the teak depots by the station, logs stacked in long ricks on
+## timber sleepers (the forest department's depot is beside the railway).
+const NILAMBUR := Vector2(-5126,-145124)
+static func _timber(c,counts: Dictionary) -> void:
+	var origin:=Vector2(c.origin.x,c.origin.z)
+	if Rect2(origin,Vector2(512,512)).grow(700).has_point(NILAMBUR)==false:return
+	var step:=48.0
+	var lo:=Vector2i(floori(origin.x/step),floori(origin.y/step))
+	counts.timber=0
+	for gz in range(lo.y,lo.y+11):
+		for gx in range(lo.x,lo.x+11):
+			var cell:=Vector2(gx,gz)*step+Vector2(_h(gx,gz,151),_h(gz,gx,157))*step*.5
+			if cell.distance_to(NILAMBUR)>650.0 or counts.timber>=6:continue
+			var at:=cell-origin
+			if at.x<15 or at.y<15 or at.x>497 or at.y>497:continue
+			var rail: Dictionary=c.geo.nearest_rail(cell.x,cell.y)
+			if rail.distance<26 or rail.distance>110:continue
+			var along:=_rail_along(c,at)
+			var out:=Vector2(-along.y,along.x)
+			var ring:=_ring(at,along,out,22.0,7.0)
+			var heights:=_site(c,ring,at,24.0,1.2)
+			if not is_finite(heights.x):continue
+			log_rick(c,at,along,out,heights.x,_h(cell.x,cell.y,163))
+			c.occupancy.add_polygon(ring,.5,"timber");counts.timber+=1
+
+## A rick of teak logs: three or four layers of long logs, bark brown, ends pale.
+static func log_rick(c,centre: Vector2,along: Vector2,out: Vector2,y: float,seed: float) -> void:
+	var f:=Frame.new(centre,along,out)
+	var bark:=_paint(Color(.36,.26,.18),WOOD)
+	for k in 3:_box(c,f,-9.0+k*9.0,y-.2,y+.15,0,.3,6.6,_paint(Color(.30,.22,.15),WOOD),"architecture_detail")
+	var layers:=3+int(seed*2.0)
+	for layer in layers:
+		var count:=8-layer
+		for k in count:
+			var z:=((k+.5)/count-.5)*(6.0-layer*.6)
+			var r:=.32+_h(seed+layer,k,7)*.12
+			var lift:=y+.15+r+layer*.62
+			var length:=lerpf(16.0,20.0,_h(k,seed+layer,11))
+			c.batch.beam("architecture",f.at(-length*.5,lift,z),f.at(length*.5,lift,z),r*2.0,bark,r*2.0)

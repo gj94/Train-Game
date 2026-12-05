@@ -42,9 +42,10 @@ const Regions := preload("res://game/scenery_regions.gd")
 ## a plastered parapet and a flat porch with a raised pediment for the clock,
 ## instead of Kerala's Mangalore-tile hips and teak gable (docs/tamil-nadu-look.md).
 static func tamil(station: Dictionary) -> bool:
+	if preload("res://game/tamil_towns.gd").OFF:return false
 	if str(station.get("state",""))!="TN":return false
 	var at=station.get("origin",null)
-	if not at is Vector3:return false
+	if not (at is Vector3):return false
 	return Regions.tamil_nadu(at.x,at.z)>.5
 
 static func make_materials() -> Dictionary:

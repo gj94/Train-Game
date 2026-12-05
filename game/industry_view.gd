@@ -135,6 +135,7 @@ static func _sheds(geo,site: Dictionary) -> Array:
 ## A 512 m tile (detailed or landscape): register the works' footprints (so homes
 ## keep out) and draw the elements whose centre is in this tile. Cheap where none.
 static func add(c) -> int:
+	if Tamil.OFF:return 0
 	var origin:=Vector2(c.origin.x,c.origin.z)
 	var rect:=Rect2(origin-Vector2(150,150),Vector2(812,812))
 	var drawn:=0
@@ -156,6 +157,7 @@ static func add(c) -> int:
 
 ## A far-terrain patch: the same elements, simplified, into one mesh on the patch.
 static func add_far(c,patch: Node3D) -> int:
+	if Tamil.OFF:return 0
 	var origin:=Vector2(c.origin.x,c.origin.z)
 	var rect:=Rect2(origin,Vector2(512,512))
 	var builder:=MeshBuilder.new()

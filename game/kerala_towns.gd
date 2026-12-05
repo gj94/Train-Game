@@ -18,10 +18,10 @@ const Tamil := preload("res://game/tamil_towns.gd")
 const TOWNS := {"ERS":1.0,"ERN":1.0,"TVC":1.0,"CLT":1.0,"QLN":.95,"KTYM":.85,"TCR":.9,
 	"ALLP":.8,"KYJ":.7,"AWY":.75,"CNGR":.65,"TRVL":.65,"SRR":.55,"TIR":.6,"VAK":.55,"NYY":.6,
 	"KPY":.55,"HAD":.45,"SRTL":.5,"CKI":.55,"ANGM":.5,"BDJ":.55,"QLD":.5,"PGI":.45,"FK":.45,
-	"KTU":.45,"TVP":.5,"KZK":.4,"PRND":.35,"TUVR":.4,"MVLK":.45,"CGY":.5,"ETM":.4,"TNU":.45,
-	# The new lines (docs/tamil-nadu-look.md): Coimbatore is a city, Podanur its
-	# railway suburb, Madukkarai a cement town; Palakkad a district town.
-	"CBE":1.0,"PTJ":.62,"MDKI":.45,"ETMD":.28,"WRA":.32,"KJKD":.40,"PGT":.85,"OTP":.5,"GUV":.62,"NIL":.45}
+	"KTU":.45,"TVP":.5,"KZK":.4,"PRND":.35,"TUVR":.4,"MVLK":.45,"CGY":.5,"ETM":.4,"TNU":.45}
+## The new lines (docs/tamil-nadu-look.md): Coimbatore is a city, Podanur its
+## railway suburb, Madukkarai a cement town; Palakkad a district town.
+const NEW_TOWNS := {"CBE":1.0,"PTJ":.62,"MDKI":.45,"ETMD":.28,"WRA":.32,"KJKD":.40,"PGT":.85,"OTP":.5,"GUV":.62,"NIL":.45}
 const MAJOR := .42
 const HALT := .2
 ## Least town weight at which a road of each class carries a shop row.
@@ -59,6 +59,7 @@ static func towns_near(c) -> Array:
 				if code.is_empty() or seen.has(code) or zone.get("access_zone",false):continue
 				seen[code]=true
 				var weight: float=TOWNS.get(code,MAJOR if zone.get("major",false) else HALT)
+				if NEW_TOWNS.has(code) and not Tamil.OFF:weight=NEW_TOWNS[code]
 				var centre: Vector3=zone.centre
 				result.append({centre=Vector2(centre.x,centre.z),weight=weight,radius=350.0+1100.0*weight})
 	return result
