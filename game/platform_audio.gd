@@ -648,6 +648,7 @@ func _wake() -> void:
 	for name in _buses: Layers.bypass(name,false)
 	# Clack, body and locomotive-body players start again with their next sound.
 	for route in _routes: route.key="";route.until=0.0
+	_route_keys_dirty=true
 	if _hiss!=null: _restart_rolling(_buses[0])
 	reset_positions()
 	for node in companions:
@@ -682,6 +683,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if _perspective!=perspective:
 		reset_positions()
 		for route in _routes: route.key=""; route.until=0.0
+		_route_keys_dirty=true
 		_perspective=perspective
 	var focus: Vector3=camera.global_position if _onboard() else camera.pivot
 	if not joint_override.is_empty(): _selection=joint_override
@@ -882,8 +884,7 @@ func _start_event(event: Dictionary) -> void:
 	# frames, 4 Dec 2026): at most MAX_ROUTE_ASSIGNMENTS take a new route per update, the
 	# rest start a frame or two later from the right place in the sample (the offset above
 	# is worked out when it starts), so what is heard and when is unchanged.
-	var route_key: String=str(event.contact.get("key",""))+("/heavy" if event.get("heavy",false) else "")
-	if _route_assignments>=MAX_ROUTE_ASSIGNMENTS and delay>DEFER_UNTIL and not _has_route(route_key):
+	if _route_assignments>=MAX_ROUTE_ASSIGNMENTS and delay>DEFER_UNTIL and not _has_route(_route_key_of(event)):
 		event.started=false
 		if mix_log!=null:_log(["defer",event.key,_time])
 		return
@@ -929,10 +930,22 @@ func _channels() -> int:
 	for pending in _events: channels+=pending.ids.size()
 	return channels
 
+## The route key a clack's contact takes (made once per clack: a deferred one asks every frame).
+func _route_key_of(event: Dictionary) -> String:
+	if not event.has("route_key"):
+		event.route_key=str(event.contact.get("key",""))+("/heavy" if event.get("heavy",false) else "")
+	return event.route_key
+
+## Whether a route is taken by `key`, from a set of the routes' keys made again only when
+## one changes (a dozen deferred clacks each searched all the routes every frame).
+var _route_keys := {}
+var _route_keys_dirty := true
 func _has_route(key: String) -> bool:
-	for route in _routes:
-		if route.key==key: return true
-	return false
+	if _route_keys_dirty:
+		_route_keys.clear()
+		for route in _routes: _route_keys[route.get("key")]=true
+		_route_keys_dirty=false
+	return _route_keys.has(key)
 
 var _body_bus_player: AudioStreamPlayer
 var _body_bus_pb: AudioStreamPlaybackPolyphonic
@@ -1019,6 +1032,7 @@ func prepare_routes() -> void:
 	while _routes.size()<MAX_JOINT_ROUTES:
 		var slot:=_new_route()
 		slot.key="";slot.player.stop();slot.playback=null
+		_route_keys_dirty=true
 	if _body_bus_player==null:
 		_loco_body()
 		_body_bus_player.stop();_body_bus_pb=null;_loco_body_until=-INF
@@ -1075,6 +1089,7 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	if slot.get("eq_on",null)!=eq_on:
 		AudioServer.set_bus_effect_enabled(index,1,eq_on);slot.eq_on=eq_on
 	slot.key=key; slot.heavy=heavy; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
+	_route_keys_dirty=true
 	if mix_log!=null:_log(["route",_routes.find(slot),key,slot.filter.cutoff_hz,low_on,eq_on])
 	slot.playback=_playing(slot.player,slot.playback)
 	return slot
