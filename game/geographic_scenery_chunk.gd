@@ -76,6 +76,7 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 				flora=Flora.field(origin)
 				_terrain(512,4,true);batch.finish(patch,materials,"Terrain")
 				_far_canopy(tile,patch)
+				preload("res://game/industry_view.gd").add_far(self,patch) # built: ghat.json industry silhouettes
 				root.add_child(patch);patches[tile]=patch
 		origin=base
 		return {node=root,origin=origin,terrain_patches=patches}
@@ -90,6 +91,7 @@ func build(key: Vector2i, far_tile: bool=false, holes: Array=[], detailed: bool=
 	_index_shores()
 	# Shared 8 m edge samples keep landscape/detail tile seams watertight.
 	_terrain(512,64,false)
+	preload("res://game/industry_view.gd").add(self) # built: ghat.json industry, before homes take the plots
 	if not detailed:
 		# Preserve mapped backwaters and land cover without off-route objects.
 		for feature in tile_features:
