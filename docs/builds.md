@@ -1,3 +1,10 @@
+## R108 — the new lines' ground, the camera tied to the train, signals off the tracks (local, 6 December 2026)
+
+Local play folder only (not published): `export/TrainGame-Kerala-Coast-R108-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R108-Windows` (pack audit with the project root: 445 service starts, 382 time states, 13,451 elevation and scenery tiles of 6 routes all in the release). Built at the user's word ("Ship a build. We need to give the other agent the latest code"). Source `ab90d0a8`. Tests 1530 passed, 0 failed (native core). The day is R107's, unchanged: seal check passed, verified; nothing under `sim/` or the native core changed. Road surfaces regenerated (the ground-height fallback is one of their inputs; 47,528 segments as before).
+
+- **In it:** `docs/r108-release-notes.md`.
+- **Not done before shipping:** the package was not launched (the user was playing from source, and a second window is not allowed then): the slot 2 save in the package, V016's load time in the package and the benchmark are unchecked. The left-stick gesture has not been tried on a controller.
+
 ## R107 — the waits pass (445 services, longest wait 33.6 min) and the new lines' look (local, 5 December 2026)
 
 Local play folder only (not published): `export/TrainGame-Kerala-Coast-R107-Windows/TrainGame.exe`, copied to `D:/Games/TrainGame-Kerala-Coast-R107-Windows` (pack audit: 445 service starts and 382 time states). Built at the user's word ("If everything looks good, you can build and push"). Source `1461d715`. Tests 1514 passed, 2 failed and fixed (both pinned the old state: the late-rake list of the 448-service day, and the ground shader's text now in an include); the full run was not repeated after those two fixes. Day sealed by replay (64 replays) and verified; road surfaces regenerated with the new crossings (47,528 segments).
