@@ -215,11 +215,13 @@ func _audio_parts() -> String:
 	var rows:=[]
 	for key: String in parts:
 		var ms:=(int(parts[key])-int(_parts_before.get(key,0)))*.001
-		if ms>=.5:rows.append([ms,key])
+		if ms>=.05:rows.append([ms,key])
 	_parts_before=parts.duplicate()
 	rows.sort();rows.reverse()
+	# Every part over 0.05 ms (until 5 Dec 2026 only the largest seven over 0.5 ms,
+	# so that the parts added up to well under audio_ms).
 	var text:=PackedStringArray()
-	for row in rows.slice(0,7):text.append("%s %.1f" % [row[1],row[0]])
+	for row in rows:text.append("%s %.2f" % [row[1],row[0]])
 	return " ".join(text)
 
 ## Once, at the first slow physics phase: every node type that does physics-tick work.

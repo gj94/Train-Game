@@ -84,6 +84,14 @@ static func _part(name: String, since: int) -> int:
 	var now:=Time.get_ticks_usec()
 	part_us[name]=int(part_us.get(name,0))+now-since
 	return now
+## Tests only (tests/test_sound_sameness.gd): when an Array, every value handed to the
+## mixer (voices started and stopped, volumes, pitches, filter settings) is appended
+## to it, so that a change meant to be faster, not different, can be shown to hand the
+## mixer exactly the same values.
+static var mix_log = null
+func _log(entry: Array) -> void:
+	entry.push_front(train.id)
+	mix_log.append(entry)
 ## A train's own sounds (rolling, clacks, squeal, traction, brake hiss, wind) are
 ## heard only near the listener: full within 40 m, fading out to 70 m, and from
 ## there the train is dormant, its players stopped and its mixer effects bypassed,
@@ -214,6 +222,7 @@ func _restart_rolling(bus_name: String) -> void:
 		var b: Dictionary=_bogies[i]
 		b.ids=[]
 		for side in 2: b.ids.append(_roll_pb.play_stream(_rolling_waves[side],fmod(i*.731,8),-100,1,0,bus_name))
+	if mix_log!=null:_log(["roll_start",_bogies.size(),_time])
 
 func reset_positions() -> void:
 	super.reset_positions()
@@ -399,6 +408,9 @@ func _update(delta: float) -> void:
 	_track_sound(train.speed,train.speed*3.6,step)
 	if ranged() and nearest_distance>SILENT_DISTANCE: _sleep()
 	last_process_ms=(Time.get_ticks_usec()-started)*.001
+	# Whole updates by train, for the frame trace: "=own" the listener's train, "=other" the rest.
+	if game!=null and game.get("profiling")==true:
+		_part("=own" if game.train==train else "=other",started)
 
 ## The train the listener is on, the one the microphone follows, and every
 ## train when there is no game (tools, tests, the reference player).
@@ -466,6 +478,8 @@ func signature_now() -> String:
 func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if layout==null or _paused: return
 	_route_assignments=0
+	var profiling: bool=game!=null and game.get("profiling")==true
+	var mark:=Time.get_ticks_usec()
 	if game!=null:listening=game.audio_space
 	# Heard from outside, the track takes the voice matched to a recorded pass-by.
 	if enhanced():OutsideVoice.apply(Space.revised and not _onboard(),Space.revised)
@@ -479,6 +493,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	var bore: float=float(listening.get("tunnel",0.0))
 	if _room!=null:_room.room_size=lerpf(.25,.6,bore)
 	if _air_room!=null:_air_room.room_size=lerpf(.35,.85,bore);_air_room.damping=lerpf(.8,.45,bore)
+	if profiling:mark=_part("voicing",mark)
 	_time+=delta
 	Timing.refresh()
 	_start_window=maxf(.16,Timing.prediction_seconds(delta,simulation_rate)+.02)
@@ -509,7 +524,9 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	var smooth := 1-exp(-delta/(.008 if _onboard() else .035))
 	_ear.position=_ear.position.lerp(target.position,smooth)
 	_ear.forward=_ear.forward.lerp(target.forward,smooth).normalized(); _ear.up=target.up
+	if profiling:mark=_part("ear",mark)
 	_prepare_receiver()
+	if profiling:mark=_part("receiver",mark)
 	# A standing train with nothing sounding: its axles, contacts and history are as
 	# they were, so none of it is worked out again (3 ms a frame for the trains standing
 	# at Thiruvananthapuram Central). Only the distance to the listener is followed, for
@@ -521,11 +538,12 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 			if b.has("target"): nearest=minf(nearest,b.target.distance_to(_ear.position))
 		if nearest<INF: nearest_distance=nearest
 		_stop_idle_players()
+		if profiling:_part("standing",mark)
+		if mix_log!=null:_log(["standing"]);_log_frame()
 		return
 	# A train that has not moved since the last frame is where it was: its axles
 	# need no locating again (a standing 22-coach train has 94 of them).
-	var profiling: bool=game!=null and game.get("profiling")==true
-	var mark:=Time.get_ticks_usec()
+	if profiling:mark=_part("gate",mark)
 	var positions: Array = _standing_positions
 	if v>.001 or positions.size()!=_sched.axles.size() or train.odometer!=_standing_odometer or signature_now()!=_standing_signature:
 		positions = []
@@ -546,10 +564,13 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if absf(v-_last_speed)>.08 or signature!=_route_signature or v<=.001:
 		_cancel_events(false)
 	_last_speed=v; _route_signature=signature
+	if profiling:mark=_part("cancel",mark)
 	_update_events(delta)
-	_stop_idle_players()
 	if profiling:mark=_part("events",mark)
+	_stop_idle_players()
+	if profiling:mark=_part("idle",mark)
 	for h in hits: _schedule(h.axle,h.contact,h.relative)
+	if profiling:mark=_part("schedule",mark)
 	if v>.001:
 		var lead := Timing.prediction_seconds(delta,simulation_rate)
 		for i in positions.size():
@@ -564,11 +585,21 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if profiling:mark=_part("rolling",mark)
 	_update_squeal(v,delta)
 	if profiling:mark=_part("squeal",mark)
+	if mix_log!=null:_log_frame()
+
+## The settings this train's sound leaves on its buses and players at the end of an update.
+func _log_frame() -> void:
+	var playing:=0
+	for player in get_children():
+		if player is AudioStreamPlayer and player.playing:playing+=1
+	_log(["frame",_time,_hiss.gain if _hiss!=null else 0.0,_transmission.cutoff_hz if _transmission!=null else 0.0,_room.wet if _room!=null else 0.0,
+		_air_room.wet if _air_room!=null else 0.0,_roll_gain,nearest_distance,playing,_events.size(),_squeals.size(),_rolling_idle,_asleep])
 
 func _cancel_events(all: bool) -> void:
 	for i in range(_events.size()-1,-1,-1):
 		var event: Dictionary=_events[i]
 		if not all and event.contact_time<=_time: continue
+		if mix_log!=null:_log(["cancel",event.key,event.ids.size()])
 		for id in event.ids: event.playback.stop_stream(id)
 		_stop_body(event)
 		_recent.erase(event.key)
@@ -643,6 +674,7 @@ func _start_event(event: Dictionary) -> void:
 	# discard only exhausted kernels. Never restart an old clack at its attack.
 	if source.distance_to(_ear.position)>1600 or offset>=Data.PAD+Data.KERNEL_SECONDS or channels+2>MAX_IMPACT_CHANNELS:
 		event.virtual=true
+		if mix_log!=null:_log(["virtual",event.key,_time])
 		return
 	# A clack that needs a route of its own costs two or three mixer calls, each waiting
 	# for the audio thread. Over a cluster of joints a dozen started in one frame (26-49 ms
@@ -652,6 +684,7 @@ func _start_event(event: Dictionary) -> void:
 	var route_key: String=str(event.contact.get("key",""))+("/heavy" if event.get("heavy",false) else "")
 	if _route_assignments>=MAX_ROUTE_ASSIGNMENTS and delay>DEFER_UNTIL and not _routes.any(func(r):return r.key==route_key):
 		event.started=false
+		if mix_log!=null:_log(["defer",event.key,_time])
 		return
 	var route := _route_for(event.contact,event.priority,event.bypass,event.get("heavy",false))
 	if route.is_empty():
@@ -670,11 +703,13 @@ func _start_event(event: Dictionary) -> void:
 		event.output_delay=buffered; event.offset=offset; event.scheduled_at=_time
 		for side in 2:
 			event.ids.append(event.playback.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side])),Space.doppler(source,_ear.position,Vector3.ZERO,_receiver_velocity) if enhanced() else 1.0))
+			if mix_log!=null:_log(["clack",event.key,side,event.variant,offset,linear_to_db(maxf(.000001,gains[side])),Space.doppler(source,_ear.position,Vector3.ZERO,_receiver_velocity) if enhanced() else 1.0,_routes.find(route),_time])
 		if event.get("heavy",false) and _source_voice():
 			var body:=_loco_body()
 			event.body_ids=[]
 			# Its player may not be playing yet (not in the tree): no body layer this once.
 			for side in (2 if body!=null else 0):event.body_ids.append(body.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side]))+(LOCO_BODY.gain_db if experiment_body_db==INF else experiment_body_db),1.0))
+			if mix_log!=null:_log(["locobody",event.key,body!=null])
 
 		route.until=maxf(route.until,event.end); route.priority=event.priority
 		if -1 in event.ids:
@@ -794,6 +829,7 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 		if priority<=slot.priority: return {}
 		for event in _events:
 			if event.route==slot.bus:
+				if mix_log!=null:_log(["stolen",event.key,event.ids.size()])
 				for id in event.ids: event.playback.stop_stream(id)
 				event.ids=[]; event.virtual=true
 	_route_assignments+=1
@@ -822,6 +858,7 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	if slot.get("eq_on",null)!=eq_on:
 		AudioServer.set_bus_effect_enabled(index,1,eq_on);slot.eq_on=eq_on
 	slot.key=key; slot.heavy=heavy; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
+	if mix_log!=null:_log(["route",_routes.find(slot),key,slot.filter.cutoff_hz,low_on,eq_on])
 	slot.playback=_playing(slot.player,slot.playback)
 	return slot
 
@@ -854,6 +891,7 @@ func _update_events(delta: float) -> void:
 			if enhanced() and game.train==train and listening.get("inside",false) and listening.get("car",-1)==body.car:
 				_body_pb=_playing(_body_player,_body_pb);_body_until=_time+IDLE_AFTER
 				_body_pb.play_stream(_kernels[body.variant],maxf(0,_time-body.at+Timing.delay_seconds()*simulation_rate),linear_to_db(maxf(.000001,body.gain)),1)
+				if mix_log!=null:_log(["body",body.variant,body.gain])
 			_body_ids.remove_at(i)
 	var onboard:=_onboard()
 	var receiver: Vector3=_receiver_at(0.0) if onboard else _ear.position
@@ -890,6 +928,7 @@ func _update_events(delta: float) -> void:
 			if timed:t_heard+=Time.get_ticks_usec()-mark
 		if event.end<=_time:
 			if timed:mark=Time.get_ticks_usec()
+			if mix_log!=null:_log(["end",event.key,event.ids.size()])
 			for id in event.ids: event.playback.stop_stream(id)
 			_stop_body(event)
 			_events.remove_at(i)
@@ -899,6 +938,7 @@ func _update_events(delta: float) -> void:
 			if timed:mark=Time.get_ticks_usec()
 			var gains: Vector2 = Acoustics.stereo(event.source,_ear.position,_ear.forward,_ear.up)*event.gain*received().x
 			for side in event.ids.size(): event.playback.set_stream_volume(event.ids[side],linear_to_db(maxf(.000001,gains[side])))
+			if mix_log!=null:_log(["ev_vol",event.key,gains.x,gains.y])
 			if timed:t_volume+=Time.get_ticks_usec()-mark
 	if timed:mark=Time.get_ticks_usec()
 	for route in _routes:
@@ -906,6 +946,7 @@ func _update_events(delta: float) -> void:
 		var cutoff := _route_cutoff(route.source,route.get("heavy",false))
 		if enhanced() and game.audio_options.headphones:cutoff=minf(cutoff,Space.directional_cutoff(route.source,_ear.position,_ear.forward))
 		route.filter.cutoff_hz=lerpf(route.filter.cutoff_hz,cutoff,1-exp(-delta/.05))
+		if mix_log!=null:_log(["route_cut",_routes.find(route),route.filter.cutoff_hz])
 	if timed:
 		for row in [["ev_arrival",t_arrival],["ev_start",t_start],["ev_heard",t_heard],["ev_stop",t_stop],["ev_volume",t_volume],["ev_routes",Time.get_ticks_usec()-mark]]:
 			part_us[row[0]]=int(part_us.get(row[0],0))+int(row[1])
@@ -943,6 +984,7 @@ func _update_rolling(v: float,delta: float) -> void:
 		for side in 2:
 			_roll_pb.set_stream_volume(b.ids[side],linear_to_db(maxf(gains[side],.000001)))
 			_roll_pb.set_stream_pitch_scale(b.ids[side],b.pitch)
+		if mix_log!=null:_log(["roll",i,gains.x,gains.y,b.pitch])
 
 func _idle_rolling() -> void:
 	_rolling_idle=true;_roll_gain=0.0
@@ -1045,6 +1087,7 @@ func _update_squeal(v: float,delta: float) -> void:
 			var playback := player.get_stream_playback() as AudioStreamPlaybackPolyphonic
 			var ids := []
 			for side in 2: ids.append(playback.play_stream(_squeal_waves[state.variant][side],fposmod(state.emission+state.variant*.731,EnhancedData.SQUEAL_SECONDS),-100,1))
+			if mix_log!=null:_log(["squeal_start",str(state.id),state.variant,fposmod(state.emission+state.variant*.731,EnhancedData.SQUEAL_SECONDS),texture.gain])
 			voice={id=state.id,ids=ids,bus=bus,player=player,playback=playback,filter=filter,texture=texture,edge_db=state.edge_db,gain=0.0,pitch=1.0,position=state.source,release=-1.0,cutoff=12000.0,wanted=true,
 				character=squeal_character(str(state.id)),burst=1.0,burst_on=true,burst_until=0.0,wander=0.0}
 			_squeals.append(voice)
@@ -1081,6 +1124,7 @@ func _update_squeal(v: float,delta: float) -> void:
 		for side in 2:
 			voice.playback.set_stream_volume(voice.ids[side],linear_to_db(maxf(.000001,gains[side])))
 			voice.playback.set_stream_pitch_scale(voice.ids[side],voice.pitch)
+		if mix_log!=null:_log(["squeal",str(voice.id),gains.x,gains.y,voice.pitch,voice.filter.cutoff_hz,voice.texture.gain])
 
 ## A squeal voice's bus: one kept from an earlier voice, or a new one. The buses
 ## stay with the train until it is released, at most MAX_SQUEAL_VOICES of them.
@@ -1099,6 +1143,7 @@ func _squeal_channel() -> Dictionary:
 	return {bus=bus,filter=filter,texture=texture}
 
 func _stop_squeal(voice: Dictionary) -> void:
+	if mix_log!=null:_log(["squeal_stop",str(voice.id)])
 	voice.player.stop()
 	voice.player.free()
 	_squeal_pool.append({bus=voice.bus,filter=voice.filter,texture=voice.texture})
