@@ -1,6 +1,6 @@
 extends RefCounted
 ## Train-attached view cycle and disjoint tap/hold gestures.
-const FOLLOW := ["head_right","follow_close","follow_far","follow_tail","attached","head_left"]
+const FOLLOW := ["head_right","follow_close","follow_far","follow_tail","head_left"]
 const Shift := preload("res://game/controller_camera_shift.gd")
 static func presets(_g) -> Array:
 	return FOLLOW.duplicate()
@@ -27,6 +27,19 @@ static func select(g, preset: String) -> void:
 	g.traffic_presentation.followed_service=""
 	anchor(g)
 	g._set_cab_visuals(false);g.dispatcher.set_open(false)
+
+## L3 at a head-out view lets the camera go from the window, still tied to the train
+## (the user, 6 Dec 2026); L3 again puts it back at the window it left.
+static func detach(g) -> void:
+	if g.cam.mode==3:
+		g.cam.set_meta("detached_from",{side=g.cam.head_out_side,passenger=g._passenger_head_out()})
+		g._attached_camera()
+		g.hud.toast("Camera free of the window, tied to the train · sticks move and look · L3 returns")
+	elif current(g)=="attached" and g.cam.has_meta("detached_from"):
+		var from: Dictionary=g.cam.get_meta("detached_from")
+		g.cam.remove_meta("detached_from")
+		if from.passenger:g._enter_passenger()
+		g._head_out_camera(int(from.side),false)
 
 static func anchor(g) -> void:
 	if g.cam.follow_preset=="follow_tail":
@@ -102,6 +115,7 @@ static func button(pad, event: InputEventJoypadButton) -> bool:
 	if id==JOY_BUTTON_LEFT_STICK:
 		# TSW on foot: L3 toggles crouch.
 		if event.pressed and g.walker.active:g.walker.toggle_crouch()
+		elif event.pressed:detach(g)
 		return true
 	if id==JOY_BUTTON_RIGHT_STICK:
 		if event.pressed:

@@ -56,3 +56,16 @@ func test_the_tied_camera_starts_where_the_view_is_and_rides_with_its_train():
 	var freed: bool = not camera.tethered
 	camera.free()
 	return true if freed else "an ordinary free camera stayed tied"
+
+## L3 at a head-out view frees the camera, still tied to the train; L3 again returns to
+## that window (game/controller_camera.gd `detach`). It is no longer a stop on the D-pad cycle.
+func test_left_stick_press_detaches_the_head_out_camera_and_returns():
+	var source := FileAccess.get_file_as_string("res://game/controller_camera.gd")
+	var Pad = load("res://game/controller_camera.gd")
+	if "attached" in Pad.FOLLOW: return "the tied camera is still a stop on the D-pad cycle"
+	var at := source.find("static func detach(g)")
+	if at < 0: return "no detach gesture"
+	var body := source.substr(at, source.find("static func ", at + 10) - at)
+	if not (body.contains("g.cam.mode==3") and body.contains("g._attached_camera()")): return "L3 at head out does not tie the free camera to the train"
+	if not body.contains("g._head_out_camera(int(from.side),false)"): return "L3 again does not return to the window it left"
+	return true if source.contains("elif event.pressed:detach(g)") else "the left stick press does not reach the gesture"
