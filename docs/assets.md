@@ -533,3 +533,15 @@ No imagery, map tiles or third-party artwork were added. See `docs/rest-of-map.m
   (`tools/blender/scenery_regional.py`, built and baked by
   `tools/blender/build_regional_flora.py` in a background Blender). No textures, no
   downloads. See `docs/regional-scenery.md`.
+
+## Walayar ghat works (2026-12-05)
+- `assets/textures/ghat/ghat_boards.png`: made here. The ghat's board faces (elephant caution
+  boards in English with Malayalam or Tamil, the night restriction board, W/L whistle board,
+  triangle elephant sign, forest range boards, gradient digits, solar-cell and plate swatches)
+  painted by `tools/make_ghat_atlas.gd` with Godot's text server in the Windows system fonts
+  (Arial, Nirmala UI; no font file shipped); the elephant is drawn from shapes.
+- Rock faces, stonework, fences, towers, lamps, huts: procedural geometry
+  (`game/ghat_earthworks.gd`, `game/elephant_works.gd`, `game/ghat_boards.gd`) and a procedural
+  rock shader (`game/shaders/ghat_rock.gdshader`), reusing the existing CC0 Poly Haven
+  `stone_block_wall`, `red_laterite_soil_stones` and `brushed_concrete` textures. No downloads.
+  See `docs/ghat-works.md`.
