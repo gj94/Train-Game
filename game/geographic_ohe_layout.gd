@@ -46,7 +46,9 @@ var blocks: Array[Vector2] = [] # chainage intervals where no support may stand 
 var overlaps := {} # row -> first row of its overlap (four rows, three spans)
 var soffit := {} # rows under a wide or skewed overbridge: wire hung from the deck
 var decks := {} # 64 m cell -> overbridge deck centrelines [a, b, ya, yb] near the railway
-var lines: Array = [] # world.scenery.lines: a branch's chainage base and its km from Ernakulam
+var lines: Array = [] # world.scenery.lines: each line's chainage base and its own kilometre datum
+var axes: Array = []  # LineKm.axes(lines)
+const LineKm := preload("res://game/line_kilometres.gd")
 var numbers := PackedInt32Array() # each row's place in its route kilometre, counted outwards
 var _clear_cache := {} # while the rows are laid out: chainage (quarter metres) -> row clear of decks
 var _unheld_cache := {} # ... -> registrations a hung row there leaves without support
@@ -79,16 +81,18 @@ func _init(world: RailWorld, road_bridges: bool=true) -> void:
 
 # --- Mast numbers -------------------------------------------------------------
 
-## Route metres from Ernakulam: a branch counts its own kilometres, not its
-## chainage base; north of Ernakulam the coast axis runs below zero and counts
-## outwards.
+## Route metres along the line from its own datum (game/line_kilometres.gd): the coast
+## and Kottayam lines from Ernakulam (north of it the coast axis runs below zero and
+## counts outwards), the Palakkad line from Shoranur, a branch from its junction, a
+## ghat leg on from where it leaves line A.
 func route_metres(chain: float) -> float:
-	for line: Dictionary in lines:
-		if chain>=float(line.base)-20000.0:chain=chain-float(line.base)+float(line.get("km_offset",0.0))
-	return absf(chain)
+	if axes.is_empty() and not lines.is_empty():axes=LineKm.axes(lines)
+	return LineKm.route_metres(axes,chain)
 
-func _branch(chain: float) -> bool:
-	return not lines.is_empty() and chain>=float(lines[0].base)-20000.0
+## The line (and ghat leg) a chainage is on: rows are numbered within one line only.
+func _branch(chain: float) -> int:
+	if axes.is_empty() and not lines.is_empty():axes=LineKm.axes(lines)
+	return LineKm.group(axes,chain)
 
 ## Each row's place within its route kilometre, from the kilometre's start.
 func _number_rows() -> void:

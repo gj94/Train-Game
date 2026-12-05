@@ -14,15 +14,64 @@ const UNBLOCK_AFTER := 300.0
 ## mutual_lock: a far-station train leaving within this many seconds ends the lock.
 const LOCK_CLEARS_WITHIN := 180.0
 var _section_ends := {}
+var _section_extents := {}
 var _outbound_sections := {}
 var _evaluating := false
 var _claim_cache := {}
 var _approach_cache := {}
+## Each train's _committed_routes, and the routed signals' routes by owner in the
+## order routed_signals() lists them, kept while what they are made from cannot
+## change (perf, exact; 5 Dec 2026: on the new day one candidates() call asked for
+## the committed routes of every running train several times over, each walking
+## every routed signal, and a slice decides up to eleven trains: steps of 20-70 ms).
+## They read the train's approach chain and next signal, the signals' routes,
+## owners and aspects, occupancy and the points: nothing moves inside a dispatcher
+## slice (RailWorld.dispatch_memo) and every signal write there counts in
+## `_memo_writes`, which also moves on at each slice, so with the memos on they are
+## kept for `_committed_writes` == `_memo_writes`. Otherwise only inside one
+## candidates() call (_evaluating), which sets, releases or hands over no route
+## (as _claim_cache and _approach_cache already rely on).
+## The same holds for _exit_segments.
+var _committed_cache := {}
+var _owned_routes = null
+var _segments_cache := {}
+var _committed_writes := -1
+
+## Whether the answers above may be kept now (and those of an earlier slice or
+## after a signal write are dropped).
+func _kept(w) -> bool:
+	if w._memo_on:
+		if _committed_writes!=w._memo_writes:
+			_clear_kept();_committed_writes=w._memo_writes
+		return true
+	return _evaluating
+
+func _clear_kept() -> void:
+	_committed_cache.clear();_owned_routes=null;_segments_cache.clear()
+
+## For each station a single line in t's path and committed routes runs to, the
+## first such segment in that order ({code: segment}): the one the walks of
+## path+committed below stop at for that station (perf, exact; kept as
+## _committed_routes is, see _kept).
+func _exit_segments(w,t: Train) -> Dictionary:
+	var kept:=_kept(w)
+	if kept:
+		var known=_segments_cache.get(t.id)
+		if known!=null:return known
+	var result:={}
+	for segment in t.path+_committed_routes(w,t):
+		var section: String=w.single_line_sections.get(segment.edge,"")
+		if section.is_empty():continue
+		var code=_exit_station(w,section,segment.dir).get("code","")
+		if not result.has(code):result[code]=segment
+	if kept:_segments_cache[t.id]=result
+	return result
 
 func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 	var result: Array = []
 	if t.timetable == null: return result
 	_evaluating=true;_claim_cache.clear();_approach_cache.clear()
+	if not w._memo_on:_clear_kept()
 	var stop: Dictionary = t.timetable.stop_ahead()
 	var booked_station: Dictionary=Policy.station(w,stop.block)
 	var flexible_terminal: bool=w.scenery.get("geographic",false) and booked_station.get("platform_details",{}).get(stop.block,{}).get("platform_width",0)>0
@@ -118,6 +167,7 @@ func candidates(w, t: Train, signal_id: String, platform: String = "") -> Array:
 		if not gate.is_empty(): entry.gate = gate
 		result.append(entry)
 	_evaluating=false;_claim_cache.clear();_approach_cache.clear()
+	if not w._memo_on:_clear_kept()
 	result.sort_custom(func(a,b): return a.cost < b.cost if a.cost != b.cost else a.destination < b.destination)
 	return result
 
@@ -527,31 +577,48 @@ func _receivers(w, st: Dictionary, section: String) -> Array:
 ## road nearest st, the direction on it towards st, and the roads of st a train
 ## off it can be received on. Topology only, kept per station.
 var _adjacent_cache := {}
+## Every single-line edge and direction a movement may take, by the code of the
+## station its section runs to that way: {code: [[edge, section, dir], ...]} in
+## the order of single_line_sections, then 1 before -1. Layout only, kept while
+## the graph has the same edges.
+var _station_ends := {}
+var _station_ends_key := -1
+func _ends_by_station(w) -> Dictionary:
+	if _station_ends_key == w.graph.edges.size(): return _station_ends
+	_station_ends = {}; _station_ends_key = w.graph.edges.size()
+	for id: String in w.single_line_sections:
+		var section: String = w.single_line_sections[id]
+		for dir in [1, -1]:
+			if not w.graph.allows(id, dir): continue
+			var code = _exit_station(w, section, dir).get("code", "")
+			if not _station_ends.has(code): _station_ends[code] = []
+			_station_ends[code].append([id, section, dir])
+	return _station_ends
 func _adjacent_sections(w, st: Dictionary) -> Array:
 	var key: String = st.code + "|" + str(w.graph.edges.size())
 	if _adjacent_cache.has(key): return _adjacent_cache[key]
 	var by_section := {}
 	# A cabin has no platform face at all: every road of it counts.
 	var faced: bool = st.platform_tracks.any(func(r): return float(st.platform_details.get(r, {}).get("platform_width", 0.0)) > 0.0)
-	for id: String in w.single_line_sections:
-		var section: String = w.single_line_sections[id]
-		for dir in [1, -1]:
-			if not w.graph.allows(id, dir) or _exit_station(w, section, dir).get("code", "") != st.code: continue
-			var found: Array = []
-			var nearest := INF
-			for road: String in st.platform_tracks:
-				# Roads with a platform face (a train off the line that calls or ends here
-				# needs one; Nilambur Road's two faceless sidings are no road for it).
-				if st.platform_details.get(road, {}).get("storage", false) or (faced and float(st.platform_details.get(road, {}).get("platform_width", 0.0)) <= 0.0): continue
-				for d in [1, -1]:
-					if not w.graph.allows(road, d): continue
-					var reach: float = w._stop_distance(id, dir, w.graph.entry_s(id, dir), {block = road, direction = d, s = w.graph.edges[road].length * .5}, [])
-					if is_finite(reach):
-						if road not in found: found.append(road)
-						nearest = minf(nearest, reach)
-			# The section's road nearest the station (the others reach it through it).
-			if nearest < float(by_section.get(section, {}).get("nearest", INF)):
-				by_section[section] = {section = section, edge = id, dir = dir, receivers = found, nearest = nearest}
+	# Perf (exact): only the single-line edges and directions whose section runs to
+	# st, in the order the walk over every one of them meets them (_ends_by_station).
+	for row: Array in _ends_by_station(w).get(st.code, []):
+		var id: String = row[0]; var section: String = row[1]; var dir: int = row[2]
+		var found: Array = []
+		var nearest := INF
+		for road: String in st.platform_tracks:
+			# Roads with a platform face (a train off the line that calls or ends here
+			# needs one; Nilambur Road's two faceless sidings are no road for it).
+			if st.platform_details.get(road, {}).get("storage", false) or (faced and float(st.platform_details.get(road, {}).get("platform_width", 0.0)) <= 0.0): continue
+			for d in [1, -1]:
+				if not w.graph.allows(road, d): continue
+				var reach: float = w._stop_distance(id, dir, w.graph.entry_s(id, dir), {block = road, direction = d, s = w.graph.edges[road].length * .5}, [])
+				if is_finite(reach):
+					if road not in found: found.append(road)
+					nearest = minf(nearest, reach)
+		# The section's road nearest the station (the others reach it through it).
+		if nearest < float(by_section.get(section, {}).get("nearest", INF)):
+			by_section[section] = {section = section, edge = id, dir = dir, receivers = found, nearest = nearest}
 	var result: Array = by_section.values()
 	_adjacent_cache[key] = result
 	return result
@@ -976,11 +1043,20 @@ static func _assign_berth(index: int,claims: Array,assigned: Dictionary,seen: Di
 func _exit_station(w, section: String, direction: int) -> Dictionary:
 	var key := section + str(direction)
 	if _section_ends.has(key): return _section_ends[key]
-	var lo := INF; var hi := -INF
-	for id in w.single_line_sections:
-		if w.single_line_sections[id] != section: continue
-		var e: Dictionary = w.graph.edges[id]
-		lo = minf(lo, e.chainage_start); hi = maxf(hi, e.chainage_end)
+	# Every section's chainage extent from one pass over the single-line edges, the
+	# first time any is asked for (perf, exact: the same minima and maxima over the
+	# same edges; each section's own pass over all of them made the first second
+	# of play on the new day stall, 5 Dec 2026).
+	if _section_extents.is_empty():
+		for id in w.single_line_sections:
+			var e: Dictionary = w.graph.edges[id]
+			var extent = _section_extents.get(w.single_line_sections[id])
+			if extent == null:
+				_section_extents[w.single_line_sections[id]] = [minf(INF, e.chainage_start), maxf(-INF, e.chainage_end)]
+			else:
+				extent[0] = minf(extent[0], e.chainage_start); extent[1] = maxf(extent[1], e.chainage_end)
+	var extent: Array = _section_extents.get(section, [INF, -INF])
+	var lo: float = extent[0]; var hi: float = extent[1]
 	var best := {}; var distance := INF
 	# With several lines (a frame network), a station on another axis is placed
 	# where it is seen from the section (a single line leaving a junction ends at
@@ -1036,6 +1112,10 @@ func _road_owners(w,st: Dictionary) -> Dictionary:
 	return result
 
 func _committed_routes(w,t: Train) -> Array:
+	var kept:=_kept(w)
+	if kept:
+		var known=_committed_cache.get(t.id)
+		if known!=null:return known
 	var committed: Array=[]
 	# Attribute a prepared home to the leading train across the whole clear
 	# approach, not an anonymous reservation plus a second capacity claim.
@@ -1049,8 +1129,18 @@ func _committed_routes(w,t: Train) -> Array:
 	# behind it, owned by it): a train in a throat whose route runs on over a single
 	# line has its claim there before its head is on it (Shoranur A cabin).
 	if _network(w):
-		for sig in w.routed_signals():
-			if sig.owner==t.id:committed.append_array(sig.route)
+		if kept:
+			if _owned_routes==null:
+				_owned_routes={}
+				for sig in w.routed_signals():
+					var owned=_owned_routes.get(sig.owner)
+					if owned==null:_owned_routes[sig.owner]=[sig.route]
+					else:owned.append(sig.route)
+			for route: Array in _owned_routes.get(t.id,[]):committed.append_array(route)
+		else:
+			for sig in w.routed_signals():
+				if sig.owner==t.id:committed.append_array(sig.route)
+	if kept:_committed_cache[t.id]=committed
 	return committed
 
 ## The mirror's approach chain of t ([signal index, distance, ...]) when
@@ -1127,15 +1217,13 @@ func _station_claims(w,st: Dictionary) -> Array:
 		claims.append({id=id,roads=[road]})
 	for other: Train in w.active_trains():
 		if known.has(other.id):continue
-		var committed: Array=_committed_routes(w,other)
 		# A train already admitted into either approach owns capacity even before
-		# a particular platform has been selected at its home signal.
-		for segment in other.path+committed:
-			var section: String=w.single_line_sections.get(segment.edge,"")
-			if section.is_empty() or _exit_station(w,section,segment.dir).get("code","")!=st.code:continue
-			claims.append({id=other.id,roads=_receiving_roads(w,other,st,segment.edge,segment.dir,st.platform_tracks)})
-			known[other.id]=true
-			break
+		# a particular platform has been selected at its home signal: the first
+		# segment of its path and committed routes on a single line that runs to st.
+		var segment=_exit_segments(w,other).get(st.code)
+		if segment==null:continue
+		claims.append({id=other.id,roads=_receiving_roads(w,other,st,segment.edge,segment.dir,st.platform_tracks)})
+		known[other.id]=true
 	if _evaluating:_claim_cache[st.code]=claims
 	return claims
 

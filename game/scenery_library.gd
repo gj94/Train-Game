@@ -11,13 +11,19 @@ var placements := {}
 var far_placements := {} # impostor-only canopy beyond the detailed corridor
 var counts := {}
 var impostors := {}
-const LOD_FADE := 16.0 # dithered fade band at the billboard/mesh switch; temporal AA blends it (6 m without TAA shimmered less)
+const LOD_FADE := 16.0 # fade-out band of small ground cover at the end of its range (not trees: see scenery_lod.gd)
 const TREES := {
 	"coconut_palm":Vector2(13.644375,6.201989),
 	"young_palm":Vector2(12.346182,3.796909),
 	"mango_tree":Vector2(12.399399,3.950090),
 	"rain_tree":Vector2(15.785943,4.540256),
-	"tree_small_02":Vector2(6.295639,2.275827)}
+	"tree_small_02":Vector2(6.295639,2.275827),
+	# The new lines' plants (tools/blender/build_regional_flora.py, docs/regional-scenery.md).
+	"palmyra_palm":Vector2(20.926455,9.512025),
+	"neem_tree":Vector2(11.831940,4.932280),
+	"thorn_scrub":Vector2(7.213543,2.069438),
+	"teak_tree":Vector2(16.027405,7.285184),
+	"bamboo_clump":Vector2(16.835464,6.590507)}
 const TREE_DETAIL_DISTANCE := 95.0
 var bounds := []
 var catalog: Dictionary = {}
@@ -71,8 +77,9 @@ func _flush_far() -> void:
 			var node:=Lod.instance(group,part)
 			node.name="FarCanopy_"+kind
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",true)
-			node.visibility_range_end=FAR_RANGE;node.visibility_range_end_margin=180
-			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			# No engine fade: it never showed on these (the shader's ALPHA replaces
+			# it) and only moved the cards into the transparent pass.
+			node.visibility_range_end=FAR_RANGE
 			node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			view.root.add_child(node)
 	far_placements.clear()
@@ -116,10 +123,29 @@ static func tune_mesh(kind: String,mesh: Mesh) -> void:
 			if not mat is StandardMaterial3D:continue
 			var name: String=mat.resource_name
 			if name.ends_with("Coconut_Frond"):
-				mat.albedo_color=FROND_TINT;mat.roughness=.72;mat.metallic_specular=.2
+				mesh.surface_set_material(surface,_frond(mat,FROND_TINT,.72,.2))
+			elif name.ends_with("Coconut_Old_Fawn"):
+				mesh.surface_set_material(surface,_frond(mat,Color.WHITE,mat.roughness,mat.metallic_specular))
 			elif name.ends_with("Elliptic_Leaf"):
 				mat.albedo_color=LEAF_TINT;mat.roughness=.6;mat.metallic_specular=.3
 	_tune_lock.unlock()
+## Coconut leaflets are strips a few centimetres wide: beyond about 40 m they are
+## thinner than a pixel, and with TAA the crowns read half transparent and smeared
+## against the sky. The frond shader keeps each strip at least about a pixel wide.
+## One material per source material (LOD0-2 of a palm share theirs).
+static var _fronds:={}
+static func _frond(source: StandardMaterial3D,tint: Color,roughness: float,specular: float) -> ShaderMaterial:
+	var key:="%s %s %s" % [source.resource_name,tint,source.albedo_texture.get_rid() if source.albedo_texture else 0]
+	if _fronds.has(key):return _fronds[key]
+	var mat:=ShaderMaterial.new();mat.resource_name=source.resource_name
+	mat.shader=load("res://game/shaders/scenery_frond.gdshader")
+	mat.set_shader_parameter("albedo_texture",source.albedo_texture)
+	mat.set_shader_parameter("normal_texture",source.normal_texture)
+	mat.set_shader_parameter("albedo_tint",Vector3(tint.r,tint.g,tint.b)*Vector3(source.albedo_color.r,source.albedo_color.g,source.albedo_color.b))
+	mat.set_shader_parameter("roughness",roughness);mat.set_shader_parameter("specular",specular)
+	mat.set_shader_parameter("normal_depth",source.normal_scale if source.normal_enabled else 0.0)
+	_fronds[key]=mat
+	return mat
 static func tune_foliage(atlas_meshes: Dictionary) -> void:
 	_tune_lock.lock()
 	for kind in atlas_meshes:
@@ -127,10 +153,15 @@ static func tune_foliage(atlas_meshes: Dictionary) -> void:
 		var tint:=Color.WHITE
 		if kind.contains("KL_LS_Coconut"):tint=FROND_TINT
 		elif kind.contains("KL_LS_Jackfruit"):tint=LEAF_TINT
-		elif kind.contains("KL_LS_Banana"):tint=Color(.80,.84,.72)
+		# The banana's picture is its model's own colour; what made the model read
+		# pale beside a flat green billboard is its waxy blades catching the sky
+		# (roughness .51, specular .5 in the source), so the billboard takes those.
+		elif kind.contains("KL_LS_Banana"):tint=Color.WHITE
 		# The older baked broadleaf atlases are much darker than their meshes
 		# and the Kerala species: lift them to the jackfruit's green.
 		elif kind in ["rain_tree","mango_tree","tree_small_02"]:tint=Color(1.3,1.45,1.05)
+		# The new lines' plants: their baked atlases read darker than their models.
+		elif kind in ["palmyra_palm","neem_tree","thorn_scrub","teak_tree","bamboo_clump"]:tint=Color(1.4,1.45,1.15)
 		else:continue
 		_tuned_impostors[kind]=true
 		var mesh: Mesh=atlas_meshes[kind]
@@ -138,6 +169,9 @@ static func tune_foliage(atlas_meshes: Dictionary) -> void:
 		if mat!=null:
 			mat.set_shader_parameter("albedo_tint",Vector3(tint.r,tint.g,tint.b))
 			mat.set_shader_parameter("foliage",true)
+			if kind in ["rain_tree","mango_tree","tree_small_02"]:mat.set_shader_parameter("crown_share",.6)
+			if kind.contains("KL_LS_Banana"):
+				mat.set_shader_parameter("surface_roughness",.51);mat.set_shader_parameter("surface_specular",.5)
 	_tune_lock.unlock()
 
 func material(kind: String) -> Material:
@@ -272,6 +306,7 @@ func _collect(node: Node,parent: Transform3D,parts: Array,asset_kind: String="")
 					leaves.shader=load("res://game/shaders/scenery_scanned_leaf.gdshader")
 					leaves.set_shader_parameter("leaf_albedo",original.albedo_texture)
 					leaves.set_shader_parameter("leaf_normal",original.normal_texture)
+					leaves.set_shader_parameter("crown_height",3.0) # tree_small_02: a lower crown than the broadleaf trees
 					mesh.surface_set_material(surface,leaves)
 				else: mesh.surface_set_material(surface,original)
 			else:
@@ -293,6 +328,9 @@ func _flush_geometry() -> void:
 			continue
 		if kind=="coastal_grass" and meshes.has("coastal_grass_medium"):
 			preload("res://game/coastal_groundcover.gd").flush(self)
+			continue
+		if kind=="dry_grass":
+			if meshes.has("dry_grass_medium"):preload("res://game/coastal_groundcover.gd").flush(self,kind)
 			continue
 		if kind.begins_with("tf3_"):
 			preload("res://game/trackside_assets.gd").flush(self,kind)
@@ -324,7 +362,7 @@ func _flush_geometry() -> void:
 				if kind in ["mango_tree","rain_tree"]: batch.lod_bias=1.0
 				view.root.add_child(batch)
 func _range(kind: String) -> float:
-	if kind in ["tree_small_02","mango_tree","rain_tree"]: return 75.0
+	if kind in ["tree_small_02","mango_tree","rain_tree","neem_tree","bamboo_clump"]: return 75.0
 	if TREES.has(kind): return TREE_DETAIL_DISTANCE
 	if kind.begins_with("passenger_") or kind.begins_with("villager_"): return 350.0
 	if kind.begins_with("cow_"): return 480.0
@@ -343,6 +381,13 @@ func _range(kind: String) -> float:
 	return 1800
 func prepare_impostors() -> void:
 	for kind in TREES:impostors[kind]=_impostor_mesh(kind)
+	# The dry country's grass (game/coastal_vegetation.gd): the rank grass in straw tones.
+	if meshes.has("coastal_grass") and not meshes.has("dry_grass"):
+		var Cover:=preload("res://game/coastal_groundcover.gd")
+		var grass:=material("grass")
+		meshes["dry_grass"]=[{mesh=Cover.mesh(grass,384,1.0,Cover.DRY_TONES),transform=Transform3D.IDENTITY}]
+		meshes["dry_grass_medium"]=[{mesh=Cover.mesh(grass,96,2.0,Cover.DRY_TONES),transform=Transform3D.IDENTITY}]
+		meshes["dry_grass_far"]=[{mesh=Cover.mesh(grass,24,4.0,Cover.DRY_TONES),transform=Transform3D.IDENTITY}]
 	preload("res://game/building_impostors.gd").prepare(self)
 
 func _impostor_mesh(kind: String) -> QuadMesh:
@@ -373,10 +418,7 @@ func _flush_tree(kind: String) -> void:
 			var node:=Lod.instance(group,part)
 			node.name=("Canopy_" if silhouette else "District_")+kind
 			node.set_meta("scenery_kind",kind);node.set_meta("impostor",silhouette)
-			node.visibility_range_begin=_range(kind) if silhouette else 0
-			node.visibility_range_end=2700 if silhouette else _range(kind)
-			# Short dithered hand-over between billboard and tree (see LOD_FADE).
-			node.visibility_range_begin_margin=LOD_FADE;node.visibility_range_end_margin=180 if silhouette else LOD_FADE
-			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			if silhouette:Lod.billboard(node,group,Lod.model_end(group,_range(kind)),2700,kind)
+			else:Lod.level(node,0,Lod.model_end(group,_range(kind)))
 			if silhouette:node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			view.root.add_child(node)

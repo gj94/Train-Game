@@ -49,11 +49,18 @@ const BREAKER_AT := 15.0
 const RUMBLE_AT := 20.0
 const SIGN_AT := 27.0
 
+## The sites file; TRAIN_GAME_LEVEL_CROSSINGS (a res:// path) stands in for it, for
+## before/after pictures with tools/look.gd without touching the shared file.
+static func sites_path() -> String:
+	var other:=OS.get_environment("TRAIN_GAME_LEVEL_CROSSINGS")
+	return other if other!="" else PATH
+
 ## Gate sites as lineside jobs.
 static func jobs() -> Array:
 	var out:=[]
-	if not FileAccess.file_exists(PATH):return out
-	var data=JSON.parse_string(FileAccess.get_file_as_string(PATH))
+	var path:=sites_path()
+	if not FileAccess.file_exists(path):return out
+	var data=JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not data is Dictionary:return out
 	var number:=0
 	for row: Dictionary in data.get("crossings",[]):

@@ -10,6 +10,7 @@ extends RefCounted
 const Budget := preload("res://game/railway_render_budget.gd")
 const StationSites := preload("res://game/coastal_station_sites.gd")
 const Road := preload("res://game/geographic_road_surface.gd")
+const Tamil := preload("res://game/tamil_towns.gd")
 
 ## Town weight by station code: 1 = city core (Kochi, Thiruvananthapuram,
 ## Kozhikode, Kollam), less for district and market towns. Unlisted stations
@@ -18,6 +19,9 @@ const TOWNS := {"ERS":1.0,"ERN":1.0,"TVC":1.0,"CLT":1.0,"QLN":.95,"KTYM":.85,"TC
 	"ALLP":.8,"KYJ":.7,"AWY":.75,"CNGR":.65,"TRVL":.65,"SRR":.55,"TIR":.6,"VAK":.55,"NYY":.6,
 	"KPY":.55,"HAD":.45,"SRTL":.5,"CKI":.55,"ANGM":.5,"BDJ":.55,"QLD":.5,"PGI":.45,"FK":.45,
 	"KTU":.45,"TVP":.5,"KZK":.4,"PRND":.35,"TUVR":.4,"MVLK":.45,"CGY":.5,"ETM":.4,"TNU":.45}
+## The new lines (docs/tamil-nadu-look.md): Coimbatore is a city, Podanur its
+## railway suburb, Madukkarai a cement town; Palakkad a district town.
+const NEW_TOWNS := {"CBE":1.0,"PTJ":.62,"MDKI":.45,"ETMD":.28,"WRA":.32,"KJKD":.40,"PGT":.85,"OTP":.5,"GUV":.62,"NIL":.45}
 const MAJOR := .42
 const HALT := .2
 ## Least town weight at which a road of each class carries a shop row.
@@ -55,6 +59,7 @@ static func towns_near(c) -> Array:
 				if code.is_empty() or seen.has(code) or zone.get("access_zone",false):continue
 				seen[code]=true
 				var weight: float=TOWNS.get(code,MAJOR if zone.get("major",false) else HALT)
+				if NEW_TOWNS.has(code) and not Tamil.OFF:weight=NEW_TOWNS[code]
 				var centre: Vector3=zone.centre
 				result.append({centre=Vector2(centre.x,centre.z),weight=weight,radius=350.0+1100.0*weight})
 	return result
@@ -205,7 +210,10 @@ static func _unit(c,at: Vector2,along: Vector2,out: Vector2,half: float,town: fl
 		if city and town>.88 and seed>.86:storeys=4
 		if city and town>.94 and seed>.965:storeys=5
 		if depth<5:storeys=mini(storeys,2)
-		return {centre=centre,along=along,out=out,width=width,depth=depth,low=heights.min(),high=heights.max(),storeys=storeys,seed=seed}
+		var tamil: bool=Tamil.tn(c,centre+origin)>_h(abs_at.y,abs_at.x,89)*.9+.05
+		# Coimbatore's centre is a city of four- and five-storey blocks.
+		if tamil and city and town>.75 and seed>.70:storeys=maxi(storeys,4 if seed<.9 else 5)
+		return {centre=centre,along=along,out=out,width=width,depth=depth,low=heights.min(),high=heights.max(),storeys=storeys,seed=seed,tamil=tamil}
 	return {}
 
 static func _in_building(c,p: Vector2) -> bool:
@@ -275,6 +283,8 @@ static func _draw(c,unit: Dictionary) -> void:
 	var p3:=Vector3(centre.x,0,centre.y)
 	var paint: Color=WALLS[int(seed*997)%WALLS.size()]
 	var wall:=Color(paint.r*.70,paint.g*.70,paint.b*.70,DISTEMPER)
+	var tamil: bool=unit.get("tamil",false)
+	if tamil:wall=Tamil.paint_for(seed)
 	var at:=func(lx: float,y: float,lz: float) -> Vector3:return p3+x*lx+z*lz+Vector3.UP*y
 	# Body down to the lowest corner: a plinth on sloping ground.
 	c.batch.box("architecture",at.call(0,(low-.5+top)*.5,0),Vector3(width,top-low+.5,depth),wall,basis)
@@ -293,6 +303,10 @@ static func _draw(c,unit: Dictionary) -> void:
 	board.a=PLAIN
 	var board_z:=-depth*.5-1.04
 	c.batch.box("architecture",at.call(0,floor_y+3.22,board_z),Vector3(width-.25,.70,.10),board,basis)
+	if tamil:
+		# A real Tamil shop name on the board (game/tamil_sign_words.gd).
+		var bw2:=(width-.25)*.5
+		Tamil.shop_sign(c,at.call(-bw2,0,board_z-.05),at.call(bw2,0,board_z-.05),.62,floor_y+3.22,normal,seed,Color(board.r,board.g,board.b))
 	# Lettering: a word or two of blocks across the board (reads as text from the street).
 	var ink: Color=[Color(.75,.08,.06),Color(.06,.10,.30),Color(.05,.05,.05)][int(seed*31)%3] if light else [Color(.97,.96,.90),Color(.98,.84,.20)][int(seed*37)%2]
 	ink.a=0
@@ -300,7 +314,7 @@ static func _draw(c,unit: Dictionary) -> void:
 	var cursor:=-span
 	var stop:=span
 	var k:=0
-	while cursor<stop-.15:
+	while cursor<stop-.15 and not tamil:
 		var glyph:=lerpf(.07,.17,_h(centre.x+k,centre.y,11))
 		if _h(centre.y,centre.x+k,13)<.18:cursor+=.20;k+=1;continue # word space
 		var tall:=lerpf(.16,.27,_h(centre.x,centre.y+k,17))
@@ -308,8 +322,9 @@ static func _draw(c,unit: Dictionary) -> void:
 		c.batch.quad("architecture_detail",at.call(cursor,floor_y+3.22-tall*.5,lz),at.call(cursor+glyph,floor_y+3.22-tall*.5,lz),at.call(cursor+glyph,floor_y+3.22+tall*.5,lz),at.call(cursor,floor_y+3.22+tall*.5,lz),normal,ink)
 		cursor+=glyph+.05;k+=1
 	# A tarpaulin awning hung from the slab over the goods, about one shop in three.
-	if _h(centre.x,seed*17.0,19)<.36:
+	if _h(centre.x,seed*17.0,19)<(.5 if tamil else .36):
 		var tarp: Color=TARPS[int(seed*577)%TARPS.size()];tarp.a=0
+		if tamil and seed>.35:tarp=Color(.60,.60,.58,METAL) # corrugated tin
 		var a0: Vector3=at.call(-w,floor_y+2.72,-depth*.5-1.05);var a1: Vector3=at.call(w,floor_y+2.72,-depth*.5-1.05)
 		var b0: Vector3=at.call(-w,floor_y+2.30,-depth*.5-1.80);var b1: Vector3=at.call(w,floor_y+2.30,-depth*.5-1.80)
 		var up:=(Vector3.UP-z*.4).normalized()
@@ -325,6 +340,9 @@ static func _draw(c,unit: Dictionary) -> void:
 	var coping_z:=(face+.03+depth*.5)*.5
 	var roof:=Color(.60,.58,.54).lerp(wall,.15);roof.a=WALL
 	c.batch.box("architecture",at.call(0,top+.06,coping_z),Vector3(width+.08,.14,depth-(face+.03+depth*.5)+.12),roof,basis)
+	if tamil:
+		# Terrace parapet along the street front, painted with the facade.
+		c.batch.box("architecture",at.call(0,top+.55,face+.1),Vector3(width+.08,.85,.16),wall,basis)
 	# Upper floors: windows with their sunshades (lit at night).
 	var columns:=maxi(1,floori((width-1.0)/2.3))
 	for level in range(1,storeys):
@@ -354,6 +372,9 @@ static func _draw(c,unit: Dictionary) -> void:
 			var a0: Vector3=at.call(lx,ay-ah*.5,-aw*.5);var a1: Vector3=at.call(lx,ay-ah*.5,aw*.5)
 			c.batch.quad("architecture",a0,a1,a1+Vector3.UP*ah,a0+Vector3.UP*ah,side_n,ad)
 			var cz:=-aw*.5+.5;var ak:=0
+			if tamil:
+				Tamil.advert(c,a0+Vector3.UP*ah*.3,a1+Vector3.UP*ah*.3,ah*.4,side_n,_h(centre.y,centre.x+sgn,63))
+				cz=aw
 			while cz<aw*.5-.6:
 				var gw:=lerpf(.25,.6,_h(centre.x+ak,centre.y+sgn,61))
 				if _h(centre.y+ak,centre.x,67)<.15:cz+=.4;ak+=1;continue
@@ -377,7 +398,7 @@ static func _draw(c,unit: Dictionary) -> void:
 			var cx:=(column+.5)/mini(columns,2)*width-width*.5
 			c.batch.quad("architecture",at.call(cx-.5,sill,back),at.call(cx+.5,sill,back),at.call(cx+.5,sill+1.15,back),at.call(cx-.5,sill+1.15,back),z,Color(_h(centre.y+level,centre.x+column,41),.17,.18,GLASS))
 	# Roof: black plastic tank, sometimes a stair cabin.
-	if _h(seed*7.0,centre.y,29)<.62:
+	if _h(seed*7.0,centre.y,29)<(.85 if tamil else .62):
 		c.batch.box("architecture_detail",at.call(lerpf(-1.2,1.2,seed),top+.55,depth*.5-1.6),Vector3(1.15,1.2,1.15),Color(.055,.055,.06,0),basis)
 	if storeys>=2 and _h(centre.y,seed*5.0,31)<.3:
 		c.batch.box("architecture",at.call(-width*.5+1.4,top+1.2,depth*.25),Vector3(2.4,2.5,2.6),wall,basis)

@@ -22,4 +22,13 @@ static func groundcover(chunk) -> void:
 			p.y=preload("res://game/geographic_planting_site.gd").height(chunk,Vector2(p.x,p.z),.15)
 			if not is_finite(p.y):continue
 			var scale:=Vector3(chunk.rng.randf_range(.85,1.15),chunk.rng.randf_range(.6,1.4),chunk.rng.randf_range(.85,1.15))
-			chunk.library.place("coastal_grass",p,chunk.rng.randf()*TAU,scale)
+			var grass:="coastal_grass"
+			if not chunk.flora.is_empty():
+				# The new lines (docs/regional-scenery.md): dry, paler and thinner grass in the
+				# dry country; in the ghat forest's lineside clearance the grass is kept short.
+				var w: Dictionary=preload("res://game/regional_flora.gd").at(chunk.flora,p.x,p.z)
+				var dry:=maxf(float(w.dry),float(w.tn))
+				if chunk.rng.randf()<.35*float(w.tn):continue
+				if chunk.rng.randf()<dry*.9:grass="dry_grass"
+				if float(w.forest)>.3 and rail.distance<float(w.clearance)+2.0:scale.y*=.4
+			chunk.library.place(grass,p,chunk.rng.randf()*TAU,scale)

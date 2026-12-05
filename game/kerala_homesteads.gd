@@ -10,6 +10,7 @@ extends RefCounted
 const Budget := preload("res://game/railway_render_budget.gd")
 const StationSites := preload("res://game/coastal_station_sites.gd")
 const Towns := preload("res://game/kerala_towns.gd")
+const Tamil := preload("res://game/tamil_towns.gd")
 # Lanes that houses front onto, with their reserved half-width (m).
 const LANES := {"residential":2.25,"unclassified":2.25,"tertiary":2.75,"secondary":3.25,"primary":4.0,"service":1.8,"track":1.4,"living_street":2.0,"trunk":4.5}
 const SINGLE := ["kerala_veranda","laterite_cottage","tiled_house","tiled_cottage","kerala_bungalow","tf3_BLD_Home_Concrete_01"]
@@ -54,6 +55,14 @@ static func infill(c, features: Array) -> Array:
 						if roll<.22:continue # an empty plot, garden or lane
 						var house:=_plot(c,catalog,abs_at,at,along,normal*side,half,roll)
 						if not house.is_empty():out.append(house)
+					# Coimbatore and Podanur: houses wall to wall, a second plot between.
+					if t+SPACING*.5<length and Tamil.urban(abs_at)>.5 and Tamil.tn(c,abs_at)>.5:
+						var mid:=at+along*SPACING*.5
+						for side in [-1,1]:
+							var roll:=_hash01(abs_at.x+11.0,abs_at.y,side)
+							if roll<.15:continue
+							var house:=_plot(c,catalog,mid+origin,mid,along,normal*side,half,roll)
+							if not house.is_empty():out.append(house)
 					t+=SPACING
 	_off_lane(c,catalog,out)
 	return out
@@ -85,7 +94,13 @@ static func _project(p: Vector2, axis: Vector2) -> float:
 	return p.dot(axis)
 
 static func _plot(c, catalog: Dictionary, abs_at: Vector2, at: Vector2, along: Vector2, out_dir: Vector2, half: float, roll: float) -> Dictionary:
+	# No homesteads inside the Walayar reserve forest (game/scenery_regions.gd).
+	if Tamil.reserve(c,abs_at):return {}
+	# Tamil Nadu: flat-roofed RCC houses and village houses, drawn by tamil_towns.gd.
+	var tamil: bool=Tamil.tn(c,abs_at)>_hash01(abs_at.x,abs_at.y,97)*.9+.05
+	var village: bool=tamil and Tamil.village(c,abs_at)
 	var two_storey:=roll>.86
+	if tamil and not village:two_storey=roll>(.5 if Tamil.urban(abs_at)>.5 else .7)
 	var kinds: Array=DOUBLE if two_storey else SINGLE
 	var kind: String=kinds[posmod(int(roll*9973.0),kinds.size())]
 	if not catalog.has(kind):
@@ -94,7 +109,10 @@ static func _plot(c, catalog: Dictionary, abs_at: Vector2, at: Vector2, along: V
 	var size: Array=catalog[kind].godot_size
 	var width: float=float(size[0])+.4
 	var depth: float=float(size[2])+.4
-	if _hash01(abs_at.y,abs_at.x,7)<.5:var swap:=width;width=depth;depth=swap
+	if tamil:
+		var tn_size:=Tamil.house_size(roll,village)
+		width=tn_size.x;depth=tn_size.y
+	elif _hash01(abs_at.y,abs_at.x,7)<.5:var swap:=width;width=depth;depth=swap
 	var setback:=lerpf(3.5,9.0,_hash01(abs_at.x,abs_at.y,11))
 	var jitter:=(_hash01(abs_at.x,abs_at.y,13)-.5)*6.0
 	var centre:=at+along*jitter+out_dir*(half+setback+depth*.5)
@@ -128,6 +146,24 @@ static func _plot(c, catalog: Dictionary, abs_at: Vector2, at: Vector2, along: V
 	var id:="infill_%d_%d" % [roundi(absolute.x),roundi(absolute.y)]
 	# Register now so the next plot along the lane respects this one.
 	c.occupancy.add_polygon(ring,.6,id)
+	if tamil:
+		var low: float=heights.min();var high: float=heights.max()
+		var seed:=_hash01(absolute.x,absolute.y,101)
+		if village:
+			Tamil.village_house(c,centre,along,out_dir,width,depth,seed,low,high)
+			# A cattle shed and a haystack beside about one village house in three.
+			var yard:=centre+along*(width*.5+3.2)
+			if seed>.62 and c.occupancy.clear(yard,3.5) and yard.x>6 and yard.y>6 and yard.x<506 and yard.y<506:
+				Tamil.cattle_yard(c,yard,along,out_dir,seed,c._ground(yard.x,yard.y))
+				c.occupancy.add_road(yard,yard,3.5)
+		else:
+			var storeys:=1
+			if two_storey:storeys=2
+			var towns: Array=Towns._towns(c)
+			if two_storey and Towns.intensity(towns,absolute)>.45 and seed>.6:storeys=3
+			Tamil.flat_house(c,centre,along,out_dir,width,depth,storeys,seed,low,high)
+		c.rendered_buildings.append({id=id,tags={"building":"house","source":"tamil_infill"},ring=ring,centre=centre,floor_y=high,detail={kind="tamil_house"},tamil=true})
+		return {}
 	return {kind="building",id=id,geometry={type="Polygon",coordinates=[closed]},
 		tags={"building":"house","building:levels":"2" if two_storey else "1","source":"reconstructed_infill"}}
 
@@ -145,6 +181,8 @@ static func gardens(c) -> int:
 		for p in residence.ring:radius=maxf(radius,p.distance_to(centre))
 		# Full-mesh gardens beside the line keep 3-6 trees; billboard gardens 4-8.
 		var count:=(3+posmod(hash(residence.id),4)) if rail.distance<BILLBOARD_RAIL+10.0 else (4+posmod(hash(residence.id),5))
+		# Tamil Nadu's town houses stand closer, with a tree or two in the yard.
+		if residence.get("tamil",false):count=posmod(hash(residence.id),3)
 		for k in count:
 			var angle:=_hash01(absolute.x+k,absolute.y,31)*TAU
 			var reach:=radius+lerpf(3.0,10.0,_hash01(absolute.x,absolute.y+k,37))

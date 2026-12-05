@@ -94,7 +94,13 @@ void fragment() {
 	 float home_seed=instanced_palette ? variation.x : COLOR.r;
 	 if(!instanced_palette) paint=vec3(.10,.17,.18);
 	 float lit=window_night*smoothstep(home_seed-.055,home_seed+.055,window_occupancy);
-	 vec3 warmth=mix(vec3(1.0,.64,.30),vec3(.68,.83,1.0),step(.83,fract(home_seed*5.71)));
+	 // Room by room (3.2 m across, a storey high): about a quarter dark, the rest at
+	 // their own level, and each lit room a cool-white tube or a warm bulb, about
+	 // half and half as Kerala homes and shops show at night.
+	 float lamp=hash(floor(vec2(uv.x/3.2,local_pos.y/3.15))+vec2(floor(home_seed*997.0),613.0));
+	 lit*=step(.28,lamp)*mix(.8,1.25,fract(lamp*7.31));
+	 float cool=step(.5,fract(home_seed*5.71+lamp*3.17));
+	 vec3 warmth=mix(vec3(1.0,.64,.30),vec3(.86,1.02,1.2),cool);
 	 EMISSION=warmth*lit*2.8;
   metal=.16; rough=.20; weather=.04;
   float room=hash(floor(vec2(uv.x/1.6,local_pos.y/3.15)));

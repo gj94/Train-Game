@@ -5,7 +5,7 @@ extends SceneTree
 ## own tracks within RADIUS, and writes one gate site per crossing: the road's centre
 ## line over the railway, its direction and width, and how far the tracks span along it.
 ## The simulation never reads this file.
-##   Godot --headless --path . --script res://tools/maps/build_level_crossings.gd [-- --fit-only]
+##   Godot --headless --path . --script res://tools/maps/build_level_crossings.gd [-- --fit-only | --new-lines]
 ## Each gate line is then fitted to every track really there (level_crossing_view.gd fit_row:
 ## barriers and booms clear of all tracks, none left outside the gates). --fit-only refits
 ## the existing file without re-reading the map, after the railway changes.
@@ -169,9 +169,92 @@ func run() -> void:
 		print("LEVEL_CROSSINGS refitted %d in %.1f s" % [rows.size(),(Time.get_ticks_msec()-began)*.001])
 		quit();return
 	geo.install_railway(world)
+	if "--new-lines" in OS.get_cmdline_user_args():
+		_new_lines(world,geo,sites_at,began);quit();return
+	var rows:=_scan(world,geo,sites_at,geo.tile_keys.keys(),false)
+	rows=_finish(world,geo,sites_at,rows)
+	var file:=FileAccess.open(OUT,FileAccess.WRITE)
+	file.store_string(JSON.stringify({source=SOURCE,crossings=rows},"\t"))
+	file.close()
+	print("LEVEL_CROSSINGS written=%d in %.1f s" % [rows.size(),(Time.get_ticks_msec()-began)*.001])
+	quit()
+
+const SOURCE := "Mapped road/railway crossings at grade (OSM tiles, ODbL) matched to the game's tracks by tools/maps/build_level_crossings.gd. Render only."
+
+## Track edges on the further lines (slot 2 and above: the Palakkad line and its ghat legs,
+## Nilambur, Guruvayur, both chords): their chainage is 400 000 m x slot and up. The coast
+## (with Kozhikode) is below 380 000 m, the Kottayam line (slot 1) 400 000 .. 520 000 m.
+const NEW_LINE_S := 780000.0
+static func new_line_edge(edge: Dictionary) -> bool:
+	return float(edge.get("chainage_start",0.0))>=NEW_LINE_S or float(edge.get("chainage_end",0.0))>=NEW_LINE_S
+
+## --new-lines: the crossings of the further lines, added to the file without touching the
+## old lines' rows (same order, same positions, same lc#n numbers before them). An old row
+## whose road no longer meets any track (a line re-laid since it was made: Ernakulam's
+## old Kottayam alignment) is dropped; one whose tracks changed (a new line laid through
+## its gates) is refitted and reported.
+func _new_lines(world: RailWorld, geo, sites_at, began: int) -> void:
+	var data: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(OUT))
+	var tracks:=preload("res://game/scenery_clearance.gd").new(preload("res://sim/layouts/kerala_coast.gd").build(true).graph)
+	var View:=preload("res://game/level_crossing_view.gd")
+	var old:=[];var changed:=[]
+	for row: Dictionary in data.crossings:
+		if float(row.km)*1000.0>=NEW_LINE_S:continue   # a previous --new-lines run: made again below
+		var reach:=8.0
+		for g in row.get("gates",[]):reach=maxf(reach,absf(float(g[0])))
+		var job:={point=Vector3(row.point[0],row.point[1],row.point[2]),forward=Vector3(row.road[0],0,row.road[1])}
+		var now:=View.track_crossings(job,tracks,reach)
+		if now.is_empty():
+			print("LEVEL_CROSSINGS no track at old row %s (km %s): dropped" % [row.id,row.km]);continue
+		var same:=now.size()==(row.get("rails",[]) as Array).size()
+		if same:
+			for r in now:
+				if not (row.rails as Array).any(func(q):return absf(float(q[0])-float(r[0]))<.5):same=false;break
+		if not same:
+			print("LEVEL_CROSSINGS tracks changed at old row %s (km %s): %d -> %d, refitted" % [row.id,row.km,(row.get("rails",[]) as Array).size(),now.size()])
+			changed.append(row)
+		old.append(row)
+	if not changed.is_empty():
+		_fit(world,changed);_boards(changed,sites_at)
+		for row: Dictionary in changed:row.tracks=int(row.tracks)
+	var keys:=[]
+	for key: Vector2i in geo.tile_keys:keys.append(key)
+	var fresh:=_scan(world,geo,sites_at,keys,true)
+	# Not one the old rows already have (a road over an old line and a new one beside it).
+	fresh=fresh.filter(func(r):
+		var p:=Vector2(r.point[0],r.point[2])
+		return not old.any(func(o):return Vector2(o.point[0],o.point[2]).distance_to(p)<20.0))
+	fresh=_finish(world,geo,sites_at,fresh)
+	for row: Dictionary in fresh:row.line=_line_of(world,row)
+	data.crossings=old+fresh
+	data.source=SOURCE
+	var file:=FileAccess.open(OUT,FileAccess.WRITE)
+	file.store_string(JSON.stringify(data,"\t"));file.close()
+	print("LEVEL_CROSSINGS old lines %d (of %d), refitted %d; further lines %d; in %.1f s" % [old.size(),(JSON.parse_string(FileAccess.get_file_as_string(OUT)).crossings as Array).size(),changed.size(),fresh.size(),(Time.get_ticks_msec()-began)*.001])
+
+## Which further line (scenery.lines id) a crossing's chainage is on.
+static func _line_of(world: RailWorld, row: Dictionary) -> String:
+	var s: float=float(row.km)*1000.0
+	var slot:=0 if s<380000.0 else floori((s+20000.0)/400000.0)
+	for line in world.scenery.get("lines",[]):
+		if slot==roundi(float(line.get("base",0.0))/400000.0):return str(line.id)
+	return "slot%d" % slot
+
+## --why=x,z: explain what becomes of the mapped crossings within 150 m of that point.
+func _why(p: Vector2) -> bool:
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--why="):
+			for place in arg.trim_prefix("--why=").split(";"):
+				var xz:=place.split(",")
+				if xz.size()==2 and p.distance_to(Vector2(float(xz[0]),float(xz[1])))<150.0:return true
+	return false
+
+## The gate sites in `keys` tiles: rows (without gates, boards or approaches) sorted by
+## chainage. `new_only`: only crossings over a further line's track (new_line_edge).
+func _scan(world: RailWorld, geo, sites_at, keys: Array, new_only: bool) -> Array:
 	var sites:=[]
 	var mapped:=0;var unmatched:=0
-	for key: Vector2i in geo.tile_keys:
+	for key: Vector2i in keys:
 		var features: Array=geo.tile(key).get("features",[])
 		if not features.any(func(f):return f.kind=="rail"):continue
 		var offset:=Vector2(key)*Level.TILE
@@ -180,8 +263,11 @@ func run() -> void:
 			if f.kind=="road":roads[f.id]=f
 		for crossing: Dictionary in Level.scan(features,offset):
 			mapped+=1
+			var why:=_why(crossing.point)
 			var road: Dictionary=roads.get(crossing.way,{})
-			if road.is_empty():continue
+			if road.is_empty():
+				if why:print("WHY %s %s: no road feature" % [crossing.point,crossing.way])
+				continue
 			# The same road where it meets the game's tracks near the mapped point.
 			var hits:=[];var direction:=Vector2.ZERO
 			for line in Level._lines(road.geometry):
@@ -191,9 +277,15 @@ func run() -> void:
 					var found: Array=index.hits(a,b)
 					if not found.is_empty() and direction==Vector2.ZERO:direction=(b-a).normalized()
 					hits.append_array(found)
-			if hits.is_empty() or direction==Vector2.ZERO:unmatched+=1;continue
+			if hits.is_empty() or direction==Vector2.ZERO:
+				if why:print("WHY %s %s: the road meets none of the game's tracks within %d m" % [crossing.point,crossing.way,Level.RADIUS])
+				unmatched+=1;continue
+			if why:print("WHY %s %s: hits %s" % [crossing.point,crossing.way,hits.map(func(h):return "%s@%.0f %s" % [h.edge,h.s,h.point])])
+			if new_only and not hits.any(func(h):return new_line_edge(world.graph.edges[h.edge])):continue
 			# Crossings that meet the track at a shallow angle are road-beside-rail, not a crossing.
-			if absf(direction.dot(hits[0].track))>.94:continue
+			if absf(direction.dot(hits[0].track))>.94:
+				if why:print("WHY %s: shallow angle, road beside the rail" % crossing.point)
+				continue
 			var centre:=Vector2.ZERO;var y:=0.0
 			for h in hits:centre+=h.point;y+=h.y
 			centre/=hits.size();y/=hits.size()
@@ -209,22 +301,34 @@ func run() -> void:
 				for st in world.stations:
 					if h.edge in st.platform_tracks:
 						var span:=preload("res://sim/berth_clearance.gd").platform_span(world,h.edge)
-						if h.s>span.x-25.0 and h.s<span.y+25.0:on_platform=true
-			if on_platform:continue
+						# 25 m beyond the platform's ends: its ramp and fence. On the further lines
+						# 10 m: their mapped crossings stand just off the platform ends (Walayar).
+						var margin:=10.0 if new_only else 25.0
+						if h.s>span.x-margin and h.s<span.y+margin:on_platform=true
+			if on_platform:
+				if why:print("WHY %s: over a platform road beside its platform %s" % [crossing.point,hits.map(func(h):return [h.edge,snappedf(h.s,1),preload("res://sim/berth_clearance.gd").platform_span(world,h.edge)])])
+				continue
 			sites.append({point=centre,y=y,direction=direction,track=hits[0].track,span=near-far,tracks=hits.size(),
 				width=float(WIDTHS.get(str(road.tags.get("highway","")),4.5)),highway=str(road.tags.get("highway","")),way=str(crossing.way),hits=hits})
 	# One site per crossing: the map often has it in two tiles, or the road twice.
 	var kept:=[]
+	# Of two finds of one crossing, the one that meets more tracks (the map's road pieces may
+	# each reach only some of a station's roads: Walayar's west end).
 	for s: Dictionary in sites:
 		var duplicate:=false
-		for k: Dictionary in kept:
-			if k.point.distance_to(s.point)<20.0:duplicate=true;break
+		for i in kept.size():
+			if kept[i].point.distance_to(s.point)<20.0:
+				duplicate=true
+				if new_only and int(s.tracks)>int(kept[i].tracks):kept[i]=s
+				break
 		if not duplicate:kept.append(s)
 	var rows:=[];var in_station:=0
 	for s: Dictionary in kept:
 		if s.highway in ["footway","path","steps"]:continue
 		# Inside a station the game builds platforms and fences across the old road.
-		if preload("res://game/coastal_station_sites.gd").contains(sites_at,s.point.x,s.point.y,12.0):in_station+=1;continue
+		if preload("res://game/coastal_station_sites.gd").contains(sites_at,s.point.x,s.point.y,12.0):
+			if _why(s.point):print("WHY %s: inside a station site" % s.point)
+			in_station+=1;continue
 		var rail: Dictionary=geo.nearest_rail(s.point.x,s.point.y)
 		# The gatekeeper's lodge by whichever corner is clear of every track.
 		var lodge:=[]
@@ -238,12 +342,8 @@ func run() -> void:
 			road=[snappedf(s.direction.x,.0001),snappedf(s.direction.y,.0001)],track=[snappedf(s.track.x,.0001),snappedf(s.track.y,.0001)],
 			span=snappedf(s.span,.01),tracks=s.tracks,width=s.width,highway=s.highway,way=s.way,km=snappedf(float(rail.get("s",0.0))*.001,.01)})
 	rows.sort_custom(func(a,b):return a.km<b.km)
-	rows=_finish(world,geo,sites_at,rows)
-	var file:=FileAccess.open(OUT,FileAccess.WRITE)
-	file.store_string(JSON.stringify({source="Mapped road/railway crossings at grade (OSM tiles, ODbL) matched to the game's tracks by tools/maps/build_level_crossings.gd. Render only.",crossings=rows},"\t"))
-	file.close()
-	print("LEVEL_CROSSINGS mapped=%d unmatched=%d sites=%d in_station=%d written=%d in %.1f s" % [mapped,unmatched,sites.size(),in_station,rows.size(),(Time.get_ticks_msec()-began)*.001])
-	quit()
+	print("LEVEL_CROSSINGS mapped=%d unmatched=%d sites=%d in_station=%d rows=%d" % [mapped,unmatched,sites.size(),in_station,rows.size()])
+	return rows
 
 ## Drops the crossings under road overbridges, fits the rest and places their boards.
 func _finish(world: RailWorld, geo, sites_at, rows: Array) -> Array:

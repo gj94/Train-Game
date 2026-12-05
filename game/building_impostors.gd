@@ -12,6 +12,12 @@ static func prepare(library) -> void:
 	var house: ShaderMaterial=library.material("architecture").duplicate()
 	house.set_shader_parameter("house_palette",true)
 	library.finishes["house_architecture"]=house
+	# Tamil lettering on Tamil Nadu's shop boards and wall adverts (game/tamil_towns.gd).
+	# Kept with the finishes so the night code lights it with the windows.
+	if ResourceLoader.exists("res://assets/textures/tamil_signs.png"):
+		var signs:=ShaderMaterial.new();signs.shader=load("res://game/shaders/tamil_sign.gdshader")
+		signs.set_shader_parameter("letters",load("res://assets/textures/tamil_signs.png"))
+		library.finishes["tn_sign"]=signs
 	for kind in catalog:
 		var data: Dictionary=catalog[kind]
 		var quad:=QuadMesh.new();quad.size=Vector2.ONE*float(data.width)
@@ -52,9 +58,9 @@ static func _batch(library,kind: String,group: Dictionary,mesh: Mesh,offset: Tra
 	var node:=preload("res://game/scenery_lod.gd").instance(group,{mesh=mesh,transform=offset})
 	node.name="HouseLOD_"+str(role)+"_"+kind
 	node.set_meta("house_lod_role",role);node.set_meta("scenery_kind",kind)
-	node.visibility_range_begin=start;node.visibility_range_end=finish
-	node.visibility_range_begin_margin=25;node.visibility_range_end_margin=35
-	node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+	var Lod:=preload("res://game/scenery_lod.gd")
+	if role==1:Lod.billboard(node,group,start,finish,kind,true)
+	else:Lod.level(node,start,finish)
 	if role==1:
 		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		node.set_meta("impostor",true)
