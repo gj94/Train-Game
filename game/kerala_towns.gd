@@ -57,6 +57,7 @@ static func towns_near(c) -> Array:
 			for zone in sites.get(key+Vector2i(dx,dz),[]):
 				var code:=str(zone.get("code",""))
 				if code.is_empty() or seen.has(code) or zone.get("access_zone",false):continue
+				if zone.get("cabin",false):continue # a signal cabin has no town round it
 				seen[code]=true
 				var weight: float=TOWNS.get(code,MAJOR if zone.get("major",false) else HALT)
 				if NEW_TOWNS.has(code) and not Tamil.OFF:weight=NEW_TOWNS[code]

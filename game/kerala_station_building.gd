@@ -62,7 +62,14 @@ static func replaces(code: String) -> bool:
 	if OS.get_environment("TRAIN_GAME_IMPORTED_STATIONS")=="1":return false # GPU comparisons only
 	return not code in KEEP_MODEL
 
+## A junction cabin (Shoranur 'A'/'B', Ernakulam 'C'/'D'): a block station with no
+## platforms. The layout marks it `cabin`; its name says so as well.
+static func is_cabin(station: Dictionary) -> bool:
+	if bool(station.get("cabin",false)):return true
+	return not bool(station.get("passenger_open",true)) and str(station.get("name","")).to_lower().ends_with("cabin")
+
 static func style(station: Dictionary,id: String="") -> String:
+	if is_cabin(station):return "cabin"
 	if id=="TVC" or (id=="" and station.code=="TVC"):return "heritage"
 	if id=="ERS_EAST":return "large"
 	# A further line's stations name their class (docs/rest-of-map.md, `class`).
@@ -77,6 +84,7 @@ static func envelope(station: Dictionary,id: String,source: Vector2) -> Vector2:
 	var kind:=style(station,id)
 	var depth: float=_depth(kind)
 	match kind:
+		"cabin":return Vector2(7.6,5.4)
 		"heritage":return Vector2(clampf(source.x-30,90,170),depth)
 		"large":
 			if id=="ERS_EAST":return Vector2(60,depth)
@@ -116,6 +124,7 @@ static func draw_building(d: Drawer,root: Node3D,station: Dictionary,kind: Strin
 		"heritage":_heritage(d,root,station,length,back,front,plinth)
 		"large":_large(d,root,station,length,back,front,plinth,wall)
 		"halt":_simple(d,root,station,length,back,front,plinth,wall,3.5,2.4,2.8,6.0)
+		"cabin":_cabin(d,root,station,length,back,front,plinth,wall)
 		_:_simple(d,root,station,length,back,front,plinth,wall,4.2,2.4,4.2,10.0)
 
 # --- building types -----------------------------------------------------------
@@ -230,6 +239,47 @@ static func _heritage(d: Drawer,root: Node3D,station: Dictionary,length: float,b
 	_parapet(d,-10.0,10.0,tz,zb,tower_top)
 	_hip_roof(d,-6.0,6.0,tz+2.0,zb-2.0,tower_top+.9,.55)
 	d.box(Vector3(0,tower_top+.45,(tz+zb)*.5),Vector3(12.4,.9,zb-tz-3.6),GRANITE,STONE,true)
+
+## A two-storey signal cabin: rendered ground floor (the relay and battery room)
+## on a maroon plinth, the glazed operating floor over it with a balcony to the
+## tracks (+z), a tiled hipped roof, and the cabin's name board on the track side.
+static func _cabin(d: Drawer,root: Node3D,station: Dictionary,length: float,back: float,front: float,f: float,wall: Color) -> void:
+	var x0: float=-length*.5;var x1: float=length*.5
+	var z0: float=front;var z1: float=back-1.2
+	var low:=minf(f,.6)
+	_plinth(d,x0,x1,z0,z1,low)
+	var g:=3.3
+	_block(d,x0,x1,z0,z1,low,g,wall)
+	for x in [x0+1.6,x1-1.6]:
+		_window(d,Vector3(x,low+1.0,z0),Vector3.RIGHT,Vector3.FORWARD,.9,1.2)
+	_door(d,Vector3(0,low,z0),Vector3.RIGHT,Vector3.FORWARD,1.1,2.4,false)
+	# Outside stair up the end wall to the operating floor.
+	for k in 14:
+		var t:=float(k)/14.0
+		d.box(Vector3(x1+.6,low+t*g+.1,z0+.6+t*(z1-z0-1.2)),Vector3(1.0,.2,.32),FLOOR_GREY,FLOOR)
+	# Operating floor: corner posts, sill wall, glazing all round, a deep cornice.
+	var y0:=low+g
+	var h:=2.9
+	d.box(Vector3(0,y0+.08,(z0+z1)*.5+.6),Vector3(length+.2,.16,z1-z0+1.2),FLOOR_GREY,FLOOR)
+	d.box(Vector3(0,y0+.5,(z0+z1)*.5),Vector3(length,.9,z1-z0),wall,WALL,true)
+	for x in [x0,x1]:
+		for z in [z0,z1]:d.box(Vector3(x,y0+h*.5,z),Vector3(.3,h,.3),WHITE,TRIM,true)
+	d.quad(Vector3(x0,y0+1.0,z1+.01),Vector3(x1,y0+1.0,z1+.01),Vector3(x1,y0+h-.3,z1+.01),Vector3(x0,y0+h-.3,z1+.01),Vector3.BACK,DARK,GLASS)
+	d.quad(Vector3(x1,y0+1.0,z0-.01),Vector3(x0,y0+1.0,z0-.01),Vector3(x0,y0+h-.3,z0-.01),Vector3(x1,y0+h-.3,z0-.01),Vector3.FORWARD,DARK,GLASS)
+	for sx in [-1.0,1.0]:
+		var ex: float=sx*(length*.5+.01)
+		d.quad(Vector3(ex,y0+1.0,z0),Vector3(ex,y0+1.0,z1),Vector3(ex,y0+h-.3,z1),Vector3(ex,y0+h-.3,z0),Vector3(sx,0,0),DARK,GLASS)
+	d.box(Vector3(0,y0+h-.15,(z0+z1)*.5),Vector3(length,.3,z1-z0),wall,WALL,true)
+	for x in _bays(length-.6,1.2):
+		d.box(Vector3(x,y0+1.0+(h-1.3)*.5,z1+.03),Vector3(.07,h-1.3,.05),WHITE,TRIM)
+		d.box(Vector3(x,y0+1.0+(h-1.3)*.5,z0-.03),Vector3(.07,h-1.3,.05),WHITE,TRIM)
+	# Balcony to the tracks with a railing.
+	d.box(Vector3(0,y0+1.0,z1+.6),Vector3(length,.05,.05),WHITE,TRIM)
+	for x in _bays(length,1.0):d.box(Vector3(x,y0+.55,z1+1.15),Vector3(.05,.9,.05),WHITE,TRIM)
+	d.box(Vector3(0,y0+1.0,z1+1.15),Vector3(length,.06,.06),WHITE,TRIM)
+	_hip_roof(d,x0-.7,x1+.7,z0-.7,z1+1.4,y0+h,.5)
+	# The name board on the track side, under the eaves of the relay room.
+	_board(d,root,station,Vector3(0,low+g-.55,z1),Vector3.LEFT,Vector3.BACK,minf(length-.6,5.6),.62)
 
 # --- parts ------------------------------------------------------------------
 

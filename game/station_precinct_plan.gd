@@ -70,8 +70,10 @@ static func _plan(id: String,station: String,p: Vector3,basis: Basis,size: Vecto
 ## links, so entries() and ground() pass it by.
 static func _standin(world: RailWorld,station: Dictionary,p: Vector3,f: Vector3,r: Vector3,left: float) -> Dictionary:
 	var size:=Building.envelope(station,station.code,Vector2.ZERO)
-	var halt: bool=station.get("through_halt",false)
-	var building: Vector3=p+r*(left-26)
+	# A junction cabin is a signal box beside the line: no forecourt, no car park.
+	var cabin: bool=Building.is_cabin(station)
+	var halt: bool=station.get("through_halt",false) or cabin
+	var building: Vector3=p+r*(left-(9.0 if cabin else 26.0))
 	var basis:=Basis(f,Vector3.UP,r)
 	var face:=_outer_left_face(station)
 	if not face.is_empty():
@@ -88,7 +90,7 @@ static func _standin(world: RailWorld,station: Dictionary,p: Vector3,f: Vector3,
 	return {id=station.code+"_STANDIN",code=station.code,centre=building+basis.z*(back+front)*.5,basis=basis,
 		extent=Vector2(half*2,back-front),solid_centre=building,solid_extent=size,height=building.y-.09,
 		building=building,footprint=size,half=half,front=front,outer=front,back=back,major=station.major,
-		halt=halt,access=[],standin=true,apron=-size.y*.5-front}
+		halt=halt,access=[],standin=true,apron=-size.y*.5-front,cabin=cabin}
 
 ## The outer platform face on the left of the line (the side the generic
 ## building has always stood), or {}.
