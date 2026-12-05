@@ -229,7 +229,7 @@ func _restart_rolling(bus_name: String) -> void:
 	_rolling.play();_roll_pb=_rolling.get_stream_playback()
 	for i in _bogies.size():
 		var b: Dictionary=_bogies[i]
-		b.ids=[]
+		b.ids=[];b.erase("sent_pitch")
 		for side in 2: b.ids.append(_roll_pb.play_stream(_rolling_waves[side],fmod(i*.731,8),-100,1,0,bus_name))
 	if mix_log!=null:_log(["roll_start",_bogies.size(),_time])
 
@@ -1229,7 +1229,11 @@ func _update_rolling(v: float,delta: float) -> void:
 		var gains := _stereo(b.position,_ear.position,axes[0],axes[1],600)*_roll_gain*Data.MASTER*track_level*level*shell*fade
 		for side in 2:
 			_roll_pb.set_stream_volume(b.ids[side],linear_to_db(maxf(gains[side],.000001)))
-			_roll_pb.set_stream_pitch_scale(b.ids[side],b.pitch)
+		# The pitch is sent only when it changes (aboard your own train it stays 1): each
+		# call searches the playback's 128 voices for the stream.
+		if b.pitch!=float(b.get("sent_pitch",NAN)):
+			for side in 2: _roll_pb.set_stream_pitch_scale(b.ids[side],b.pitch)
+			b.sent_pitch=b.pitch
 		if mix_log!=null:_log(["roll",i,gains.x,gains.y,b.pitch])
 
 func _idle_rolling() -> void:
