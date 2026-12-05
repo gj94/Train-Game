@@ -56,7 +56,6 @@ var traffic_presentation
 var _journey_snapshot := {}
 var _line_ahead := preload("res://game/line_ahead.gd").new()
 var door_control = preload("res://game/door_control.gd").new(self) # the player's doors (docs/doors.md)
-var reversal_prompt = preload("res://game/reversal_prompt.gd").new(self) # booked reversals (docs/reversing.md)
 var _journey_refresh := 0.0
 var paused := false
 var time_scale := 1
@@ -95,11 +94,7 @@ var profiling := false
 var frame_costs := {}
 var simulation_ms := 0.0
 ## Stepping while the frame is drawn (see `_step_loop`).
-## Not with the renderer on its own thread: the draw signals then come from the render
-## thread and the main thread does not wait in the draw, so a step started there ran
-## beside the next frame's game code (R102: crashes, most at x16). The step then runs
-## on the main thread, which has the time: it no longer waits for the GPU.
-var step_in_draw := "--step-on-main" not in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless" and not preload("res://game/render_thread.gd").separate()
+var step_in_draw := "--step-on-main" not in OS.get_cmdline_user_args() and DisplayServer.get_name()!="headless"
 var step_ms := 0.0        # the last step, on its own thread
 var step_wait_ms := 0.0   # how long the main thread then had to wait for it
 var step_count := 0
@@ -297,11 +292,6 @@ func _ready() -> void:
 	if geographic_drive:contacts.start(func():return preload("res://game/track_contacts.gd").new(world.graph))
 	wv.build(world, self)
 	StartupTrace.mark("scenery set up")
-	# The glyphs the lineside and station labels need, drawn now (font_warmup.gd).
-	if geographic_drive and DisplayServer.get_name()!="headless":
-		var Glyphs:=preload("res://game/font_warmup.gd")
-		print("Label glyphs drawn: ",Glyphs.warm(Glyphs.station_texts(world.stations)))
-		StartupTrace.mark("label glyphs")
 	traffic_presentation=preload("res://game/traffic_presentation.gd").new()
 	traffic_presentation.game=self
 	for t in world.trains.values():
@@ -568,7 +558,6 @@ func _physics_tick(delta: float) -> void:
 		train.controller=minf(key_target,pad_target) if dir<0 or pad_target<train.controller else maxf(key_target,pad_target)
 	if traffic_drive and not train.automatic:world.dispatcher().manual_service=train.id
 	door_control.update()
-	reversal_prompt.update(delta)
 	# delta x speed, less what this frame can no longer afford when fast-forwarding.
 	var amount: float=step_pacer.grant(delta*time_scale,time_scale,Engine.get_process_frames())
 	var left: float=step_pacer.step_ms_left()
@@ -791,12 +780,10 @@ func _process(delta: float) -> void:
 	var began:=Time.get_ticks_usec() if profiling else 0
 	var stamp:=began
 	if geographic_drive: _geographic_frame()
-	if profiling:frame_costs.train_origin=(Time.get_ticks_usec()-stamp)*.001
 	# The speed fast-forward reaches, averaged while the railway runs.
 	step_pacer.observe(Time.get_ticks_usec(),0 if paused or _geographic_loading else time_scale)
 	hang_watch.at("traffic")
 	traffic_presentation.update(delta)
-	if profiling:frame_costs.train_traffic=(Time.get_ticks_usec()-stamp)*.001
 	hang_watch.at("trains")
 	_render_trains(1.0 if paused else Engine.get_physics_interpolation_fraction(),0.0 if paused or _geographic_loading else delta*time_scale)
 	if profiling:
@@ -1010,8 +997,7 @@ func _unhandled_input(event: InputEvent) -> void:
 						audio.set_axles(tv.sound_axles())
 						tv.update()
 						tv.set_cab_view(cam.mode == CameraRig.Mode.CAB)
-					# A booked reversal keeps the service's own destination (docs/reversing.md).
-					if train.timetable == null: train.destination = "Kadalur" if train.path[0].dir > 0 else "Chennapuram"
+					train.destination = "Kadalur" if train.path[0].dir > 0 else "Chennapuram"
 				_report(res, "Changed ends — you are now driving from the other cab")
 			KEY_J:
 				wv.set_joints_visible(not wv.joints_visible())

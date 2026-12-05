@@ -44,16 +44,3 @@ func test_the_view_a_run_was_stopped_in_is_not_counted():
 	stopped.cases[1].cut_short=true
 	var summary:=Benchmark.summary(stopped)
 	return true if summary.views.size()==1 and summary.views[0].view=="day_live_cab" else "views: "+str(summary.views.map(func(row):return row.view))
-
-func test_the_run_from_home_is_the_arrival_in_three_views_then_fast_forward():
-	var keys: Array=Benchmark.VIEWS.keys().map(func(key):return str(key))
-	if keys!=["arrival_cab","arrival_head_out","arrival_looking_back","day_fast_forward_x8","day_fast_forward_x16"]:return "views of the run: "+str(keys)
-	var report:=_report()
-	report.cases=[_case("loading_startup",40.0,90.0),_case("arrival_cab",20.0,30.0),_case("arrival_head_out",25.0,40.0),_case("arrival_looking_back",22.0,35.0)]
-	var summary:=Benchmark.summary(report)
-	if summary.views.size()!=3:return "views: "+str(summary.views.map(func(row):return row.view))
-	if summary.views[1].name!="Head out, entering the platforms":return "name: "+summary.views[1].name
-	return true if is_equal_approx(summary.views[2].fps,1000.0/22.0) else "figures: "+str(summary.views[2])
-
-func test_the_arrival_changes_view_nearer_the_stop_each_time():
-	return true if Benchmark.HEAD_OUT_AT>Benchmark.LOOK_BACK_AT and Benchmark.LOOK_BACK_AT>0 and Benchmark.STAND_SECONDS>=10 else "the camera changes are out of order"

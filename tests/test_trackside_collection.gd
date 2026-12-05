@@ -29,7 +29,7 @@ func test_grass_density_lods_keep_real_height_and_reduce_geometry():
 	var full:=Grass.mesh(null)
 	var mid:=Grass.mesh(null,96,2)
 	var far:=Grass.mesh(null,24,4)
-	return full.get_faces().size()<=384*9 and mid.get_faces().size()<full.get_faces().size()/3 and far.get_faces().size()<mid.get_faces().size()/3 and far.get_aabb().size.y>.2 and mid.get_aabb().size.y>.2
+	return full.get_faces().size()==384*9 and mid.get_faces().size()==96*9 and far.get_faces().size()==24*9 and far.get_aabb().size.y>.2 and mid.get_aabb().size.y>.2
 
 func test_all_52_source_entries_have_runtime_geometry_and_provenance():
 	var manifest: Dictionary=JSON.parse_string(FileAccess.get_file_as_string(Collection.ROOT+"manifest.json"))

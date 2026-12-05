@@ -145,8 +145,50 @@ const ROUTES := [
 	["local","MEMU","memu3",["SRR","NIL"],"all",["09:10","14:20","16:30","18:00","20:35"],["03:10","05:30","07:00","12:00","18:45"],"",""],
 	# The Guruvayur branch (about 7 a day each way).
 	["local","Passenger","icf",["TCR","GUV"],"all",["06:10","12:40","18:35"],["03:25","09:15","13:40"],"",""],
-	["local","Passenger","icf",["ERS","TCR","GUV"],"all",["07:20","17:25"],["10:30","20:05"],"",""],
+	["local","Passenger","icf",["ERS","TCR","GUV"],"all",["07:20","17:25"],["10:30",""],"",""],
 	["mail","Express","lhb",["TVCN","KYJ","KTYM","ERN","TCR","GUV"],"mail",["20:55"],["23:15"],"",""],
-	["mail","Express","icf",["TVCN","KYJ","KTYM","ERN","TCR","GUV"],"mail",["13:35"],["05:45"],"",""]]
+	["mail","Express","icf",["TVCN","KYJ","KTYM","ERN","TCR","GUV"],"mail",["13:35"],["05:45"],"",""],
+	# The waits pass (5 Dec 2026): the evening Guruvayur passenger (L226, last
+	# among the locals, so the id stays) ends at Thrissur. Southbound from Thrissur
+	# 20:40-22:00 four locals ran ahead of five expresses; on to Ernakulam it stood
+	# 25 min, 52 min with its hold re-planned, 50 at Aluva moved 75 min later. The
+	# branch keeps its train.
+	["local","Passenger","icf",["TCR","GUV"],"all",[""],["20:05"],"",""]]
 ## Terminals of the new lines whose platforms the planner fills for the trains above.
 const GENERAL_TERMINALS := {"SRR": 5, "PGT": 3, "CBE": 4, "NIL": 2, "GUV": 2}
+## The waits pass (5 Dec 2026, docs/new-day.md). Every train of the new day is
+## planned from a fixed time (tools/timetables/round_the_clock_fixed_departures.json:
+## the times the planner chose for the 448-service day, so a hand move stays a
+## move of that train alone); MOVES shifts a train from there by whole minutes,
+## its holds re-planned. Each move is for a wait named in docs/new-day.md.
+const MOVES := {
+	# Four locals left Thrissur southbound within 21 min (20:39-21:00) ahead of five
+	# expresses; L196 stood 61 min at Aluva. (L226, the fourth, now ends at Thrissur:
+	# see its row in ROUTES.)
+	"L196": -45,
+	# Its 22-minute reversal at Ernakulam Jn fell in the 16:00-17:20 crush on the
+	# D cabin leg (46 min outside Ernakulam Jn; M121 39 min behind it).
+	"M134": -60,
+	# Shoranur's single Thrissur leg (B cabin): opposing trains booked onto it within
+	# a few minutes waited for each other once one ran late. M132 (reverses at
+	# Shoranur) was booked out at 17:27 as V008 came in (17:22): 48.6 min each way.
+	"M132": -20,
+	# M015 out at 22:30 and L171 at 22:45 met V012 in (22:28; 11 min late in the
+	# trial): 40.0 and 39.9 min.
+	"M015": -10,
+	"L171": 10}
+## Trains planned around their fixed time (up to 30 min either way, a move costing
+## two minutes of waiting a minute, no credit for being passed), where the fixed
+## time no longer fits after the moves around it.
+const FREE := []
+## Trains left out of the day where the line is overloaded (ids keep their numbers).
+const CUT := [
+	# Northbound out of Ernakulam 17:15-18:25 ran four locals among six expresses;
+	# L188 (Ernakulam-Thrissur, all stations, 20 min behind L225 over the same
+	# stations) stood 49 min at Angamaly (60 delayed). Moved 80 min earlier it left
+	# in the Kottayam leg's busy 16:00-16:30 instead.
+	"L188",
+	# The Ernakulam Jn-D cabin single leg carries ten trains an hour 15:45-21:00;
+	# the two Ernakulam-Kottayam MEMUs added in the new day crossed it at 16:05
+	# and 18:45, in the hours its trains stood up to 46 min at D cabin.
+	"L191", "L192"]

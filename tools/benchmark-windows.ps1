@@ -1,16 +1,14 @@
 param(
     [ValidateSet('1440p','4K','900p','Both')][string]$Resolution='Both',
     [ValidateRange(1,3)][int]$Passes=1,
-    [ValidateSet('safe','separate')][string]$RenderThread='separate',
+    [ValidateSet('safe','separate')][string]$RenderThread='safe',
     [string]$Executable='',
     [string]$ProjectPath='',
     [switch]$Quick,
     [switch]$SavedGraphics,
     [switch]$Fullscreen,
     [string]$Only='',
-    # Empty: the benchmark's own arrival (08:50, the train running in to Thiruvananthapuram
-    # Central). A time rides the fastest service of that prepared state into its next station.
-    [ValidatePattern('^(\d\d:\d\d)?$')][string]$DayClock='',
+    [ValidatePattern('^\d\d:\d\d$')][string]$DayClock='08:00',
     [switch]$SkipHardware,
     [ValidateSet('','inventory','counters')][string]$Collector='',
     [string]$CollectorFolder='',
@@ -132,7 +130,7 @@ function Read-Inventory {
         passes=$Passes
         render_thread=$RenderThread
         quick_validation=[bool]$Quick
-        operating_day=$(if ($DayClock) { $DayClock } else { 'arrival' })
+        operating_day=$DayClock
         saved_graphics=[bool]$SavedGraphics
         telemetry_interval_seconds=1
         cpu_temperature='Unavailable through standard Windows counters; not estimated.'
@@ -208,9 +206,8 @@ try {
                 $arguments+=@('--path',('"'+$resolvedProject+'"'))
             }
             $arguments+=@('--','--benchmark',('"--benchmark-output='+$output.Replace('\','/')+'"'))
-            # The benchmark runs inside the shipped operating day: its own arrival, or from
-            # the prepared time asked for.
-            if ($DayClock) { $arguments+="--benchmark-day=$DayClock" }
+            # The benchmark runs inside the shipped operating day from this prepared time.
+            $arguments+="--benchmark-day=$DayClock"
             # -Only ERS,SRR measures just those stations (no cab stretch, no fast-forward).
             if ($Only) { $arguments+="--benchmark-only=$Only" }
             if ($Quick) { $arguments+='--benchmark-quick' }

@@ -265,27 +265,10 @@ For a shorter first run, open PowerShell in the extracted folder:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\Benchmark.ps1 -Resolution 1440p
 ```
 
-Since R73 the benchmark runs **inside the shipped operating day** and nothing else. Since
-5 December 2026 it is **an arrival** (the user: "a train pulling into a station with more
-trains in it already", the camera going from the cab to the head-out view and then turned to
-look back along the train, the AI driving throughout). It restores the 448-service day at
-08:50 with the dispatcher live and rides S023, the Ernakulam-Thiruvananthapuram Superfast via
-Kottayam, which runs in to Thiruvananthapuram Central at 08:53 past four other trains
-(`ARRIVAL` in `game/performance_benchmark.gd`). Three cases, changed by the distance still to
-run to the stopping place:
-- `arrival_cab`: the cab view, from 3.7 km out (about 110 s);
-- `arrival_head_out`: head out on the side where the other trains are, from 900 m (about 30 s);
-- `arrival_looking_back`: turned to look back along the train, from 300 m until it has stood
-  20 s (about 65 s).
-Then it asks for ×8 and ×16 and records the rate actually achieved; Home's shorter run
-("the arrival only", `--benchmark-arrival-only`) leaves that out. The arrival was chosen from
-the made day's two-second positions: daytime, at least three other trains standing, a run-in
-of 2.5-4 km in three to five minutes with no stand at a signal (Kollam at 07:33, tried first,
-crawls in behind signals; the Vande Bharat into Ernakulam Junction at 16:18 is lighter).
-`--benchmark-day=HH:MM --benchmark-observer=<id>` tries another arrival: that service runs in
-to its next station call. The earlier cases (a standing and a running cab, four stations
-paused and live) remain for development: `--benchmark-only=CAB,ERS,...`,
-`--benchmark-service=<id> --benchmark-drive=<s>` (the V011 driving test), `--benchmark-watch`.
+Since R73 the benchmark runs **inside the shipped operating day** and nothing else. It
+restores the 256-service day at 08:00 with the dispatcher live, rides the fastest running
+service for a minute, visits Ernakulam Junction, Shoranur, Kozhikode and Kottayam (a still
+view and 20 live seconds each), then asks for ×8 and ×16 and records the rate actually
 achieved. SUMMARY.txt starts with what each run really rendered (`RESOLUTION OK` or
 `RESOLUTION MISMATCH`) and gives the simulation time and over-budget frame counts for every
 view. `-DayClock 18:00` picks another prepared time. Add `-Fullscreen` to measure at the

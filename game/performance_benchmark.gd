@@ -6,8 +6,6 @@ var report:={}
 var output:="user://performance-benchmark.json"
 var _csv: FileAccess
 var _quick:=false
-## From Home, the shorter run: the arrival alone, without fast-forward.
-var _arrival_only:=false
 var _parts:={}
 var _last:=0
 var _pipeline_monitors:=[]
@@ -23,27 +21,12 @@ var _pass_list:=[]
 ## again at the end with the results.
 const FOLDER:="user://benchmarks"
 const KEPT:=12
-## The run from Home (the user, 5 Dec 2026: "a train pulling into a station with more
-## trains in it already ... the camera changes from cab view to outside head out view
-## and then the camera is rotated to look at the back of the train. All while train is
-## under AI control"), then fast-forward.
-const ARRIVAL:={clock="08:50",service="S023",station="Thiruvananthapuram Central"}
-const VIEWS:={arrival_cab="Cab view, running in to the station",arrival_head_out="Head out, entering the platforms",
-	arrival_looking_back="Looking back along the train, coming to a stand",
-	day_fast_forward_x8="Fast-forward ×8",day_fast_forward_x16="Fast-forward ×16"}
-## Development cases (`--benchmark-only`, `--benchmark-watch`, `--benchmark-service`): named
-## in a report, not part of the run from Home.
-const OTHER_VIEWS:={day_cab_static="Cab view, standing",day_live_cab="Cab view, running",
+const VIEWS:={day_cab_static="Cab view, standing",day_live_cab="Cab view, running",
 	day_ers_wide="Ernakulam Junction, paused",day_ers_live="Ernakulam Junction, trains running",
 	day_srr_wide="Shoranur Junction, paused",day_srr_live="Shoranur Junction, trains running",
 	day_clt_wide="Kozhikode, paused",day_clt_live="Kozhikode, trains running",
-	day_ktym_wide="Kottayam, paused",day_ktym_live="Kottayam, trains running"}
-## Where the camera changes, in metres still to run to the stopping place, and how long the
-## last view is held once the train stands.
-const HEAD_OUT_AT:=900.0
-const LOOK_BACK_AT:=300.0
-const STAND_SECONDS:=20.0
-const TURN_SECONDS:=3.0
+	day_ktym_wide="Kottayam, paused",day_ktym_live="Kottayam, trains running",
+	day_fast_forward_x8="Fast-forward ×8",day_fast_forward_x16="Fast-forward ×16"}
 var _home:=false
 var _cancelled:=false
 var _banner: Label
@@ -59,7 +42,7 @@ const HEADER:="ticks_us,unix_time,phase,frame_ms,gpu_ms,render_cpu_ms,engine_pro
 static func day_clock() -> String:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--benchmark-day="):return arg.trim_prefix("--benchmark-day=")
-	return ARRIVAL.clock
+	return "08:00"
 
 ## The prepared start for that run, or {} (also when the state cannot be loaded).
 static func prepared_day_start() -> Dictionary:
@@ -90,17 +73,11 @@ static func prepared_day_start() -> Dictionary:
 		if not restored.ok:
 			push_error("Benchmark day: "+str(restored.reason));return {}
 		var w: RailWorld=restored.world
-		# The observer rides the fastest running service: the same one every run. At the
-		# arrival's own time it rides the arriving train.
+		# The observer rides the fastest running service: the same one every run.
 		var chosen:="";var fastest:=-1.0
 		for t: Train in Times.available(w):
 			if t.speed>fastest or (t.speed==fastest and t.id<chosen):
 				fastest=t.speed;chosen=t.id
-		if text==ARRIVAL.clock and Times.available(w).any(func(t):return t.id==ARRIVAL.service):chosen=ARRIVAL.service
-		# Development: `--benchmark-day=16:15 --benchmark-observer=V008` rides that service
-		# into its next station from that time (trying out another arrival).
-		for arg in OS.get_cmdline_user_args():
-			if arg.begins_with("--benchmark-observer=") and Times.available(w).any(func(t):return t.id==arg.trim_prefix("--benchmark-observer=")):chosen=arg.trim_prefix("--benchmark-observer=")
 		if chosen.is_empty():
 			push_error("Benchmark day: no running service at "+text);return {}
 		return {world=w,service=chosen,mode="ride",timetable_id="round_the_clock",passenger_start=false}
@@ -112,11 +89,10 @@ func run(owner) -> void:
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--benchmark-output="):output=arg.trim_prefix("--benchmark-output=")
 		if arg=="--benchmark-quick":_quick=true
-		if arg=="--benchmark-arrival-only":_arrival_only=true
 		if arg=="--benchmark-passes":_passes=true
 	var asked: Dictionary=get_tree().get_meta("benchmark_request",{})
 	if not asked.is_empty():
-		_home=true;_quick=asked.get("quick",false)==true;_arrival_only=asked.get("arrival_only",false)==true
+		_home=true;_quick=asked.get("quick",false)==true
 		DirAccess.make_dir_recursive_absolute(FOLDER)
 		output=FOLDER+"/benchmark-"+Time.get_datetime_string_from_system().replace(":","").replace("-","").replace("T","-")+".json"
 		_vsync_before=DisplayServer.window_get_vsync_mode();_fps_before=Engine.max_fps
@@ -124,16 +100,8 @@ func run(owner) -> void:
 	var csv_path:=output.get_basename()+"-frames.csv"
 	_csv=FileAccess.open(csv_path,FileAccess.WRITE)
 	if _csv==null:push_error("Cannot write benchmark frames: "+csv_path);get_tree().quit(1);return
-	# `--benchmark-as-played`: the player's own V-sync and frame cap stay, and nothing is
-	# asked of the renderer while measuring (each question is a round trip to the render
-	# thread and disturbs the pacing it is meant to measure). GPU time, draw calls and
-	# memory then read zero; frame pacing comes from the frame tracer's presentation times.
-	_as_played="--benchmark-as-played" in OS.get_cmdline_user_args()
-	if not _as_played:
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
-		Engine.max_fps=0
-	# GPU and render CPU time are read on the render thread itself (render_telemetry.gd):
-	# no round trip, so they stay on as played.
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	Engine.max_fps=0
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(),true)
 	DisplayServer.window_move_to_foreground()
 	for name in ClassDB.class_get_integer_constant_list("Performance"):
@@ -143,7 +111,7 @@ func run(owner) -> void:
 	var settings:={}
 	for property in ProjectSettings.get_property_list():
 		if str(property.name).begins_with("rendering/"):settings[property.name]=ProjectSettings.get_setting(property.name)
-	report={schema=2,complete=false,startup=preload("res://game/startup_trace.gd").rows,quick_validation=_quick,arrival_only=_arrival_only,utc_start=Time.get_datetime_string_from_system(true),unix_start=Time.get_unix_time_from_system(),
+	report={schema=2,complete=false,startup=preload("res://game/startup_trace.gd").rows,quick_validation=_quick,utc_start=Time.get_datetime_string_from_system(true),unix_start=Time.get_unix_time_from_system(),
 		adapter=RenderingServer.get_video_adapter_name(),vendor=RenderingServer.get_video_adapter_vendor(),
 		api=RenderingServer.get_video_adapter_api_version(),method=RenderingServer.get_current_rendering_method(),
 		logical_cpus=OS.get_processor_count(),engine=Engine.get_version_info(),os=OS.get_name(),debug_build=OS.is_debug_build(),
@@ -191,7 +159,7 @@ func _build_banner() -> void:
 
 func _announce(label: String) -> void:
 	if _banner==null or _cancelled:return
-	var total:=3 if _arrival_only else VIEWS.size()
+	var total:=VIEWS.size()
 	if VIEWS.has(label):_stage+=1
 	var title: String=VIEWS.get(label,"moving to the next view")
 	_banner.text="Benchmark  ·  %d of %d  ·  %s  ·  Esc stops it" % [clampi(_stage,1,total),total,title]
@@ -235,16 +203,16 @@ static func summary(source: Dictionary) -> Dictionary:
 	var views:=[];var forward:=[]
 	for case: Dictionary in source.get("cases",[]):
 		var label: String=case.get("view","")
-		if not (VIEWS.has(label) or OTHER_VIEWS.has(label)) or case.get("cut_short",false):continue
+		if not VIEWS.has(label) or case.get("cut_short",false):continue
 		var frame: Dictionary=case.metrics.frame_ms
 		var median:=maxf(.001,float(frame.median));var slow:=maxf(.001,float(frame.p99))
-		var row:={view=label,name=VIEWS.get(label,OTHER_VIEWS.get(label,label)),fps=1000.0/median,low=1000.0/slow,median_ms=median,p99_ms=slow,frames=int(case.get("frames",0))}
+		var row:={view=label,name=VIEWS[label],fps=1000.0/median,low=1000.0/slow,median_ms=median,p99_ms=slow,frames=int(case.get("frames",0))}
 		if case.has("fast_forward"):
 			row.asked=int(case.fast_forward.requested);row.reached=float(case.fast_forward.achieved)
 			row.paced=case.fast_forward.get("paced",false)==true;forward.append(row)
 		else:views.append(row)
 	var day: Dictionary=source.get("operating_day",{})
-	return {when=str(source.get("utc_start","")),unix=float(source.get("unix_start",0)),quick=source.get("quick_validation",false),arrival_only=source.get("arrival_only",false),
+	return {when=str(source.get("utc_start","")),unix=float(source.get("unix_start",0)),quick=source.get("quick_validation",false),
 		complete=source.get("complete",false),cancelled=source.get("cancelled",false),error=str(source.get("error","")),
 		adapter=str(source.get("adapter","")),resolution=source.get("resolution",[]),preset=str(source.get("graphics_preset","")),
 		core=str(day.get("simulation_core","")),services=int(day.get("services",0)),clock=str(day.get("clock","")),
@@ -346,16 +314,8 @@ func _operating_day() -> void:
 			report.cases[-1].clock_end=game.world.clock_text()
 			game._set_paused(true)
 			_write();return
-	# The run from Home: the arrival, then fast-forward.
-	var development:=not only.is_empty() or Array(OS.get_cmdline_user_args()).any(func(a):return a.begins_with("--benchmark-service=") or a.begins_with("--benchmark-drive="))
-	if not development:
-		if _passes:report.transparent=transparent_census(game,game.cam);report.gi_census=gi_census(game,game.cam)
-		await _arrival()
-		game._set_paused(true)
-		if _cancelled or _arrival_only:
-			_write();return
 	# "CAB" in `--benchmark-only` measures the cab cases (with the others named).
-	if development and (only.is_empty() or "CAB" in only):
+	if only.is_empty() or "CAB" in only:
 		if _passes:report.transparent=transparent_census(game,game.cam);report.gi_census=gi_census(game,game.cam)
 		await _capture("day_cab_static",8)
 		game._set_paused(false)
@@ -368,21 +328,11 @@ func _operating_day() -> void:
 				var step:=float(ablate.get_slice("=",1).get_slice("@",0).get_slice(",",0))
 				cab_seconds=step*preload("res://game/sound_ablation.gd").KINDS.size()+2
 				report.sound_ablation=[];_ablate_cycle(step)
-		# `--benchmark-drive=210` (with `--benchmark-service=V011 --benchmark-only=CAB`):
-		# the standard driving stretch, counted from the moment the train starts
-		# moving, not from boarding. Waits for the departure first (15 minutes at most).
-		for drive in OS.get_cmdline_user_args():
-			if drive.begins_with("--benchmark-drive="):
-				cab_seconds=float(drive.get_slice("=",1))
-				var waiting:=Time.get_ticks_msec()
-				while absf(game.train.speed)<.5 and Time.get_ticks_msec()-waiting<900000:await get_tree().process_frame
-				report.drive={service=game.train.id,seconds=cab_seconds,waited_s=(Time.get_ticks_msec()-waiting)/1000.0,
-					moving=absf(game.train.speed)>=.5,clock=game.world.clock_text()}
 		await _capture("day_live_cab",cab_seconds)
 		game._set_paused(true)
 	var placement:=preload("res://game/coastal_station_placement.gd")
 	for code: String in ["ERS","SRR","CLT","KTYM"]:
-		if only.is_empty() or code not in only:continue
+		if not only.is_empty() and code not in only:continue
 		var found: Array=game.world.stations.filter(func(s):return s.code==code)
 		if found.is_empty():continue
 		var station: Dictionary=found[0]
@@ -400,7 +350,7 @@ func _operating_day() -> void:
 		report.cases[-1].presented_trains=game.train_views.size()
 		game._set_paused(true)
 		if _cancelled:return
-	if development:
+	if not only.is_empty():
 		_write();return
 	game._pilot_camera()
 	if not await _settle("day_cab_return"):return
@@ -425,99 +375,6 @@ func _operating_day() -> void:
 	game.journey_tools.normal_on_clear=normal_on_clear
 	game._set_time_scale(1);game.hud.show_modal("")
 	_write()
-
-## Metres from the observed train's head to a stopping place, straight across: cheap
-## enough to ask every frame, and a station is straight enough for it.
-func _to_go(stop: Dictionary) -> float:
-	var graph=game.world.graph;var t: Train=game.train
-	var origin: Vector3=game.wv.coordinate_origin
-	return graph.position_relative(t.path[0].edge,t.head_s,origin).distance_to(graph.position_relative(stop.block,float(stop.s),origin))
-
-## Which side of the observed train most of the other trains near the stopping place
-## are on (-1 left, 1 right): the head goes out on that side.
-func _busy_side(stop: Dictionary) -> Dictionary:
-	var graph=game.world.graph;var t: Train=game.train
-	var origin: Vector3=game.wv.coordinate_origin
-	var here: Vector3=graph.position_relative(t.path[0].edge,t.head_s,origin)
-	var place: Vector3=graph.position_relative(stop.block,float(stop.s),origin)
-	var forward: Vector3=graph.tangent(t.path[0].edge,t.head_s,t.path[0].dir);forward.y=0;forward=forward.normalized()
-	var right: Vector3=forward.cross(Vector3.UP)
-	var left_count:=0;var right_count:=0
-	for other: Train in game.world.active_trains():
-		if other==t or other.path.is_empty():continue
-		var at: Vector3=graph.position_relative(other.path[0].edge,other.head_s,origin)
-		if at.distance_to(place)>1200.0:continue
-		if (at-here).dot(right)>0:right_count+=1
-		else:left_count+=1
-	return {side=1 if right_count>left_count else -1,left=left_count,right=right_count}
-
-## The arrival: the observed service runs in to its next call at the station under
-## the AI. Cab view until HEAD_OUT_AT metres from the stopping place, the head out
-## from there, turned to look back along the train from LOOK_BACK_AT until it has
-## stood STAND_SECONDS. Each view is a case of its own.
-func _arrival() -> void:
-	var t: Train=game.train;var tt=t.timetable
-	var call:=-1
-	if tt!=null:
-		for i in range(tt.index,tt.stops.size()):
-			if tt.stops[i].name==ARRIVAL.station:
-				call=i;break
-		# Any other day or time: the next call that is a station.
-		if call<0:
-			for i in range(tt.index+(1 if tt.at_stop else 0),tt.stops.size()):
-				if not tt.stops[i].has("boundary"):
-					call=i;break
-	if call<0:
-		report.error="The observed service has no station call ahead";return
-	var stop: Dictionary=tt.stops[call]
-	report.arrival={service=t.id,service_name=t.service_name,station=stop.name,call=call,clock_start=game.world.clock_text(),to_go_start=_to_go(stop)}
-	var arrived:=func():return (tt.at_stop and tt.index==call) or tt.index>call
-	game._pilot_camera();t.automatic=true
-	game._set_paused(false)
-	await _capture_frames()
-	await _capture_until("arrival_cab",func():return _to_go(stop)<=HEAD_OUT_AT or arrived.call(),420.0)
-	report.cases[-1].presented_trains=game.train_views.size()
-	if _cancelled:return
-	var busy:=_busy_side(stop)
-	report.arrival.merge({head_out_clock=game.world.clock_text(),side=busy.side,trains_left=busy.left,trains_right=busy.right})
-	game._head_out_camera(busy.side,false)
-	await _capture_until("arrival_head_out",func():return _to_go(stop)<=LOOK_BACK_AT or arrived.call(),300.0)
-	report.cases[-1].presented_trains=game.train_views.size()
-	if _cancelled:
-		game._pilot_camera();return
-	# Turned outwards and round, to look back past the train's own side.
-	var turned:=-float(busy.side)*3.0
-	var stood:=[-1.0]
-	report.arrival.look_back_clock=game.world.clock_text()
-	var has_stood:=func():
-		if t.speed>.05:stood[0]=-1.0
-		elif stood[0]<0:stood[0]=Time.get_ticks_msec()*.001
-		return stood[0]>=0 and Time.get_ticks_msec()*.001-stood[0]>=STAND_SECONDS
-	var turn:=func(elapsed: float):game.cam._look=Vector2(turned*smoothstep(0.0,TURN_SECONDS,elapsed),0)
-	await _capture_until("arrival_looking_back",has_stood,300.0,turn)
-	report.cases[-1].presented_trains=game.train_views.size()
-	report.arrival.merge({clock_end=game.world.clock_text(),stood=stood[0]>=0,to_go_end=_to_go(stop)})
-	game.cam._look=Vector2.ZERO
-	game._pilot_camera()
-
-## Measures `label` until `done` says so, `limit` seconds at most; `each` runs every
-## frame with the seconds since the case began (a camera move).
-func _capture_until(label: String,done: Callable,limit: float,each: Callable=Callable()) -> void:
-	var began:=Time.get_ticks_msec()
-	var samples:=[];_last=Time.get_ticks_usec()
-	_announce(label)
-	while true:
-		await get_tree().process_frame
-		samples.append(_sample(label))
-		var elapsed:=(Time.get_ticks_msec()-began)*.001
-		if each.is_valid():each.call(elapsed)
-		if _cancelled:break
-		if _quick and samples.size()>=10 and elapsed>=1.0:break
-		if samples.size()>=120 and (elapsed>=limit or done.call()):break
-	_save_case(label,samples,began)
-	report.cases[-1].seconds=(Time.get_ticks_msec()-began)*.001
-	if _cancelled:report.cases[-1].cut_short=true
-	await _picture(label)
 
 func _settle(label: String) -> bool:
 	var began:=Time.get_ticks_msec()
@@ -558,12 +415,8 @@ func _capture(label: String,seconds: float,start: Vector3=Vector3.ZERO,direction
 			game.cam.pivot=start+direction*((Time.get_ticks_msec()-began)*.001*45)-game.wv.coordinate_origin
 	_save_case(label,samples,began)
 	if _cancelled:report.cases[-1].cut_short=true
-	await _picture(label)
-
-func _picture(label: String) -> void:
 	if DisplayServer.get_name()!="headless" and not _home:
 		await RenderingServer.frame_post_draw
-		if preload("res://game/render_thread.gd").separate():await get_tree().process_frame # back on the main thread
 		var captured:=get_viewport().get_texture().get_image()
 		report.cases[-1].captured_pixels=[captured.get_width(),captured.get_height()]
 		report.cases[-1].window_pixels=[get_window().size.x,get_window().size.y]
@@ -609,10 +462,6 @@ func _sound_probe(delay: float) -> void:
 	_phase_suffix=""
 
 var _census_at := 0
-var _as_played:=false
-func _render_monitor(id: int) -> float:
-	return 0.0 if _as_played else Performance.get_monitor(id)
-
 func _sample(phase: String) -> Array:
 	phase+=_phase_suffix
 	# `--benchmark-audio-census`: every 10 s, what is playing in the mixer.
@@ -629,7 +478,7 @@ func _sample(phase: String) -> Array:
 	var pipelines:=0
 	var compilation_counts:=[]
 	for monitor in _pipeline_monitors:
-		var count:=0 if _as_played else roundi(Performance.get_monitor(monitor.id))
+		var count:=roundi(Performance.get_monitor(monitor.id))
 		pipelines+=count;compilation_counts.append(count)
 	var camera: Vector3=game.cam.global_position+game.wv.coordinate_origin
 	var costs: Dictionary=game.frame_costs
@@ -642,8 +491,8 @@ func _sample(phase: String) -> Array:
 		render_times.x,render_times.y,
 		Performance.get_monitor(Performance.TIME_PROCESS)*1000,Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS)*1000,
 		costs.get("total",0),game.simulation_ms,costs.get("trains",0),costs.get("crowd",0),costs.get("world",0),costs.get("hud",0),audio_ms,
-		_render_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),_render_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
-		_render_monitor(Performance.RENDER_VIDEO_MEM_USED),_render_monitor(Performance.RENDER_TEXTURE_MEM_USED),_render_monitor(Performance.RENDER_BUFFER_MEM_USED),
+		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+		Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED),Performance.get_monitor(Performance.RENDER_TEXTURE_MEM_USED),Performance.get_monitor(Performance.RENDER_BUFFER_MEM_USED),
 		Performance.get_monitor(Performance.MEMORY_STATIC),Performance.get_monitor(Performance.OBJECT_NODE_COUNT),Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
 		active,game.wv.queue.size(),game.wv._activating.size(),game.wv.loaded.size(),game.wv._warm.size(),game.wv.cache_hits,game.wv.completed_jobs,
 		int(game.wv.loading),game.train_views.size(),game.world.trains.size(),game.world.time,game.train.speed,camera.x,camera.y,camera.z,pipelines]
@@ -733,7 +582,6 @@ func _capture_frames() -> void:
 			var n:=int(argument.trim_prefix("--benchmark-frames="))
 			for i in n:
 				await RenderingServer.frame_post_draw
-				if preload("res://game/render_thread.gd").separate():await get_tree().process_frame # back on the main thread
 				var image:=get_viewport().get_texture().get_image()
 				var w:=image.get_width();var h:=image.get_height()
 				image.get_region(Rect2i(w*3/8,h*2/9,w/4,h/4)).save_png(output.get_basename()+"-f%03d-a.png" % i)
