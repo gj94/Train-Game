@@ -51,7 +51,7 @@ static func own_speed(frame: int) -> float:
 	return 22.0 if t < 10.0 else maxf(0.0, 22.0 - (t - 10.0))
 
 ## Runs the stretch; returns one Array of mix-log entries per frame.
-static func run(frames: int = 2100) -> Array:
+static func run(frames: int = 2100, profiling: bool = false) -> Array:
 	seed(4242)
 	var world := RailWorld.new()
 	world.graph = graph()
@@ -61,6 +61,7 @@ static func run(frames: int = 2100) -> Array:
 	var motions := []
 	var sounds := []
 	var game := Game.new()
+	game.profiling = profiling
 	var ear := Ear.new()
 	tree_root.add_child(ear)
 	for spec: Array in specs:
@@ -84,7 +85,8 @@ static func run(frames: int = 2100) -> Array:
 	sounds[0].prepare_routes()
 	for sound in sounds: sound.settle_range()
 	var log := []
-	Sound.mix_log = []
+	# Profiling leaves the log off: it costs time of its own.
+	Sound.mix_log = null if profiling else []
 	for frame in frames:
 		var speeds := [own_speed(frame), 25.0, 0.0]
 		for i in trains.size():
@@ -104,8 +106,9 @@ static func run(frames: int = 2100) -> Array:
 		game.audio_space = {inside = false, exposure = 1.0, room = 0.0, model = "icf_gs", position = Vector3.ZERO, car = 2, service = "OWN",
 			velocity = world.graph.tangent(head.edge, head.s, head.dir) * trains[0].speed, tunnel = 0.0}
 		for sound in sounds: sound._process(DT)
-		log.append(Sound.mix_log)
-		Sound.mix_log = []
+		if not profiling:
+			log.append(Sound.mix_log)
+			Sound.mix_log = []
 	Sound.mix_log = null
 	var debug := []
 	for sound in sounds: debug.append(sound.debug_events.duplicate(true))

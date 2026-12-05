@@ -298,10 +298,70 @@ func _open_coach() -> bool:
 func _enclosed_cab() -> bool:
 	return _onboard() and not _passenger() and not ("mode" in camera and camera.mode==3)
 
-func _locate_at(back: float,dt: float=0) -> Dictionary:
+## The train's route as the sound locates along it, read once for many points (5 Dec 2026:
+## each motion.locate first checked the train had not been moved behind its back, 3-4 us,
+## and the sound located 500-1,000 points a frame). `at` is Train.locate_behind's own
+## arithmetic, step for step, on the same values, so every point is bit for bit the same.
+## A motion's snapshot is kept while its route, head and lag are unchanged, and carries
+## points other trains' sound asks of this train (the listener's coach) within the frame.
+class RouteSnap extends RefCounted:
+	var path: Array
+	var size := 0
+	var head_s := 0.0
+	var lag := 0.0
+	var edges: Array = []
+	var dirs: Array = []
+	var from := PackedFloat64Array()
+	var avail := PackedFloat64Array()
+	## Memos for the listener's train, asked by every train's sound: its bogies' points
+	## (for `bogies`), and a bogie's points over the ear-track grid (at `grid_speed` and
+	## `grid_frame`: looking ahead past the head follows the points as set now).
+	var bogies: Array = []
+	var bogie_points := PackedVector3Array()
+	var grids := {}
+	var grid_speed := NAN
+	var grid_frame := -1
+
+	func _init(route: Train, graph: TrackGraph, route_lag: float) -> void:
+		path=route.path;size=path.size();head_s=route.head_s;lag=route_lag
+		for i in size:
+			var seg: Dictionary=path[i]
+			edges.append(seg.edge);dirs.append(seg.dir)
+			from.append(head_s if i==0 else graph.exit_s(seg.edge,seg.dir))
+			avail.append(absf(head_s-graph.entry_s(seg.edge,seg.dir)) if i==0 else graph.edges[seg.edge].length)
+
+	func current(route: Train, route_lag: float) -> bool:
+		return is_same(route.path,path) and route.path.size()==size and route.head_s==head_s and route_lag==lag
+
+	## motion.locate(back) / Train.locate_behind(back): the point `back` m behind the head.
+	func at(back: float) -> Dictionary:
+		var remaining := back+lag
+		for i in size:
+			var available: float=avail[i]
+			if remaining<=available or i==size-1:
+				return {edge=edges[i],dir=dirs[i],s=from[i]-dirs[i]*minf(remaining,available)}
+			remaining-=available
+		return {}
+
+var _snap: RouteSnap
+
+## This train's route snapshot (a new one when the train has moved), or null when its
+## motion is a stand-in without a route (tools).
+func _route_snap() -> RouteSnap:
+	if motion==null:
+		# Train.locate_behind directly: the path is changed in place as the train moves.
+		return RouteSnap.new(train,world.graph,0.0)
+	if not "_route" in motion: return null
+	motion._sync_external_change()
+	if _snap==null or not _snap.current(motion._route,motion._lag):
+		_snap=RouteSnap.new(motion._route,world.graph,motion._lag)
+	return _snap
+
+func _locate_at(back: float,dt: float=0,snap: RouteSnap=null) -> Dictionary:
 	var distance := back-train.speed*dt
-	if distance>=0: return _locate(distance)
-	var loc: Dictionary=_locate(0)
+	if snap==null: snap=_route_snap()
+	if distance>=0: return snap.at(distance) if snap!=null else _locate(distance)
+	var loc: Dictionary=snap.at(0) if snap!=null else _locate(0)
 	var ahead := -distance
 	for i in 32:
 		var available := absf(world.graph.exit_s(loc.edge,loc.dir)-loc.s)
@@ -313,9 +373,38 @@ func _locate_at(back: float,dt: float=0) -> Dictionary:
 		loc={edge=next.edge,dir=next.dir,s=world.graph.entry_s(next.edge,next.dir)}
 	return loc
 
-func _point_at(back: float,dt: float=0) -> Vector3:
-	var loc := _locate_at(back,dt)
+func _point_at(back: float,dt: float=0,snap: RouteSnap=null) -> Vector3:
+	var loc := _locate_at(back,dt,snap)
 	return world.graph.position(loc.edge,loc.s)
+
+## _point_at(b.x) for each of this train's bogies, worked out once while it stands as it is.
+func _bogie_points() -> PackedVector3Array:
+	var snap:=_route_snap()
+	if snap==null:
+		var points:=PackedVector3Array()
+		for b in _bogies: points.append(_point_at(b.x))
+		return points
+	if not is_same(snap.bogies,_bogies) or snap.bogie_points.size()!=_bogies.size():
+		snap.bogies=_bogies;snap.bogie_points.resize(0)
+		for b in _bogies: snap.bogie_points.append(_point_at(b.x,0,snap))
+	return snap.bogie_points
+
+## _point_at(back,dt) over the ear-track grid (TRACK_FROM..TRACK_TO), once a frame for
+## every train's sound that listens from this train.
+func _grid_points(back: float) -> PackedVector3Array:
+	var snap:=_route_snap()
+	var count:=int(round((TRACK_TO-TRACK_FROM)/TRACK_STEP))+1
+	if snap==null:
+		var points:=PackedVector3Array()
+		for i in count: points.append(_point_at(back,TRACK_FROM+i*TRACK_STEP))
+		return points
+	if snap.grid_speed!=train.speed or snap.grid_frame!=Engine.get_process_frames():
+		snap.grids.clear();snap.grid_speed=train.speed;snap.grid_frame=Engine.get_process_frames()
+	if not snap.grids.has(back):
+		var points:=PackedVector3Array()
+		for i in count: points.append(_point_at(back,TRACK_FROM+i*TRACK_STEP,snap))
+		snap.grids[back]=points
+	return snap.grids[back]
 
 func _prepare_receiver() -> void:
 	_owner_context.clear()
@@ -324,10 +413,10 @@ func _prepare_receiver() -> void:
 	if owner._bogies.is_empty(): return
 	var best := INF
 	var own: Dictionary={}
-	for b in owner._bogies:
-		var point: Vector3=owner._point_at(b.x)
-		var score := point.distance_squared_to(_ear.position)
-		if score<best: best=score; own=b
+	var points: PackedVector3Array=owner._bogie_points()
+	for i in owner._bogies.size():
+		var score := points[i].distance_squared_to(_ear.position)
+		if score<best: best=score; own=owner._bogies[i]
 	var same: Array=owner._bogies.filter(func(b): return b.car==own.car)
 	if same.size()<2: return
 	var front: Vector3=owner._point_at(same[0].x)
@@ -357,8 +446,15 @@ func _receiver_track(dt: float) -> Vector3:
 	if _track_frame!=Engine.get_process_frames() or _track_time!=_time:
 		_track_frame=Engine.get_process_frames();_track_time=_time
 		_track_points.resize(0)
-		var count:=int(round((TRACK_TO-TRACK_FROM)/TRACK_STEP))+1
-		for i in count:_track_points.append(_receiver_at(TRACK_FROM+i*TRACK_STEP))
+		# _receiver_at(TRACK_FROM+i*TRACK_STEP), with the coach's ends from the owner's grid.
+		var ctx := _owner_context
+		var fronts: PackedVector3Array=ctx.owner._grid_points(ctx.front)
+		var rears: PackedVector3Array=ctx.owner._grid_points(ctx.rear)
+		for i in fronts.size():
+			var front: Vector3=fronts[i]
+			var rear: Vector3=rears[i]
+			var tangent := (front-rear).normalized()
+			_track_points.append((front+rear)*.5+tangent*ctx.along+tangent.cross(Vector3.UP)*ctx.side+Vector3.UP*ctx.height)
 	var x:=(dt-TRACK_FROM)/TRACK_STEP
 	var i:=mini(int(x),_track_points.size()-2)
 	return _track_points[i].lerp(_track_points[i+1],x-i)
@@ -442,7 +538,8 @@ func settle_range() -> void:
 func distance_to_listener() -> float:
 	var ear: Vector3=_listener().position
 	var nearest:=INF
-	for i in 5: nearest=minf(nearest,_point_at(train.length*i/4.0).distance_to(ear))
+	var snap:=_route_snap()
+	for i in 5: nearest=minf(nearest,_point_at(train.length*i/4.0,0,snap).distance_to(ear))
 	return nearest
 
 ## Dormant: every player stopped (a stopped player costs the mixer nothing; one
@@ -547,7 +644,8 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	var positions: Array = _standing_positions
 	if v>.001 or positions.size()!=_sched.axles.size() or train.odometer!=_standing_odometer or signature_now()!=_standing_signature:
 		positions = []
-		for a in _sched.axles: positions.append(_locate_at(a.x))
+		var snap:=_route_snap()
+		for a in _sched.axles: positions.append(_locate_at(a.x,0,snap))
 		_standing_positions=positions;_standing_odometer=train.odometer;_standing_signature=signature_now()
 	if profiling:mark=_part("locate",mark)
 	var hits := _sweep.advance(positions,layout,delta)
@@ -573,9 +671,10 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if profiling:mark=_part("schedule",mark)
 	if v>.001:
 		var lead := Timing.prediction_seconds(delta,simulation_rate)
+		var snap:=_route_snap()
 		for i in positions.size():
 			var now: Dictionary=positions[i]
-			var ahead := _locate_at(_sched.axles[i].x,lead)
+			var ahead := _locate_at(_sched.axles[i].x,lead,snap)
 			for h in Sweep.between(now,ahead,layout,lead,0): _schedule(i,h.contact,lead+h.relative)
 	if profiling:mark=_part("lookahead",mark)
 	if _time-_last_history>=.025 or _history.frames.is_empty():
@@ -953,8 +1052,9 @@ func _update_events(delta: float) -> void:
 
 func _update_rolling(v: float,delta: float) -> void:
 	var distances := []
+	var snap:=_route_snap()
 	for b in _bogies:
-		var loc := _locate_at(b.x)
+		var loc := _locate_at(b.x,0,snap)
 		b.target=world.graph.position(loc.edge,loc.s)+Vector3.UP*.7
 		b.velocity=world.graph.tangent(loc.edge,loc.s,loc.dir)*v
 		distances.append(b.target.distance_to(_ear.position))
