@@ -113,14 +113,14 @@ func _preparation_finished(blocking: bool) -> bool:
 	prepared[_preparing_model]=true;_preparing=-1
 	return true
 
-## Every model has its materials and its door cut-outs made ready on a worker thread,
-## one model at a time, before the train is assembled. A blocking caller (the player's
-## own train) assembles at once, as before.
+## Detailed models (those with material files of their own) have their materials
+## made ready on a worker thread, one model at a time, before the train is
+## assembled. A blocking caller (the player's own train) assembles at once, as before.
 func _materials_ready(job: Dictionary,blocking: bool) -> bool:
 	if blocking or DisplayServer.get_name()=="headless":return true
 	if _catalog.is_empty():_catalog=JSON.parse_string(FileAccess.get_file_as_string("res://assets/models/ported/manifest.json"))
 	for model: String in job.models:
-		if prepared.has(model):continue
+		if prepared.has(model) or detail_paths(model).is_empty():continue
 		_preparing_model=model
 		_preparing=WorkerThreadPool.add_task(View.prepare_materials.bind(resources["res://assets/models/ported/%s.glb"%model],model,_catalog[model]),false,"Train materials")
 		return false

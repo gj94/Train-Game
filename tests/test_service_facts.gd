@@ -51,8 +51,6 @@ func test_states_before_a_depot_start_are_the_earlier_ones_latest_first():
 	var clocks:=func(spawned: float):return DepotStart.states_before(states,spawned).map(func(s):return s.clock)
 	return clocks.call(600.0)==[300,0] and clocks.call(601.0)==[600,300,0] and clocks.call(0.0)==[]
 
-const LATE_RAKES:=["M077","S045","M069","S037","M065","M099","S031","M059"]
-
 func test_shipped_facts_cover_every_service_and_depot_starts_leave_from_stations():
 	var day:=Days.definition("round_the_clock")
 	var starts:=Starts.catalogue(day.starts)
@@ -65,12 +63,7 @@ func test_shipped_facts_cover_every_service_and_depot_starts_leave_from_stations
 		if not facts[row.id].has("depot"):continue
 		depots+=1
 		if row.calls[0].has("boundary"):return row.id+" enters from beyond the map yet has a depot start"
-		# A rake is out on its depot road before its booked departure. The new day (5 Dec
-		# 2026, docs/new-day.md) falls short at Ernakulam Junction, whose yard is full at
-		# those hours: eight rakes come out up to ten and a half minutes after their departure time
-		# and leave late. Known and listed; any other is a fault.
-		if facts[row.id].depot.spawned>=row.departure and row.id not in LATE_RAKES:return row.id+" rake out after departure"
-		if row.id in LATE_RAKES and (row.origin!="Ernakulam Junction" or facts[row.id].depot.spawned-row.departure>660.0):return row.id+" rake out more than eleven minutes after departure"
+		if facts[row.id].depot.spawned>=row.departure:return row.id+" rake out after departure"
 	return depots>200 and facts.K1.has("depot") and facts.K1.traffic>0
 
 ## The real thing: the made day run on from a five-minute state puts the rake on its
@@ -78,8 +71,6 @@ func test_shipped_facts_cover_every_service_and_depot_starts_leave_from_stations
 ## (out at the day's first step: the 00:00 state already has it there) and S030
 ## (Thiruvananthapuram's south depot, whose way out crosses a single line).
 func depot_start(id: String):
-	# The installed day runs on the railway with the five further lines on.
-	preload("res://sim/layouts/kerala_coast.gd").todays_railway(false)
 	var day:=Days.definition("round_the_clock")
 	var starts:=Starts.catalogue(day.starts)
 	if not starts.ok:return starts.reason

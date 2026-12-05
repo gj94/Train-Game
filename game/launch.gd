@@ -121,10 +121,6 @@ func _ready() -> void:
 	if get_tree().has_meta("benchmark_result"):
 		var measured: Dictionary=get_tree().get_meta("benchmark_result");get_tree().remove_meta("benchmark_result")
 		home.show_benchmark(measured)
-	# Development: `-- --service=V016` boards that service straight from the launch (once).
-	for arg in OS.get_cmdline_user_args():
-		if arg.begins_with("--service=") and not get_tree().has_meta("service_argument_used"):
-			get_tree().set_meta("service_argument_used",true);get_tree().set_meta("launch_service",arg.trim_prefix("--service="))
 	var restart: String=get_tree().get_meta("launch_service","")
 	if not restart.is_empty():
 		get_tree().remove_meta("launch_service")
@@ -683,10 +679,9 @@ func _home_action(action: String) -> void:
 			# The game itself runs it (game/performance_benchmark.gd) and comes back here with the result.
 			if worker!=null or starting:return
 			starting=true
-			# The shorter run is the arrival alone, without fast-forward.
-			get_tree().set_meta("benchmark_request",{arrival_only=action=="benchmark_quick"})
+			get_tree().set_meta("benchmark_request",{quick=action=="benchmark_quick"})
 			home.hide();busy_panel.show();cancel_button.hide()
-			busy_label.text="Preparing the benchmark…\nThe %s railway, all services running." % preload("res://game/performance_benchmark.gd").ARRIVAL.clock
+			busy_label.text="Preparing the benchmark…\nThe 08:00 railway, all services running."
 			get_tree().change_scene_to_file.call_deferred("res://game/main.tscn")
 		"quit":_quit()
 

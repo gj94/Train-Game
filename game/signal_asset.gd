@@ -10,9 +10,6 @@ static var lenses: Array[ShaderMaterial]=[]
 static var unlit: ShaderMaterial
 const LENS := .26                       # lens quad across (shader base_size)
 const COLOURS := [Color("24ff72"),Color("ffb921"),Color("ff2615")]
-## Night level of each lens (green, yellow, red): the brightest each shows under
-## AgX and still reads as its own colour (game/signal_lens.gdshader).
-const NIGHT_LEVELS := [1.05,1.1,.8]
 const BLACK := Color("121516")          # housing, hoods and the backplate face
 const BORDER := Color("e9e8e2")         # white border round the face
 const BACK := Color("2b2f30")           # the plain painted back of the plate
@@ -79,10 +76,9 @@ static func prepare() -> void:
 	shell=a.commit();metal=b.commit()
 	unlit=ShaderMaterial.new();unlit.shader=preload("res://game/signal_lens.gdshader")
 	unlit.set_shader_parameter("lit",false);unlit.set_shader_parameter("base_size",LENS)
-	for k in COLOURS.size():
+	for colour in COLOURS:
 		var m:=ShaderMaterial.new();m.shader=unlit.shader
-		m.set_shader_parameter("light_color",COLOURS[k]);m.set_shader_parameter("lit",true)
-		m.set_shader_parameter("night_level",NIGHT_LEVELS[k]);m.set_shader_parameter("night_white",0.0)
+		m.set_shader_parameter("light_color",colour);m.set_shader_parameter("lit",true)
 		m.set_shader_parameter("base_size",LENS);lenses.append(m)
 
 static func build(parent: Node3D) -> Array:

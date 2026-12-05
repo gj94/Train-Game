@@ -61,38 +61,6 @@ void fragment(){
  // Shaded garden floor: dark leaf litter and moss in irregular clumps.
  float garden=smoothstep(.42,.70,texture(macro_noise,uv/21.0+vec2(.57,.13)).r);
  vegetation=mix(vegetation,mix(vec3(.050,.046,.028),vec3(.085,.070,.042),detail),garden*mix(.45,.7,under_canopy));
- // The railway's own land (docs/lineside-growth.md). UV2 from geographic_scenery_chunk.gd
- // _strip_at: x = signed metres from the middle of the formation, y = half its width
- // + 1000 (no data below: far tiles). Real Kerala lineside is rank grass and weeds to
- // the ballast toe, never lawn: darker, uneven, yellowing in places, with dark clumps;
- // and a worn red-earth path beside the ballast, wide where people walk, ragged
- // elsewhere (track_shoulder.gdshader draws the first metre of it).
- float strip_data=clamp((UV2.y-900.0)/100.0,0.0,1.0);
- if(strip_data>0.0){
-  float r=abs(UV2.x)-max(UV2.y-1000.0,0.0); // metres beyond the outer track centre
-  float side=step(0.0,UV2.x);
-  // Each side its own walked width, from the 45 m and 290 m noise already sampled.
-  float walk=mix(patches,1.0-patches*.55-broad*.45,side)+(detail-.5)*.25;
-  float tuft=texture(macro_noise,uv*1.3+vec2(.27,.51)).r;
-  float width=mix(.15,2.9,smoothstep(.36,.68,walk));
-  float edge=3.25+width+(detail-.5)*1.1+(tuft-.5)*.5;
-  float path=(1.0-smoothstep(edge-.2,edge+.3,r))*strip_data;
-  float rank=(1.0-smoothstep(16.0,30.0,r))*strip_data*(1.0-under_canopy);
-  // Rank growth: deep shade inside the clumps, yellowing and straw in drifts.
-  float dry=smoothstep(.52,.78,patches*.6+detail*.4);
-  float clump=smoothstep(.38,.70,tuft*.7+detail*.3);
-  float lum=dot(vegetation,vec3(.299,.587,.114));
-  vec3 rank_green=mix(vegetation,vec3(lum),.22)*vec3(.64,.73,.46);
-  rank_green=mix(rank_green,vec3(lum)*vec3(1.25,1.02,.55),dry*.75);
-  rank_green*=mix(1.05,.50,clump);
-  vegetation=mix(vegetation,rank_green,rank);
-  bare=mix(bare,bare*.3,rank);
-  // Trodden murram: as the cess shoulder, browned laterite.
-  float g=dot(soil,vec3(.3,.59,.11));
-  vec3 murram=mix(vec3(g),soil,.30)*vec3(.62,.53,.44)*(.85+detail*.3);
-  ground_soil=mix(ground_soil,murram,path);
-  bare=max(bare,path);
- }
  ALBEDO=mix(vegetation,ground_soil,bare);
  NORMAL_MAP=mix(texture(grass_normal,uv).rgb,texture(soil_normal,uv*.7).rgb,bare);
  // Laterite cut faces (vertex alpha >= .98): project the soil texture side-on

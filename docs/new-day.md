@@ -215,6 +215,61 @@ Reversals booked: 12: L193@SRR 07:36-07:58, L194@SRR 10:20-10:47, L195@SRR 19:34
 Day 5/6 tables, for comparison: day 6 normal longest 69.3 (M070, TVC depot), 579 overtakes,
 3,617 crossings; delayed longest 91.9 (M070, TVC depot).
 
+## The waits pass (5 December 2026, afternoon, `rest/waits`)
+
+The brief: no train waits long, both days, without thinning the day. Tool:
+`python -I tools/new_day_waits.py <run folder> [--over=20] [--top=4]` lists every wait over the
+limit with the dispatcher's causes merged by the train they name, and each named train's own
+lateness there.
+
+### Every wait over 20 minutes in the 448-service trials, with its cause
+
+Normal day (30 waits over 20 min, 9 over 30; minutes, train, where, cause):
+
+| Wait | Train | Where | Cause |
+|---:|---|---|---|
+| 60.7 | L196 (new MEMU Palakkad-Ernakulam) | Aluva | 47 min late (Shoranur reversal and the single Thrissur leg), then held 46 min for M087 (22 late) to pass; one of four locals leaving Thrissur southbound within 21 min ahead of five expresses, booked to stand 18 + 26 min at Aluva and Kalamassery |
+| 48.7 | L188 (new MEMU Ernakulam-Thrissur) | Angamaly | held for M020 (33 late) and V010; four locals among six expresses northbound out of Ernakulam 17:15-18:25 |
+| 46.1 | M134 (new Venad, reverses at Ernakulam Jn) | outside Ernakulam Jn | its 22-minute reversal fell in the 16:00-17:20 crush on the single leg to D cabin; L098 and M064 were booked over the leg at the same time and waited for it at D cabin while it waited for them |
+| 40.0 / 39.7 / 28.8 | M113, M021 / V014 | Shoranur / B cabin | V014 16 min late met the two southbound mails at Shoranur's single Thrissur leg: each held for the other (dispatcher) |
+| 39.9 | M121 (new Kozhikode-Ernakulam DD) | Ernakulam Town | behind M134 for the road into Ernakulam Jn |
+| 35.4 | L089 | Cherthala | coast single line: overtaken by V011, escape section held for L012 |
+| 33.6 | L223 (new Ernakulam-Guruvayur) | Angamaly | booked to stand 36 min there and 24 at Karukutty for M122 and S051 (new) |
+| 33.5 | M092 | Thiruvananthapuram depot | empty rake waits for a platform (depot working; also delayed day) |
+| 28.7 / 25.7 | L098 / M064 | D cabin | M134 on the leg (above) |
+| 28.3 / 26.8 | M068 / L082 | Kalavur / Aroor | coast single line crossings with late K1, L005, L083 |
+| 26.5 / 25.7 | L172 / L144 | Chalakudi / Angamaly | overtaken by V014 (54 late), S010, M014 / S008, S020 |
+| 25.1 / 23.7 | L226 (new Guruvayur-Ernakulam) | Thrissur / Guruvayur | the southbound local bunch at Thrissur (L196); crossing M149 (64 late) on the branch |
+| 25.0 | L159 | Perunguzhi | L160 and M147 in the blocks ahead |
+| 23.6 / 23.5 / 21.7 / 20.7 | L168 / L122 / L015 / M027 | Murukkampuzha / Pattambi / Karunagapalli / Thiruvananthapuram South | overtakes (S012, M106 / V002 71 late / M003, S050, S005 / V001) |
+| 22.9 / 20.4 | L063 / L087 | Thiruvananthapuram Central / Ernakulam Jn | starters waiting for the throat |
+| 22.3 | L057 | Thiruvananthapuram North | overtaken by M057 (46 late) |
+| 21.9 | M149 (new) | Karukutty | L188 (66 late) ahead |
+| 21.8 / 20.0 | V002 / S017 | B cabin / Shoranur | as M113/V014: each held for the other on the Thrissur leg |
+| 20.6 | L181 (new) | Idappally | queue into Ernakulam Jn |
+
+Delayed day (32 waits over 20 min, 15 over 30): L188 60.5 at Angamaly (V010, S049, M020, as
+above); the Ernakulam D cabin leg twice, 16:30-17:30 (S028 43.9 at D cabin for M079 and M134,
+M134 30.1, M079 24.2) and 20:00-21:30 (L100 44.2 at D cabin, M012 42.5 and L088 29.5 at
+Tirunettur, S041 32.1, V011 32.0, L101 30.1, M052 22.5, M013 21.3: L100 inbound and S041/L101
+outbound each waited for the other while the coast single line backed up behind them); K1 39.3
+at Kadakavur (the delayed train itself, 110 late, overtaken by M063, M069, M007); the north
+line's locals in the 17:00-19:00 bunch (L225 38.7 and 24.7, L140 35.1, L138 20.2) and L223 25.3;
+the coast single line (V011 34.2 at Vayalar, S020 33.5 at Cherthala, M075 22.9, M005 26.0, L081
+21.6, L106 30.8 at Kollam); depot rakes (M092 33.3 and S032 28.1 at Thiruvananthapuram, L136 29.7
+at Ernakulam; M103 24.6 and M079 24.2 at Ernakulam's depot: "road cannot reach following call:
+Thrippunithura"); L063 22.9, M032 22.7, L015 21.7, M149 20.6.
+
+**Dispatcher behaviour, not timing** (left alone; this pass is timetable only): the mutual
+waits on the two single legs (Shoranur-B cabin; Ernakulam Jn-D cabin), where a train at each
+end waits for the other for 20-45 minutes; depot rakes at Ernakulam put on a road that cannot
+reach the Kottayam line (24 min); Thiruvananthapuram's depot rakes waiting for a platform.
+
+**Tried and dropped:** planning the Ernakulam Jn-D cabin leg as single line in the planner
+(it is booked as double: opposing trains are timed over it at once). It re-planned every
+via-Kottayam train's holds and the day with them; the normal trial jammed at 08:49 (V001 45 min
+on the coast single line, mutual waits at D cabin).
+
 ## Known issues
 
 - **Longest waits are 60-61 minutes** (L196 at Aluva and L188 at Angamaly, both on the north

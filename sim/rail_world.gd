@@ -731,9 +731,6 @@ func dispatch_memo(on: bool) -> void:
 	_reason_memo.clear();_signal_memo.clear();_limits_memo.clear();_limits_memo_plain.clear()
 	_memo_on = on and _native_live and not verify_native and not verify_route_index
 	_blockers_unused = false
-	# Answers kept against the write count belong to one slice (perf; see
-	# DispatchPlanner._committed_routes).
-	_memo_writes += 1
 
 ## A signal (route, points, owner) was written: the kept answers that read it go.
 func _memo_signal_written() -> void:

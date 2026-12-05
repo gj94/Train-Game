@@ -21,7 +21,7 @@ Full design: `docs/design-brief.md`. Current state: `docs/progress.md`.
 - PowerShell execution policy blocks `npm.ps1`/`npx.ps1`; call `npm.cmd` / `npx.cmd` instead.
 
 Fresh launches open Home, with journeys, saved games, time exploration and settings.
-Only one operating day ships: Kerala Round the Clock (448 services since 5 Dec 2026, busy through the night,
+Only one operating day ships: Kerala Round the Clock (356 services, busy through the night,
 Predictive V2 dispatcher; id `round_the_clock`, `docs/round-the-clock-timetable.md`; it replaced
 Coastal Overtakes on 3 Dec 2026); the service browser defaults to K1. Rendering data never goes
 in `data/routes/kerala_coast/` (every file there seals the prepared day). The map has two
@@ -29,12 +29,7 @@ lines since R71: the coast line and Ernakulam–Kottayam–Kayamkulam
 (`docs/kottayam-line.md`); `Kerala.branch_lines = false` builds the coast alone.
 Since R73 the coast line continues north of Ernakulam to Kozhikode on the same
 chainage axis, below zero (`docs/kozhikode-line.md`); Kozhikode is `w.stations[0]`
-and `Kerala.north_line = false` builds the R72 map. Since 5 Dec 2026 five further
-lines are on by default: the Palakkad line to Coimbatore, the Nilambur and Guruvayur branches
-and the Shoranur and Ernakulam chords, with services that reverse at Shoranur and Ernakulam
-(`docs/new-day.md`, `docs/rest-of-map.md`, `docs/reversing.md`); `TRAIN_GAME_TODAYS_RAILWAY=1` or
-`Kerala.todays_railway()` builds the R101 map, and the test runner starts every test on it
-(a test that loads the shipped day calls `todays_railway(false)` first). Since R72 the
+and `Kerala.north_line = false` builds the R72 map. Since R72 the
 fleet includes the gj94 passenger stock (`docs/passenger-stock.md`); a timetabled train can be
 `booked` as another family and then runs to that family's performance. Every platform at a double-line
 station is reachable from both lines through station crossovers
