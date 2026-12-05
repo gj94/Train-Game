@@ -871,7 +871,7 @@ func _start_event(event: Dictionary) -> void:
 	event.started=true
 	var timed: bool=game!=null and game.get("profiling")==true
 	var began:=Time.get_ticks_usec()
-	var buffered := Timing.delay_seconds()*simulation_rate
+	var buffered := _device_delay()*simulation_rate
 	if timed:began=_part("st_timing",began)
 	var offset := maxf(0,Data.PAD-delay+buffered)
 	# A slow presentation frame may miss the attack while a physical joint's
@@ -908,7 +908,7 @@ func _start_event(event: Dictionary) -> void:
 		if route.player.volume_db!=_track.volume_db: route.player.volume_db=_track.volume_db
 		if timed:began=_part("st_volume",began)
 		var gains: Vector2 = Acoustics.stereo(source,_ear.position,_ear.forward,_ear.up,600 if event.bypass else 1600)*event.gain*received().x
-		output_delay_ms=Timing.delay_seconds()*1000
+		output_delay_ms=_device_delay()*1000
 		event.output_delay=buffered; event.offset=offset; event.scheduled_at=_time
 		for side in 2:
 			event.ids.append(event.playback.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side])),Space.doppler(source,_ear.position,Vector3.ZERO,_receiver_velocity) if enhanced() else 1.0))
@@ -926,6 +926,33 @@ func _start_event(event: Dictionary) -> void:
 			for id in event.ids:
 				if id>=0: event.playback.stop_stream(id)
 			event.ids=[]; event.virtual=true
+
+## Timing.delay_seconds() (the output latency and the time to the mixer's next block),
+## with the time to the next block read from the mixer once a frame and carried forward
+## by the clock for the rest of the frame. 5 Dec 2026: each read waited for the audio
+## thread, 0.3 ms a frame in the head-out view and 4-7 ms in a frame that started a
+## cluster of clacks. Carried forward it is the driver's own formula (the last block's
+## time plus its length, less the time now); it differs from a fresh read only by the
+## mixer's jitter in starting a block, well under a millisecond, which moves a clack's
+## start in its sample by as much, the uncertainty every read already had (the clack
+## plays from the next block, not from the moment it was read).
+static var _delay_frame := -1
+static var _delay_read := 0.0
+static var _delay_at := 0
+static func _device_delay() -> float:
+	if not Timing._realtime: return Timing.delay_seconds()
+	var now:=Time.get_ticks_usec()
+	var next: float
+	if _delay_frame!=Engine.get_process_frames():
+		_delay_frame=Engine.get_process_frames()
+		_delay_read=AudioServer.get_time_to_next_mix();_delay_at=now
+		next=_delay_read
+	else:
+		next=_delay_read-(now-_delay_at)*.000001
+		# A block mixed since the read: the next one is a block later.
+		if _delay_read>0 and Timing.mix_period>.001:
+			while next<0: next+=Timing.mix_period
+	return Timing.output_latency+maxf(0.0,next)
 
 func _channels() -> int:
 	var channels := 0
@@ -1121,10 +1148,10 @@ func _stop_idle_players() -> void:
 func _update_events(delta: float) -> void:
 	for i in range(_body_ids.size()-1,-1,-1):
 		var body: Dictionary=_body_ids[i]
-		if body.at<=_time+Timing.delay_seconds()*simulation_rate:
+		if body.at<=_time+_device_delay()*simulation_rate:
 			if enhanced() and game.train==train and listening.get("inside",false) and listening.get("car",-1)==body.car:
 				_body_pb=_playing(_body_player,_body_pb);_body_until=_time+IDLE_AFTER
-				_body_pb.play_stream(_kernels[body.variant],maxf(0,_time-body.at+Timing.delay_seconds()*simulation_rate),linear_to_db(maxf(.000001,body.gain)),1)
+				_body_pb.play_stream(_kernels[body.variant],maxf(0,_time-body.at+_device_delay()*simulation_rate),linear_to_db(maxf(.000001,body.gain)),1)
 				if mix_log!=null:_log(["body",body.variant,body.gain])
 			_body_ids.remove_at(i)
 	var onboard:=_onboard()
