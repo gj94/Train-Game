@@ -888,7 +888,10 @@ func _start_event(event: Dictionary) -> void:
 		event.started=false
 		if mix_log!=null:_log(["defer",event.key,_time])
 		return
+	var timed: bool=game!=null and game.get("profiling")==true
+	var began:=Time.get_ticks_usec()
 	var route := _route_for(event.contact,event.priority,event.bypass,event.get("heavy",false))
+	if timed:began=_part("st_route",began)
 	if route.is_empty():
 		event.virtual=true
 	else:
@@ -899,7 +902,9 @@ func _start_event(event: Dictionary) -> void:
 			event.virtual=true
 			return
 		event.route=route.bus; event.playback=route.playback
-		route.player.volume_db=_track.volume_db
+		# Set only when it differs: a player's volume is a mixer call.
+		if route.player.volume_db!=_track.volume_db: route.player.volume_db=_track.volume_db
+		if timed:began=_part("st_volume",began)
 		var gains: Vector2 = Acoustics.stereo(source,_ear.position,_ear.forward,_ear.up,600 if event.bypass else 1600)*event.gain*received().x
 		output_delay_ms=Timing.delay_seconds()*1000
 		event.output_delay=buffered; event.offset=offset; event.scheduled_at=_time
@@ -913,6 +918,7 @@ func _start_event(event: Dictionary) -> void:
 			for side in (2 if body!=null else 0):event.body_ids.append(body.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side]))+(LOCO_BODY.gain_db if experiment_body_db==INF else experiment_body_db),1.0))
 			if mix_log!=null:_log(["locobody",event.key,body!=null])
 
+		if timed:began=_part("st_play",began)
 		route.until=maxf(route.until,event.end); route.priority=event.priority
 		if -1 in event.ids:
 			for id in event.ids:
