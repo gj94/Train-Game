@@ -747,9 +747,24 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if v>.001:
 		var lead := Timing.prediction_seconds(delta,simulation_rate)
 		var snap:=_route_snap()
+		# An axle whose next `travel` metres stay on its edge and hold no contact (with a
+		# centimetre to spare, against rounding a millionth of that) has nothing to find:
+		# three axles in four at a joint spacing of 13 m (5 Dec 2026).
+		var travel: float=absf(train.speed*lead)
+		var edges: Dictionary=world.graph.edges
+		var edge_id=null
+		var length:=0.0
 		for i in positions.size():
 			var now: Dictionary=positions[i]
-			var ahead := _locate_at(_sched.axles[i].x,lead,snap)
+			var x: float=_sched.axles[i].x
+			if x-train.speed*lead>=0:
+				if now.edge!=edge_id: edge_id=now.edge;length=edges[edge_id].length
+				var s: float=now.s
+				var to: float=s+now.dir*travel
+				var lo:=minf(s,to)-.01
+				var hi:=maxf(s,to)+.01
+				if lo>0 and hi<length and not layout.any_within(edge_id,lo,hi): continue
+			var ahead := _locate_at(x,lead,snap)
 			for h in Sweep.between(now,ahead,layout,lead,0): _schedule(i,h.contact,lead+h.relative)
 	if profiling:mark=_part("lookahead",mark)
 	if _time-_last_history>=.025 or _history.frames.is_empty():

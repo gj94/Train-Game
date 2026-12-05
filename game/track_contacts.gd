@@ -92,6 +92,11 @@ func between(eid: String,a: float,b: float,include_start: bool=false) -> Array:
 	if b<a: result.reverse()
 	return result
 
+## Whether any contact lies on the edge between lo and hi (lo <= hi), ends included.
+func any_within(eid: String,lo: float,hi: float) -> bool:
+	var values: PackedFloat64Array=_stations[eid]
+	return values.bsearch(lo,true)<values.bsearch(hi,false)
+
 func gaps(eid: String,start: float,end: float) -> Array:
 	return between(eid,start,end,true).filter(func(c): return c.kind=="joint")
 
