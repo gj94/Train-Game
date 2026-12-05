@@ -390,34 +390,79 @@ static func _part(key: String,since: int) -> int:
 	part_us[key]=int(part_us.get(key,0))+now-since
 	return now
 
+## Per vehicle, fixed once built: half the bogie-centre spacing, bogie pivots, wheel radius.
+var _half := PackedFloat64Array()
+var _bogie_at: Array = []
+var _radius := PackedFloat64Array()
+## This frame's distances behind the head and their track positions (reused buffers).
+var _backs := PackedFloat64Array()
+var _spots := PackedVector3Array()
+
+func _fixed_parts() -> void:
+	if _half.size()==cars.size(): return
+	_half.resize(cars.size());_radius.resize(cars.size());_bogie_at.clear()
+	for i in cars.size():
+		_half[i]=float(Stock.geometry(formation[i].model).bogie)
+		_radius[i]=float(specs[i].axles[0].radius) if not specs[i].axles.is_empty() else 1.0
+		var at:=[]
+		for pivot in specs[i].bogies:at.append(_v(pivot.position))
+		_bogie_at.append(at)
+
+## Track positions for `_backs`, into `_spots`: one walk of the route for the whole rake.
+func _positions() -> void:
+	if motion!=null and motion.has_method("points_into"):
+		motion.points_into(_backs,_spots)
+		return
+	_spots.resize(_backs.size())
+	for k in _backs.size():_spots[k]=_point(_backs[k])
+
 func update() -> void:
 	var _p:=Time.get_ticks_usec() if profiling else 0
 	var equipment_changed:=_equipment_cab!=train.cab_end
 	var distance: float = motion.odometer() if motion != null else train.odometer
 	var travelled := distance - _last_odometer
 	_last_odometer = distance
+	_fixed_parts()
+	var skip_parts:=distant and not equipment_changed
+	var length:=train.length
+	# First every distance this frame needs (car bogie centres, each bogie's ends and
+	# centre), then their positions in one walk, then the poses: as _point() each.
+	_backs.resize(0)
 	for i in cars.size():
 		var back := _center(i)
+		_backs.append(clampf(back-_half[i],0.0,length));_backs.append(clampf(back+_half[i],0.0,length))
+		if skip_parts: continue
 		var sign_dir := _direction(i)
-		var half: float = Stock.geometry(formation[i].model).bogie
-		var front := _point(back - half)
-		var rear := _point(back + half)
-		if front.distance_squared_to(rear) < .0001: continue
+		for position: Vector3 in _bogie_at[i]:
+			var bogie_back := back + sign_dir * position.z
+			_backs.append(clampf(bogie_back-1.0,0.0,length));_backs.append(clampf(bogie_back+1.0,0.0,length));_backs.append(clampf(bogie_back,0.0,length))
+	_positions()
+	if profiling:_p=_part("view_track",_p)
+	var k:=0
+	for i in cars.size():
+		var sign_dir := _direction(i)
+		var front := _spots[k]
+		var rear := _spots[k+1]
+		k+=2
+		var bogie_count: int=0 if skip_parts else _bogie_at[i].size()
+		if front.distance_squared_to(rear) < .0001:
+			k+=3*bogie_count;continue
 		var pose:=Transform3D(Basis.looking_at((front - rear) * sign_dir, Vector3.UP), (front + rear) * .5 + Vector3.UP * RAIL_TOP)
 		if ride!=null and ride_shown:pose*=ride.offset(i)
 		if cars[i].global_transform!=pose:cars[i].global_transform=pose
 		if profiling:_p=_part("view_bodies",_p)
-		if distant and not equipment_changed: continue
-		for j in bogies[i].size():
-			var position := _v(specs[i].bogies[j].position)
-			var bogie_back := back + sign_dir * position.z
-			var a := _point(bogie_back - 1.0)
-			var b := _point(bogie_back + 1.0)
+		if skip_parts: continue
+		for j in bogie_count:
+			var position: Vector3 = _bogie_at[i][j]
+			var a := _spots[k]
+			var b := _spots[k+1]
+			var centre := _spots[k+2]
+			k+=3
 			if a.distance_squared_to(b) > .0001:
-				var bogie_pose:=Transform3D(Basis.looking_at((a - b) * sign_dir, Vector3.UP), _point(bogie_back) + Vector3.UP * (RAIL_TOP + position.y))
+				var bogie_pose:=Transform3D(Basis.looking_at((a - b) * sign_dir, Vector3.UP), centre + Vector3.UP * (RAIL_TOP + position.y))
 				if bogies[i][j].global_transform!=bogie_pose:bogies[i][j].global_transform=bogie_pose
 		if profiling:_p=_part("view_bogies",_p)
-		_wheel_angles[i] -= travelled * sign_dir / float(specs[i].axles[0].radius)
+		_wheel_angles[i] -= travelled * sign_dir / _radius[i]
 		if travelled!=0:
 			for axle in axles[i]:axle.rotation.x=_wheel_angles[i]
 		if equipment_changed:

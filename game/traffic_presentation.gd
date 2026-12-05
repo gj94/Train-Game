@@ -82,7 +82,10 @@ func distance_to(id: String) -> float:
 
 func update(delta: float) -> void:
 	if not game.geographic_drive: return
+	var profiling: bool=game.get("profiling")==true
+	var _p:=Time.get_ticks_usec() if profiling else 0
 	builds.advance(game)
+	if profiling:game.frame_costs.train_builds=(Time.get_ticks_usec()-_p)*.001;_p=Time.get_ticks_usec()
 	# Behind the loading screen (a journey starting, a jump, the end of a time
 	# skip) nobody needs smooth frames: assemble coaches for several milliseconds
 	# a frame, whichever train is ready, and ask for every train in range without
@@ -105,8 +108,11 @@ func update(delta: float) -> void:
 		_horn_in=HORN_POLL
 		_sound_horns()
 	elif not _horn_queue.is_empty():_start_horn()
+	if profiling:game.frame_costs.train_horns=(Time.get_ticks_usec()-_p)*.001;_p=Time.get_ticks_usec()
 	_check_in-=delta
-	if _check_in>0 and not hidden: return
+	if _check_in>0 and not hidden:
+		if profiling:game.frame_costs.train_scan=0.0
+		return
 	_check_in=.5
 	var candidate:=""
 	var nearest:=INF
@@ -133,6 +139,7 @@ func update(delta: float) -> void:
 			nearest=distance
 	# Resources load in the background; at most one coach assembles per frame.
 	if not candidate.is_empty():request_view(candidate)
+	if profiling:game.frame_costs.train_scan=(Time.get_ticks_usec()-_p)*.001
 
 ## Sounds the blasts the practice says are due. A blast is the train's own horn
 ## (platform_audio.horn(): the same player, sound and channel as your H key), so

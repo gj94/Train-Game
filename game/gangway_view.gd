@@ -27,7 +27,8 @@ func _init(train_view, parent: Node3D) -> void:
 			elif other>i:
 				var body:=Node3D.new();parent.add_child(body)
 				var floor:=box(body,steel);var left:=box(body,rubber);var right:=box(body,rubber);var roof:=box(body,rubber)
-				bridges.append({a=i,b=other,from=Connection.local_end(view.formation[i].model,end),to=Connection.local_end(view.formation[other].model,Connection.end_for(view.formation,other,i)),node=body,floor=floor,left=left,right=right,roof=roof})
+				floor.position.y=-.0175;left.position=Vector3(-.51,.99,0);right.position=Vector3(.51,.99,0);roof.position.y=2.0
+				bridges.append({a=i,b=other,from=Connection.local_end(view.formation[i].model,end),to=Connection.local_end(view.formation[other].model,Connection.end_for(view.formation,other,i)),node=body,floor=floor,left=left,right=right,roof=roof,length=-1.0})
 	update()
 
 func box(parent: Node3D, material: Material) -> MeshInstance3D:
@@ -40,14 +41,20 @@ func update() -> void:
 	var view=owner.get_ref()
 	if view==null:return
 	for bridge in bridges:
-		var a: Vector3=view.cars[bridge.a].global_transform*bridge.from
-		var b: Vector3=view.cars[bridge.b].global_transform*bridge.to
+		var from: Transform3D=view.cars[bridge.a].global_transform
+		var to: Transform3D=view.cars[bridge.b].global_transform
+		var a: Vector3=from*bridge.from
+		var b: Vector3=to*bridge.to
 		var length:=a.distance_to(b)
-		bridge.node.visible=length>.02 and length<3.0
-		if not bridge.node.visible:continue
-		var up: Vector3=(view.cars[bridge.a].global_basis.y+view.cars[bridge.b].global_basis.y).normalized()
-		bridge.node.global_transform=Transform3D(Basis.looking_at(a-b,up),(a+b)*.5)
-		bridge.floor.scale=Vector3(.96,.035,length+.04);bridge.floor.position.y=-.0175
-		bridge.left.scale=Vector3(.045,1.98,length+.04);bridge.left.position=Vector3(-.51,.99,0)
-		bridge.right.scale=Vector3(.045,1.98,length+.04);bridge.right.position=Vector3(.51,.99,0)
-		bridge.roof.scale=Vector3(1.065,.04,length+.04);bridge.roof.position.y=2.0
+		var shown:=length>.02 and length<3.0
+		if bridge.node.visible!=shown:bridge.node.visible=shown
+		if not shown:continue
+		var up: Vector3=(from.basis.y+to.basis.y).normalized()
+		var pose:=Transform3D(Basis.looking_at(a-b,up),(a+b)*.5)
+		if bridge.node.global_transform!=pose:bridge.node.global_transform=pose
+		if length!=bridge.length:
+			bridge.length=length
+			bridge.floor.scale=Vector3(.96,.035,length+.04)
+			bridge.left.scale=Vector3(.045,1.98,length+.04)
+			bridge.right.scale=Vector3(.045,1.98,length+.04)
+			bridge.roof.scale=Vector3(1.065,.04,length+.04)
