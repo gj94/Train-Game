@@ -74,6 +74,8 @@ for(const [path,digest]of Object.entries(traffic.observer_sources??{})){
 assert.deepEqual(staleObservers.sort(),[...observers].sort(),'Changed observer tools differ from --observers: '+staleObservers.join(', '));
 if(staleObservers.length)(traffic.observer_refreshes??=[]).push({date:new Date().toISOString().slice(0,10),paths:staleObservers,reason});
 for(const file of ['audit.json','disturbed-audit.json']){
+  // A day installed with --no-delayed has no disturbed audit.
+  if(file==='disturbed-audit.json'&&!await readFile(folder+'/'+file).then(()=>true,()=>false))continue;
   const audit=JSON.parse(await readFile(folder+'/'+file));
   audit.sources=sources;
   await put(folder+'/'+file,JSON.stringify(audit,null,2)+'\n');

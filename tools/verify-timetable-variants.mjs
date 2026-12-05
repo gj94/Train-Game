@@ -11,7 +11,7 @@ const sha=b=>createHash('sha256').update(b).digest('hex');
 const variants=[
   // Only the latest day ships (Nov 2026, station crossovers): lively overtake-led
   // day, complete and safe, waits recorded not gated. Older days are retired.
-  {id:'round_the_clock',folder:'data/timetables/round_the_clock',count:448,mode:'predictive',pack:ROUND_THE_CLOCK_PACK,lively:true},
+  {id:'round_the_clock',folder:'data/timetables/round_the_clock',count:445,mode:'predictive',pack:ROUND_THE_CLOCK_PACK,lively:true},
   // Candidate days (Job C, 1 Dec 2026): installed locally for checking only, never
   // listed in persistence/operating_days.gd. Checked when asked for by --day=.
   {id:'job_c_stage1',folder:'data/timetables/candidates/job_c_stage1',count:256,mode:'predictive',pack:OVERTAKE_PACK,lively:true,candidate:true},
@@ -33,7 +33,7 @@ assert.ok(starts.complete&&times.complete&&traffic.complete&&traffic.audit.ok);
 if(!released)assert.ok(starts.audit.ok&&times.audit.ok);
 else assert.equal(times.release_policy,RELEASE_POLICY);
 assert.equal(starts.services.length,count);assert.equal(starts.audit.finished,count);
-assert.deepEqual(starts.audit.events,[]);const fullAudit=JSON.parse(await readFile(folder+'/audit.json','utf8'));if(released)await assertInstalledRelease(folder,fullAudit,population);else if(lively){const bytes=await readFile(pack);assertCompleteDay(fullAudit,JSON.parse(bytes),sha(bytes),0);assertCompleteDay(JSON.parse(await readFile(folder+'/disturbed-audit.json','utf8')),JSON.parse(bytes),sha(bytes),600);}else assertWaitQuality(fullAudit);if(network)assertSelectedNetworkReport(fullAudit,population);assert.deepEqual(starts.audit,fullAudit.audit);
+assert.deepEqual(starts.audit.events,[]);const fullAudit=JSON.parse(await readFile(folder+'/audit.json','utf8'));if(released)await assertInstalledRelease(folder,fullAudit,population);else if(lively){const bytes=await readFile(pack);assertCompleteDay(fullAudit,JSON.parse(bytes),sha(bytes),0);const disturbed=await readFile(folder+'/disturbed-audit.json','utf8').catch(()=>null);if(disturbed!==null)assertCompleteDay(JSON.parse(disturbed),JSON.parse(bytes),sha(bytes),600);}else assertWaitQuality(fullAudit);if(network)assertSelectedNetworkReport(fullAudit,population);assert.deepEqual(starts.audit,fullAudit.audit);
 assert.equal(starts.dispatcher??'classic',mode);assert.equal(times.dispatcher??'classic',mode);
 assert.equal(starts.audit.dispatcher??'classic',mode);assert.equal(traffic.dispatcher??'classic',mode);
 assert.equal(starts.audit.operating_day,boundary?'network':(count===100?'standard':'intensive'));assert.equal(starts.audit.delay,0);

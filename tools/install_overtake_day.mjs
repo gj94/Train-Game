@@ -1,12 +1,16 @@
 // Install the Coastal Overtakes day (predictive V2 only) from one completed
 // normal run (with --snapshots) and one completed K1 +10 min run.
 // Usage: node tools/install_overtake_day.mjs [--pack=<pack json>] <normal run> <delayed run> <destination>
+//        node tools/install_overtake_day.mjs [--pack=<pack json>] --no-delayed <normal run> <destination>
+// The delayed run (K1 held ten minutes) is evidence that the day survives a disturbance; nothing in the
+// game reads it. --no-delayed installs without one (the user, 5 Dec 2026: the other PC's delayed trial
+// of the same pack stands for it) and removes a disturbed-audit.json left by an earlier day.
 // (--pack defaults to the Coastal Overtakes pack; Kerala Round the Clock: art/timetables/kerala-round-the-clock.json)
 // Acceptance (26 Nov 2026, lively policy): every service completes with zero
 // safety events in both runs, every Vande Bharat runs boundary to boundary,
 // and the normal day shows plenty of real overtakes. Long waits are allowed
 // and recorded, not gated.
-import {readFile,writeFile,mkdir,copyFile,readdir} from 'node:fs/promises';
+import {readFile,writeFile,mkdir,copyFile,readdir,rm} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
 import {createInterface} from 'node:readline';
 import {createHash} from 'node:crypto';
@@ -70,16 +74,18 @@ async function traffic(folder,stations,services){
 
 if(process.argv[1]?.endsWith('install_overtake_day.mjs')){
   const packPath=process.argv.find(a=>a.startsWith('--pack='))?.slice(7)??PACK;
-  const [folder,delayedFolder,destination]=process.argv.slice(2).filter(a=>!a.startsWith('--'));
-  assert.ok(folder&&delayedFolder&&destination,'Usage: install_overtake_day.mjs <normal run> <delayed run> <destination>');
+  const noDelayed=process.argv.includes('--no-delayed');
+  const given=process.argv.slice(2).filter(a=>!a.startsWith('--'));
+  const [folder,delayedFolder,destination]=noDelayed?[given[0],null,given[1]]:given;
+  assert.ok(folder&&(noDelayed||delayedFolder)&&destination,'Usage: install_overtake_day.mjs <normal run> <delayed run> <destination> | --no-delayed <normal run> <destination>');
   // A run made with --defer-verify has not yet proved that its saved states restore.
   assert.ok(!await readFile(folder+'/verify-pending.json').then(()=>true,()=>false),'Saved states are unverified: run node tools/verify-checkpoints.mjs '+folder);
   const packBytes=await readFile(packPath),pack=JSON.parse(packBytes),packSha=sha(packBytes);
   assert.equal(pack.dispatcher,'predictive');
   const auditBytes=await readFile(folder+'/audit.json'),audit=JSON.parse(auditBytes);
-  const delayedBytes=await readFile(delayedFolder+'/audit.json'),delayed=JSON.parse(delayedBytes);
-  const normal=assertCompleteDay(audit,pack,packSha,0),disturbed=assertCompleteDay(delayed,pack,packSha,600);
-  assert.deepEqual(delayed.sources,audit.sources);
+  const delayedBytes=noDelayed?null:await readFile(delayedFolder+'/audit.json'),delayed=noDelayed?null:JSON.parse(delayedBytes);
+  const normal=assertCompleteDay(audit,pack,packSha,0),disturbed=noDelayed?null:assertCompleteDay(delayed,pack,packSha,600);
+  if(!noDelayed)assert.deepEqual(delayed.sources,audit.sources);
   const {detector,samples,first,events}=await traffic(folder,audit.stations,audit.services);
   const passes=events.filter(e=>e.kind==='overtake');
   const places=new Set(passes.map(e=>e.station||e.location));
@@ -135,7 +141,8 @@ if(process.argv[1]?.endsWith('install_overtake_day.mjs')){
     for(const row of rows)await copyFile(join(folder,sub,row.file),join(target,row.file));
   }
   await copyFile(folder+'/audit.json',join(destination,'audit.json'));
-  await writeFile(join(destination,'disturbed-audit.json'),delayedBytes);
+  if(noDelayed)await rm(join(destination,'disturbed-audit.json'),{force:true});
+  else await writeFile(join(destination,'disturbed-audit.json'),delayedBytes);
   console.log(JSON.stringify({installed:destination,services:normal.services,overtakes:passes.length,locations:places.size,
-    max_wait_min:Math.round(normal.maximum_wait/60),delayed_max_wait_min:Math.round(disturbed.maximum_wait/60)},null,1));
+    max_wait_min:Math.round(normal.maximum_wait/60),delayed_max_wait_min:disturbed?Math.round(disturbed.maximum_wait/60):null},null,1));
 }
