@@ -86,9 +86,14 @@ static func apply_materials(model: Node3D,model_name: String,spec: Dictionary) -
 ## (train_build_queue.gd). It leaves the model's materials and compiled shaders
 ## in their caches, so the first coach of a type no longer stalls a frame: the
 ## WAP-7 took about two seconds on the main thread, an LHB coach half a second.
+## The door and gangway cut-outs go with it (passenger_portals.gd keeps their shader
+## variants and materials by model): the first coach of a type spent 25-50 ms on them,
+## and up to 0.8 s when the renderer was busy.
 static func prepare_materials(scene: PackedScene,model_name: String,spec: Dictionary) -> void:
 	var model: Node3D=scene.instantiate()
 	apply_materials(model,model_name,spec)
+	if Stock.gj94(model_name): preload("res://game/stone_guards.gd").apply(model)
+	preload("res://game/passenger_portals.gd").new(model,model_name,spec,[])
 	model.free()
 
 func begin_build(t: Train,g: TrackGraph,parent: Node3D) -> void:
@@ -168,13 +173,10 @@ func build_next_car() -> bool:
 			if material is ShaderMaterial and material.get_meta("optical_glass",false):
 				var role := material.resource_name.to_lower()
 				if (entry.model != "wap7" and spec.get("detailed_materials",false)) or "laminated_cab_glass" in role or "windscreen" in role:
-					var clear := material.duplicate() as ShaderMaterial
-					clear.set_shader_parameter("onboard_glass",true)
-					car_glass.append({node=mesh,surface=surface,clear=clear,exterior=material})
+					car_glass.append({node=mesh,surface=surface,clear=clear_glass(material),exterior=material})
 			if material is StandardMaterial3D and material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
-				var clear := material.duplicate() as StandardMaterial3D
-				clear.albedo_color.a = 0
-				car_glass.append({node = mesh, surface = surface, clear = clear, exterior = material})
+				car_glass.append({node = mesh, surface = surface, clear = clear_glass(material), exterior = material})
+	var _t5:=Time.get_ticks_usec()
 	glass.append(car_glass)
 	interior_meshes.append(car_interiors)
 	interior_visible.append(true)
@@ -186,6 +188,7 @@ func build_next_car() -> bool:
 	proxy.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	proxy.visible=false;proxy.visibility_range_end=400.0
 	car.add_child(proxy);shadow_proxies.append(proxy)
+	var _t6:=Time.get_ticks_usec()
 	var NightLights:=preload("res://game/train_night_lights.gd")
 	var front: SpotLight3D=NightLights.headlight(car,-entry.pitch*.5+.30,false)
 	var rear: SpotLight3D=NightLights.headlight(car,entry.pitch*.5-.30,true)
@@ -194,7 +197,8 @@ func build_next_car() -> bool:
 	tail_lamps.append([NightLights.tail_lamp(car,-entry.pitch*.5+.1,false),NightLights.tail_lamp(car,entry.pitch*.5-.1,true)])
 	if not spec.passengers.is_empty():NightLights.window_spill(car,entry.pitch)
 	# Where this coach's assembly went, for the loading profile (train_build_queue.gd).
-	build_profile={instantiate_ms=(_t1-_t0)*.001,enter_tree_ms=(_t2-_t1)*.001,materials_ms=(_t3-_t2)*.001,portals_ms=(_t4-_t3)*.001,parts_ms=(Time.get_ticks_usec()-_t4)*.001}
+	build_profile={instantiate_ms=(_t1-_t0)*.001,enter_tree_ms=(_t2-_t1)*.001,materials_ms=(_t3-_t2)*.001,portals_ms=(_t4-_t3)*.001,parts_ms=(Time.get_ticks_usec()-_t4)*.001,
+		meshes_ms=(_t5-_t4)*.001,proxy_ms=(_t6-_t5)*.001,lights_ms=(Time.get_ticks_usec()-_t6)*.001}
 	return cars.size()==formation.size()
 
 func finish_build() -> void:
@@ -210,6 +214,21 @@ func finish_build() -> void:
 	_build_parent=null;_build_catalog={}
 	update()
 
+
+## The see-through copy of a glass material, shown from inside the vehicle. One copy
+## for each material, shared by every vehicle that carries it: it is only ever swapped
+## in, never changed. (A copy for each pane of each coach cost about 100 ms a coach:
+## copying a material asks the renderer for its shader's parameters, and with the
+## renderer on its own thread every question waits for it.)
+static var _clear_glass := {}
+static func clear_glass(material: Material) -> Material:
+	var found: Material = _clear_glass.get(material)
+	if found != null: return found
+	var clear: Material = material.duplicate()
+	if clear is ShaderMaterial: (clear as ShaderMaterial).set_shader_parameter("onboard_glass",true)
+	elif clear is StandardMaterial3D: (clear as StandardMaterial3D).albedo_color.a = 0
+	_clear_glass[material] = clear
+	return clear
 
 ## Wheelsets, axle-driven alternators and couplers (incl. their shadow-only
 ## copies): small rotating/underframe parts that vanish into a few pixels.
