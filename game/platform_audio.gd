@@ -869,7 +869,10 @@ func _start_event(event: Dictionary) -> void:
 	var source: Vector3=event.source
 	var delay: float=event.arrival-_time-Data.KERNEL_LEAD
 	event.started=true
+	var timed: bool=game!=null and game.get("profiling")==true
+	var began:=Time.get_ticks_usec()
 	var buffered := Timing.delay_seconds()*simulation_rate
+	if timed:began=_part("st_timing",began)
 	var offset := maxf(0,Data.PAD-delay+buffered)
 	# A slow presentation frame may miss the attack while a physical joint's
 	# decay is still audible. Seek to its true age, including device latency;
@@ -888,8 +891,7 @@ func _start_event(event: Dictionary) -> void:
 		event.started=false
 		if mix_log!=null:_log(["defer",event.key,_time])
 		return
-	var timed: bool=game!=null and game.get("profiling")==true
-	var began:=Time.get_ticks_usec()
+	if timed:began=_part("st_check",began)
 	var route := _route_for(event.contact,event.priority,event.bypass,event.get("heavy",false))
 	if timed:began=_part("st_route",began)
 	if route.is_empty():
