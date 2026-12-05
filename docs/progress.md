@@ -1,3 +1,51 @@
+## 5 December 2026, 12:25-15:00 - main PC: the other PC's new day merged, made and installed (448 services, five further lines on); not built
+The 10:45 job (run at 12:25). `route/rest-of-map` at `851dc42e` merged (only this file conflicted),
+railcore rebuilt, pack source `--check` REPRODUCED, new-line tests pass.
+- **Made here with checkpoints** (normal 76 min, delayed 57 min): both runs are the other PC's
+  trials figure for figure: 448/448, 0 safety events, longest wait 60.7 min (L196 at Aluva;
+  delayed 60.5, L188 at Angamaly), 538 / 539 overtakes, 3,566 / 3,528 crossings, 12 reversals
+  made. Restore check 386 time states and 448 departure states. Installed, traffic data, sealed
+  (`reseal-day.mjs --bootstrap --force`, 65 replays), variants verified, road surfaces
+  regenerated (47,528 segments). Prepared day 5.1 GB.
+- **This PC's tools brought up to the day:** `install_overtake_day.mjs` (the Ernakulam-Bengaluru
+  Vande Bharat pair starts/ends at Ernakulam Jn with 8 cars); `verify-timetable-variants.mjs`
+  (448); `persistence/operating_days.gd` (name, description, count).
+- **Reversing services had no facts** (calls, distance, average speed): the briefing measured the
+  leg out of a reversal from the arrival, which cannot reach the next call
+  (`persistence/service_briefing.gd`, fixed with `Reversal.leaving`). The twelve rows were derived
+  from their saved start states (`tools/refill_service_rows.gd`, merged into the run's catalogue)
+  instead of a re-make. The next re-make writes them itself.
+- **Full tests (native):** 1479 passed, 7 failed, all in two files that loaded the shipped day on
+  the old railway (now switch the further lines on) plus one finding: **eight Ernakulam Jn rakes
+  come out of the yard 0.1-10.4 min after their booked departure** (M077, S045, M069, S037, M065,
+  M099, S031, M059) and leave late; listed as known in `tests/test_service_facts.gd`. For the other
+  PC: Ernakulam's yard at those hours. Both files pass; the full run was not repeated.
+- **Seen rendered for the first time** (`.local/newday-look/`): Palakkad Jn, Shoranur Jn, Guruvayur,
+  Nilambur Road, Walayar, Coimbatore, the ghat (Kanjikode-Walayar), the Guruvayur branch, Ernakulam
+  with the chord: platforms, buildings, wires, scenery and the ghat's hills all draw, no errors.
+- **In the game, unattended** (`-- --service=<id> --ui-tour=<file>`, new development argument):
+  V016 (Bengaluru-Ernakulam Vande Bharat from the Coimbatore edge) and L214 (Nilambur Road-Shoranur
+  MEMU) board and run under AI; cab, line-ahead card, F12, desk (448 services) work.
+- **Driver at a booked reversal:** prompt to change ends (R) on arriving and when power is asked;
+  R keeps a timetabled train's destination (`game/reversal_prompt.gd`, 3 tests).
+- **Map and Home:** Coimbatore, Palakkad, Nilambur Road, Guruvayur named at railway scale; Home
+  reads "Kozhikode and Coimbatore to Nagercoil".
+- **Not done on the new lines:** level crossings (none there; `build_level_crossings.gd` for the
+  new axes), kilometre posts and mast numbers' datum, `ghat.json` (forest, cuttings, elephant
+  works) read by no view, one crossing on Ernakulam's old alignment, Tamil Nadu scenery beyond
+  Walayar (it gets the coast's), the run-round locomotive is not drawn moving. A positioning rake
+  on `ERS_DEPOT_LY_LEAD0` is not on the dispatcher's map.
+- **The user, the same afternoon:** (1) for later: a development launcher that jumps into a save
+  or a service at a given time under AI control without the UI; (2) "the current benchmark is
+  useless": make it an AI-driven arrival at a station with other trains in it, camera cab ->
+  head-out -> turned to look back along the train. In progress.
+- **Longer waits than R101's day** (61 min against 33.7; six station waits over 30 min, on the
+  north double line and at D cabin): told to the user; their call before a build.
+**Playtest (after a build, which waits for the user's word):** a Palakkad-line service down the
+ghat (V016 from 10:20, M124), a Nilambur and a Guruvayur train, a reversing service through
+Shoranur (L193 from 05:30: change ends with R at 07:36), the dispatcher's map on the new lines,
+and whether the hour-long waits of north-line locals are acceptable.
+
 ## 5 December 2026, 03:45-06:40 - main PC: night pass (frame pacing, horns, night drive, trees, trackside, grass); not built
 The user (03:30): no work tonight that needs a day re-make; **at 10:45 merge the other PC's
 work and re-make the day with everything** (one-shot job in the session); Opus subagents for
