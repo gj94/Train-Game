@@ -869,12 +869,11 @@ func _start_event(event: Dictionary) -> void:
 	event.started=true
 	var buffered := Timing.delay_seconds()*simulation_rate
 	var offset := maxf(0,Data.PAD-delay+buffered)
-	var channels := 0
-	for pending in _events: channels+=pending.ids.size()
 	# A slow presentation frame may miss the attack while a physical joint's
 	# decay is still audible. Seek to its true age, including device latency;
 	# discard only exhausted kernels. Never restart an old clack at its attack.
-	if source.distance_to(_ear.position)>1600 or offset>=Data.PAD+Data.KERNEL_SECONDS or channels+2>MAX_IMPACT_CHANNELS:
+	# (The channels in use are counted only when the first two tests pass.)
+	if source.distance_to(_ear.position)>1600 or offset>=Data.PAD+Data.KERNEL_SECONDS or _channels()+2>MAX_IMPACT_CHANNELS:
 		event.virtual=true
 		if mix_log!=null:_log(["virtual",event.key,_time])
 		return
@@ -884,7 +883,7 @@ func _start_event(event: Dictionary) -> void:
 	# rest start a frame or two later from the right place in the sample (the offset above
 	# is worked out when it starts), so what is heard and when is unchanged.
 	var route_key: String=str(event.contact.get("key",""))+("/heavy" if event.get("heavy",false) else "")
-	if _route_assignments>=MAX_ROUTE_ASSIGNMENTS and delay>DEFER_UNTIL and not _routes.any(func(r):return r.key==route_key):
+	if _route_assignments>=MAX_ROUTE_ASSIGNMENTS and delay>DEFER_UNTIL and not _has_route(route_key):
 		event.started=false
 		if mix_log!=null:_log(["defer",event.key,_time])
 		return
@@ -924,6 +923,16 @@ func _start_event(event: Dictionary) -> void:
 			for id in event.ids:
 				if id>=0: event.playback.stop_stream(id)
 			event.ids=[]; event.virtual=true
+
+func _channels() -> int:
+	var channels := 0
+	for pending in _events: channels+=pending.ids.size()
+	return channels
+
+func _has_route(key: String) -> bool:
+	for route in _routes:
+		if route.key==key: return true
+	return false
 
 var _body_bus_player: AudioStreamPlayer
 var _body_bus_pb: AudioStreamPlaybackPolyphonic
@@ -1314,6 +1323,8 @@ func _heard_source() -> Vector3:
 	var normal := Vector3(-tangent.z,0,tangent.x)
 	return _heard_position+normal*.838*side+Vector3.UP*.35
 
+const INAUDIBLE := {skip=true}
+
 func _heard_state(bogie: Dictionary) -> Dictionary:
 	var indices: Array=bogie.indices
 	var ear: Vector3=_ear.position
@@ -1331,14 +1342,20 @@ func _heard_state(bogie: Dictionary) -> Dictionary:
 	bogie["_delay"]=_time-emission
 	if not _heard_at(emission,indices): return {}
 	var speed:=lerpf(_heard_a.speed,_heard_b.speed,_heard_weight)
+	var demand:=Acoustics.squeal_demand(speed,_heard_curvature,bogie.wb)
+	var source:=_heard_source()
+	# Its level is demand times an instability of at most 1, so a bogie that could not be
+	# heard above the threshold _update_squeal applies (received <= .0015) is not worked
+	# out further: mostly bogies whose train has left the points behind (demand 0).
+	if demand*(1.0+1e-9)*Model.falloff(source.distance_to(ear),false)<=.0015: return INAUDIBLE
 	# Acoustics.squeal_state, its arithmetic as there.
 	var phase := posmod(bogie.car*37+bogie.index*17,97)/97.0*TAU
 	var instability := .7+.3*smoothstep(-.45,.6,.65*sin(emission*TAU*.73+phase)+.35*sin(emission*TAU*1.19-phase*.7))
 	var tangent: Vector3=_heard_tangent
 	var side := signf(_curve_scratch[_heard_dominant])
 	var weighted_curvature:=_heard_curvature
-	var state := {id=bogie.id,axle=_heard_dominant,source=_heard_source(),
-		level=Acoustics.squeal_demand(speed,weighted_curvature,bogie.wb)*instability,tangent=tangent,side=side,
+	var state := {id=bogie.id,axle=_heard_dominant,source=source,
+		level=demand*instability,tangent=tangent,side=side,
 		curvature=weighted_curvature,edge_db=Acoustics.squeal_curve_color(weighted_curvature,bogie.wb),emission=emission}
 	state.distance=state.source.distance_to(ear)
 	state.received=state.level*Model.falloff(state.distance,false)
@@ -1368,7 +1385,7 @@ func _update_squeal(v: float,delta: float) -> void:
 			# squeal level is exactly zero at every moment the ear could be hearing.
 			if _time-float(b.get("curved_at",-1000000.0))>5.2: continue
 			var state := _heard_state(b)
-			if state.is_empty() or state.received<=.0015 or state.distance>1600: continue
+			if state.is_empty() or state.has("skip") or state.received<=.0015 or state.distance>1600: continue
 			power+=state.received*state.received; candidates.append(state)
 	if timed:_part("sq_heard",began)
 	candidates.sort_custom(func(a,b): return a.received>b.received)
