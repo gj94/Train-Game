@@ -279,6 +279,11 @@ func test_surface_shader_contract_uses_shared_zero_default():
 	if setting.get("type")!="float" or setting.get("value")!=0.0:return "Global detail must start at High"
 	for path in SURFACES:
 		var source := FileAccess.get_file_as_string(path)
+		# A surface may keep its body in an include shared with a regional variant
+		# (the ground since 5 Dec 2026): read what it includes as well.
+		var include := RegEx.new(); include.compile("#include\\s+\"([^\"]+)\"")
+		for found in include.search_all(source):
+			source += FileAccess.get_file_as_string(path.get_base_dir().path_join(found.get_string(1)))
 		if not source.contains("global uniform float extreme_detail;") or source.contains("instance uniform"):
 			return "Surface unnecessarily reserves per-instance storage: "+path
 	return true
