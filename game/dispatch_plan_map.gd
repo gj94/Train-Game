@@ -20,7 +20,7 @@ const Relief := preload("res://game/relief_extent.gd")
 static var _relief: Texture2D
 static var _relief_sought := false
 const GRID := Color(1, 1, 1, .035)
-const KEY_STATIONS := ["CLT", "SRR", "TCR", "ERS", "ALLP", "QLN", "TVC", "NCJ", "KTYM"]
+const KEY_STATIONS := ["CLT", "SRR", "TCR", "ERS", "ALLP", "QLN", "TVC", "NCJ", "KTYM", "PGT", "CBE", "NIL", "GUV"]
 var geographic := true
 ## The map turned so that the coast line runs across the view (Kozhikode at the left,
 ## Nagercoil at the right) instead of north being up: the whole railway then fills a
@@ -908,7 +908,7 @@ func _draw_stations(avoid: Array = []) -> void:
 		if not _seen.has_point(here): continue
 		var key_station: bool = st.code in KEY_STATIONS
 		var major: bool = st.get("major", true)
-		if span > 22000 and not major and index != focus_index:
+		if span > 22000 and not major and not key_station and index != focus_index:
 			# The smaller stations are still there: a dot on the line, unnamed at this scale.
 			if span <= 170000: draw_circle(_view * here, 1.9, RAIL.lightened(.35))
 			continue

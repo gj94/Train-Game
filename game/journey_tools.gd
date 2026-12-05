@@ -24,13 +24,22 @@ func _write(job: Dictionary) -> Dictionary:
 	if job.kind=="diagnostics":return preload("res://game/diagnostic_bundle.gd").write(job)
 	var store:=Store.new(job.directory)
 	return store.write_slot(store.next_auto(),job.checkpoint,job.summary)
+## Copies of trains that are not running, kept between captures of the same railway
+## (sim/world_snapshot.gd `cache`): an autosave copies only what changed since the last.
+var _capture_cache := {}
+var _capture_world := 0
+func capture_cache() -> Dictionary:
+	if game.world.get_instance_id()!=_capture_world:
+		_capture_cache={};_capture_world=game.world.get_instance_id()
+	return _capture_cache
+
 func autosave(reason: String, required: bool=false) -> bool:
 	if game.get_tree().get_meta("benchmark",false) or game.world==null or (game.time_skip!=null and game.time_skip.running()):return false
 	if not autosaves and not required:return false
 	if required:flush()
 	elif not writer.job.is_empty():return false
 	var summary:=preload("res://game/save_summary.gd").capture(game,reason)
-	writer.submit({kind="save",directory=save_directory,checkpoint=Snapshot.capture(game.world,game.save_load.capture_session()),summary=summary})
+	writer.submit({kind="save",directory=save_directory,checkpoint=Snapshot.capture(game.world,game.save_load.capture_session(),capture_cache()),summary=summary})
 	_elapsed=0
 	return true
 func flush() -> Dictionary:

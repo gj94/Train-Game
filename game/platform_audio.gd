@@ -84,6 +84,14 @@ static func _part(name: String, since: int) -> int:
 	var now:=Time.get_ticks_usec()
 	part_us[name]=int(part_us.get(name,0))+now-since
 	return now
+## Tests only (tests/test_sound_sameness.gd): when an Array, every value handed to the
+## mixer (voices started and stopped, volumes, pitches, filter settings) is appended
+## to it, so that a change meant to be faster, not different, can be shown to hand the
+## mixer exactly the same values.
+static var mix_log = null
+func _log(entry: Array) -> void:
+	entry.push_front(train.id)
+	mix_log.append(entry)
 ## A train's own sounds (rolling, clacks, squeal, traction, brake hiss, wind) are
 ## heard only near the listener: full within 40 m, fading out to 70 m, and from
 ## there the train is dormant, its players stopped and its mixer effects bypassed,
@@ -121,6 +129,15 @@ var simulation_rate := 1.0
 var _last_history := -1.0
 var _events := []
 var _recent := {}
+## _recent's keys in the order they were made, with their times: the expired ones are
+## found from the front instead of by listing every key each frame (hundreds for a
+## moving train). Times only grow, and a key made again goes to the back.
+var _recent_keys := PackedStringArray()
+var _recent_times := PackedFloat64Array()
+var _recent_head := 0
+
+func _forget_recent() -> void:
+	_recent.clear();_recent_keys.clear();_recent_times.clear();_recent_head=0
 var _routes := []
 var _squeals := []
 var _squeal_waves := []
@@ -212,8 +229,9 @@ func _restart_rolling(bus_name: String) -> void:
 	_rolling.play();_roll_pb=_rolling.get_stream_playback()
 	for i in _bogies.size():
 		var b: Dictionary=_bogies[i]
-		b.ids=[]
+		b.ids=[];b.erase("sent_pitch")
 		for side in 2: b.ids.append(_roll_pb.play_stream(_rolling_waves[side],fmod(i*.731,8),-100,1,0,bus_name))
+	if mix_log!=null:_log(["roll_start",_bogies.size(),_time])
 
 func reset_positions() -> void:
 	super.reset_positions()
@@ -222,7 +240,7 @@ func reset_positions() -> void:
 		_body_player.stop();_body_pb=null
 	_sweep.reset(); _history.clear(); _last_history=-1
 	_cancel_events(true)
-	_recent.clear(); _owner_context.clear()
+	_forget_recent(); _owner_context.clear()
 	for voice in _squeals: _stop_squeal(voice)
 	_squeals.clear(); active_squeal.clear()
 
@@ -289,10 +307,71 @@ func _open_coach() -> bool:
 func _enclosed_cab() -> bool:
 	return _onboard() and not _passenger() and not ("mode" in camera and camera.mode==3)
 
-func _locate_at(back: float,dt: float=0) -> Dictionary:
+## The train's route as the sound locates along it, read once for many points (5 Dec 2026:
+## each motion.locate first checked the train had not been moved behind its back, 3-4 us,
+## and the sound located 500-1,000 points a frame). `at` is Train.locate_behind's own
+## arithmetic, step for step, on the same values, so every point is bit for bit the same.
+## A motion's snapshot is kept while its route, head and lag are unchanged, and carries
+## points other trains' sound asks of this train (the listener's coach) within the frame.
+class RouteSnap extends RefCounted:
+	var path: Array
+	var size := 0
+	var head_s := 0.0
+	var lag := 0.0
+	var edges: Array = []
+	var dirs: Array = []
+	var from := PackedFloat64Array()
+	var avail := PackedFloat64Array()
+	## Memos for the listener's train, asked by every train's sound: its bogies' points
+	## (for `bogies`), and a bogie's points over the ear-track grid (at `grid_speed` and
+	## `grid_frame`: looking ahead past the head follows the points as set now).
+	var bogies: Array = []
+	var bogie_points := PackedVector3Array()
+	var bogie_tangents := PackedVector3Array()
+	var grids := {}
+	var grid_speed := NAN
+	var grid_frame := -1
+
+	func _init(route: Train, graph: TrackGraph, route_lag: float) -> void:
+		path=route.path;size=path.size();head_s=route.head_s;lag=route_lag
+		for i in size:
+			var seg: Dictionary=path[i]
+			edges.append(seg.edge);dirs.append(seg.dir)
+			from.append(head_s if i==0 else graph.exit_s(seg.edge,seg.dir))
+			avail.append(absf(head_s-graph.entry_s(seg.edge,seg.dir)) if i==0 else graph.edges[seg.edge].length)
+
+	func current(route: Train, route_lag: float) -> bool:
+		return is_same(route.path,path) and route.path.size()==size and route.head_s==head_s and route_lag==lag
+
+	## motion.locate(back) / Train.locate_behind(back): the point `back` m behind the head.
+	func at(back: float) -> Dictionary:
+		var remaining := back+lag
+		for i in size:
+			var available: float=avail[i]
+			if remaining<=available or i==size-1:
+				return {edge=edges[i],dir=dirs[i],s=from[i]-dirs[i]*minf(remaining,available)}
+			remaining-=available
+		return {}
+
+var _snap: RouteSnap
+
+## This train's route snapshot (a new one when the train has moved), or null when its
+## motion is a stand-in without a route (tools).
+func _route_snap() -> RouteSnap:
+	if motion==null:
+		# Train.locate_behind directly: the path is changed in place as the train moves.
+		return RouteSnap.new(train,world.graph,0.0)
+	if not "_route" in motion: return null
+	motion._sync_external_change()
+	if _snap==null or not _snap.current(motion._route,motion._lag):
+		_snap=RouteSnap.new(motion._route,world.graph,motion._lag)
+	return _snap
+
+func _locate_at(back: float,dt: float=0,snap: RouteSnap=null) -> Dictionary:
 	var distance := back-train.speed*dt
-	if distance>=0: return _locate(distance)
-	var loc: Dictionary=_locate(0)
+	if snap==null: snap=_route_snap()
+	if distance>=0: return snap.at(distance) if snap!=null else _locate(distance)
+	var loc: Dictionary=snap.at(0) if snap!=null else _locate(0)
 	var ahead := -distance
 	for i in 32:
 		var available := absf(world.graph.exit_s(loc.edge,loc.dir)-loc.s)
@@ -304,9 +383,88 @@ func _locate_at(back: float,dt: float=0) -> Dictionary:
 		loc={edge=next.edge,dir=next.dir,s=world.graph.entry_s(next.edge,next.dir)}
 	return loc
 
-func _point_at(back: float,dt: float=0) -> Vector3:
-	var loc := _locate_at(back,dt)
-	return world.graph.position(loc.edge,loc.s)
+func _point_at(back: float,dt: float=0,snap: RouteSnap=null) -> Vector3:
+	var loc := _locate_at(back,dt,snap)
+	var e: Dictionary=world.graph.edges[loc.edge]
+	return _edge_position(e,_segment_of(e,loc.s),loc.s)
+
+## TrackGraph's own arithmetic on an edge's record, for the many wheelset poses a frame
+## (5 Dec 2026): position, tangent and curvature at one point share one look-up of the
+## edge and one search for the segment, instead of one each. Bit for bit TrackGraph's
+## _segment_index, position (and position_relative to the origin) and tangent.
+static func _segment_of(e: Dictionary,s: float) -> int:
+	var cum: PackedFloat32Array = e.cum
+	var i := cum.bsearch(clampf(s, 0.0, e.length)) - 1
+	return clampi(i, 0, cum.size() - 2)
+
+static func _edge_position(e: Dictionary,i: int,s: float) -> Vector3:
+	if e.has("local_points"):
+		var length: float = e.cum[i+1]-e.cum[i]
+		var weight := clampf((s-e.cum[i])/length,0,1) if length>0 else 0.0
+		var p: Vector3 = e.local_points[i].lerp(e.local_points[i+1],weight)
+		return Vector3(float(e.metric_origin[0])-0.0+float(p.x),
+			float(e.metric_origin[1])-0.0+float(p.y),float(e.metric_origin[2])-0.0+float(p.z))
+	var seg_len: float = e.cum[i + 1] - e.cum[i]
+	var t: float = 0.0 if seg_len <= 0.0 else (s - e.cum[i]) / seg_len
+	return e.points[i].lerp(e.points[i + 1], clampf(t, 0.0, 1.0))
+
+static func _edge_tangent(e: Dictionary,i: int,dir) -> Vector3:
+	var pts: PackedVector3Array = e.get("local_points",e.points)
+	return (pts[i + 1] - pts[i]).normalized() * dir
+
+## Acoustics.stereo with the ear's front and right worked out once for all sources.
+static func _stereo(source: Vector3, receiver: Vector3, front: Vector3, right: Vector3, cap: float=1600.0) -> Vector2:
+	var d := source-receiver
+	var azimuth := rad_to_deg(atan2(d.dot(right),d.dot(front)))
+	if azimuth>90: azimuth=180-azimuth
+	if azimuth< -90: azimuth=-180-azimuth
+	var angle := (azimuth+90)/180*PI/2
+	return Vector2(cos(angle),sin(angle))*Model.falloff(minf(cap,d.length()),false)
+
+## The ear's [front, right] as Acoustics.stereo works them out.
+func _ear_axes() -> Array:
+	var forward: Vector3=_ear.forward
+	var up: Vector3=_ear.up
+	return [forward.normalized(),forward.normalized().cross(up).normalized()]
+
+## _point_at(b.x) for each of this train's bogies, worked out once while it stands as it is.
+func _bogie_points() -> PackedVector3Array:
+	var snap:=_route_snap()
+	if snap==null:
+		var points:=PackedVector3Array()
+		for b in _bogies: points.append(_point_at(b.x))
+		return points
+	if not is_same(snap.bogies,_bogies) or snap.bogie_points.size()!=_bogies.size():
+		snap.bogies=_bogies;snap.bogie_points.resize(0);snap.bogie_tangents.resize(0)
+		var edges: Dictionary=world.graph.edges
+		for b in _bogies:
+			var loc := _locate_at(b.x,0,snap)
+			var e: Dictionary=edges[loc.edge]
+			var i:=_segment_of(e,loc.s)
+			snap.bogie_points.append(_edge_position(e,i,loc.s))
+			snap.bogie_tangents.append(_edge_tangent(e,i,loc.dir))
+	return snap.bogie_points
+
+## _point_at(back,dt) over the ear-track grid (TRACK_FROM..TRACK_TO), once a frame for
+## every train's sound that listens from this train.
+## _point_at(back,TRACK_FROM+i*TRACK_STEP): point i of the ear-track grid, worked out
+## when first asked for in a frame and kept for every train's sound that listens from
+## this train (the solver needs only the few around each clack's arrival).
+func _grid_point(back: float,i: int) -> Vector3:
+	var snap:=_route_snap()
+	if snap==null: return _point_at(back,TRACK_FROM+i*TRACK_STEP)
+	if snap.grid_speed!=train.speed or snap.grid_frame!=Engine.get_process_frames():
+		snap.grids.clear();snap.grid_speed=train.speed;snap.grid_frame=Engine.get_process_frames()
+	var grid: Array=snap.grids.get(back,[])
+	if grid.is_empty():
+		var points:=PackedVector3Array();points.resize(TRACK_COUNT)
+		var known:=PackedByteArray();known.resize(TRACK_COUNT)
+		grid=[points,known];snap.grids[back]=grid
+	var known: PackedByteArray=grid[1]
+	var points: PackedVector3Array=grid[0]
+	if known[i]==0:
+		points[i]=_point_at(back,TRACK_FROM+i*TRACK_STEP,snap);known[i]=1
+	return points[i]
 
 func _prepare_receiver() -> void:
 	_owner_context.clear()
@@ -315,14 +473,21 @@ func _prepare_receiver() -> void:
 	if owner._bogies.is_empty(): return
 	var best := INF
 	var own: Dictionary={}
-	for b in owner._bogies:
-		var point: Vector3=owner._point_at(b.x)
-		var score := point.distance_squared_to(_ear.position)
-		if score<best: best=score; own=b
-	var same: Array=owner._bogies.filter(func(b): return b.car==own.car)
-	if same.size()<2: return
-	var front: Vector3=owner._point_at(same[0].x)
-	var rear: Vector3=owner._point_at(same[-1].x)
+	var points: PackedVector3Array=owner._bogie_points()
+	var bogies: Array=owner._bogies
+	for i in bogies.size():
+		var score := points[i].distance_squared_to(_ear.position)
+		if score<best: best=score; own=bogies[i]
+	# The coach's first and last bogies (their points are among those above).
+	var first:=-1;var last:=-1
+	for i in bogies.size():
+		if bogies[i].car==own.car:
+			if first<0: first=i
+			last=i
+	if first<0 or first==last: return
+	var same:=[bogies[first],bogies[last]]
+	var front: Vector3=points[first]
+	var rear: Vector3=points[last]
 	var tangent := (front-rear).normalized()
 	var middle := (front+rear)*.5
 	var local: Vector3 = _ear.position-middle
@@ -342,17 +507,41 @@ const TRACK_TO := 1.5
 var _track_frame := -1
 var _track_time := -INF
 var _track_points := PackedVector3Array()
+var _track_known := PackedByteArray()
+const TRACK_COUNT := 51 # int(round((TRACK_TO-TRACK_FROM)/TRACK_STEP))+1
 
 func _receiver_track(dt: float) -> Vector3:
 	if _owner_context.is_empty() or dt<TRACK_FROM or dt>TRACK_TO:return _receiver_at(dt)
 	if _track_frame!=Engine.get_process_frames() or _track_time!=_time:
 		_track_frame=Engine.get_process_frames();_track_time=_time
-		_track_points.resize(0)
-		var count:=int(round((TRACK_TO-TRACK_FROM)/TRACK_STEP))+1
-		for i in count:_track_points.append(_receiver_at(TRACK_FROM+i*TRACK_STEP))
+		_track_points.resize(TRACK_COUNT);_track_known.resize(TRACK_COUNT);_track_known.fill(0)
 	var x:=(dt-TRACK_FROM)/TRACK_STEP
-	var i:=mini(int(x),_track_points.size()-2)
-	return _track_points[i].lerp(_track_points[i+1],x-i)
+	var i:=mini(int(x),TRACK_COUNT-2)
+	return _track_point(i).lerp(_track_point(i+1),x-i)
+
+## _receiver_at(TRACK_FROM+i*TRACK_STEP), with the coach's ends from the owner's grid;
+## each point worked out the first time it is needed in the frame.
+func _track_point(i: int) -> Vector3:
+	if _track_known[i]==0:
+		var ctx := _owner_context
+		var front: Vector3=ctx.owner._grid_point(ctx.front,i)
+		var rear: Vector3=ctx.owner._grid_point(ctx.rear,i)
+		var tangent := (front-rear).normalized()
+		_track_points[i]=(front+rear)*.5+tangent*ctx.along+tangent.cross(Vector3.UP)*ctx.side+Vector3.UP*ctx.height
+		_track_known[i]=1
+	return _track_points[i]
+
+## Acoustics.curved_arrival(source,contact_time,_receiver_track), its arithmetic as there,
+## calling the ear track directly rather than through a Callable made at each call.
+func _curved_arrival(source: Vector3, contact_time: float) -> float:
+	var delay := 0.0
+	for i in 12:
+		var next := _receiver_track(contact_time+delay).distance_to(source)/Acoustics.C
+		if absf(next-delay)<1e-10:
+			delay=next
+			break
+		delay=next
+	return contact_time+delay
 
 func _receiver_at(dt: float) -> Vector3:
 	if _owner_context.is_empty(): return _ear.position+_receiver_velocity*dt
@@ -399,6 +588,9 @@ func _update(delta: float) -> void:
 	_track_sound(train.speed,train.speed*3.6,step)
 	if ranged() and nearest_distance>SILENT_DISTANCE: _sleep()
 	last_process_ms=(Time.get_ticks_usec()-started)*.001
+	# Whole updates by train, for the frame trace: "=own" the listener's train, "=other" the rest.
+	if game!=null and game.get("profiling")==true:
+		_part("=own" if game.train==train else "=other",started)
 
 ## The train the listener is on, the one the microphone follows, and every
 ## train when there is no game (tools, tests, the reference player).
@@ -430,7 +622,8 @@ func settle_range() -> void:
 func distance_to_listener() -> float:
 	var ear: Vector3=_listener().position
 	var nearest:=INF
-	for i in 5: nearest=minf(nearest,_point_at(train.length*i/4.0).distance_to(ear))
+	var snap:=_route_snap()
+	for i in 5: nearest=minf(nearest,_point_at(train.length*i/4.0,0,snap).distance_to(ear))
 	return nearest
 
 ## Dormant: every player stopped (a stopped player costs the mixer nothing; one
@@ -455,6 +648,7 @@ func _wake() -> void:
 	for name in _buses: Layers.bypass(name,false)
 	# Clack, body and locomotive-body players start again with their next sound.
 	for route in _routes: route.key="";route.until=0.0
+	_route_keys_dirty=true
 	if _hiss!=null: _restart_rolling(_buses[0])
 	reset_positions()
 	for node in companions:
@@ -465,6 +659,9 @@ func signature_now() -> String:
 
 func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if layout==null or _paused: return
+	_route_assignments=0
+	var profiling: bool=game!=null and game.get("profiling")==true
+	var mark:=Time.get_ticks_usec()
 	if game!=null:listening=game.audio_space
 	# Heard from outside, the track takes the voice matched to a recorded pass-by.
 	if enhanced():OutsideVoice.apply(Space.revised and not _onboard(),Space.revised)
@@ -478,6 +675,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	var bore: float=float(listening.get("tunnel",0.0))
 	if _room!=null:_room.room_size=lerpf(.25,.6,bore)
 	if _air_room!=null:_air_room.room_size=lerpf(.35,.85,bore);_air_room.damping=lerpf(.8,.45,bore)
+	if profiling:mark=_part("voicing",mark)
 	_time+=delta
 	Timing.refresh()
 	_start_window=maxf(.16,Timing.prediction_seconds(delta,simulation_rate)+.02)
@@ -485,6 +683,7 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if _perspective!=perspective:
 		reset_positions()
 		for route in _routes: route.key=""; route.until=0.0
+		_route_keys_dirty=true
 		_perspective=perspective
 	var focus: Vector3=camera.global_position if _onboard() else camera.pivot
 	if not joint_override.is_empty(): _selection=joint_override
@@ -508,7 +707,9 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	var smooth := 1-exp(-delta/(.008 if _onboard() else .035))
 	_ear.position=_ear.position.lerp(target.position,smooth)
 	_ear.forward=_ear.forward.lerp(target.forward,smooth).normalized(); _ear.up=target.up
+	if profiling:mark=_part("ear",mark)
 	_prepare_receiver()
+	if profiling:mark=_part("receiver",mark)
 	# A standing train with nothing sounding: its axles, contacts and history are as
 	# they were, so none of it is worked out again (3 ms a frame for the trains standing
 	# at Thiruvananthapuram Central). Only the distance to the listener is followed, for
@@ -520,21 +721,23 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 			if b.has("target"): nearest=minf(nearest,b.target.distance_to(_ear.position))
 		if nearest<INF: nearest_distance=nearest
 		_stop_idle_players()
+		if profiling:_part("standing",mark)
+		if mix_log!=null:_log(["standing"]);_log_frame()
 		return
 	# A train that has not moved since the last frame is where it was: its axles
 	# need no locating again (a standing 22-coach train has 94 of them).
-	var profiling: bool=game!=null and game.get("profiling")==true
-	var mark:=Time.get_ticks_usec()
+	if profiling:mark=_part("gate",mark)
 	var positions: Array = _standing_positions
 	if v>.001 or positions.size()!=_sched.axles.size() or train.odometer!=_standing_odometer or signature_now()!=_standing_signature:
 		positions = []
-		for a in _sched.axles: positions.append(_locate_at(a.x))
+		var snap:=_route_snap()
+		for a in _sched.axles: positions.append(_locate_at(a.x,0,snap))
 		_standing_positions=positions;_standing_odometer=train.odometer;_standing_signature=signature_now()
 	if profiling:mark=_part("locate",mark)
 	var hits := _sweep.advance(positions,layout,delta)
 	if profiling:mark=_part("sweep",mark)
 	if _sweep.discontinuity or train.cab_end!=_last_cab:
-		_cancel_events(true); _history.clear(); _recent.clear()
+		_cancel_events(true); _history.clear(); _forget_recent()
 		for voice in _squeals: _stop_squeal(voice)
 		_squeals.clear()
 	_last_cab=train.cab_end
@@ -545,15 +748,34 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if absf(v-_last_speed)>.08 or signature!=_route_signature or v<=.001:
 		_cancel_events(false)
 	_last_speed=v; _route_signature=signature
+	if profiling:mark=_part("cancel",mark)
 	_update_events(delta)
-	_stop_idle_players()
 	if profiling:mark=_part("events",mark)
+	_stop_idle_players()
+	if profiling:mark=_part("idle",mark)
 	for h in hits: _schedule(h.axle,h.contact,h.relative)
+	if profiling:mark=_part("schedule",mark)
 	if v>.001:
 		var lead := Timing.prediction_seconds(delta,simulation_rate)
+		var snap:=_route_snap()
+		# An axle whose next `travel` metres stay on its edge and hold no contact (with a
+		# centimetre to spare, against rounding a millionth of that) has nothing to find:
+		# three axles in four at a joint spacing of 13 m (5 Dec 2026).
+		var travel: float=absf(train.speed*lead)
+		var edges: Dictionary=world.graph.edges
+		var edge_id=null
+		var length:=0.0
 		for i in positions.size():
 			var now: Dictionary=positions[i]
-			var ahead := _locate_at(_sched.axles[i].x,lead)
+			var x: float=_sched.axles[i].x
+			if x-train.speed*lead>=0:
+				if now.edge!=edge_id: edge_id=now.edge;length=edges[edge_id].length
+				var s: float=now.s
+				var to: float=s+now.dir*travel
+				var lo:=minf(s,to)-.01
+				var hi:=maxf(s,to)+.01
+				if lo>0 and hi<length and not layout.any_within(edge_id,lo,hi): continue
+			var ahead := _locate_at(x,lead,snap)
 			for h in Sweep.between(now,ahead,layout,lead,0): _schedule(i,h.contact,lead+h.relative)
 	if profiling:mark=_part("lookahead",mark)
 	if _time-_last_history>=.025 or _history.frames.is_empty():
@@ -563,32 +785,46 @@ func _track_sound(v: float,kmh: float,delta: float=1.0/60.0) -> void:
 	if profiling:mark=_part("rolling",mark)
 	_update_squeal(v,delta)
 	if profiling:mark=_part("squeal",mark)
+	if mix_log!=null:_log_frame()
+
+## The settings this train's sound leaves on its buses and players at the end of an update.
+func _log_frame() -> void:
+	var playing:=0
+	for player in get_children():
+		if player is AudioStreamPlayer and player.playing:playing+=1
+	_log(["frame",_time,_hiss.gain if _hiss!=null else 0.0,_transmission.cutoff_hz if _transmission!=null else 0.0,_room.wet if _room!=null else 0.0,
+		_air_room.wet if _air_room!=null else 0.0,_roll_gain,nearest_distance,playing,_events.size(),_squeals.size(),_rolling_idle,_asleep])
 
 func _cancel_events(all: bool) -> void:
 	for i in range(_events.size()-1,-1,-1):
 		var event: Dictionary=_events[i]
 		if not all and event.contact_time<=_time: continue
+		if mix_log!=null:_log(["cancel",event.key,event.ids.size()])
 		for id in event.ids: event.playback.stop_stream(id)
 		_stop_body(event)
 		_recent.erase(event.key)
 		_events.remove_at(i)
 
+var _axle_prefix := PackedStringArray()
+
 func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	if reference_mode and (contact.edge!=_selection.edge or contact.id!=_selection.joint): return
-	var key: String = str(axle)+"/"+contact.key
+	# str(axle)+"/" made once per axle: looking ahead finds each contact some ten frames running.
+	while _axle_prefix.size()<=axle: _axle_prefix.append(str(_axle_prefix.size())+"/")
+	var key: String = _axle_prefix[axle]+contact.key
 	if _recent.has(key):
 		if relative<=0:
 			for previous in _events:
 				if previous.key==key and not previous.started: previous.contact_time=_time+relative
 		return
-	_recent[key]=_time
+	_recent[key]=_time;_recent_keys.append(key);_recent_times.append(_time)
 	var source: Vector3=contact.source
 	if source.distance_squared_to(_ear.position)>IMPACT_PREFETCH_DISTANCE*IMPACT_PREFETCH_DISTANCE:
 		culled_impacts += 1
 		return
 	var time := _time+relative
 	var arrival: float
-	if _onboard(): arrival=_time+Acoustics.curved_arrival(source,relative,_receiver_track)
+	if _onboard(): arrival=_time+_curved_arrival(source,relative)
 	else: arrival=time+Model.propagation(source,_ear.position)
 	var jid: int=0 if reference_mode else contact.id
 	var identity: Dictionary=_identities[axle]
@@ -624,42 +860,121 @@ func _schedule(axle: int,contact: Dictionary,relative: float) -> void:
 	# screech, wind, brake hiss and horn, nothing else.
 	if arrival-_time<=_start_window: _start_event(event)
 
+const SETTLED := .05
+const MAX_ROUTE_ASSIGNMENTS := 2
+const DEFER_UNTIL := .05   # s before the sound must begin: no deferring later than this
+var _route_assignments := 0
+
 func _start_event(event: Dictionary) -> void:
 	var source: Vector3=event.source
 	var delay: float=event.arrival-_time-Data.KERNEL_LEAD
 	event.started=true
-	var buffered := Timing.delay_seconds()*simulation_rate
+	var timed: bool=game!=null and game.get("profiling")==true
+	var began:=Time.get_ticks_usec()
+	var buffered := _device_delay()*simulation_rate
+	if timed:began=_part("st_timing",began)
 	var offset := maxf(0,Data.PAD-delay+buffered)
-	var channels := 0
-	for pending in _events: channels+=pending.ids.size()
 	# A slow presentation frame may miss the attack while a physical joint's
 	# decay is still audible. Seek to its true age, including device latency;
 	# discard only exhausted kernels. Never restart an old clack at its attack.
-	if source.distance_to(_ear.position)>1600 or offset>=Data.PAD+Data.KERNEL_SECONDS or channels+2>MAX_IMPACT_CHANNELS:
+	# (The channels in use are counted only when the first two tests pass.)
+	if source.distance_to(_ear.position)>1600 or offset>=Data.PAD+Data.KERNEL_SECONDS or _channels()+2>MAX_IMPACT_CHANNELS:
 		event.virtual=true
+		if mix_log!=null:_log(["virtual",event.key,_time])
 		return
+	# A clack that needs a route of its own costs two or three mixer calls, each waiting
+	# for the audio thread. Over a cluster of joints a dozen started in one frame (26-49 ms
+	# frames, 4 Dec 2026): at most MAX_ROUTE_ASSIGNMENTS take a new route per update, the
+	# rest start a frame or two later from the right place in the sample (the offset above
+	# is worked out when it starts), so what is heard and when is unchanged.
+	if _route_assignments>=MAX_ROUTE_ASSIGNMENTS and delay>DEFER_UNTIL and not _has_route(_route_key_of(event)):
+		event.started=false
+		if mix_log!=null:_log(["defer",event.key,_time])
+		return
+	if timed:began=_part("st_check",began)
 	var route := _route_for(event.contact,event.priority,event.bypass,event.get("heavy",false))
+	if timed:began=_part("st_route",began)
 	if route.is_empty():
 		event.virtual=true
 	else:
+		# No playback when the mixer has no output device (Windows invalidates it when a
+		# display or audio device changes): the clack is kept as a silent one, not played
+		# on nothing (80 script errors in a source run; undefined in a packaged one).
+		if route.playback==null:
+			event.virtual=true
+			return
 		event.route=route.bus; event.playback=route.playback
-		route.player.volume_db=_track.volume_db
+		# Set only when it differs: a player's volume is a mixer call.
+		if route.player.volume_db!=_track.volume_db: route.player.volume_db=_track.volume_db
+		if timed:began=_part("st_volume",began)
 		var gains: Vector2 = Acoustics.stereo(source,_ear.position,_ear.forward,_ear.up,600 if event.bypass else 1600)*event.gain*received().x
-		output_delay_ms=Timing.delay_seconds()*1000
+		output_delay_ms=_device_delay()*1000
 		event.output_delay=buffered; event.offset=offset; event.scheduled_at=_time
 		for side in 2:
 			event.ids.append(event.playback.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side])),Space.doppler(source,_ear.position,Vector3.ZERO,_receiver_velocity) if enhanced() else 1.0))
+			if mix_log!=null:_log(["clack",event.key,side,event.variant,offset,linear_to_db(maxf(.000001,gains[side])),Space.doppler(source,_ear.position,Vector3.ZERO,_receiver_velocity) if enhanced() else 1.0,_routes.find(route),_time])
 		if event.get("heavy",false) and _source_voice():
 			var body:=_loco_body()
 			event.body_ids=[]
 			# Its player may not be playing yet (not in the tree): no body layer this once.
 			for side in (2 if body!=null else 0):event.body_ids.append(body.play_stream(_kernel(event.variant,side),offset,linear_to_db(maxf(.000001,gains[side]))+(LOCO_BODY.gain_db if experiment_body_db==INF else experiment_body_db),1.0))
+			if mix_log!=null:_log(["locobody",event.key,body!=null])
 
+		if timed:began=_part("st_play",began)
 		route.until=maxf(route.until,event.end); route.priority=event.priority
 		if -1 in event.ids:
 			for id in event.ids:
 				if id>=0: event.playback.stop_stream(id)
 			event.ids=[]; event.virtual=true
+
+## Timing.delay_seconds() (the output latency and the time to the mixer's next block),
+## with the time to the next block read from the mixer once a frame and carried forward
+## by the clock for the rest of the frame. 5 Dec 2026: each read waited for the audio
+## thread, 0.3 ms a frame in the head-out view and 4-7 ms in a frame that started a
+## cluster of clacks. Carried forward it is the driver's own formula (the last block's
+## time plus its length, less the time now); it differs from a fresh read only by the
+## mixer's jitter in starting a block, well under a millisecond, which moves a clack's
+## start in its sample by as much, the uncertainty every read already had (the clack
+## plays from the next block, not from the moment it was read).
+static var _delay_frame := -1
+static var _delay_read := 0.0
+static var _delay_at := 0
+static func _device_delay() -> float:
+	if not Timing._realtime: return Timing.delay_seconds()
+	var now:=Time.get_ticks_usec()
+	var next: float
+	if _delay_frame!=Engine.get_process_frames():
+		_delay_frame=Engine.get_process_frames()
+		_delay_read=AudioServer.get_time_to_next_mix();_delay_at=now
+		next=_delay_read
+	else:
+		next=_delay_read-(now-_delay_at)*.000001
+		# A block mixed since the read: the next one is a block later.
+		if _delay_read>0 and Timing.mix_period>.001:
+			while next<0: next+=Timing.mix_period
+	return Timing.output_latency+maxf(0.0,next)
+
+func _channels() -> int:
+	var channels := 0
+	for pending in _events: channels+=pending.ids.size()
+	return channels
+
+## The route key a clack's contact takes (made once per clack: a deferred one asks every frame).
+func _route_key_of(event: Dictionary) -> String:
+	if not event.has("route_key"):
+		event.route_key=str(event.contact.get("key",""))+("/heavy" if event.get("heavy",false) else "")
+	return event.route_key
+
+## Whether a route is taken by `key`, from a set of the routes' keys made again only when
+## one changes (a dozen deferred clacks each searched all the routes every frame).
+var _route_keys := {}
+var _route_keys_dirty := true
+func _has_route(key: String) -> bool:
+	if _route_keys_dirty:
+		_route_keys.clear()
+		for route in _routes: _route_keys[route.get("key")]=true
+		_route_keys_dirty=false
+	return _route_keys.has(key)
 
 var _body_bus_player: AudioStreamPlayer
 var _body_bus_pb: AudioStreamPlaybackPolyphonic
@@ -746,6 +1061,7 @@ func prepare_routes() -> void:
 	while _routes.size()<MAX_JOINT_ROUTES:
 		var slot:=_new_route()
 		slot.key="";slot.player.stop();slot.playback=null
+		_route_keys_dirty=true
 	if _body_bus_player==null:
 		_loco_body()
 		_body_bus_player.stop();_body_bus_pb=null;_loco_body_until=-INF
@@ -754,26 +1070,39 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	# A locomotive's clacks at a joint take routes of their own (another cut-off).
 	var key: String=contact.key+("/heavy" if heavy else "")
 	for route in _routes:
-		if route.key==key: return route
+		if route.key==key:
+			# Its player stops when the route has been idle (_stop_idle_players): start it
+			# again, or the clack would have nothing to play on (a joint hit again after
+			# more than half a second, as under a slow train).
+			route.playback=_playing(route.player,route.playback)
+			return route
 	var slot: Dictionary={}
+	var stolen:=false
 	for route in _routes:
 		if route.until<_time: slot=route; break
 	if slot.is_empty() and _routes.size()<MAX_JOINT_ROUTES:
 		slot=_new_route()
 	if slot.is_empty():
+		stolen=true
 		for route in _routes:
 			if slot.is_empty() or route.priority<slot.priority: slot=route
 		if priority<=slot.priority: return {}
 		for event in _events:
 			if event.route==slot.bus:
+				if mix_log!=null:_log(["stolen",event.key,event.ids.size()])
 				for id in event.ids: event.playback.stop_stream(id)
 				event.ids=[]; event.virtual=true
+	_route_assignments+=1
 	var index := AudioServer.get_bus_index(slot.bus)
 	# Recreate the filter instance to prevent a previous joint's IIR tail leaking. A route
 	# that has never sounded has no tail: its filter is as new (4 Dec 2026: each of these
 	# mixer calls waits for the audio thread, and the first frames of play started dozens
 	# of clacks at once, about 20 ms a frame).
-	if slot.get("sounded",false):
+	# Nor has a route whose last sound ended a moment ago (SETTLED s: its low-pass has
+	# run on silence since, far longer than its memory): only a route taken while still
+	# sounding, or just ended, gets a new filter. Over a run of joints this was two
+	# mixer calls per joint, 9-21 ms a frame.
+	if slot.get("sounded",false) and (stolen or _time-float(slot.until)<SETTLED):
 		AudioServer.remove_bus_effect(index,0)
 		slot.filter=slot.filter.duplicate()
 		AudioServer.add_bus_effect(index,slot.filter,0)
@@ -789,6 +1118,8 @@ func _route_for(contact: Dictionary,priority: float,bypass: bool,heavy: bool=fal
 	if slot.get("eq_on",null)!=eq_on:
 		AudioServer.set_bus_effect_enabled(index,1,eq_on);slot.eq_on=eq_on
 	slot.key=key; slot.heavy=heavy; slot.source=contact.source; slot.bypass=bypass; slot.until=_time; slot.priority=priority
+	_route_keys_dirty=true
+	if mix_log!=null:_log(["route",_routes.find(slot),key,slot.filter.cutoff_hz,low_on,eq_on])
 	slot.playback=_playing(slot.player,slot.playback)
 	return slot
 
@@ -817,10 +1148,11 @@ func _stop_idle_players() -> void:
 func _update_events(delta: float) -> void:
 	for i in range(_body_ids.size()-1,-1,-1):
 		var body: Dictionary=_body_ids[i]
-		if body.at<=_time+Timing.delay_seconds()*simulation_rate:
+		if body.at<=_time+_device_delay()*simulation_rate:
 			if enhanced() and game.train==train and listening.get("inside",false) and listening.get("car",-1)==body.car:
 				_body_pb=_playing(_body_player,_body_pb);_body_until=_time+IDLE_AFTER
-				_body_pb.play_stream(_kernels[body.variant],maxf(0,_time-body.at+Timing.delay_seconds()*simulation_rate),linear_to_db(maxf(.000001,body.gain)),1)
+				_body_pb.play_stream(_kernels[body.variant],maxf(0,_time-body.at+_device_delay()*simulation_rate),linear_to_db(maxf(.000001,body.gain)),1)
+				if mix_log!=null:_log(["body",body.variant,body.gain])
 			_body_ids.remove_at(i)
 	var onboard:=_onboard()
 	var receiver: Vector3=_receiver_at(0.0) if onboard else _ear.position
@@ -830,44 +1162,95 @@ func _update_events(delta: float) -> void:
 		# The bogie midpoint travels at most v*dt. Its offset can rotate by
 		# at most twice its length, including a turnout/coach-end transition.
 		receiver_travel=_owner_context.owner.train.speed*window+2*(absf(_owner_context.along)+absf(_owner_context.side))+1.0
-	for key in _recent.keys():
-		if _time-_recent[key]>5.5: _recent.erase(key)
+	while _recent_head<_recent_times.size() and _time-_recent_times[_recent_head]>5.5:
+		var key: String=_recent_keys[_recent_head]
+		# Only the key as made then: one cancelled and made again since is kept.
+		if _recent.get(key,NAN)==_recent_times[_recent_head]: _recent.erase(key)
+		_recent_head+=1
+	if _recent_head>256:
+		_recent_keys=_recent_keys.slice(_recent_head);_recent_times=_recent_times.slice(_recent_head);_recent_head=0
+	# Profiling (frame trace): where this loop's time goes, in part_us as ev_*.
+	var timed: bool=game!=null and game.get("profiling")==true
+	var t_arrival:=0;var t_start:=0;var t_heard:=0;var t_stop:=0;var t_volume:=0;var mark:=0
+	var level: float=received().x
+	var axes:=_ear_axes()
 	for i in range(_events.size()-1,-1,-1):
 		var event: Dictionary=_events[i]
 		if not event.started:
+			if timed:mark=Time.get_ticks_usec()
 			if onboard:
 				if not Acoustics.impact_can_arrive(event.source,receiver,_time-event.contact_time,window,receiver_travel): continue
-				event.arrival=_time+Acoustics.curved_arrival(event.source,event.contact_time-_time,_receiver_track)
+				event.arrival=_time+_curved_arrival(event.source,event.contact_time-_time)
 				event.end=event.arrival-Data.KERNEL_LEAD+Data.KERNEL_SECONDS
+			if timed:
+				t_arrival+=Time.get_ticks_usec()-mark;mark=Time.get_ticks_usec()
 			if event.arrival-_time<=_start_window: _start_event(event)
+			if timed:t_start+=Time.get_ticks_usec()-mark
 		if not event.heard and event.arrival<=_time:
+			if timed:mark=Time.get_ticks_usec()
 			event.heard=true
 			contact_event.emit(event.duplicate())
 			if event.contact.id<100000: joint_hit.emit(event.contact.edge,event.contact.id,_sched.axles[event.axle].cls)
 			debug_events.append({axle=event.axle,contact=event.contact.key,physical=event.contact_time,arrival=event.arrival,variant=event.variant,virtual=event.virtual})
 			if debug_events.size()>2048: debug_events.pop_front()
+			if timed:t_heard+=Time.get_ticks_usec()-mark
 		if event.end<=_time:
+			if timed:mark=Time.get_ticks_usec()
+			if mix_log!=null:_log(["end",event.key,event.ids.size()])
 			for id in event.ids: event.playback.stop_stream(id)
 			_stop_body(event)
-			_events.remove_at(i); continue
+			_events.remove_at(i)
+			if timed:t_stop+=Time.get_ticks_usec()-mark
+			continue
 		if not event.ids.is_empty():
-			var gains: Vector2 = Acoustics.stereo(event.source,_ear.position,_ear.forward,_ear.up)*event.gain*received().x
+			if timed:mark=Time.get_ticks_usec()
+			var gains: Vector2 = _stereo(event.source,_ear.position,axes[0],axes[1])*event.gain*level
 			for side in event.ids.size(): event.playback.set_stream_volume(event.ids[side],linear_to_db(maxf(.000001,gains[side])))
+			if mix_log!=null:_log(["ev_vol",event.key,gains.x,gains.y])
+			if timed:t_volume+=Time.get_ticks_usec()-mark
+	if timed:mark=Time.get_ticks_usec()
 	for route in _routes:
 		if route.until<_time: continue
 		var cutoff := _route_cutoff(route.source,route.get("heavy",false))
 		if enhanced() and game.audio_options.headphones:cutoff=minf(cutoff,Space.directional_cutoff(route.source,_ear.position,_ear.forward))
 		route.filter.cutoff_hz=lerpf(route.filter.cutoff_hz,cutoff,1-exp(-delta/.05))
+		if mix_log!=null:_log(["route_cut",_routes.find(route),route.filter.cutoff_hz])
+	if timed:
+		for row in [["ev_arrival",t_arrival],["ev_start",t_start],["ev_heard",t_heard],["ev_stop",t_stop],["ev_volume",t_volume],["ev_routes",Time.get_ticks_usec()-mark]]:
+			part_us[row[0]]=int(part_us.get(row[0],0))+int(row[1])
 
 func _update_rolling(v: float,delta: float) -> void:
-	var distances := []
-	for b in _bogies:
-		var loc := _locate_at(b.x)
-		b.target=world.graph.position(loc.edge,loc.s)+Vector3.UP*.7
-		b.velocity=world.graph.tangent(loc.edge,loc.s,loc.dir)*v
-		distances.append(b.target.distance_to(_ear.position))
-	last_normalizer=Model.normalizer(distances)
-	nearest_distance=distances.min() if not distances.is_empty() else 0.0
+	# Model.normalizer and the nearest distance, worked out as the bogies are placed
+	# (Model.falloff's arithmetic written out: called per bogie it was most of the cost).
+	var largest := 0.0
+	var power := 0.0
+	var nearest := INF
+	var counted := 0
+	var ear: Vector3=_ear.position
+	# The bogies' points and tangents, shared with the listener's coach search when this
+	# is the listener's train (the same frame's points, worked out once).
+	var points:=_bogie_points()
+	var snap:=_snap if motion!=null and "_route" in motion else null # _bogie_points has just made it current
+	var edges: Dictionary=world.graph.edges
+	for k in _bogies.size():
+		var b: Dictionary=_bogies[k]
+		if snap!=null:
+			b.target=points[k]+Vector3.UP*.7
+			b.velocity=snap.bogie_tangents[k]*v
+		else:
+			var loc := _locate_at(b.x)
+			var e: Dictionary=edges[loc.edge]
+			var i:=_segment_of(e,loc.s)
+			b.target=_edge_position(e,i,loc.s)+Vector3.UP*.7
+			b.velocity=_edge_tangent(e,i,loc.dir)*v
+		var distance: float=b.target.distance_to(ear)
+		var weight: float=Data.REF_DISTANCE/(Data.REF_DISTANCE+Data.ROLLOFF*(maxf(Data.REF_DISTANCE,distance)-Data.REF_DISTANCE))
+		largest=maxf(largest,weight)
+		power+=weight*weight
+		if counted==0 or distance<nearest: nearest=distance
+		counted+=1
+	last_normalizer=largest/maxf(.001,sqrt(power))
+	nearest_distance=nearest if counted>0 else 0.0
 	var mix := Acoustics.rolling_mix(v*3.6)
 	_roll_gain=lerpf(_roll_gain,last_normalizer*mix.x,1-exp(-delta/.035))
 	_hiss_db=lerpf(_hiss_db,mix.y,1-exp(-delta/.08))
@@ -883,15 +1266,44 @@ func _update_rolling(v: float,delta: float) -> void:
 		_restart_rolling(_buses[0])
 	var shell := db_to_linear(remote_balance().x)
 	var fade := track_fade()
+	# What is the same for every bogie, worked out once: the same values as before.
+	var onboard:=_onboard()
+	var follow:=1-exp(-delta/(.008 if onboard else .04))
+	var glide:=1-exp(-delta/.04)
+	var level: float=received().x
+	var axes:=_ear_axes()
+	var still: bool=enhanced() and onboard and game.train==train
+	var doppler: bool=enhanced()
+	var front: Vector3=axes[0]
+	var right: Vector3=axes[1]
 	for i in _bogies.size():
 		var b: Dictionary=_bogies[i]
-		b.position=b.position.lerp(b.target,1-exp(-delta/(.008 if _onboard() else .04))) if b.started else b.target
+		var position: Vector3=b.position.lerp(b.target,follow) if b.started else b.target
+		b.position=position
 		b.started=true
-		b.pitch=lerpf(b.pitch,source_pitch(b.target,b.velocity,true),1-exp(-delta/.04))
-		var gains := Acoustics.stereo(b.position,_ear.position,_ear.forward,_ear.up,600)*_roll_gain*Data.MASTER*track_level*received().x*shell*fade
+		# source_pitch(b.target,b.velocity,true); Space.doppler written out.
+		var pitch: float
+		if still: pitch=1.0
+		elif doppler:
+			var away: Vector3=(b.target-ear).normalized()
+			pitch=clampf((343.0+_receiver_velocity.dot(away))/maxf(200,343.0+b.velocity.dot(away)),.65,1.5)
+		else: pitch=source_pitch(b.target,b.velocity,true)
+		b.pitch=lerpf(b.pitch,pitch,glide)
+		# _stereo(b.position,ear,front,right,600) written out.
+		var d := position-ear
+		var azimuth := rad_to_deg(atan2(d.dot(right),d.dot(front)))
+		if azimuth>90: azimuth=180-azimuth
+		if azimuth< -90: azimuth=-180-azimuth
+		var angle := (azimuth+90)/180*PI/2
+		var gains := Vector2(cos(angle),sin(angle))*(Data.REF_DISTANCE/(Data.REF_DISTANCE+Data.ROLLOFF*(maxf(Data.REF_DISTANCE,minf(600,d.length()))-Data.REF_DISTANCE)))*_roll_gain*Data.MASTER*track_level*level*shell*fade
 		for side in 2:
 			_roll_pb.set_stream_volume(b.ids[side],linear_to_db(maxf(gains[side],.000001)))
-			_roll_pb.set_stream_pitch_scale(b.ids[side],b.pitch)
+		# The pitch is sent only when it changes (aboard your own train it stays 1): each
+		# call searches the playback's 128 voices for the stream.
+		if b.pitch!=float(b.get("sent_pitch",NAN)):
+			for side in 2: _roll_pb.set_stream_pitch_scale(b.ids[side],b.pitch)
+			b.sent_pitch=b.pitch
+		if mix_log!=null:_log(["roll",i,gains.x,gains.y,b.pitch])
 
 func _idle_rolling() -> void:
 	_rolling_idle=true;_roll_gain=0.0
@@ -902,12 +1314,18 @@ func _record_history(positions: Array,v: float) -> void:
 	var points := PackedVector3Array()
 	var tangents := PackedVector3Array()
 	var curves := PackedFloat32Array()
+	var edges: Dictionary=world.graph.edges
+	var edge_id=null
+	var e: Dictionary
 	for loc in positions:
-		points.append(world.graph.position(loc.edge,loc.s))
+		if loc.edge!=edge_id: edge_id=loc.edge;e=edges[edge_id]
+		var s: float=loc.s
+		var i:=_segment_of(e,s)
+		points.append(_edge_position(e,i,s))
 		# Reverse BOTH tangent and signed curvature: their normal product keeps
 		# the same physical inner rail and stays continuous across oriented edges.
-		tangents.append(world.graph.tangent(loc.edge,loc.s,loc.dir))
-		curves.append(layout.curvature(loc.edge,loc.s)*loc.dir)
+		tangents.append(_edge_tangent(e,i,loc.dir))
+		curves.append(layout.curvature_at(e,i,s)*loc.dir)
 	_history.append(_time,v,points,tangents,curves)
 	# Remember when each bogie was last on a curve sharp enough to squeal at all
 	# (Acoustics.squeal_demand is exactly zero below this curvature).
@@ -917,36 +1335,105 @@ func _record_history(positions: Array,v: float) -> void:
 				b.curved_at=_time
 				break
 
+## A bogie's squeal as heard now: the moment it was made (sound takes time to come),
+## its source then and its state (Acoustics.squeal_state). 5 Dec 2026: the same values
+## as History.sample + Acoustics.squeal_state worked out for every round, but only what
+## each round needs: finding the moment needs only the source, and the source only the
+## dominant wheelset's pose, so the others' poses and the level are left out until the
+## last round, and no arrays are built (2-3 ms a frame at a station throat).
+var _curve_scratch := PackedFloat32Array([0.0,0.0,0.0,0.0])
+var _heard_weight := 0.0
+var _heard_a: Dictionary
+var _heard_b: Dictionary
+var _heard_dominant := 0
+var _heard_curvature := 0.0
+var _heard_position := Vector3.ZERO
+var _heard_tangent := Vector3.ZERO
+
+## The bogie's history at `emission`, as History.sample would interpolate it for the
+## bogie's wheelsets and Acoustics.squeal_state would read it: the curvatures (stored as
+## sample stores them, in single precision), the dominant wheelset, and that wheelset's
+## position and tangent. False before the history starts.
+func _heard_at(emission: float,indices: Array) -> bool:
+	var times: PackedFloat64Array=_history.times
+	var count:=times.size()
+	if count==0 or emission<times[0]: return false
+	var low:=0
+	var high:=0
+	if count>1:
+		low=mini(times.bsearch(emission,false)-1,count-2);high=low+1
+	var a: Dictionary=_history.frames[low]
+	var b: Dictionary=_history.frames[high]
+	_heard_a=a;_heard_b=b
+	var weight: float=clampf((emission-times[low])/maxf(.000001,times[high]-times[low]),0,1)
+	_heard_weight=weight
+	var n:=indices.size()
+	if _curve_scratch.size()<n: _curve_scratch.resize(n)
+	var ca: PackedFloat32Array=a.curvatures
+	var cb: PackedFloat32Array=b.curvatures
+	var weighted_curvature := 0.0
+	var dominant := 0
+	var score := -1.0
+	for i in n:
+		var index: int=indices[i]
+		_curve_scratch[i]=lerpf(ca[index],cb[index],weight)
+		var curvature: float=_curve_scratch[i]
+		var w: float = .7 if i==0 else .3/(n-1)
+		weighted_curvature+=w*curvature
+		if absf(curvature)*w>score: score=absf(curvature)*w; dominant=i
+	_heard_dominant=dominant;_heard_curvature=weighted_curvature
+	var index: int=indices[dominant]
+	var pa: PackedVector3Array=a.positions
+	var ta: PackedVector3Array=a.tangents
+	_heard_position=pa[index].lerp(b.positions[index],weight)
+	_heard_tangent=ta[index].lerp(b.tangents[index],weight).normalized()
+	# Acoustics.squeal_state's source.
+	var side := signf(_curve_scratch[dominant])
+	var normal := Vector3(-_heard_tangent.z,0,_heard_tangent.x)
+	_heard_source_at=_heard_position+normal*.838*side+Vector3.UP*.35
+	return true
+
+## Acoustics.squeal_state's source for the moment _heard_at found.
+var _heard_source_at := Vector3.ZERO
+
+const INAUDIBLE := {skip=true}
+
 func _heard_state(bogie: Dictionary) -> Dictionary:
-	# The bogie's own record with history indices, made once (squeal_state reads only
-	# its fixed fields), instead of a copy every frame.
-	if not bogie.has("_local"):
-		var copy := bogie.duplicate()
-		copy.indices=range(bogie.indices.size())
-		bogie["_local"]=copy
-	var local_bogie: Dictionary=bogie._local
+	var indices: Array=bogie.indices
+	var ear: Vector3=_ear.position
 	# Start from last frame's sound travel time: the same fixed point, reached in one or
 	# two rounds instead of about five (2 December 2026, main-thread time).
 	var emission: float=_time-float(bogie.get("_delay",0.0))
-	var state := {}
 	for i in 8:
-		var sample := _history.sample(emission,bogie.indices)
-		if sample.is_empty(): return {}
-		state=Acoustics.squeal_state(emission,sample.speed,local_bogie,sample.positions,sample.tangents,sample.curvatures)
-		var next_emission: float=_time-state.source.distance_to(_ear.position)/343.0
+		if not _heard_at(emission,indices): return {}
+		var next_emission: float=_time-_heard_source_at.distance_to(ear)/343.0
 		# Within a tenth of a millisecond (3 cm of travel) the ear cannot tell.
 		if absf(next_emission-emission)<.0001:
 			emission=next_emission
 			break
 		emission=next_emission
 	bogie["_delay"]=_time-emission
-	var sample := _history.sample(emission,bogie.indices)
-	if sample.is_empty(): return {}
-	state=Acoustics.squeal_state(emission,sample.speed,local_bogie,sample.positions,sample.tangents,sample.curvatures)
-	state.distance=state.source.distance_to(_ear.position)
+	if not _heard_at(emission,indices): return {}
+	var speed:=lerpf(_heard_a.speed,_heard_b.speed,_heard_weight)
+	var demand:=Acoustics.squeal_demand(speed,_heard_curvature,bogie.wb)
+	var source:=_heard_source_at
+	# Its level is demand times an instability of at most 1, so a bogie that could not be
+	# heard above the threshold _update_squeal applies (received <= .0015) is not worked
+	# out further: mostly bogies whose train has left the points behind (demand 0).
+	if demand*(1.0+1e-9)*Model.falloff(source.distance_to(ear),false)<=.0015: return INAUDIBLE
+	# Acoustics.squeal_state, its arithmetic as there.
+	var phase := posmod(bogie.car*37+bogie.index*17,97)/97.0*TAU
+	var instability := .7+.3*smoothstep(-.45,.6,.65*sin(emission*TAU*.73+phase)+.35*sin(emission*TAU*1.19-phase*.7))
+	var tangent: Vector3=_heard_tangent
+	var side := signf(_curve_scratch[_heard_dominant])
+	var weighted_curvature:=_heard_curvature
+	var state := {id=bogie.id,axle=_heard_dominant,source=source,
+		level=demand*instability,tangent=tangent,side=side,
+		curvature=weighted_curvature,edge_db=Acoustics.squeal_curve_color(weighted_curvature,bogie.wb),emission=emission}
+	state.distance=state.source.distance_to(ear)
 	state.received=state.level*Model.falloff(state.distance,false)
-	state.velocity=sample.tangents[state.axle]*sample.speed
-	state.axle=bogie.indices[state.axle]
+	state.velocity=tangent*speed
+	state.axle=indices[state.axle]
 	state.variant=posmod(bogie.car*3+bogie.index,4)
 	return state
 
@@ -960,6 +1447,8 @@ static func squeal_character(id: String) -> Dictionary:
 func _update_squeal(v: float,delta: float) -> void:
 	var candidates := []
 	var power := 0.0
+	var timed: bool=game!=null and game.get("profiling")==true
+	var began:=Time.get_ticks_usec()
 	if v>.001 and squeal_amount>0 and not reference_mode:
 		for b in _bogies:
 			# Even at the maximum recent speed, a five-second history cannot
@@ -969,12 +1458,18 @@ func _update_squeal(v: float,delta: float) -> void:
 			# squeal level is exactly zero at every moment the ear could be hearing.
 			if _time-float(b.get("curved_at",-1000000.0))>5.2: continue
 			var state := _heard_state(b)
-			if state.is_empty() or state.received<=.0015 or state.distance>1600: continue
+			if state.is_empty() or state.has("skip") or state.received<=.0015 or state.distance>1600: continue
 			power+=state.received*state.received; candidates.append(state)
+	if timed:_part("sq_heard",began)
 	candidates.sort_custom(func(a,b): return a.received>b.received)
 	if candidates.size()>MAX_SQUEAL_VOICES: candidates.resize(MAX_SQUEAL_VOICES)
 	active_squeal=candidates
 	var norm := 1/maxf(1,sqrt(power))
+	var enclosed:=_enclosed_cab()
+	var level: float=received().x
+	var heard_cutoff: float=received().y
+	var fade:=track_fade()
+	var axes:=_ear_axes()
 	for voice in _squeals: voice.wanted=false
 	for state in candidates:
 		var voice := {}
@@ -994,6 +1489,7 @@ func _update_squeal(v: float,delta: float) -> void:
 			var playback := player.get_stream_playback() as AudioStreamPlaybackPolyphonic
 			var ids := []
 			for side in 2: ids.append(playback.play_stream(_squeal_waves[state.variant][side],fposmod(state.emission+state.variant*.731,EnhancedData.SQUEAL_SECONDS),-100,1))
+			if mix_log!=null:_log(["squeal_start",str(state.id),state.variant,fposmod(state.emission+state.variant*.731,EnhancedData.SQUEAL_SECONDS),texture.gain])
 			voice={id=state.id,ids=ids,bus=bus,player=player,playback=playback,filter=filter,texture=texture,edge_db=state.edge_db,gain=0.0,pitch=1.0,position=state.source,release=-1.0,cutoff=12000.0,wanted=true,
 				character=squeal_character(str(state.id)),burst=1.0,burst_on=true,burst_until=0.0,wander=0.0}
 			_squeals.append(voice)
@@ -1004,7 +1500,7 @@ func _update_squeal(v: float,delta: float) -> void:
 		if voice.release>=0 and _time-voice.release>=.3:
 			_stop_squeal(voice); _squeals.remove_at(i); continue
 		var state: Dictionary=voice.get("state",{})
-		var goal: float=squeal_amount*state.get("level",0)*norm*(.85 if _enclosed_cab() else 1.0) if voice.wanted else 0.0
+		var goal: float=squeal_amount*state.get("level",0)*norm*(.85 if enclosed else 1.0) if voice.wanted else 0.0
 		# Stick-slip: real squeal comes and goes in bursts; stronger demand keeps it singing longer.
 		var character: Dictionary=voice.get("character",{})
 		if not character.is_empty() and voice.wanted:
@@ -1020,16 +1516,17 @@ func _update_squeal(v: float,delta: float) -> void:
 			voice.position=voice.position.lerp(state.source,1-exp(-delta/.012))
 			var note: float=1.0 if character.is_empty() else character.note*(1.0+voice.wander)
 			voice.pitch=lerpf(voice.pitch,source_pitch(state.source,state.velocity)*note,1-exp(-delta/.06))
-			var cutoff: float=(3200 if _enclosed_cab() else 12000)/(1+maxf(0,state.distance-4)/30)
-			cutoff=minf(cutoff,received().y)
+			var cutoff: float=(3200 if enclosed else 12000)/(1+maxf(0,state.distance-4)/30)
+			cutoff=minf(cutoff,heard_cutoff)
 			voice.cutoff=lerpf(voice.cutoff,cutoff,1-exp(-delta/.06))
 			voice.filter.cutoff_hz=voice.cutoff
 			voice.edge_db=lerpf(voice.edge_db,state.edge_db,1-exp(-delta/.08))
 			voice.texture.gain=pow(10,voice.edge_db/40)
-		var gains: Vector2 = Acoustics.stereo(voice.position,_ear.position,_ear.forward,_ear.up)*voice.gain*Data.MASTER*track_level*received().x*track_fade()
+		var gains: Vector2 = _stereo(voice.position,_ear.position,axes[0],axes[1])*voice.gain*Data.MASTER*track_level*level*fade
 		for side in 2:
 			voice.playback.set_stream_volume(voice.ids[side],linear_to_db(maxf(.000001,gains[side])))
 			voice.playback.set_stream_pitch_scale(voice.ids[side],voice.pitch)
+		if mix_log!=null:_log(["squeal",str(voice.id),gains.x,gains.y,voice.pitch,voice.filter.cutoff_hz,voice.texture.gain])
 
 ## A squeal voice's bus: one kept from an earlier voice, or a new one. The buses
 ## stay with the train until it is released, at most MAX_SQUEAL_VOICES of them.
@@ -1048,6 +1545,7 @@ func _squeal_channel() -> Dictionary:
 	return {bus=bus,filter=filter,texture=texture}
 
 func _stop_squeal(voice: Dictionary) -> void:
+	if mix_log!=null:_log(["squeal_stop",str(voice.id)])
 	voice.player.stop()
 	voice.player.free()
 	_squeal_pool.append({bus=voice.bus,filter=voice.filter,texture=voice.texture})

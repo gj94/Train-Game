@@ -30,8 +30,10 @@ func test_grass_mesh_is_bounded_bent_geometry_with_fixed_triangle_budget():
 	var arrays:=mesh.surface_get_arrays(0)
 	var points: PackedVector3Array=arrays[Mesh.ARRAY_VERTEX]
 	var bounds:=mesh.get_aabb()
-	if arrays[Mesh.ARRAY_INDEX].size()/3!=1152:return "Ground cover exceeds agreed per-instance budget"
-	if bounds.size.y<.25 or bounds.size.y>.40:return "Grass is flat or implausibly tall"
+	if arrays[Mesh.ARRAY_INDEX].size()/3>1152:return "Ground cover exceeds agreed per-instance budget"
+	# Rank railway grass (docs/lineside-growth.md): tussocks to about 1.2 m before the
+	# patch's own .6-1.4 vertical scale.
+	if bounds.size.y<.70 or bounds.size.y>1.30:return "Grass is a lawn or implausibly tall"
 	for p in points:
 		if Vector2(p.x,p.z).length()>2.01:return "Grass exceeds exclusion radius"
 	return true

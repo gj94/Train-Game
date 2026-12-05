@@ -150,31 +150,3 @@ const ROUTES := [
 	["mail","Express","icf",["TVCN","KYJ","KTYM","ERN","TCR","GUV"],"mail",["13:35"],["05:45"],"",""]]
 ## Terminals of the new lines whose platforms the planner fills for the trains above.
 const GENERAL_TERMINALS := {"SRR": 5, "PGT": 3, "CBE": 4, "NIL": 2, "GUV": 2}
-## The waits pass (5 Dec 2026, docs/new-day.md). Every train of the new day is
-## planned from a fixed time (tools/timetables/round_the_clock_fixed_departures.json:
-## the times the planner chose for the 448-service day, so a hand move stays a
-## move of that train alone); MOVES shifts a train from there by whole minutes,
-## its holds re-planned. Each move is for a wait named in docs/new-day.md.
-const MOVES := {
-	# Four locals left Thrissur southbound within 21 min (20:39-21:00) ahead of five
-	# expresses; L196 stood 61 min at Aluva, L226 25 at Thrissur and 24 at Guruvayur.
-	"L196": -45,
-	"L226": 75,
-	# Its 22-minute reversal at Ernakulam Jn fell in the 16:00-17:20 crush on the
-	# D cabin leg (46 min outside Ernakulam Jn; M121 39 min behind it).
-	"M134": -60}
-## Trains planned around their fixed time (up to 30 min either way, a move costing
-## two minutes of waiting a minute, no credit for being passed), where the fixed
-## time no longer fits after the moves around it.
-const FREE := []
-## Trains left out of the day where the line is overloaded (ids keep their numbers).
-const CUT := [
-	# Northbound out of Ernakulam 17:15-18:25 ran four locals among six expresses;
-	# L188 (Ernakulam-Thrissur, all stations, 20 min behind L225 over the same
-	# stations) stood 49 min at Angamaly (60 delayed). Moved 80 min earlier it left
-	# in the Kottayam leg's busy 16:00-16:30 instead.
-	"L188",
-	# The Ernakulam Jn-D cabin single leg carries ten trains an hour 15:45-21:00;
-	# the two Ernakulam-Kottayam MEMUs added in the new day crossed it at 16:05
-	# and 18:45, in the hours its trains stood up to 46 min at D cabin.
-	"L191", "L192"]

@@ -39,7 +39,8 @@ static func amount(seed: float,night: float,hour: float) -> float:
 	return night*smoothstep(seed-.055,seed+.055,Windows.occupied_fraction(hour))
 
 static func warmth(seed: float) -> Color:
-	return Color(.68,.83,1) if fposmod(seed*5.71,1)>.83 else Color(1,.64,.30)
+	# About half of Kerala's porch and veranda lamps are cool-white tubes or LEDs.
+	return Color(.72,.85,1) if fposmod(seed*5.71,1)>.5 else Color(1,.64,.30)
 
 func update(chunks: Dictionary,eye: Vector3,origin: Vector3,night: float,hour: float,force: bool=false) -> void:
 	var now:=Time.get_ticks_msec()

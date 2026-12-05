@@ -67,6 +67,8 @@ the screen from above).
 - The `vegetation_density` setting thins billboards too (vegetation MultiMeshes).
 
 ## Not done
+- See `docs/detail-hand-over.md` (5 December) for the frond widening, the shadow-free
+  billboards/broadleaf leaves and the banana billboard.
 
 - The coconut model's fronds droop like a weeping crown ("feather duster"); fixing
   the shape needs the model, its LODs, batched meshes and impostors re-made.

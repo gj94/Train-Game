@@ -4,8 +4,8 @@ extends RefCounted
 ## Predictive V2 dispatcher. Older days were retired with the station crossovers;
 ## their data and authoring tools remain in git history.
 const DAYS := [
-	{id="round_the_clock",name="Kerala Round the Clock 356",description="A day that never stops, from beyond Kozhikode to beyond Nagercoil and through Kottayam: 356 services, with long-distance mails, superfasts and via-Kottayam expresses running through the night in both directions, and the first locals out before five in the morning. Locals, MEMUs and mails are booked into loops while expresses and seven Vande Bharat pairs go by on the whole main line. The busiest stretches carry about eighty trains at once; the two single lines, Ernakulam to Ambalappuzha and Thiruvananthapuram to Eraniel, decide much of the day. Long booked waits are part of the timetable; your driving changes the outcome.",
-		starts="res://data/timetables/round_the_clock/starts",times="res://data/timetables/round_the_clock/times",count=356,dispatcher="predictive"}]
+	{id="round_the_clock",name="Kerala Round the Clock 448",description="A day that never stops, on the whole map: from beyond Kozhikode to beyond Nagercoil, through Kottayam, up the Palakkad Gap to Coimbatore, and along the Nilambur and Guruvayur branches. 448 services, with long-distance mails, superfasts and via-Kottayam expresses running through the night in both directions, and the first locals out before five in the morning. Locals, MEMUs and mails are booked into loops while expresses and seven Vande Bharat pairs go by on the main line; some trains take the chords past Shoranur and Ernakulam Junction, and twelve change ends there and carry on. The busiest stretches carry more than ninety trains at once; the single lines, the coast's two and the branches, decide much of the day. Long booked waits are part of the timetable; your driving changes the outcome.",
+		starts="res://data/timetables/round_the_clock/starts",times="res://data/timetables/round_the_clock/times",count=448,dispatcher="predictive"}]
 
 static func index_of(id: String) -> int:
 	for i in DAYS.size():
