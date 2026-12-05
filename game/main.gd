@@ -270,6 +270,7 @@ func _ready() -> void:
 			PortedStock.configure(service,"lhb")
 			world.place_train(service,service.path[0].edge,service.head_s,service.path[0].dir)
 	StartupTrace.mark("railway built or restored")
+	if geographic_drive:preload("res://game/regional_warmup.gd").start() # the new lines' scenery data, read on a pool thread meanwhile (docs/regional-loading.md)
 	# Build the simulation's cold starts now, behind the loading screen, not in the
 	# first steps of play (game/simulation_warmup.gd; identical results).
 	if geographic_drive:print("Simulation warmed: ",preload("res://game/simulation_warmup.gd").warm(world))

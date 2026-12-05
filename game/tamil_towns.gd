@@ -489,6 +489,9 @@ static func _rail_along(c,p: Vector2) -> Vector2:
 	var dx: float=c.geo.nearest_rail(o.x+3,o.y).distance-c.geo.nearest_rail(o.x-3,o.y).distance
 	var dz: float=c.geo.nearest_rail(o.x,o.y+3).distance-c.geo.nearest_rail(o.x,o.y-3).distance
 	var away:=Vector2(dx,dz)
+	# Beyond the distance field's reach both distances are INF and the difference NaN:
+	# no direction (what normalized() fell back to, without its warning and backtrace).
+	if not away.is_finite():return Vector2.ZERO
 	if away.length()<.01:return Vector2.RIGHT
 	away=away.normalized()
 	return Vector2(-away.y,away.x)
