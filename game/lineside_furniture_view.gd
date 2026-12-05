@@ -17,6 +17,7 @@ const Clearance := preload("res://game/scenery_clearance.gd")
 const Batch := preload("res://game/geographic_mesh.gd")
 const StationSites := preload("res://game/coastal_station_sites.gd")
 const Boards := preload("res://game/track_speed_board_view.gd")
+const LineKm := preload("res://game/line_kilometres.gd")
 const CESS_STRIP := 256.0     # metres of running line per cess job
 const CESS_PIECE := 64.0      # ... drawn as pieces this long, each with its own fade
 const GRASS_RANGE := 150.0
@@ -34,16 +35,16 @@ func _init(world: RailWorld, geo=null, exclusion=null) -> void:
 	graph=world.graph
 	clearance=Clearance.new(world.graph)
 	var best := {} # km -> {edge, s, lateral}
+	var axes:=LineKm.axes(world.scenery.get("lines",[]))
 	for id: String in world.graph.edges:
 		if "_DEPOT_" in id:continue
 		var edge: Dictionary=world.graph.edges[id]
 		var a: float=edge.get("chainage_start",0.0);var b: float=edge.get("chainage_end",0.0)
 		if is_equal_approx(a,b):continue
-		# Posts count kilometres from Ernakulam along each line. The second
-		# line's chainage axis starts at its base, not at Ernakulam.
-		var datum:=0.0;var group:=0
-		for line: Dictionary in world.scenery.get("lines",[]):
-			if minf(a,b)>=float(line.base)-20000.0:datum=float(line.base)-float(line.get("km_offset",0.0));group=1000
+		# Posts count each line's own kilometres from its own datum (game/line_kilometres.gd):
+		# the coast and Kottayam lines from Ernakulam, the Palakkad line from Shoranur, a
+		# branch from its junction; each line (and ghat leg) is its own group of posts.
+		var datum:=LineKm.datum(axes,minf(a,b));var group:=LineKm.group(axes,minf(a,b))
 		for number in range(ceili((minf(a,b)-datum)/1000.0),floori((maxf(a,b)-datum)/1000.0)+1):
 			var at: float=datum+number*1000.0
 			var s: float=edge.length*(at-a)/(b-a)
@@ -112,14 +113,13 @@ func _gradient_posts(world: RailWorld, geo, exclusion) -> void:
 	var codes:={}
 	for st in world.stations:codes[str(st.code)]=true
 	var lines:={} # group -> {step -> {edge, s, lateral}}
+	var axes:=LineKm.axes(world.scenery.get("lines",[]))
 	for id: String in graph.edges:
 		if not Boards.running_line(id,codes):continue
 		var edge: Dictionary=graph.edges[id]
 		var a: float=edge.get("chainage_start",0.0);var b: float=edge.get("chainage_end",0.0)
 		if is_equal_approx(a,b):continue
-		var group:=0
-		for line: Dictionary in world.scenery.get("lines",[]):
-			if minf(a,b)>=float(line.base)-20000.0:group=1000
+		var group:=LineKm.group(axes,minf(a,b))
 		if not lines.has(group):lines[group]={}
 		var steps: Dictionary=lines[group]
 		var lateral: float=absf(edge.get("lateral",0.0))

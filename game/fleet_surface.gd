@@ -1,13 +1,36 @@
 extends RefCounted
 ## Non-destructive PBR finishing of authored stock. Textures, labels and rigs stay intact.
 const SURFACE := preload("res://game/shaders/fleet_surface.gdshader")
+## Finished materials by the model's own material, then by where it sits in the model:
+## made once and shared by every vehicle of the type (they are never changed afterwards).
+## Making them anew for each vehicle cost a locomotive 30-40 ms on the main thread, most
+## of it waiting for the renderer when a glass material was copied. Nothing here needs
+## the model to be in the scene, so a model can be prepared on a worker thread
+## (ported_train_view.gd prepare_materials).
+static var _finished := {}
+
+static func _within(model: Node3D, mesh: Node3D) -> String:
+	var names := PackedStringArray()
+	var at: Node = mesh
+	while at != null and at != model:
+		names.append(str(at.name)); at = at.get_parent()
+	names.append(str(model.name)); names.reverse()
+	return "/".join(names).to_lower()
+
+static func _from_model(model: Node3D, mesh: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var at: Node = mesh
+	while at != null and at != model:
+		if at is Node3D: t = (at as Node3D).transform * t
+		at = at.get_parent()
+	return t
 
 static func apply(model: Node3D, modern: bool = false) -> Dictionary:
 	if model.find_child("CABV02_1_Rear_door_hinge", true, false) != null:
 		return preload("res://game/wap7_detail.gd").apply(model)
 	var stats := {paint=0, metal=0, glass=0}
 	for mesh: MeshInstance3D in model.find_children("*","MeshInstance3D",true,false):
-		var node_path := str(mesh.get_path()).to_lower()
+		var node_path := _within(model, mesh)
 		var wheel_part := "axle" in node_path or "wheelset" in node_path or "_wheel" in node_path
 		var gear_part := wheel_part or "bogie" in node_path
 		for surface in mesh.mesh.get_surface_count():
@@ -15,6 +38,16 @@ static func apply(model: Node3D, modern: bool = false) -> Dictionary:
 			if source==null: continue
 			var name := source.resource_name.to_lower()
 			if source.emission_enabled or source.albedo_texture!=null: continue
+			var made: Dictionary = _finished.get(source, {})
+			var key := "%s|%d|%s" % [node_path, surface, modern]
+			if made.has(key):
+				var kept: Material = made[key]
+				mesh.set_surface_override_material(surface, kept)
+				if kept is StandardMaterial3D: stats.glass += 1
+				else:
+					var finish := int((kept as ShaderMaterial).get_meta("finish", 0))
+					stats.paint += int(finish==0); stats.metal += int(finish!=0)
+				continue
 			if "glass" in name or "glazing" in name:
 				if "headlamp" in name or "lens" in name: continue
 				var glass := source.duplicate() as StandardMaterial3D
@@ -28,6 +61,7 @@ static func apply(model: Node3D, modern: bool = false) -> Dictionary:
 				glass.roughness = .10
 				glass.metallic_specular = .8
 				mesh.set_surface_override_material(surface,glass)
+				made[key] = glass; _finished[source] = made
 				stats.glass += 1
 				continue
 			var kind := _kind(name)
@@ -42,8 +76,10 @@ static func apply(model: Node3D, modern: bool = false) -> Dictionary:
 			m.set_shader_parameter("wear_amount",.43 if modern else .8)
 			m.set_shader_parameter("gear_part",gear_part)
 			m.set_shader_parameter("wheel_part",wheel_part)
-			m.set_shader_parameter("vehicle_from_mesh",model.global_transform.affine_inverse()*mesh.global_transform)
+			m.set_shader_parameter("vehicle_from_mesh",_from_model(model,mesh))
+			m.set_meta("finish",kind)
 			mesh.set_surface_override_material(surface,m)
+			made[key] = m; _finished[source] = made
 			stats.paint += int(kind==0)
 			stats.metal += int(kind!=0)
 	model.set_meta("surface_finish",stats)

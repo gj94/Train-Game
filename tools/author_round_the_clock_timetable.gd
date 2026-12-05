@@ -27,17 +27,6 @@ func run() -> void:
 		Gen.general_terminals = load("res://tools/timetables/kerala_round_the_clock.gd").GENERAL_TERMINALS
 		# The day's own 356 trains leave when they did on the R101 railway.
 		Gen.pinned_departures = JSON.parse_string(FileAccess.get_file_as_string("res://tools/timetables/round_the_clock_r101_departures.json"))
-		# The waits pass (docs/new-day.md): every train's planned-from time, fixed, with
-		# the hand moves on top; and the few trains cut where the line is overloaded.
-		var fixed_path := "res://tools/timetables/round_the_clock_fixed_departures.json"
-		if FileAccess.file_exists(fixed_path) and not "--free" in OS.get_cmdline_user_args():
-			Gen.fixed_departures = JSON.parse_string(FileAccess.get_file_as_string(fixed_path))
-			var moves: Dictionary = load("res://tools/timetables/kerala_round_the_clock.gd").MOVES
-			for id in moves:
-				var at: float = load("res://sim/world_clock.gd").parse_time(Gen.fixed_departures[id]) + float(moves[id]) * 60.0
-				Gen.fixed_departures[id] = "%02d:%02d" % [int(at / 3600.0), int(fposmod(at, 3600.0) / 60.0)]
-		Gen.free = load("res://tools/timetables/kerala_round_the_clock.gd").FREE
-		Gen.cut = load("res://tools/timetables/kerala_round_the_clock.gd").CUT
 	Gen.pinned = false
 	Gen.via_kottayam = true
 	Gen.north_services = true
@@ -86,12 +75,6 @@ func run() -> void:
 		for l in day.log:print("LOG ", l)
 	for arg in OS.get_cmdline_user_args():
 		# --plan=<file>: the planner's booked overtakes and resolved conflicts, for reports.
-		if arg.begins_with("--dump-departures="):
-			var out := {}
-			for id in Gen.chosen_departures:
-				var at: float = Gen.chosen_departures[id]
-				out[id] = "%02d:%02d" % [int(at / 3600.0), int(fposmod(at, 3600.0) / 60.0)]
-			FileAccess.open(arg.trim_prefix("--dump-departures="), FileAccess.WRITE).store_string(JSON.stringify(out, "\t", true) + "\n")
 		if arg.begins_with("--plan="):FileAccess.open(arg.trim_prefix("--plan="), FileAccess.WRITE).store_string(JSON.stringify({overtakes=day.overtakes, unresolved=day.unresolved, log=day.log}, " "))
 	var text := JSON.stringify(checked.data, "\t") + "\n"
 	if "--check" in OS.get_cmdline_user_args():

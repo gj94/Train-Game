@@ -92,6 +92,11 @@ func between(eid: String,a: float,b: float,include_start: bool=false) -> Array:
 	if b<a: result.reverse()
 	return result
 
+## Whether any contact lies on the edge between lo and hi (lo <= hi), ends included.
+func any_within(eid: String,lo: float,hi: float) -> bool:
+	var values: PackedFloat64Array=_stations[eid]
+	return values.bsearch(lo,true)<values.bsearch(hi,false)
+
 func gaps(eid: String,start: float,end: float) -> Array:
 	return between(eid,start,end,true).filter(func(c): return c.kind=="joint")
 
@@ -106,13 +111,32 @@ func at_gap(eid: String,s: float,side: float) -> bool:
 func curvature(eid: String,s: float) -> float:
 	var e: Dictionary=graph.edges[eid]
 	if e.points.size()<3: return 0.0
-	var segment := graph._segment_index(e,s)
+	return curvature_at(e,graph._segment_index(e,s),s)
+
+## curvature() on the edge's record, at the segment TrackGraph._segment_index gives for s.
+func curvature_at(e: Dictionary,segment: int,s: float) -> float:
+	if e.points.size()<3: return 0.0
 	var left := maxi(1,segment)
 	var right := mini(e.points.size()-2,segment+1)
-	var a := _vertex_curvature(e,left)
-	var b := _vertex_curvature(e,right)
+	var a := vertex_curvature(e,left)
+	var b := vertex_curvature(e,right)
 	if left==right: return a
 	return lerpf(a,b,clampf((s-e.cum[left])/(e.cum[right]-e.cum[left]),0,1))
+
+## Each vertex's curvature, worked out once (two arc tangents apiece; the train sound
+## asks for every wheelset's about forty times a second, the ride for every vehicle's).
+var _vertex_curves := {}
+
+func vertex_curvature(e: Dictionary,i: int) -> float:
+	var known: PackedFloat64Array=_vertex_curves.get(e.id,PackedFloat64Array())
+	if known.is_empty():
+		known.resize(e.points.size());known.fill(NAN)
+		_vertex_curves[e.id]=known
+	var value: float=known[i]
+	if is_nan(value):
+		value=_vertex_curvature(e,i)
+		known[i]=value
+	return value
 
 func _vertex_curvature(e: Dictionary,i: int) -> float:
 	var a: Vector3=e.points[i]-e.points[i-1]
