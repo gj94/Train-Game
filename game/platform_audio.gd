@@ -1220,7 +1220,13 @@ func _update_events(delta: float) -> void:
 			part_us[row[0]]=int(part_us.get(row[0],0))+int(row[1])
 
 func _update_rolling(v: float,delta: float) -> void:
-	var distances := []
+	# Model.normalizer and the nearest distance, worked out as the bogies are placed
+	# (Model.falloff's arithmetic written out: called per bogie it was most of the cost).
+	var largest := 0.0
+	var power := 0.0
+	var nearest := INF
+	var counted := 0
+	var ear: Vector3=_ear.position
 	# The bogies' points and tangents, shared with the listener's coach search when this
 	# is the listener's train (the same frame's points, worked out once).
 	var points:=_bogie_points()
@@ -1237,9 +1243,14 @@ func _update_rolling(v: float,delta: float) -> void:
 			var i:=_segment_of(e,loc.s)
 			b.target=_edge_position(e,i,loc.s)+Vector3.UP*.7
 			b.velocity=_edge_tangent(e,i,loc.dir)*v
-		distances.append(b.target.distance_to(_ear.position))
-	last_normalizer=Model.normalizer(distances)
-	nearest_distance=distances.min() if not distances.is_empty() else 0.0
+		var distance: float=b.target.distance_to(ear)
+		var weight: float=Data.REF_DISTANCE/(Data.REF_DISTANCE+Data.ROLLOFF*(maxf(Data.REF_DISTANCE,distance)-Data.REF_DISTANCE))
+		largest=maxf(largest,weight)
+		power+=weight*weight
+		if counted==0 or distance<nearest: nearest=distance
+		counted+=1
+	last_normalizer=largest/maxf(.001,sqrt(power))
+	nearest_distance=nearest if counted>0 else 0.0
 	var mix := Acoustics.rolling_mix(v*3.6)
 	_roll_gain=lerpf(_roll_gain,last_normalizer*mix.x,1-exp(-delta/.035))
 	_hiss_db=lerpf(_hiss_db,mix.y,1-exp(-delta/.08))
@@ -1263,14 +1274,28 @@ func _update_rolling(v: float,delta: float) -> void:
 	var axes:=_ear_axes()
 	var still: bool=enhanced() and onboard and game.train==train
 	var doppler: bool=enhanced()
+	var front: Vector3=axes[0]
+	var right: Vector3=axes[1]
 	for i in _bogies.size():
 		var b: Dictionary=_bogies[i]
-		b.position=b.position.lerp(b.target,follow) if b.started else b.target
+		var position: Vector3=b.position.lerp(b.target,follow) if b.started else b.target
+		b.position=position
 		b.started=true
-		# source_pitch(b.target,b.velocity,true)
-		var pitch: float=1.0 if still else (Space.doppler(b.target,_ear.position,b.velocity,_receiver_velocity) if doppler else source_pitch(b.target,b.velocity,true))
+		# source_pitch(b.target,b.velocity,true); Space.doppler written out.
+		var pitch: float
+		if still: pitch=1.0
+		elif doppler:
+			var away: Vector3=(b.target-ear).normalized()
+			pitch=clampf((343.0+_receiver_velocity.dot(away))/maxf(200,343.0+b.velocity.dot(away)),.65,1.5)
+		else: pitch=source_pitch(b.target,b.velocity,true)
 		b.pitch=lerpf(b.pitch,pitch,glide)
-		var gains := _stereo(b.position,_ear.position,axes[0],axes[1],600)*_roll_gain*Data.MASTER*track_level*level*shell*fade
+		# _stereo(b.position,ear,front,right,600) written out.
+		var d := position-ear
+		var azimuth := rad_to_deg(atan2(d.dot(right),d.dot(front)))
+		if azimuth>90: azimuth=180-azimuth
+		if azimuth< -90: azimuth=-180-azimuth
+		var angle := (azimuth+90)/180*PI/2
+		var gains := Vector2(cos(angle),sin(angle))*(Data.REF_DISTANCE/(Data.REF_DISTANCE+Data.ROLLOFF*(maxf(Data.REF_DISTANCE,minf(600,d.length()))-Data.REF_DISTANCE)))*_roll_gain*Data.MASTER*track_level*level*shell*fade
 		for side in 2:
 			_roll_pb.set_stream_volume(b.ids[side],linear_to_db(maxf(gains[side],.000001)))
 		# The pitch is sent only when it changes (aboard your own train it stays 1): each
@@ -1362,14 +1387,14 @@ func _heard_at(emission: float,indices: Array) -> bool:
 	var ta: PackedVector3Array=a.tangents
 	_heard_position=pa[index].lerp(b.positions[index],weight)
 	_heard_tangent=ta[index].lerp(b.tangents[index],weight).normalized()
+	# Acoustics.squeal_state's source.
+	var side := signf(_curve_scratch[dominant])
+	var normal := Vector3(-_heard_tangent.z,0,_heard_tangent.x)
+	_heard_source_at=_heard_position+normal*.838*side+Vector3.UP*.35
 	return true
 
 ## Acoustics.squeal_state's source for the moment _heard_at found.
-func _heard_source() -> Vector3:
-	var tangent: Vector3=_heard_tangent
-	var side := signf(_curve_scratch[_heard_dominant])
-	var normal := Vector3(-tangent.z,0,tangent.x)
-	return _heard_position+normal*.838*side+Vector3.UP*.35
+var _heard_source_at := Vector3.ZERO
 
 const INAUDIBLE := {skip=true}
 
@@ -1381,7 +1406,7 @@ func _heard_state(bogie: Dictionary) -> Dictionary:
 	var emission: float=_time-float(bogie.get("_delay",0.0))
 	for i in 8:
 		if not _heard_at(emission,indices): return {}
-		var next_emission: float=_time-_heard_source().distance_to(ear)/343.0
+		var next_emission: float=_time-_heard_source_at.distance_to(ear)/343.0
 		# Within a tenth of a millisecond (3 cm of travel) the ear cannot tell.
 		if absf(next_emission-emission)<.0001:
 			emission=next_emission
@@ -1391,7 +1416,7 @@ func _heard_state(bogie: Dictionary) -> Dictionary:
 	if not _heard_at(emission,indices): return {}
 	var speed:=lerpf(_heard_a.speed,_heard_b.speed,_heard_weight)
 	var demand:=Acoustics.squeal_demand(speed,_heard_curvature,bogie.wb)
-	var source:=_heard_source()
+	var source:=_heard_source_at
 	# Its level is demand times an instability of at most 1, so a bogie that could not be
 	# heard above the threshold _update_squeal applies (received <= .0015) is not worked
 	# out further: mostly bogies whose train has left the points behind (demand 0).
