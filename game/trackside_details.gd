@@ -15,6 +15,7 @@ extends RefCounted
 ## Seeded from route chainage only: the same place shows the same things, and
 ## nothing here draws from the chunk's own random sequence.
 const StationSites := preload("res://game/coastal_station_sites.gd")
+const GhatWorks := preload("res://game/ghat_works.gd")
 const KIND := "architecture_detail"
 const PLAIN := 0.0          # vertex colour with the shader's damp and dirt
 const DISTEMPER := 10.0/15.0 # plastered and painted (scenery_architecture.gdshader category 10)
@@ -31,6 +32,8 @@ const CULVERT_CLEAR := 1.05 # parapet face this far beyond the track envelope (3
 ## (the chunk's planting is one random sequence; any change there reshuffles every tree).
 ## Walls stand nearer the line than full-size trees are planted (14 m).
 static func add(c) -> void:
+	# The Walayar ghat's own works (game/ghat_works.gd): nothing at all off the ghat.
+	GhatWorks.add(c)
 	var counts:={culverts=0,walls=0,fences=0,stacks=0,rails=0,huts=0}
 	# Before/after pictures and measurements: TRAIN_GAME_NO_TRACKSIDE_DETAILS=1 leaves them out.
 	if OS.get_environment("TRAIN_GAME_NO_TRACKSIDE_DETAILS")=="1":
@@ -291,6 +294,8 @@ static func _boundary_ok(c,p: Vector3,s: float) -> bool:
 	var local:=_local(c,p)
 	if local.x<-STEP or local.y<-STEP or local.x>512+STEP or local.y>512+STEP:return false
 	if _on_bridge(geo,s,20) or _near_station(geo,p,25):return false
+	# The ghat's rock cuttings stand their faces a few metres out (game/ghat_earthworks.gd).
+	if GhatWorks.in_rock_cut(s,6.0):return false
 	if not _track_clear(geo,p,3.0):return false
 	var lx:=clampf(local.x,0,511.9);var lz:=clampf(local.y,0,511.9)
 	if c._class_at(lx,lz) in [2,4,5,6,7,8]:return false
