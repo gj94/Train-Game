@@ -102,6 +102,11 @@ var tunnels: Array = [] # [{node, origin}] from game/geographic_tunnels.gd
 func build(w: RailWorld,parent: Node3D) -> void:
 	collect_timing=parent.get_tree().get_meta("benchmark",false)
 	world=w
+	if DisplayServer.get_name()!="headless" or OS.has_environment("TRAIN_GAME_SIGNAL_SIDES"):
+		# A copy of where each signal stands: the railway steps while the pool thread reads.
+		var standing:={}
+		for sid: String in w.signals:standing[sid]={edge=w.signals[sid].edge,s=w.signals[sid].s,dir=w.signals[sid].dir}
+		_signal_sides_task=WorkerThreadPool.add_task(_place_signals.bind(w.graph,standing),false,"Signal sides")
 	root=Node3D.new(); root.name="KeralaCoast"
 	parent.add_child(root)
 	root.tree_exiting.connect(_shutdown)
@@ -712,6 +717,23 @@ func _trim_warm() -> void:
 	# Bound memory and destruction work. Never evict visible scenery for a budget.
 	if expired or pressure or _warm.size()>int(performance.warm_chunks):_remove(id)
 
+const SignalPlace:=preload("res://game/signal_post_place.gd")
+## Every signal's side, worked out once on a pool thread from `build` (sampling the whole
+## railway's tracks takes about four seconds: never on the main thread).
+var _signal_sides:={}
+var _signal_sides_task:=-1
+
+func _place_signals(graph,signals: Dictionary) -> void:
+	var tracks:=SignalPlace.index(graph)
+	var sides:={}
+	for sid: String in signals:sides[sid]=SignalPlace.lateral(graph,tracks,signals[sid])
+	_signal_sides=sides
+
+func _signal_side(sid: String) -> float:
+	if _signal_sides_task>=0:
+		WorkerThreadPool.wait_for_task_completion(_signal_sides_task);_signal_sides_task=-1
+	return float(_signal_sides.get(sid,SignalPlace.SIDE))
+
 func _signal(job: Dictionary) -> Dictionary:
 	var sig: Dictionary=world.signals[job.sid]
 	var origin:=Vector3(floorf(job.point.x/256)*256,0,floorf(job.point.z/256)*256)
@@ -722,6 +744,9 @@ func _signal(job: Dictionary) -> Dictionary:
 	context.world.signals={job.sid:sig}
 	context.world.automatic_signals=world.automatic_signals
 	context.feather_world=world
+	# The one-signal context cannot see the other tracks: the post's side comes from the
+	# whole railway (a narrow six-foot or converging roads would put it in a track).
+	context.signal_lateral[job.sid]=_signal_side(job.sid)
 	context._build_signal(job.sid)
 	signal_lamps[job.sid]=context.signal_lamps[job.sid]
 	if context.signal_feathers.has(job.sid):signal_feathers[job.sid]=context.signal_feathers[job.sid]

@@ -8,6 +8,8 @@ const RAIL_TOP := 0.5
 const TrackView := preload("res://game/track_view.gd")
 const GAUGE_HALF := TrackView.RAIL_CENTRE # 1676 mm between gauge faces
 const SIGNAL_SIDE := 2.8          # signals stand left of the track (India runs on the left)
+## Signal id -> metres left of its track for the post, where the plain side is not clear.
+var signal_lateral := {}
 const OHE_SPACING := 55.0
 const OHE_OFFSET := 3.3           # mast distance from track centre
 const CONTACT_HEIGHT := 5.6       # contact wire height above rail
@@ -641,7 +643,9 @@ func _build_signal(sid: String) -> void:
 	var g := world.graph
 	var fwd := g.tangent(sig.edge, sig.s, sig.dir)
 	var left := Vector3.UP.cross(fwd).normalized()
-	var base := g.position(sig.edge, sig.s) + left * SIGNAL_SIDE
+	# Left of its track by the plain rule; where another track runs there the streamer
+	# gives the nearest clear place (game/signal_post_place.gd), negative for the right.
+	var base := g.position(sig.edge, sig.s) + left * float(signal_lateral.get(sid, SIGNAL_SIDE))
 	var node := Node3D.new()
 	node.position = base
 	# Face the approaching train: local -Z points back towards it.
