@@ -1,15 +1,17 @@
 extends RefCounted
 ## Train-attached view cycle and disjoint tap/hold gestures.
-const FOLLOW := ["head_right","follow_close","follow_far","follow_tail","head_left"]
+const FOLLOW := ["head_right","follow_close","follow_far","follow_tail","attached","head_left"]
 const Shift := preload("res://game/controller_camera_shift.gd")
 static func presets(_g) -> Array:
 	return FOLLOW.duplicate()
 static func current(g) -> String:
+	if g.cam.mode==0 and g.cam.free_flight and g.cam.tethered:return "attached"
 	if g.cam.mode==0:return g.cam.follow_preset if g.cam.follow else "free"
 	if g.cam.mode==3:return "head_left" if g.cam.head_out_side<0 else "head_right"
 	return "pilot"
 static func select(g, preset: String) -> void:
 	if preset=="free":free_platform(g);return
+	if preset=="attached":g._attached_camera();return
 	if preset=="pilot":
 		g._pilot_camera();return
 	if preset in ["head_left","head_right"]:

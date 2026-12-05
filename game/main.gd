@@ -1016,6 +1016,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_J:
 				wv.set_joints_visible(not wv.joints_visible())
 				hud.toast("Rail-joint markers " + ("on" if wv.joints_visible() else "off"))
+			KEY_G:
+				# The free camera tied to the train, from where the view is now; again to return.
+				if cam.mode == CameraRig.Mode.OVERVIEW and cam.free_flight and cam.tethered: _pilot_camera()
+				else: _attached_camera()
 			KEY_F:
 				cam.follow = true
 				if lhb_drive:
@@ -1121,6 +1125,23 @@ func _pilot_camera() -> void:
 	cam._look = Vector2.ZERO
 	_set_cab_visuals(true)
 
+
+## The leading vehicle's place and heading: what the tied free camera rides with.
+func _train_frame() -> Transform3D:
+	if tv == null or tv.get("cars") == null or tv.cars.is_empty(): return Transform3D()
+	return (tv.cars[0] as Node3D).global_transform
+
+## The free camera tied to the player's train, starting from the present view.
+func _attached_camera() -> void:
+	if not _available_train(): return
+	if walker != null and walker.active: walker.stop()
+	cam.tether_transform = _train_frame
+	cam.enter_tethered()
+	traffic_presentation.followed_service = ""
+	_set_cab_visuals(false)
+	dispatcher.set_open(false)
+	wv.set_labels_visible(false)
+	hud.toast("Camera tied to the train · right-drag looks · left-drag moves (Shift: up and down) · wheel zooms · G returns to the cab")
 
 func _head_out_camera(side: int, toggle: bool=true) -> void:
 	if not _available_train():return

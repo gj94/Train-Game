@@ -42,6 +42,15 @@ var _dragging := 0              # mouse button being dragged, 0 = none
 var drag_moved := 0.0           # pixels moved during the current left-button press
 var _follow_anchor := Vector3.ZERO
 var _follow_anchor_valid := false
+## The free camera tied to a train (the user, 5 Dec 2026: move away from the head-out
+## view to any distance and angle, and keep that place as the train runs). The free
+## camera's eye and heading are carried along by the train's own movement each frame,
+## turning with it through curves, so the offset the player chose stays what it was.
+## `tether_transform` gives the leading vehicle's transform.
+var tethered := false
+var tether_transform: Callable
+var _tether_last := Transform3D()
+var _tether_valid := false
 
 
 func _ready() -> void:
@@ -80,14 +89,37 @@ func shift_origin(delta: Vector3) -> void:
 	_from.origin -= delta
 	_blend_reference.origin -= delta
 	_follow_anchor -= delta
+	_tether_last.origin -= delta
 
 
 func enter_free(eye: Vector3, forward: Vector3) -> void:
 	set_mode(Mode.OVERVIEW)
+	tethered=false;_tether_valid=false
 	follow=false;free_flight=true;pivot=eye;free_fov=65
 	var angles:=Basis.looking_at(forward,Vector3.UP).get_euler()
 	yaw=angles.y;pitch=angles.x
 	_blend=1;global_transform=_target();fov=free_fov
+
+## The free camera from where the view is now, tied to the train.
+func enter_tethered() -> void:
+	var here := global_transform if is_inside_tree() else transform
+	var eye := here.origin
+	var forward := -here.basis.z
+	var field := clampf(fov, 18.0, 85.0)
+	enter_free(eye, forward)
+	free_fov = field; fov = field
+	tethered = true
+
+## The rigid movement that takes what stood beside a vehicle at `before` to where it
+## stands beside it at `after`: its travel, and its turn about the vertical only (a
+## gradient or cant must not tilt the horizon).
+static func carry(before: Transform3D, after: Transform3D) -> Transform3D:
+	var turn := wrapf(heading(after.basis) - heading(before.basis), -PI, PI)
+	var basis := Basis(Vector3.UP, turn)
+	return Transform3D(basis, after.origin - basis * before.origin)
+
+static func heading(basis: Basis) -> float:
+	return atan2(-basis.z.x, -basis.z.z)
 
 func jump_to(p: Vector3) -> void:
 	set_mode(Mode.OVERVIEW)
@@ -166,6 +198,16 @@ func _process(delta: float) -> void:
 		_follow_anchor_valid = true
 	else:
 		_follow_anchor_valid = false
+	if mode == Mode.OVERVIEW and free_flight and tethered and tether_transform.is_valid():
+		var now: Transform3D = tether_transform.call()
+		if _tether_valid:
+			var moved := carry(_tether_last, now)
+			pivot = moved * pivot
+			yaw += moved.basis.get_euler().y
+		_tether_last = now
+		_tether_valid = true
+	else:
+		_tether_valid = false
 	var target := _target()
 	var target_fov := cab_fov if mode != Mode.OVERVIEW else (free_fov if free_flight else 55.0)
 	if _blend < 1.0:
@@ -225,6 +267,10 @@ func _unhandled_input(event: InputEvent) -> void:
 				follow = false
 				var right := global_transform.basis.x
 				var fwd := Vector3(-global_transform.basis.z.x, 0, -global_transform.basis.z.z).normalized()
-				pivot -= (right * rel.x - fwd * rel.y) * (.012 if free_flight else distance*.0016)
+				# The tied free camera moves faster the further it is from where it began, and
+				# Shift drags it up and down.
+				var step := (.012 if free_flight else distance*.0016) * (3.0 if free_flight and tethered else 1.0)
+				if free_flight and (event as InputEventMouseMotion).shift_pressed: pivot += Vector3.UP * rel.y * -step
+				else: pivot -= (right * rel.x - fwd * rel.y) * step
 		else:
 			drag_moved += rel.length()
