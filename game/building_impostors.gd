@@ -12,6 +12,12 @@ static func prepare(library) -> void:
 	var house: ShaderMaterial=library.material("architecture").duplicate()
 	house.set_shader_parameter("house_palette",true)
 	library.finishes["house_architecture"]=house
+	# Tamil lettering on Tamil Nadu's shop boards and wall adverts (game/tamil_towns.gd).
+	# Kept with the finishes so the night code lights it with the windows.
+	if ResourceLoader.exists("res://assets/textures/tamil_signs.png"):
+		var signs:=ShaderMaterial.new();signs.shader=load("res://game/shaders/tamil_sign.gdshader")
+		signs.set_shader_parameter("letters",load("res://assets/textures/tamil_signs.png"))
+		library.finishes["tn_sign"]=signs
 	for kind in catalog:
 		var data: Dictionary=catalog[kind]
 		var quad:=QuadMesh.new();quad.size=Vector2.ONE*float(data.width)

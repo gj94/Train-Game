@@ -6,6 +6,7 @@ extends RefCounted
 const Budget := preload("res://game/railway_render_budget.gd")
 const StationSites := preload("res://game/coastal_station_sites.gd")
 const Homesteads := preload("res://game/kerala_homesteads.gd")
+const Tamil := preload("res://game/tamil_towns.gd")
 const POLE_SPACING := 36.0
 const WALL_COLOURS := [Color(.80,.78,.72),Color(.56,.38,.27),Color(.60,.60,.57),Color(.74,.70,.58)]
 
@@ -14,8 +15,11 @@ static func add(c) -> Dictionary:
 	# Town cores first: their shop rows take the road frontage, and poles and
 	# compound walls then keep clear of them.
 	counts.shops=preload("res://game/kerala_towns.gd").add(c)
+	# Tamil Nadu: tea stalls, shrines, a gopuram, godowns and mills, the border boards.
+	counts.tamil=Tamil.extras(c)
 	_poles(c,counts) # poles stand on the shoulder; walls then keep clear of them
 	_walls_and_bikes(c,counts)
+	Tamil.finish_signs(c)
 	return counts
 
 ## Nearest lane to p within reach: {offset: Vector2 (p -> lane), half, along}.
@@ -80,6 +84,11 @@ static func _walls_and_bikes(c, counts: Dictionary) -> void:
 			if not ok or high-low>.6:continue
 			preload("res://game/village_walls.gd").draw(c,a,b,1.05,.2,colour)
 			c.occupancy.add_road(a,b,.4)
+			# Tamil Nadu's compound walls carry painted adverts.
+			if a.distance_to(b)>3.5 and posmod(hash(residence.id+"ad"),3)==0 and Tamil.tn(c,(a+b)*.5+origin)>.5:
+				var ya: float=c._ground(a.x,a.y)+.12;var yb: float=c._ground(b.x,b.y)+.12
+				var n3:=Vector3(toward.x,0,toward.y)
+				Tamil.advert(c,Vector3(a.x,ya,a.y)+n3*.11,Vector3(b.x,yb,b.y)+n3*.11,.8,n3,float(posmod(hash(residence.id),1000))/1000.0)
 			drew=true;counts.walls+=1
 		if drew:
 			for edge in [gate-1.6,gate+1.6]:
