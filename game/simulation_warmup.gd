@@ -27,4 +27,16 @@ static func warm(w: RailWorld) -> Dictionary:
 	if predictive.enabled and w.scenery.get("geographic", false) and predictive._worker == null:
 		predictive._worker = Worker.new(InputData.topology(w))
 	done.planner_ms = (Time.get_ticks_usec() - began) * .001
+	# The dispatcher's topology caches (5 Dec 2026, hitch hunt): every signal's
+	# possible routes (RailWorld.route_options, paths only), the junction gates and
+	# each station's adjacent single lines (DispatchPlanner). The first dispatcher
+	# cycles built them as trains came to each place: steps of 20-45 ms in the first
+	# seconds of the new day's play. Layout only, the same values whenever made.
+	began = Time.get_ticks_usec()
+	if w.scenery.get("geographic", false):
+		for sid: String in w.signals:w.route_options(sid)
+		var planner = w.dispatcher()._planner
+		planner.gates(w)
+		for st: Dictionary in w.stations:planner._adjacent_sections(w, st)
+	done.topology_ms = (Time.get_ticks_usec() - began) * .001
 	return done
