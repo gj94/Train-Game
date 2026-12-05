@@ -14,7 +14,9 @@ const TUSSOCKS := 5
 ## Blades per patch, in quarters of the lawn's count (384 / 96 / 24 by detail level).
 const RANK_SHARE := 3
 const TONES := [Color(.060,.125,.026),Color(.095,.160,.034),Color(.150,.170,.046),Color(.235,.205,.090)]
-static func mesh(material: Material,blades: int=384,width_scale: float=1.0) -> ArrayMesh:
+## Dry country grass (the new lines, docs/regional-scenery.md): the same tussocks in straw tones.
+const DRY_TONES := [Color(.120,.115,.040),Color(.190,.160,.060),Color(.250,.205,.090),Color(.300,.250,.130)]
+static func mesh(material: Material,blades: int=384,width_scale: float=1.0,tones: Array=TONES) -> ArrayMesh:
 	if OS.get_environment("TRAIN_GAME_OLD_LINESIDE") in ["1","grass"]:return lawn_mesh(material,blades,width_scale)
 	# Three quarters of the lawn's blades, a little wider: the tall blades cover more
 	# of the screen, and the triangles saved pay for that fill (docs/lineside-growth.md).
@@ -26,7 +28,7 @@ static func mesh(material: Material,blades: int=384,width_scale: float=1.0) -> A
 		var theta:=rng.randf()*TAU
 		var radius:=sqrt(rng.randf())*.85
 		var roll:=rng.randf()
-		var tone: Color=TONES[0 if roll<.36 else (1 if roll<.68 else (2 if roll<.87 else 3))]
+		var tone: Color=tones[0 if roll<.36 else (1 if roll<.68 else (2 if roll<.87 else 3))]
 		tussocks.append({centre=Vector3(cos(theta)*radius,-.025,sin(theta)*radius),spread=rng.randf_range(.30,.55),
 			height=rng.randf_range(.40,.85),tone=tone*rng.randf_range(.85,1.12),weed=t==TUSSOCKS-1})
 	for i in blades:
@@ -51,10 +53,10 @@ static func mesh(material: Material,blades: int=384,width_scale: float=1.0) -> A
 		var lean:=rng.randf_range(.18,.45)
 		var colour: Color=tussock.tone*rng.randf_range(.80,1.18)
 		if scattered:
-			height=rng.randf_range(.22,.50);colour=TONES[1 if i%3 else 2]*rng.randf_range(.8,1.15)
+			height=rng.randf_range(.22,.50);colour=tones[1 if i%3 else 2]*rng.randf_range(.8,1.15)
 		elif rng.randf()<.07:
 			# A dry seed stalk standing over the clump.
-			height*=1.25;lean=rng.randf_range(.06,.16);width*=.55;colour=TONES[3]*rng.randf_range(.95,1.2)
+			height*=1.25;lean=rng.randf_range(.06,.16);width*=.55;colour=tones[3]*rng.randf_range(.95,1.2)
 		if weed:
 			# Broad leaves in whorls up a stem: lie out and droop a little.
 			var rise:=rng.randf_range(.08,.62)*tussock_height
@@ -62,7 +64,7 @@ static func mesh(material: Material,blades: int=384,width_scale: float=1.0) -> A
 			height=rng.randf_range(.03,.10)*(1.0+rise)
 			lean=rng.randf_range(.22,.40)/maxf(height,.01)
 			width=rng.randf_range(.030,.055)*sqrt(width_scale)
-			colour=TONES[0]*rng.randf_range(.75,1.05)
+			colour=tones[0]*rng.randf_range(.75,1.05)
 		colour.a=1
 		var bend:=direction*height*lean
 		var across:=direction.cross(Vector3.UP)*width
@@ -108,16 +110,16 @@ static func lawn_mesh(material: Material,blades: int=384,width_scale: float=1.0)
 	var result:=st.commit();result.surface_set_material(0,material)
 	return result
 
-static func flush(library) -> void:
-	var kinds:=["coastal_grass","coastal_grass_medium","coastal_grass_far"]
+static func flush(library,kind: String="coastal_grass") -> void:
+	var kinds:=[kind,kind+"_medium",kind+"_far"]
 	var starts:=[0.0,50.0,90.0];var ends:=[50.0,90.0,125.0]
 	var parts:=[]
-	for kind in kinds:parts.append({mesh=library.meshes[kind][0].mesh,transform=Transform3D.IDENTITY})
-	for group in preload("res://game/scenery_lod.gd").groups(library.placements.coastal_grass,parts,48):
+	for level_kind in kinds:parts.append({mesh=library.meshes[level_kind][0].mesh,transform=Transform3D.IDENTITY})
+	for group in preload("res://game/scenery_lod.gd").groups(library.placements[kind],parts,48):
 		for level in 3:
 			var node:=preload("res://game/scenery_lod.gd").instance(group,parts[level])
 			node.name="GrassLOD_"+str(level);node.set_meta("grass_lod",level)
-			node.set_meta("scenery_kind","coastal_grass")
+			node.set_meta("scenery_kind",kind)
 			node.visibility_range_begin=starts[level];node.visibility_range_end=ends[level]
 			node.visibility_range_begin_margin=12;node.visibility_range_end_margin=35 if level==2 else 12
 			node.visibility_range_fade_mode=GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF

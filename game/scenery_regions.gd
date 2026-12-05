@@ -20,7 +20,7 @@ const LINE_ROOT := "res://data/routes/kerala_coast/lines/"
 const GHAT := "res://data/routes/kerala_palakkad/ghat.json"
 const CELL := 2048.0
 const PAD := 4200.0 # segments are binned this far around themselves
-const STEP := 40.0 # alignment decimation, metres
+const STEP := 80.0 # alignment decimation, metres (regions blend over hundreds)
 const NEAR := 3000.0 # on_new_lines
 const BLEND := 250.0 # half-width of soft region edges along a line
 
@@ -65,23 +65,11 @@ static func forest_kind(x: float, z: float) -> String:
 
 ## 0..1 along the Nilambur branch's teak belt (Tuvvur to Nilambur).
 static func teak_country(x: float, z: float) -> float:
-	var near := _nearest(x, z)
-	var best := 0.0
-	for hit: Dictionary in near:
-		if _axes[hit.axis].line != "nilambur": continue
-		best = maxf(best, _lateral(hit.d, 2000, 3200) * smoothstep(37000.0, 46000.0, float(hit.s)))
-	return best
+	return float(sample(x, z).teak)
 
 ## 0..1: the Palakkad Gap's drier plain, from about Parli eastwards, strongest in Tamil Nadu.
 static func dry_plain(x: float, z: float) -> float:
-	var near := _nearest(x, z)
-	var best := 0.0
-	for hit: Dictionary in near:
-		if _axes[hit.axis].line != "palakkad": continue
-		var west := 0.6 * smoothstep(30000.0, 44000.0, float(hit.main_s))
-		best = maxf(best, _lateral(hit.d, 3000, 4000) * west)
-	if best <= 0.0: return 0.0
-	return lerpf(best, 1.0, _tn(x, z, near))
+	return float(sample(x, z).dry)
 
 ## Within about 3 km of the Palakkad line (and its line B legs), the Nilambur and
 ## Guruvayur branches or the Shoranur chord.
@@ -107,6 +95,25 @@ static func kind_info(kind: String) -> Dictionary:
 static func forest_clearance(x: float, z: float) -> float:
 	var forest := _forest(_nearest(x, z))
 	return float(forest.clearance) if float(forest.weight) > 0.01 else 0.0
+
+## All of the above at once (one nearest-axis search): {tn, forest, kind,
+## clearance, teak, dry, near}. For per-tile lattices (game/regional_flora.gd).
+static func sample(x: float, z: float) -> Dictionary:
+	var near := _nearest(x, z)
+	var out := {tn = 0.0, forest = 0.0, kind = "", clearance = 0.0, teak = 0.0, dry = 0.0, near = false}
+	if near.is_empty(): return out
+	out.tn = _tn(x, z, near)
+	var forest := _forest(near)
+	if float(forest.weight) > 0.01:
+		out.forest = float(forest.weight); out.kind = str(forest.kind); out.clearance = float(forest.clearance)
+	for hit: Dictionary in near:
+		if float(hit.d) <= NEAR: out.near = true
+		if hit.line == "nilambur":
+			out.teak = maxf(float(out.teak), _lateral(hit.d, 2000, 3200) * smoothstep(37000.0, 46000.0, float(hit.s)))
+		elif hit.line == "palakkad":
+			out.dry = maxf(float(out.dry), _lateral(hit.d, 3000, 4000) * 0.6 * smoothstep(30000.0, 44000.0, float(hit.main_s)))
+	if float(out.dry) > 0.0: out.dry = lerpf(float(out.dry), 1.0, float(out.tn))
+	return out
 
 ## Nearest point on each new line's axis within reach: [{axis, line, s, main_s, d}].
 static func locate(x: float, z: float) -> Array:

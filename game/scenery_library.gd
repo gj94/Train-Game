@@ -17,7 +17,13 @@ const TREES := {
 	"young_palm":Vector2(12.346182,3.796909),
 	"mango_tree":Vector2(12.399399,3.950090),
 	"rain_tree":Vector2(15.785943,4.540256),
-	"tree_small_02":Vector2(6.295639,2.275827)}
+	"tree_small_02":Vector2(6.295639,2.275827),
+	# The new lines' plants (tools/blender/build_regional_flora.py, docs/regional-scenery.md).
+	"palmyra_palm":Vector2(20.836397,9.471089),
+	"neem_tree":Vector2(11.831940,4.932280),
+	"thorn_scrub":Vector2(7.213543,2.069438),
+	"teak_tree":Vector2(16.027405,7.285184),
+	"bamboo_clump":Vector2(16.835464,6.590507)}
 const TREE_DETAIL_DISTANCE := 95.0
 var bounds := []
 var catalog: Dictionary = {}
@@ -154,6 +160,8 @@ static func tune_foliage(atlas_meshes: Dictionary) -> void:
 		# The older baked broadleaf atlases are much darker than their meshes
 		# and the Kerala species: lift them to the jackfruit's green.
 		elif kind in ["rain_tree","mango_tree","tree_small_02"]:tint=Color(1.3,1.45,1.05)
+		# The new lines' plants: their baked atlases read darker than their models.
+		elif kind in ["palmyra_palm","neem_tree","thorn_scrub","teak_tree","bamboo_clump"]:tint=Color(1.4,1.45,1.15)
 		else:continue
 		_tuned_impostors[kind]=true
 		var mesh: Mesh=atlas_meshes[kind]
@@ -321,6 +329,9 @@ func _flush_geometry() -> void:
 		if kind=="coastal_grass" and meshes.has("coastal_grass_medium"):
 			preload("res://game/coastal_groundcover.gd").flush(self)
 			continue
+		if kind=="dry_grass":
+			if meshes.has("dry_grass_medium"):preload("res://game/coastal_groundcover.gd").flush(self,kind)
+			continue
 		if kind.begins_with("tf3_"):
 			preload("res://game/trackside_assets.gd").flush(self,kind)
 			continue
@@ -351,7 +362,7 @@ func _flush_geometry() -> void:
 				if kind in ["mango_tree","rain_tree"]: batch.lod_bias=1.0
 				view.root.add_child(batch)
 func _range(kind: String) -> float:
-	if kind in ["tree_small_02","mango_tree","rain_tree"]: return 75.0
+	if kind in ["tree_small_02","mango_tree","rain_tree","neem_tree","bamboo_clump"]: return 75.0
 	if TREES.has(kind): return TREE_DETAIL_DISTANCE
 	if kind.begins_with("passenger_") or kind.begins_with("villager_"): return 350.0
 	if kind.begins_with("cow_"): return 480.0
@@ -370,6 +381,13 @@ func _range(kind: String) -> float:
 	return 1800
 func prepare_impostors() -> void:
 	for kind in TREES:impostors[kind]=_impostor_mesh(kind)
+	# The dry country's grass (game/coastal_vegetation.gd): the rank grass in straw tones.
+	if meshes.has("coastal_grass") and not meshes.has("dry_grass"):
+		var Cover:=preload("res://game/coastal_groundcover.gd")
+		var grass:=material("grass")
+		meshes["dry_grass"]=[{mesh=Cover.mesh(grass,384,1.0,Cover.DRY_TONES),transform=Transform3D.IDENTITY}]
+		meshes["dry_grass_medium"]=[{mesh=Cover.mesh(grass,96,2.0,Cover.DRY_TONES),transform=Transform3D.IDENTITY}]
+		meshes["dry_grass_far"]=[{mesh=Cover.mesh(grass,24,4.0,Cover.DRY_TONES),transform=Transform3D.IDENTITY}]
 	preload("res://game/building_impostors.gd").prepare(self)
 
 func _impostor_mesh(kind: String) -> QuadMesh:

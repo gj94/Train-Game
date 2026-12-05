@@ -85,7 +85,7 @@ static func level(node: GeometryInstance3D,begin: float,end: float) -> void:
 ## vegetation distance, 2 the building distance, 3 neither.
 static func distance_class(kind: String,house: bool=false) -> int:
 	kind=kind.to_lower()
-	for token in ["grass","verge","palm","tree","shrub","reeds","banana","rice","coconut","jackfruit"]:
+	for token in ["grass","verge","palm","tree","shrub","reeds","banana","rice","coconut","jackfruit","scrub","bamboo"]:
 		if token in kind:return 1
 	if house or "bld_" in kind or kind in ["kerala_veranda","laterite_cottage","coastal_shop","workshop"]:return 2
 	return 3

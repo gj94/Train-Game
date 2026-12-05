@@ -288,6 +288,11 @@ func _make_materials() -> void:
 	ground.set_shader_parameter("soil_normal",ph_tex("red_laterite_soil_stones","nor_gl"))
 	ground.set_shader_parameter("macro_noise",_noise_tex)
 	materials.ground=ground
+	# The ground beside the five new lines (game/regional_flora.gd): the same finish
+	# with the region per vertex (dry grass, red and black soil, forest floor).
+	var regional: ShaderMaterial=ground.duplicate()
+	regional.shader=load("res://game/shaders/geographic_ground_regional.gdshader")
+	materials.ground_dry=regional
 	var paddy:=ShaderMaterial.new()
 	paddy.shader=load("res://game/shaders/kerala_paddy.gdshader")
 	paddy.set_shader_parameter("grass_albedo",ph_tex("leafy_grass","diff"))
