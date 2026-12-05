@@ -1,3 +1,196 @@
+## 5 December 2026, 03:45-06:40 - main PC: night pass (frame pacing, horns, night drive, trees, trackside, grass); not built
+The user (03:30): no work tonight that needs a day re-make; **at 10:45 merge the other PC's
+work and re-make the day with everything** (one-shot job in the session); Opus subagents for
+independent work. Rules and log: `.local/night2/RULES.md`, `.local/night2/SUPERVISOR.md`; each
+agent's notes and pictures under `.local/night2/<name>/`. Nothing under `sim/`, `data/routes/`,
+`art/timetables/`, `tools/native/` changed: the day is still sealed and verified. Not pushed.
+
+**Measured on a quiet machine at 06:10-06:40** (4K, DX12, separate render thread, the user's graphics):
+- Slot 5 minute (V011): frame median 15.4 ms, p95 17.8, p99 22.7 (R105's source: 15.7 / 22.3 / 26.4);
+  GPU median 15.1 (15.3). **As played** (V-sync on, no cap): frames reach the screen 12.9-19.4 ms
+  apart (p5-p95), p99 23.0, 10% of neighbouring gaps differ by over 5 ms; at 00:40 it was 10.7-26.0,
+  31.4, 35%.
+- V011 standard drive (210 s from moving): median 17.1, p95 20.7, p99 24.0, worst 47 ms, 10 frames
+  over 33 ms, none over 50 (at 01:00: 17.5 / 24.6 / 28.8, worst 338 on a first visit, 30 over 33).
+  The four frames of 41-47 ms left are waits on the renderer with nothing on the main thread.
+
+**Main session (frame spikes):**
+- The streamer asked the renderer for video memory in every frame of play and at each scenery
+  request: a round trip to the render thread. Now read on the render thread twice a second.
+- Signals, speed boards and lineside furniture (built on the main thread, 1-7 ms each): one a
+  frame in play; a run of them was built in one frame.
+- "p_image is null": an engine race with the separate render thread (the text server hands the
+  live font atlas to the renderer and keeps drawing into it). Outlined 3D labels trip it;
+  `game/font_warmup.gd` draws the labels' glyphs behind the loading screen (probe: 2 of 3 runs
+  without, 0 of 4 with). In the game 5 -> 4 a run, all at loading (other text); harmless.
+- Shader baker: R105's did nothing because the build exports `--headless` and the baker needs a
+  renderer. `tools/build-windows.ps1 -BakeShaders` exports with a window; baked and unbaked
+  packages then measured the same on a first visit (pipelines are created at draw time either
+  way), so it stays off. A windowed export re-saves `project.godot` reordered: restore it.
+- Frame limit: 48 and 72 FPS added. `--benchmark-as-played`, `<trace>.present.csv`.
+
+**Agents (all Opus, all committed, each checked in pictures and tests here):**
+- **horns**: AI-driven trains whistle by IR practice (`game/horn_practice.gd`,
+  `docs/horn-practice.md`): W/L board, 300 m and 80 m before a level crossing; through a station;
+  arriving; tunnels; held at a signal. Presentation only; the player's train is silent when they
+  drive. Nobody has listened to it: what to listen for is in `.local/night2/horns/NOTES.md`.
+- **night** and **night2** (`docs/night.md`): headlight as a narrow beam on the track with a short
+  dipped flood (trees and houses stay dark); tail lamps; far lamps for trains beyond model range,
+  to 9 km; red signals read red at night; stations as a row of lights from afar; 1,811
+  street-light points at level crossings and station roads; windows vary room by room, half cool
+  white. No new real lights, fewer draw calls at night.
+- **trees**: palm fronds kept a pixel wide (the "ghost" crowns), no shadow streaks on broadleaf
+  crowns and billboards, banana billboard as glossy as its model, hand-over pattern moves under TAA.
+- **trackside** (`docs/trackside-reference.md`, `docs/trackside-details.md`; about 15 Wikimedia
+  Commons photos looked at, nothing downloaded): culverts, compound walls and the railway fence,
+  sleeper stacks and released rails, relay huts at crossings; in the tile build, at most +1 draw
+  call and +0.9% primitives.
+- **grass** (`docs/lineside-growth.md`): rank tussocks and weeds, a worn red-earth path beside the
+  ballast, rough ground colour to 16 m; same draw calls, fewer primitives, about +1-2% GPU in
+  grass-heavy views (quiet pairs: paddy 4.98 -> 5.08 ms at 1600x900). `TRAIN_GAME_OLD_LINESIDE=1`
+  draws the old look.
+- **newlines** was started and killed at the user's word ("Don't touch the new line work. Let
+  other pc finish, then we can check it"): nothing of it remains.
+
+**End steps done:** road surfaces regenerated (47,827 segments), gate passes; day sealed and
+verified; full suite 1,446 passed, 2 failed, both test stand-ins not updated for the new ground
+code, fixed, each file passes (the full run was not repeated).
+
+**For the user to try and judge:** the night drive (headlight reach, darker villages at 22:00,
+signals), the horns (too much on the dense stretch, M107 km 109-114?), the lineside (rank grass,
+the lone laterite walls), pacing at 4K. **Still to decide:** which screen and whether G-Sync is
+on (pacing); train sound at x8/x16; warming their pipeline cache after a build; UI tweaks.
+**Left by the agents:** coconut frond shape (model), relay hut lamp, coach-window spill, street
+lights along town roads, grass in town strips, stations hidden by curves at 1.5 km.
+
+## 5 December 2026, 3 am - main PC: the rest-of-map merge taken back out; hourly check cancelled
+- **Disk cleared at the user's word** (E: 37 -> 119 GB free, D: 77 -> 115 GB): builds R98-R103
+  deleted from `D:/Games` and R98-R104 from `export/` (R105 stays in both, R104 in `D:/Games` as
+  the fallback); all old day runs under `.local/overtakes` (the next re-make writes `rtc` and
+  `rtc_delayed` anew); the LAN updater's payloads and manifests (`export/update-payloads`,
+  `export/updates`); benchmark scratch folders, traces and films. Kept: the benchmark reports
+  in Documents, `.local/night` (holds the shed-length patches still waiting for the user).
+- The other PC's `route/rest-of-map` at `691bf8e5` (real-life pass, Guruvayur, Ernakulam chord,
+  services that reverse; "READY to merge, one open jam") was merged here at 02:25 and its day
+  re-make started. The user asked what it achieves in play; the answer is nothing yet (every
+  new line is switched off, no service runs on one or reverses, nothing has been seen
+  rendered), and said to kill the re-make and unmerge. **The branch is back at `8e5c6c58`
+  (R105's source)**; railcore rebuilt for it; day sealed, verified; nothing lost: their work is
+  on the backup as `route/rest-of-map`. Merging it again needs railcore rebuilt and both days
+  re-made (about an hour), and is only worth it with something playable to gain.
+- **The hourly other-PC check is cancelled** (the user, 5 Dec 03:00). Do not set it up again
+  unasked, and do not merge the other PC's work unasked.
+- To make the extension playable, the shortest route is one line (Shoranur-Palakkad is the
+  furthest along): switch it on, the four `game/` edits for further lines, look at it
+  (`tools/look.gd`), level crossings for its axis, a handful of services, the Punkunnam jam
+  on the other PC's side, then a real re-make.
+
+## 5 December 2026, 2 am - main PC: R105 built at the user's word
+"Ship a build. Let me try later." R105 is in `D:/Games/TrainGame-Kerala-Coast-R105-Windows`
+(`docs/builds.md`, `docs/r105-release-notes.md`): tree flicker fix, the three hitch fixes,
+the Shoranur/Palakkad merge (switches off, same day). Tests 1410 passed; day sealed.
+- **For the user to try:** lineside trees as they come towards the cab (no blinking, a brief
+  stipple at 150-175 m); V011 from slot 5 past Kuzhithurai (no freeze beside the bridge);
+  whether the ten-second stutter is gone; then say which screen they play on and whether
+  G-Sync / variable refresh is on (pacing at 4K, next round). UI tweaks were to go in before a
+  build: the user asked for this build themselves; the tweaks are still to be named.
+- **Next:** pacing (needs the user's answer); first-visit shader compiles; train sound at x16
+  (130-240 ms frames, and x16 is about 10 fps); then merge the other PC's `691bf8e5`
+  (needs railcore rebuilt and a day re-make).
+
+## 5 December 2026, 1-2 am - main PC: "fix all our frame spikes before anything else" (in progress)
+The user's order after the hitch trace. Nothing built; the other PC's newer `route/rest-of-map`
+(Guruvayur, Ernakulam chord, reversing) is seen but **not merged**: spikes first, and its re-make
+would spoil the measuring runs. The hourly check will find it again.
+- **Builder bursts, fixed:** frames of 33-54 ms about every 12 s were all eight scenery builders
+  working at once (a burst each 220 m): everything on the main thread ran 2-5 times slower for
+  half a second. Scenery well ahead is now built two at a time in play (`play_workers`,
+  `geographic_world.gd _builders_allowed`); all eight for work near the camera, faster time, loading.
+- **Measuring as played:** `--benchmark-as-played` (the player's V-sync and cap, no round trips to
+  the renderer) and `<trace>.present.csv` (when each frame left the renderer). The ordinary
+  benchmark asks the renderer about ten things a frame; with the separate render thread each is a
+  round trip and disturbs the pacing.
+- **Pacing, found, not fixed:** as played (4K, 144 Hz "TCL Beyond TV" on the RTX 4090, V-sync on,
+  no cap) frames leave the renderer 8-27 ms apart round a 16 ms median, a third of neighbouring
+  gaps differ by over 5 ms. Caps of 60, 55, 48 do not cure it (48, a third of 144, is calm for
+  seconds and uneven for seconds: the limiter drifts against the display's refresh). GI, fog and
+  screen-space lighting off: no difference. The GPU takes 15-17 ms a frame at these settings, so
+  it cannot hold 72 fps and frames are shown for two refreshes, then three. **Needs the user:**
+  which screen they play on and whether variable refresh (G-Sync) is on.
+- **V011 standard drive** (`.local/drive-v011.sh`, 210 s from the moment it moves; it waits 125 s
+  for the departure): median 17.5 ms, p99 29-31, GPU 17.2 ms. One stall of 338 ms at +116 s on
+  the first visit: pipelines compiled at draw for scenery first seen; not on the second visit
+  (cached). **Trying:** the export's shader baker (`shader_baker/enabled`, off until now) in a
+  test package under `export/`.
+- Left after that: frames of 40-50 ms where the main thread only waits for the renderer (a few
+  a minute, GPU-bound); pacing as above.
+
+## 5 December 2026, small hours - main PC: hitches on V011 traced (slot 5, one minute); not built
+The user judged the tree fix in the dev build ("the flicker is gone") and asked for frame times
+from their slot 5 save (V011, 60 trains, 4K, DX12, separate render thread, their graphics), then
+for the big hitches to be traced. `.local/drive-save5.sh <name>` runs it on a copy of the save
+(`--benchmark-save=5 --benchmark-saved-graphics`, frame tracer on); `.local/trace/hitches.py`.
+- **Before:** 60 fps, median 15.7 ms, p99 32.8; 36 frames over 33 ms, 3 over 100 (250, 412, 236).
+  **After:** median 15.6, p95 22.2, p99 27.7; 17 over 33 ms, none over 100 that is the game's.
+  The GPU is the limit at 4K (15 ms a frame); the game's main thread is 4 ms.
+- **250 ms, same frame every run:** a speed board beside a bridge, built on the main thread, asked
+  the terrain for a height; near a bridge that reads the roads passing under from up to four map
+  tiles (JSON) the first time. Now `geographic_world.gd _warm_underpasses` works them out on a
+  worker ahead of the camera, as far as scenery is prefetched, and hands them to the main copy
+  (`geographic_earthworks.gd tile_near_bridge`, `adopt`). Gone in the re-run.
+- **412 ms waiting on the render thread:** in the two runs straight after the billboard shader
+  changed, not in the five since: a first compile of a changed shader, cached afterwards (my
+  reading; not proven). A shader warm-up behind the loading screen would remove that class.
+- **236 ms at the minute's end and 1.7 s at unpause:** the benchmark itself (closing a capture;
+  saving the 4K picture of the paused view). Not in the game.
+- **Distant hills** tiles are made on a worker in play (14 ms a tile, two a frame before).
+- **Two faults in my own work, fixed:** the tree hand-over used an instance uniform (Godot allows
+  about 4,000; 1,046 errors in a real journey), now carried per tree; and a source run with
+  `--render-thread separate` stepped the simulation on the render thread (the R102 race): the
+  game now asks the engine (`render_thread.gd`). The dev build the user judged had both faults.
+- Frame tracer: `world_parts` (sections of the world update, each main-thread build by name) and
+  `compiles` (pipelines compiled, read only after a long wait for the render thread).
+- **Left:** 17 frames of 33-54 ms in clusters about every 12 s: train sound 13-19 ms with the
+  train update 8-21 ms when 26-34 sound events are in flight (joints and points). Next target.
+  The tree fix's GPU cost against the old code is still not measured.
+
+## 4 December 2026, midnight - main PC: Shoranur/Palakkad merge (switches off), tree flicker fix; not built
+On `route/lines-and-kottayam`, after R104. **No build yet: the user evaluates the tree fix in the dev
+build first, and wants UI tweaks in before the next build.**
+- **Merged `route/rest-of-map` at `e352b3c7`** (other PC, READY first form): Shoranur junction, the
+  Palakkad Gap, Nilambur, Guruvayur and Ernakulam-chord data, all behind switches that stay off.
+  Both days re-made (normal 45 min with checkpoints, delayed 33 min): **SAME DAY** both, 11,888 call
+  times each, none differing; restore check 382 time states and 356 departures. Installed, traffic
+  data regenerated, resealed by replay (64 of 64 match; `--bootstrap` declines when the proof already
+  describes the day, so the plain reseal is the step after a same-day re-make). Full suite
+  1401 passed, 1 failed: the seal test, run before the reseal (stale sources, as it should say);
+  it passes after the reseal (not a second full run).
+- **Tree flicker** (the user, playing R104 on DX12: trackside trees flicker as they change between
+  billboard and model). Cause: Godot's visibility-range fade is alpha blending in the transparent
+  pass with no depth, on every renderer (`docs/detail-hand-over.md`). Fix in `game/scenery_lod.gd`,
+  `scenery_impostor.gdshader`: model levels switch outright, the billboard dithers in over its model
+  tree by tree in the opaque pass; short-range kinds keep models to their range. Seen in films
+  (`tools/look.gd --aa --film=N`, before/after in `.local/look/film-*`). **Cost not measured yet.**
+- **Performance tests of driving** are now on V011, the first 3-4 minutes after it starts moving
+  (the user, 4 Dec): `--benchmark-service=V011 --benchmark-only=CAB --benchmark-drive=210`.
+- Next: the user looks at the trees in the dev build; then measure the fix on V011; the four `game/`
+  edits the further lines need (see the other PC's entry below) when a line is switched on.
+
+## 4 December 2026, late night - main PC: R104 (autosave, sound over joints, several-lines merge)
+**R104 built** (local), tests 1385 passed, benchmark complete without a crash. In it: the autosave capture
+reuses trains that are not running (the stutter grew through the day: half a second by 20:00, now
+about 110 ms); the sound hitch over runs of joints (route filters kept); a lost clack restored; the
+other PC's M0 (several lines, none added: resealed, all 64 replays match).
+**Measured:** shader-compile hitches are first-session only (a second run on a kept cache had none).
+**For the other PC:** the step reads about 8% dearer at x16 after M0 (one run; check with your A/B);
+the four `game/` edits you listed for further lines wait for the first line's data, to be checked
+in pictures. Finished trains keep all their passenger exchange events (37,700 at 08:00, more by
+evening): dropping the events of completed visits in the sim would shrink saves and the capture.
+**Open (perf):** the scenery request rebuilt every 220 m (7-9 ms); a train model built as it comes
+into view (11-18 ms); x16 at about 12 fps.
+**Playtest R104:** as R102's list; also let it autosave late in a long session (20:00 onwards) and
+see whether the save hitch is acceptable.
+
 ## 5 December 2026, 08:00 - other PC: the new day (M5), 448 services, the new lines on - READY for the main PC
 `route/rest-of-map` (backup). Everything in `docs/new-day.md`: services, what changed among the
 existing ones, trials, audit tables, the main PC's commands.
@@ -229,6 +422,40 @@ build and run on the mapped track; switches off by default.
 - Signatures re-pinned after the merge: Ernakulam's Kottayam leg is its own single-line group
   (it shared `ERS_single` with the line to Alappuzha).
 - Not seen rendered.
+
+## 4 December 2026, late night - main PC: R102 could crash; R103 replaces it
+**R102 raced the simulation step against the main thread** (details in `docs/builds.md`, R103). With the
+separate render thread the step now runs on the main thread. **R103 built** (local), three clean
+benchmark runs, tests 1373 passed. x16 is back near R101's (84 ms frames at x14): R102's 29 ms was the race.
+**What the traces say the remaining driving hitches are** (uploads are not it: 138 MB a drive):
+shader pipeline compiles on first appearance; sound-route assignments in bursts (cap written, being
+tested); the scenery request rebuild every 220 m; train models built on the main thread.
+**Next:** the sound-route cap; a second run on a kept shader cache; spread the request rebuild; autosave
+capture off the main thread; x16 by running the step beside the main thread safely (needs every
+world reader to wait for it: input, deferred calls, notifications) or by cutting main-thread scenery work.
+**Playtest R103** as R102's list. R102 should not be played.
+
+## 4 December 2026, night - main PC: R102 built (separate render thread); next: streaming by route, upload cap, autosave capture, split stations
+**R102 built** (local, `D:/Games/TrainGame-Kerala-Coast-R102-Windows`), tests 1373 passed. Everything in
+the evening entry below, plus:
+- **Separate render thread by default** (`project.godot` thread_model 2; Graphics > Display > Rendering
+  thread goes back to the main thread through `user://engine-overrides.cfg`, on restart). The remaining
+  10-15 ms stalls were the main thread waiting on newly built scenery's mesh uploads; on its own
+  thread the renderer takes them. Benchmark vs R101: cab running median 11.2 vs 17.9 ms, p99 21 vs
+  33 ms, frames over 16.7 ms 3% vs 68%; x16 median 29 vs 69 ms.
+- The frame tracer's own renderer queries and file writes had been part of some measured "spikes":
+  it now keeps rows in memory and has a light mode (`TRAIN_GAME_FRAME_TRACE_LIGHT=1`).
+**Next (the user's list, 4 Dec night), in this order:** (1) prefetch by time along the train's own
+path, with more lead before big stations; (2) one finished chunk a frame, nearest first, budgeted
+in milliseconds; (3) autosave capture off the main thread (the write already is; `Snapshot.capture`
+of up to 83 MB is not), restores proven identical; (4) stations and dense tiles split into several
+jobs by content.
+**Open:** 5 upload hitches of 32-71 ms a minute around big stations (items 1, 2, 4); x16 main-thread
+scenery work; "p_image is null" errors under the separate render thread (picture identical).
+**Playtest R102:** drive K1 from the platform and from the depot (Start in the depot); work the doors
+with O at each stop (20 s minimum; close early once to see NOT SERVED); the three new sorts; watch for
+any flicker or crash (the new render thread) and, if so, Graphics > Display > Rendering thread > Main
+thread; x8 and x16.
 
 ## 4 December 2026, evening - main PC: day seal, browser sorts and depot starts, doors, stutter hunt; handover
 Not built yet (R102 waits for the user). On `route/lines-and-kottayam`:

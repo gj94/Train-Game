@@ -12,6 +12,10 @@ class Support:
 		for x in 20:
 			for z in 20:fine_cells[Vector2i(x,z)]=true
 class Crest:
+	# No railway near: the ground's railway strip (lineside growth) finds no track.
+	const CELL := 256.0
+	var segments:=[]
+	var rail_bins:={}
 	var station_sites:={}
 	var formation_support=Support.new()
 	func ground_at(x: float,z: float) -> float:
