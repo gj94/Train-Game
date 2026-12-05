@@ -20,6 +20,8 @@ static func _sweep(before: Dictionary, now: Dictionary, layout, delta: float, ax
 		distance+=absf(b-a)
 		if distance>40: return false
 		if distance<.000001: return true
+		# Most axles cross no contact in a frame: looked for without making a list.
+		if not layout.any_within(now.edge,minf(a,b),maxf(a,b)): return true
 		var travelled := 0.0
 		for c in layout.between(now.edge,a,b):
 			var fraction := (travelled+absf(c.s-a))/distance
