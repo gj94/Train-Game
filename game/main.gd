@@ -791,6 +791,7 @@ func _process(delta: float) -> void:
 	var began:=Time.get_ticks_usec() if profiling else 0
 	var stamp:=began
 	if geographic_drive: _geographic_frame()
+	if profiling:frame_costs.train_origin=(Time.get_ticks_usec()-stamp)*.001
 	# The speed fast-forward reaches, averaged while the railway runs.
 	step_pacer.observe(Time.get_ticks_usec(),0 if paused or _geographic_loading else time_scale)
 	hang_watch.at("traffic")

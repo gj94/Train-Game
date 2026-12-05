@@ -37,12 +37,22 @@ func box(parent: Node3D, material: Material) -> MeshInstance3D:
 	parent.add_child(mesh)
 	return mesh
 
+## Bridges are drawn only within 150 m (visibility range, 20 m margin): beyond FAR of the
+## camera one is hidden and not posed, and it is posed again as it comes nearer.
+const FAR:=250.0
+
 func update() -> void:
 	var view=owner.get_ref()
-	if view==null:return
+	if view==null or bridges.is_empty():return
+	var node: Node3D=bridges[0].node
+	var camera: Camera3D=node.get_viewport().get_camera_3d() if node.is_inside_tree() else null
 	for bridge in bridges:
 		var from: Transform3D=view.cars[bridge.a].global_transform
 		var to: Transform3D=view.cars[bridge.b].global_transform
+		if camera!=null and from.origin.distance_squared_to(camera.global_position)>(FAR+30.0)*(FAR+30.0):
+			# (A car's centre is within 13 m of its end: 30 m covers the bridge.)
+			if bridge.node.visible:bridge.node.visible=false
+			continue
 		var a: Vector3=from*bridge.from
 		var b: Vector3=to*bridge.to
 		var length:=a.distance_to(b)
