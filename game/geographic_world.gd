@@ -547,7 +547,14 @@ func _worker(job: Dictionary,index: int) -> Dictionary:
 	if workers[index].geo==null:workers[index].geo=_worker_data()
 	var data=workers[index].geo
 	match job.kind:
-		"tile","landscape","far": return SceneryChunk.new(data,materials,assets).build(job.key,job.kind=="far",job.get("holes",[]),job.kind!="landscape")
+		"tile","landscape","far":
+			var built: Variant=SceneryChunk.new(data,materials,assets).build(job.key,job.kind=="far",job.get("holes",[]),job.kind!="landscape")
+			if built is Dictionary and not built.is_empty():return built
+			# The build failed (a script error returns null): at least the plain ground,
+			# or the tile never appears and the railway's banks stand as walls.
+			push_warning("Scenery tile %s failed to build; plain ground instead" % job.id)
+			if job.kind=="far":return {}
+			return preload("res://game/geographic_plain_ground.gd").build(SceneryChunk.new(data,materials,assets),job.key)
 		"station": return RailwayChunk.new(world,data,materials,assets).build_station(job.index)
 		"ohe": return RailwayChunk.new(world,data,materials,assets).build_ohe(job.edge,job.start,job.end,ohe_layout)
 		"track": return TrackChunk.new(track_template,world.graph).build(job.edge,job.start,job.end,job.nodes)

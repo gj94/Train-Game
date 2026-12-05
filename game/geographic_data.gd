@@ -34,6 +34,9 @@ var line_start := 0 # first alignment sample of the second line; 0 when absent
 ## further line's own data/routes/kerala_<id>/ when that line is built.
 var scenery_roots: Array = [INLAND,NORTH]
 var axis_ranges: Array = [] # with further lines: [first, last] alignment index of each axis
+## Roots whose elevation tiles are read; every scenery root unless set. Tests and
+## TRAIN_GAME_PACKAGED_ELEVATION=1 (the R106/R107 packages, docs/map-edges.md) narrow it.
+var elevation_roots = null
 
 func _init(data: Dictionary = {}) -> void:
 	route = data if not data.is_empty() else preload("res://sim/layouts/kerala_coast.gd").source()
@@ -109,6 +112,7 @@ func _init(data: Dictionary = {}) -> void:
 				if not rail_bins.has(key): rail_bins[key] = []
 				rail_bins[key].append(index)
 	preload("res://game/geographic_depot_ground.gd").install(self,route)
+	if OS.get_environment("TRAIN_GAME_PACKAGED_ELEVATION")=="1":elevation_roots=[INLAND,NORTH]
 
 ## Ground outer platform roads and longer station ladders beyond the ordinary
 ## 32 m formation. Keep the inexpensive main-line/depot index, and share the
@@ -176,25 +180,58 @@ func height_at(x: float, z: float) -> float:
 	var key := Vector2i(floori(x/4096),floori(z/4096))
 	if not elevation.has(key):
 		var path := ROOT+"elevation/%d_%d.bin" % [key.x,key.y]
-		for root: String in scenery_roots:
+		for root: String in (scenery_roots if elevation_roots==null else elevation_roots):
 			if not FileAccess.file_exists(path): path = root+"elevation/%d_%d.bin" % [key.x,key.y]
-		if not FileAccess.file_exists(path): return 0.0
-		var bytes := FileAccess.get_file_as_bytes(path)
-		if bytes.size()!=4+129*129*2: return 0.0
+		# No 32 m tile (outside every line's data, or a package without it): an empty
+		# entry, remembered like a tile, sends the lookup to the coarse relief below.
+		var bytes := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+		if bytes.size()!=4+129*129*2: bytes = PackedByteArray()
 		elevation[key] = bytes
 		elevation_order.append(key)
 		if elevation_order.size()>32:
 			elevation.erase(elevation_order.pop_front())
+	var bytes: PackedByteArray = elevation[key]
+	if bytes.is_empty(): return coarse_height(x,z)
 	var local := Vector2(x-key.x*4096,z-key.y*4096)/32.0
 	var col := clampi(floori(local.x),0,127)
 	var row := clampi(floori(local.y),0,127)
-	var bytes: PackedByteArray = elevation[key]
 	var a := _height(bytes,col,row)
 	var b := _height(bytes,col+1,row)
 	var c := _height(bytes,col,row+1)
 	var d := _height(bytes,col+1,row+1)
 	var h := lerpf(lerpf(a,b,local.x-col),lerpf(c,d,local.x-col),local.y-row)
 	return h+relief(x,z,h)
+
+## Ground where no 32 m elevation tile exists: the distant relief's own 128 m SRTM
+## grid (data/terrain/horizon, docs/map-edges.md), so the near ground continues at
+## the land's height and meets the distant hills, instead of dropping to sea level
+## behind the railway's formation (R106/R107 shipped without the new lines'
+## elevation tiles: a wall hundreds of metres high beside every new line). Sea, and
+## land beyond the horizon data, is 0 m as the horizon draws it.
+const HORIZON := "res://data/terrain/horizon/"
+var coarse := {}
+var coarse_order: Array = []
+func coarse_height(x: float,z: float) -> float:
+	var key := Vector2i(floori(x/8192),floori(z/8192))
+	if not coarse.has(key):
+		var path := HORIZON+"%d_%d.bin" % [key.x,key.y]
+		var bytes := FileAccess.get_file_as_bytes(path) if FileAccess.file_exists(path) else PackedByteArray()
+		coarse[key] = bytes if bytes.size()==4+65*65*2 else PackedByteArray()
+		coarse_order.append(key)
+		if coarse_order.size()>8:coarse.erase(coarse_order.pop_front())
+	var bytes: PackedByteArray = coarse[key]
+	if bytes.is_empty():return 0.0
+	var local := Vector2(x-key.x*8192,z-key.y*8192)/128.0
+	var col := clampi(floori(local.x),0,63)
+	var row := clampi(floori(local.y),0,63)
+	var a := _coarse(bytes,col,row);var b := _coarse(bytes,col+1,row)
+	var c := _coarse(bytes,col,row+1);var d := _coarse(bytes,col+1,row+1)
+	var h := lerpf(lerpf(a,b,local.x-col),lerpf(c,d,local.x-col),local.y-row)
+	return h+relief(x,z,h)
+
+static func _coarse(bytes: PackedByteArray,x: int,z: int) -> float:
+	var value := bytes.decode_s16(4+(z*65+x)*2)
+	return 0.0 if value==-32768 else value*.1
 
 ## Natural micro-relief below the 32 m SRTM grid: low rises, hollows and old
 ## field banks of about a metre. Deterministic in absolute metres, so tiles,
