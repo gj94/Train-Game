@@ -683,9 +683,10 @@ func _home_action(action: String) -> void:
 			# The game itself runs it (game/performance_benchmark.gd) and comes back here with the result.
 			if worker!=null or starting:return
 			starting=true
-			get_tree().set_meta("benchmark_request",{quick=action=="benchmark_quick"})
+			# The shorter run is the arrival alone, without fast-forward.
+			get_tree().set_meta("benchmark_request",{arrival_only=action=="benchmark_quick"})
 			home.hide();busy_panel.show();cancel_button.hide()
-			busy_label.text="Preparing the benchmark…\nThe 08:00 railway, all services running."
+			busy_label.text="Preparing the benchmark…\nThe %s railway, all services running." % preload("res://game/performance_benchmark.gd").ARRIVAL.clock
 			get_tree().change_scene_to_file.call_deferred("res://game/main.tscn")
 		"quit":_quit()
 
