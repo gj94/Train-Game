@@ -1,3 +1,39 @@
+## 5 December 2026, 15:45-18:40 - main PC: the hitches the arrival benchmark found, fixed; R106 built
+The user: "Fix the hitches. Only ship a new build when done", then "Commit and push if all good".
+`docs/builds.md` (R106) has the figures; `docs/r106-release-notes.md` is in the package.
+- **Train assembly (main session, `7c8b214b`):** a coach's glass materials were copied for every
+  pane of every coach, and each copy waits for the render thread: about 100 ms a coach. One
+  see-through copy for each material now; plain stock's finished materials kept by type; every
+  model prepared on a worker with its door cut-outs. Assemblies over 30 ms in a run: 55 -> 2.
+- **Three Opus agents, one cost each** (rules and their notes in `.local/hitch/`):
+  - `step` (`09613ba1`): the planner asked all 83 running trains for their committed routes
+    several times a call; kept for the dispatcher slice now, layout caches built while loading
+    (0.5-0.7 s more loading). Exact: 65/65 replays, resealed. Frames waiting over 15 ms for the
+    step 42 -> 4; worst after the first 6 s 64 -> 15.3 ms. `tools/step_peaks.gd` reproduces
+    the peaks headless.
+  - `trains` (`3d5e771f`, `2615c814`, `9e667463`): a rake's track positions in one walk of its
+    route, sway terms once an update, a settled standing train not re-posed, the presented-train
+    scan spread over frames, far gangways not posed. trains_ms 4.4/7.5/6.9 -> 2.2/3.4/3.1.
+  - `sound` (about 20 commits, `0231bb22`..`bc97ec45`): locating along a route snapshot, the
+    listener's points shared by all trains, squeal and sweeps without arrays, the mixer's block
+    time read once a frame. audio_ms 5.5/10.3/10.7 -> 2.2/3.9/3.9, no sound frame over 12 ms
+    (1,179 before). `tests/test_sound_sameness.gd` hashes everything handed to the mixer over
+    2,100 frames: identical, except the one change named in `docs/builds.md`.
+- **Left:** first-visit pipeline compiles (0.2-1.6 s once per shader cache); the first step of
+  play (80 ms, the native mirror's full copy); the first future-clearance search (19 ms at +5 s);
+  train update in outside views 3.1-3.4 ms (engine-side transforms of about 88 vehicles); coach
+  assembly 5-8 ms; the map-origin shift 3.5-4.5 ms every kilometre; `crowd_ms` 0.7-1.2 ms.
+  Agents' notes on existing quirks: a long rake seen broadside stops turning its wheels when
+  both ends are beyond 300 m; `distance_to_listener()` samples five points of a train.
+- **For later (the user):** a development launcher (save / service / time / AI / view from the
+  command line); `-- --service=<id>` exists.
+**Playtest R106:** a Palakkad-line train down the ghat (V016 from 10:20), a Nilambur and a
+Guruvayur train, a reversing service (L193: change ends with R at Shoranur, 07:36); stand head
+out at a busy station (Thiruvananthapuram, Ernakulam) and look along the train: is it as smooth
+as the cab now; start a journey at a busy station (no slideshow in the first seconds); x8 and
+x16; "Benchmark this PC" from Home; the night drive and the AI horns from the night pass; and
+whether hour-long waits of north-line locals are acceptable.
+
 ## 5 December 2026, 15:00-15:45 - main PC: the benchmark is an arrival; what it shows at 4K
 The user: "the current benchmark is useless. A better benchmark would be a train pulling into a
 station with more trains in it already. And then ... the camera changes from Cab view to outside
