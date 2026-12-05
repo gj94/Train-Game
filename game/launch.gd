@@ -121,6 +121,10 @@ func _ready() -> void:
 	if get_tree().has_meta("benchmark_result"):
 		var measured: Dictionary=get_tree().get_meta("benchmark_result");get_tree().remove_meta("benchmark_result")
 		home.show_benchmark(measured)
+	# Development: `-- --service=V016` boards that service straight from the launch (once).
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--service=") and not get_tree().has_meta("service_argument_used"):
+			get_tree().set_meta("service_argument_used",true);get_tree().set_meta("launch_service",arg.trim_prefix("--service="))
 	var restart: String=get_tree().get_meta("launch_service","")
 	if not restart.is_empty():
 		get_tree().remove_meta("launch_service")

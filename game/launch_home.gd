@@ -42,9 +42,9 @@ func _ready() -> void:
 	var space:=Control.new();space.custom_minimum_size.y=18;col.add_child(space)
 	var hero:=Style.label(col,"KERALA\nCOAST",68);hero.add_theme_constant_override("line_spacing",-6)
 	hero.add_theme_font_override("font",Style.font(700,100,false,1))
-	subtitle=Style.label(col,"Kozhikode to Nagercoil. One living railway.",20,Style.ACCENT)
+	subtitle=Style.label(col,"Kozhikode and Coimbatore to Nagercoil. One living railway.",20,Style.ACCENT)
 	var places:=HBoxContainer.new();places.add_theme_constant_override("separation",8);col.add_child(places)
-	for place in ["Kozhikode","Shoranur","Ernakulam","Alappuzha","Kottayam","Thiruvananthapuram","Nagercoil"]:
+	for place in ["Kozhikode","Coimbatore","Palakkad","Shoranur","Ernakulam","Kottayam","Thiruvananthapuram","Nagercoil"]:
 		if places.get_child_count()>0:Style.label(places,"·",15,Style.FAINT)
 		Style.label(places,place,15,Style.MUTED)
 	var main:=HBoxContainer.new();main.size_flags_vertical=SIZE_EXPAND_FILL;main.add_theme_constant_override("separation",40);col.add_child(main)
