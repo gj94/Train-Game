@@ -1,3 +1,22 @@
+## 5 December 2026, 21:00-23:10 - main PC: the waits pass merged and re-made (445 services), R107 built
+The user: "Before you publish a build, bring in other agents work and remake the day. Skip
+remaking delayed ... remake the day from rest/waits, and register 445 services", then "If
+everything looks good, you can build and push". `docs/builds.md` (R107) has the figures.
+- `rest/waits` (`d24e6ef2`, timetable only) merged; the normal run with checkpoints is the other
+  PC's trial figure for figure (445/445, 0 events, longest wait 33.6 min); installed with
+  `--no-delayed` (new: the delayed run is optional in the install, verification and fingerprint
+  tools), registered as Kerala Round the Clock 445, sealed, verified.
+- R107 built with the day and the new lines' look (entry below); the public code copy pushed
+  first at the user's word, the private backup after.
+- **Owed:** `git gc` (the automatic repack was stopped); the full test run was not repeated after
+  two test updates; nobody has driven the new look; the ghat's solar lamps at night; M101 leaves
+  Ernakulam 24 min late (the yard), for the other PC.
+**Playtest R107:** V016 or M124 down the ghat (forest, rock cuttings, camera towers, elephant
+boards, the border boards at the Walayar river); on from Walayar to Coimbatore (palmyra country,
+flat-roofed towns, the cement works, Tamil boards); a Nilambur train (teak rows, log stacks); the
+new level crossings (do AI trains whistle for them); the dispatcher's map at Ernakulam's yard;
+whether north-line locals now wait a reasonable time (L223 stands 34 min at Angamaly).
+
 ## 5 December 2026, 19:45-21:00 - main PC: the new lines' look (Tamil Nadu, the ghat, lineside); not built
 The user after R106: "Work on cosmetic fixes on new lines. No day remake allowed. Spin up a few
 opus agents to give TN areas proper distinct TN look and Ghats having Ghat like stuff. No major
