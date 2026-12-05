@@ -271,7 +271,7 @@ static func village_house(c,centre: Vector2,along: Vector2,out: Vector2,width: f
 		_face(c,f,wx-.4,wx+.4,floor_y+1.0,floor_y+1.8,zf-.03,-f.z,Color(_h(centre.x+wx,centre.y,13),.17,.18,GLASS))
 	# Gable roof, ridge along the frontage, front slope down over the thinnai.
 	var thatch:=seed<.3
-	var roof:=Color(.56,.46,.30,0.0) if thatch else Color(.92,.80,.74,TILE)
+	var roof:=Color(.46,.37,.23,0.0) if thatch else Color(.80,.52,.40,TILE)
 	var eave_f:=floor_y+2.25
 	var eave_b:=floor_y+wall_h
 	var ridge:=floor_y+wall_h+depth*.30

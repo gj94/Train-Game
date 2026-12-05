@@ -100,7 +100,7 @@ static func _plot(c, catalog: Dictionary, abs_at: Vector2, at: Vector2, along: V
 	var tamil: bool=Tamil.tn(c,abs_at)>_hash01(abs_at.x,abs_at.y,97)*.9+.05
 	var village: bool=tamil and Tamil.village(c,abs_at)
 	var two_storey:=roll>.86
-	if tamil and not village:two_storey=roll>.55
+	if tamil and not village:two_storey=roll>(.5 if Tamil.urban(abs_at)>.5 else .7)
 	var kinds: Array=DOUBLE if two_storey else SINGLE
 	var kind: String=kinds[posmod(int(roll*9973.0),kinds.size())]
 	if not catalog.has(kind):
