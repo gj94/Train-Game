@@ -181,8 +181,9 @@ static func gardens(c) -> int:
 		for p in residence.ring:radius=maxf(radius,p.distance_to(centre))
 		# Full-mesh gardens beside the line keep 3-6 trees; billboard gardens 4-8.
 		var count:=(3+posmod(hash(residence.id),4)) if rail.distance<BILLBOARD_RAIL+10.0 else (4+posmod(hash(residence.id),5))
-		# Tamil Nadu's town houses stand closer, with a tree or two in the yard.
-		if residence.get("tamil",false):count=posmod(hash(residence.id),3)
+		# Tamil Nadu: a swept earth yard with a neem or a palmyra, not a coconut garden.
+		var tamil_yard: bool=residence.get("tamil",false) or Tamil.tn(c,absolute)>.5
+		if tamil_yard:count=posmod(hash(residence.id),3)
 		for k in count:
 			var angle:=_hash01(absolute.x+k,absolute.y,31)*TAU
 			var reach:=radius+lerpf(3.0,10.0,_hash01(absolute.x,absolute.y+k,37))
@@ -205,6 +206,17 @@ static func gardens(c) -> int:
 			elif pick<.18:kind="tf3_KL_LS_Coconut_Leaning_B"
 			if near_line and kind not in ["banana_clump","young_palm"]:kind="banana_clump" if pick>.5 else "young_palm"
 			var size:=lerpf(.8,1.2,_hash01(abs_p.y,abs_p.x,43))
+			if tamil_yard:
+				# Neem in most yards, a palmyra now and then; none tall at the boundary.
+				if near_line:continue
+				kind="palmyra_palm" if pick>.72 else "neem_tree"
+				if not c.library.catalog.has(kind):continue
+				var tn_scale:=Vector3.ONE*lerpf(.7,1.0,_hash01(abs_p.y,abs_p.x,43))
+				if r.distance>=BILLBOARD_RAIL:c.library.place_far(kind,Vector3(p.x,y,p.y),pick*TAU*7.0,tn_scale)
+				else:c.library.place(kind,Vector3(p.x,y,p.y),pick*TAU*7.0,tn_scale)
+				c.occupancy.add_road(p,p,1.4)
+				placed+=1
+				continue
 			var scale:=Vector3.ONE*size
 			# Garden coconuts stand well above the roofs (18-25 m).
 			# Gardens beside the line (under 45 m) are lifted little: see the
