@@ -1,3 +1,45 @@
+## 5 December 2026, 19:45-21:00 - main PC: the new lines' look (Tamil Nadu, the ghat, lineside); not built
+The user after R106: "Work on cosmetic fixes on new lines. No day remake allowed. Spin up a few
+opus agents to give TN areas proper distinct TN look and Ghats having Ghat like stuff. No major
+graphics ms regressions." Four Opus agents, rules and their notes in `.local/cosmetic/`; nothing in
+`sim/` or the sealed data changed.
+- **Regions** (`game/scenery_regions.gd`, `docs/regional-scenery.md`): where Tamil Nadu, the
+  Walayar reserve forest (by `ghat.json` kind), teak country and the dry plain are; 0 everywhere
+  on the coast, Kottayam and Kozhikode lines, where every hook returns before drawing a random
+  number. **Checked by the main session:** with R106's `game/` put back, six views at Kollam and
+  Kayamkulam-Ochira give the same draw calls and primitives as now, to the unit.
+- **Vegetation and ground** (`flora`; `game/regional_flora.gd`, five plants built by
+  `tools/blender/build_regional_flora.py`: palmyra, neem, thorn scrub, teak, bamboo, each with its
+  billboard): forest in the ghat with the 15 m lineside clearance, dry open country with palmyra
+  and Prosopis east of Walayar, teak and rubber in rows at Nilambur, palmyra on the Palakkad
+  plain's bunds; dry-grass and red/black-soil ground (`materials.ground_dry`). Lighter than the
+  coconut and banana it replaces: cab-view primitives 12.0M -> 2.5M between Kanjikode and Walayar.
+- **Buildings, stations, signs** (`built`; `game/tamil_towns.gd`, `game/industry_view.gd`,
+  `game/tamil_sign_words.gd`, `docs/tamil-nadu-look.md`): flat-roofed RCC houses and thinnai
+  village houses, Tamil shop boards and wall adverts, tea stalls, shrines, godowns, saw-tooth
+  mills; the cement works at Walayar and Madukkarai and other industry from `ghat.json`; terrace
+  roofs on Ettimadai, Madukkarai, Podanur and Coimbatore; border boards; signal cabins instead of
+  station buildings at Shoranur A/B and Ernakulam D; Tamil Nadu yards grow neem or palmyra;
+  garbled Hindi fixed on Guruvayur's and Amala Nagar's boards. Draw calls down 16-49% in Tamil
+  Nadu views (batched houses).
+- **The ghat's works** (`ghat`; `game/ghat_works.gd`, `ghat_earthworks.gd`, `elephant_works.gd`,
+  `ghat_boards.gd`, `docs/ghat-works.md`): 26 gneiss cuttings with benched faces, drains, breast
+  walls, rock-fall fences; solar, hanging and old-rail fences, the trench, 12 camera towers,
+  solar lamps, underpass approaches, the Kaliru ramps; elephant caution, night-restriction
+  (display only), whistle and gradient boards. Draw calls +0.1-2.8%, primitives up to +14% at
+  the underpass.
+- **Lineside** (`lineside`; `game/line_kilometres.gd`, `docs/new-lines-lineside.md`): 46 level
+  crossings on the new lines (`build_level_crossings.gd --new-lines`; 344 rows, the phantom on
+  Ernakulam's old alignment dropped, so indices after it moved down one); kilometre posts (611 ->
+  796), mast plates and traffic-event km count along each line from its own datum; the
+  dispatcher's map draws all 3,361 edges.
+- **Left / to check:** the new trees are plain low-polygon models; trees on the old cutting slopes
+  poke out along the new cutting tops; the ghat's solar lamps did not visibly light in `look.gd`
+  at 19:00 (check in the game); no quarry dust, mist, curve boards or Guruvayur temple; mapped OSM
+  buildings in Tamil Nadu still Kerala models. For the other PC: Lakkidi's platform roads run
+  over the real level crossing (LDY_P1-P4 at about s 805-808), and the line names in
+  `guruvayur.json` and `ernakulam_chord*.json` are garbled.
+
 ## 5 December 2026, 15:45-18:40 - main PC: the hitches the arrival benchmark found, fixed; R106 built
 The user: "Fix the hitches. Only ship a new build when done", then "Commit and push if all good".
 `docs/builds.md` (R106) has the figures; `docs/r106-release-notes.md` is in the package.
