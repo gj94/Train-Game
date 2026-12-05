@@ -301,18 +301,26 @@ func _scan(world: RailWorld, geo, sites_at, keys: Array, new_only: bool) -> Arra
 				for st in world.stations:
 					if h.edge in st.platform_tracks:
 						var span:=preload("res://sim/berth_clearance.gd").platform_span(world,h.edge)
-						if h.s>span.x-25.0 and h.s<span.y+25.0:on_platform=true
+						# 25 m beyond the platform's ends: its ramp and fence. On the further lines
+						# 10 m: their mapped crossings stand just off the platform ends (Walayar).
+						var margin:=10.0 if new_only else 25.0
+						if h.s>span.x-margin and h.s<span.y+margin:on_platform=true
 			if on_platform:
-				if why:print("WHY %s: over a platform road beside its platform" % crossing.point)
+				if why:print("WHY %s: over a platform road beside its platform %s" % [crossing.point,hits.map(func(h):return [h.edge,snappedf(h.s,1),preload("res://sim/berth_clearance.gd").platform_span(world,h.edge)])])
 				continue
 			sites.append({point=centre,y=y,direction=direction,track=hits[0].track,span=near-far,tracks=hits.size(),
 				width=float(WIDTHS.get(str(road.tags.get("highway","")),4.5)),highway=str(road.tags.get("highway","")),way=str(crossing.way),hits=hits})
 	# One site per crossing: the map often has it in two tiles, or the road twice.
 	var kept:=[]
+	# Of two finds of one crossing, the one that meets more tracks (the map's road pieces may
+	# each reach only some of a station's roads: Walayar's west end).
 	for s: Dictionary in sites:
 		var duplicate:=false
-		for k: Dictionary in kept:
-			if k.point.distance_to(s.point)<20.0:duplicate=true;break
+		for i in kept.size():
+			if kept[i].point.distance_to(s.point)<20.0:
+				duplicate=true
+				if new_only and int(s.tracks)>int(kept[i].tracks):kept[i]=s
+				break
 		if not duplicate:kept.append(s)
 	var rows:=[];var in_station:=0
 	for s: Dictionary in kept:
