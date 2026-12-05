@@ -795,6 +795,7 @@ func _process(delta: float) -> void:
 	step_pacer.observe(Time.get_ticks_usec(),0 if paused or _geographic_loading else time_scale)
 	hang_watch.at("traffic")
 	traffic_presentation.update(delta)
+	if profiling:frame_costs.train_traffic=(Time.get_ticks_usec()-stamp)*.001
 	hang_watch.at("trains")
 	_render_trains(1.0 if paused else Engine.get_physics_interpolation_fraction(),0.0 if paused or _geographic_loading else delta*time_scale)
 	if profiling:

@@ -382,7 +382,16 @@ func _direction(index: int) -> float:
 	return -1.0 if bool(formation[index].reverse) != (train.cab_end == 2) else 1.0
 
 
+## Section timings for the frame tracer (frame_trace.gd turns this on): microseconds, summed.
+static var profiling := false
+static var part_us := {}
+static func _part(key: String,since: int) -> int:
+	var now:=Time.get_ticks_usec()
+	part_us[key]=int(part_us.get(key,0))+now-since
+	return now
+
 func update() -> void:
+	var _p:=Time.get_ticks_usec() if profiling else 0
 	var equipment_changed:=_equipment_cab!=train.cab_end
 	var distance: float = motion.odometer() if motion != null else train.odometer
 	var travelled := distance - _last_odometer
@@ -397,6 +406,7 @@ func update() -> void:
 		var pose:=Transform3D(Basis.looking_at((front - rear) * sign_dir, Vector3.UP), (front + rear) * .5 + Vector3.UP * RAIL_TOP)
 		if ride!=null and ride_shown:pose*=ride.offset(i)
 		if cars[i].global_transform!=pose:cars[i].global_transform=pose
+		if profiling:_p=_part("view_bodies",_p)
 		if distant and not equipment_changed: continue
 		for j in bogies[i].size():
 			var position := _v(specs[i].bogies[j].position)
@@ -406,6 +416,7 @@ func update() -> void:
 			if a.distance_squared_to(b) > .0001:
 				var bogie_pose:=Transform3D(Basis.looking_at((a - b) * sign_dir, Vector3.UP), _point(bogie_back) + Vector3.UP * (RAIL_TOP + position.y))
 				if bogies[i][j].global_transform!=bogie_pose:bogies[i][j].global_transform=bogie_pose
+		if profiling:_p=_part("view_bogies",_p)
 		_wheel_angles[i] -= travelled * sign_dir / float(specs[i].axles[0].radius)
 		if travelled!=0:
 			for axle in axles[i]:axle.rotation.x=_wheel_angles[i]
@@ -417,10 +428,14 @@ func update() -> void:
 			var trailing := i == (0 if train.cab_end == 2 else cars.size() - 1)
 			tail_lamps[i][0].visible = trailing and sign_dir < 0
 			tail_lamps[i][1].visible = trailing and sign_dir > 0
+		if profiling:_p=_part("view_axles",_p)
 	_equipment_cab=train.cab_end
 	_lamps_near()
+	if profiling:_p=_part("view_lamps",_p)
 	if gangways!=null:gangways.update()
+	if profiling:_p=_part("view_gangways",_p)
 	if cab_on or passenger_on or walk_car>=0:update_interior_lighting();tune_interior_lighting()
+	if profiling:_p=_part("view_interior",_p)
 
 
 func _update_pantographs(index: int) -> void:
