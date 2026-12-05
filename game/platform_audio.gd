@@ -1255,88 +1255,89 @@ func _record_history(positions: Array,v: float) -> void:
 ## last round, and no arrays are built (2-3 ms a frame at a station throat).
 var _curve_scratch := PackedFloat32Array([0.0,0.0,0.0,0.0])
 var _heard_weight := 0.0
-var _heard_low := 0
-var _heard_high := 0
+var _heard_a: Dictionary
+var _heard_b: Dictionary
 var _heard_dominant := 0
 var _heard_curvature := 0.0
+var _heard_position := Vector3.ZERO
+var _heard_tangent := Vector3.ZERO
 
-## The bogie's history at `emission`: interpolates its wheelsets' curvatures (stored
-## as History.sample stores them) and finds the dominant one, as squeal_state does.
-## False before the history starts.
-func _heard_at(emission: float,bogie: Dictionary) -> bool:
-	var span:=_history.span(emission)
-	if span.is_empty(): return false
-	_heard_low=span[0];_heard_high=span[1]
-	var a: Dictionary=_history.frames[_heard_low]
-	var b: Dictionary=_history.frames[_heard_high]
-	var weight: float=clampf((emission-a.time)/maxf(.000001,b.time-a.time),0,1)
+## The bogie's history at `emission`, as History.sample would interpolate it for the
+## bogie's wheelsets and Acoustics.squeal_state would read it: the curvatures (stored as
+## sample stores them, in single precision), the dominant wheelset, and that wheelset's
+## position and tangent. False before the history starts.
+func _heard_at(emission: float,indices: Array) -> bool:
+	var times: PackedFloat64Array=_history.times
+	var count:=times.size()
+	if count==0 or emission<times[0]: return false
+	var low:=0
+	var high:=0
+	if count>1:
+		low=mini(times.bsearch(emission,false)-1,count-2);high=low+1
+	var a: Dictionary=_history.frames[low]
+	var b: Dictionary=_history.frames[high]
+	_heard_a=a;_heard_b=b
+	var weight: float=clampf((emission-times[low])/maxf(.000001,times[high]-times[low]),0,1)
 	_heard_weight=weight
-	var indices: Array=bogie.indices
-	var count:=indices.size()
-	if _curve_scratch.size()<count: _curve_scratch.resize(count)
+	var n:=indices.size()
+	if _curve_scratch.size()<n: _curve_scratch.resize(n)
 	var ca: PackedFloat32Array=a.curvatures
 	var cb: PackedFloat32Array=b.curvatures
 	var weighted_curvature := 0.0
 	var dominant := 0
 	var score := -1.0
-	for i in count:
+	for i in n:
 		var index: int=indices[i]
 		_curve_scratch[i]=lerpf(ca[index],cb[index],weight)
 		var curvature: float=_curve_scratch[i]
-		var w: float = .7 if i==0 else .3/(count-1)
+		var w: float = .7 if i==0 else .3/(n-1)
 		weighted_curvature+=w*curvature
 		if absf(curvature)*w>score: score=absf(curvature)*w; dominant=i
 	_heard_dominant=dominant;_heard_curvature=weighted_curvature
+	var index: int=indices[dominant]
+	var pa: PackedVector3Array=a.positions
+	var ta: PackedVector3Array=a.tangents
+	_heard_position=pa[index].lerp(b.positions[index],weight)
+	_heard_tangent=ta[index].lerp(b.tangents[index],weight).normalized()
 	return true
 
-## The dominant wheelset's [position, tangent] at the moment _heard_at found.
-func _heard_pose(bogie: Dictionary) -> Array:
-	var index: int=bogie.indices[_heard_dominant]
-	var a: Dictionary=_history.frames[_heard_low]
-	var b: Dictionary=_history.frames[_heard_high]
-	var pa: PackedVector3Array=a.positions
-	var pb: PackedVector3Array=b.positions
-	var ta: PackedVector3Array=a.tangents
-	var tb: PackedVector3Array=b.tangents
-	return [pa[index].lerp(pb[index],_heard_weight),ta[index].lerp(tb[index],_heard_weight).normalized()]
-
 ## Acoustics.squeal_state's source for the moment _heard_at found.
-func _heard_source(pose: Array) -> Vector3:
-	var tangent: Vector3=pose[1]
+func _heard_source() -> Vector3:
+	var tangent: Vector3=_heard_tangent
 	var side := signf(_curve_scratch[_heard_dominant])
 	var normal := Vector3(-tangent.z,0,tangent.x)
-	return pose[0]+normal*.838*side+Vector3.UP*.35
+	return _heard_position+normal*.838*side+Vector3.UP*.35
 
 func _heard_state(bogie: Dictionary) -> Dictionary:
+	var indices: Array=bogie.indices
+	var ear: Vector3=_ear.position
 	# Start from last frame's sound travel time: the same fixed point, reached in one or
 	# two rounds instead of about five (2 December 2026, main-thread time).
 	var emission: float=_time-float(bogie.get("_delay",0.0))
 	for i in 8:
-		if not _heard_at(emission,bogie): return {}
-		var source:=_heard_source(_heard_pose(bogie))
-		var next_emission: float=_time-source.distance_to(_ear.position)/343.0
+		if not _heard_at(emission,indices): return {}
+		var next_emission: float=_time-_heard_source().distance_to(ear)/343.0
 		# Within a tenth of a millisecond (3 cm of travel) the ear cannot tell.
 		if absf(next_emission-emission)<.0001:
 			emission=next_emission
 			break
 		emission=next_emission
 	bogie["_delay"]=_time-emission
-	if not _heard_at(emission,bogie): return {}
-	var pose:=_heard_pose(bogie)
-	var speed:=lerpf(_history.frames[_heard_low].speed,_history.frames[_heard_high].speed,_heard_weight)
+	if not _heard_at(emission,indices): return {}
+	var speed:=lerpf(_heard_a.speed,_heard_b.speed,_heard_weight)
 	# Acoustics.squeal_state, its arithmetic as there.
 	var phase := posmod(bogie.car*37+bogie.index*17,97)/97.0*TAU
 	var instability := .7+.3*smoothstep(-.45,.6,.65*sin(emission*TAU*.73+phase)+.35*sin(emission*TAU*1.19-phase*.7))
-	var tangent: Vector3=pose[1]
+	var tangent: Vector3=_heard_tangent
 	var side := signf(_curve_scratch[_heard_dominant])
 	var weighted_curvature:=_heard_curvature
-	var state := {id=bogie.id,axle=_heard_dominant,source=_heard_source(pose),
+	var state := {id=bogie.id,axle=_heard_dominant,source=_heard_source(),
 		level=Acoustics.squeal_demand(speed,weighted_curvature,bogie.wb)*instability,tangent=tangent,side=side,
 		curvature=weighted_curvature,edge_db=Acoustics.squeal_curve_color(weighted_curvature,bogie.wb),emission=emission}
-	state.distance=state.source.distance_to(_ear.position)
+	state.distance=state.source.distance_to(ear)
 	state.received=state.level*Model.falloff(state.distance,false)
 	state.velocity=tangent*speed
-	state.axle=bogie.indices[state.axle]
+	state.axle=indices[state.axle]
 	state.variant=posmod(bogie.car*3+bogie.index,4)
 	return state
 
