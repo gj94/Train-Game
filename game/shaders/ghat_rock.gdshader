@@ -69,36 +69,41 @@ void fragment() {
 		float blur = clamp(length(fwidth(uv)) * 1.5, 0.0, 1.0);
 		float patches = fbm(uv * .18 + 2.7);
 		float band_coord = world_pos.y * .8 + along * .3 + fbm(uv * .2) * 2.5;
-		float band = sin(band_coord * 2.1) * .5 + .5;
+		float band = smoothstep(.2, .8, sin(band_coord * 1.3) * .5 + .5) * smoothstep(.3, .6, fbm(uv * .12 + 7.0));
 		float grain = mix(noise(TURN * uv * 1.3), .5, blur * .6);
 		float fine = mix(noise(TURN * TURN * uv * 4.7), .5, blur);
-		vec3 rock = paint * mix(.74, 1.12, patches) * mix(.92, 1.06, band) * mix(.9, 1.06, grain) * mix(.95, 1.04, fine);
+		float mottle = mix(fbm(TURN * uv * .7 + 3.3), .5, blur);
+		vec3 rock = paint * mix(.68, 1.15, patches) * mix(.84, 1.1, mottle) * mix(1.0, .9, band) * mix(.9, 1.06, grain) * mix(.95, 1.04, fine);
 		// Joints: sub-horizontal sheeting every 2-3 m and steep cross joints, dark and
 		// a little recessed; softened with distance.
-		float jy = world_pos.y * .42 + fbm(uv * .3 + 5.0) * .9;
-		float jx = along * .28 + fbm(uv * .25 + 9.0) * 1.2;
-		float jw = .03 + fwidth(jy) * 1.2;
-		float joint = max(1.0 - smoothstep(jw * .5, jw * 1.6, 1.0 - abs(fract(jy) - .5) * 2.0),
-			(1.0 - smoothstep(jw * .5, jw * 1.6, 1.0 - abs(fract(jx) - .5) * 2.0)) * steep);
+		float jy = world_pos.y * .42 + along * .06 + fbm(uv * .15 + 5.0) * .3;
+		float jx = along * .28 + world_pos.y * .05 + fbm(uv * .12 + 9.0) * .35;
+		// Each family filtered by its own screen rate: lines thinner than a pixel fade out
+		// instead of aliasing into stripes at grazing angles.
+		float fy = fwidth(jy), fx = fwidth(jx);
+		float jwy = .02 + fy * 1.2, jwx = .02 + fx * 1.2;
+		float joint = max((1.0 - smoothstep(jwy * .5, jwy * 1.6, 1.0 - abs(fract(jy) - .5) * 2.0)) * (1.0 - smoothstep(.08, .25, fy)),
+			(1.0 - smoothstep(jwx * .5, jwx * 1.6, 1.0 - abs(fract(jx) - .5) * 2.0)) * steep * (1.0 - smoothstep(.08, .25, fx)));
 		joint *= smoothstep(.3, .55, noise(uv * .45 + 1.3));
-		rock *= mix(1.0, .45, joint * (1.0 - blur * .5));
+		rock *= mix(1.0, .62, joint * (1.0 - blur * .5));
 		// Iron staining (rust brown) seeping from joints, paler weathered rinds.
 		float rust = smoothstep(.55, .8, fbm(uv * .25 + 4.1));
 		rock = mix(rock, rock * vec3(1.22, .93, .70), rust * .65);
 		float rind = smoothstep(.6, .82, fbm(uv * .4 + 11.0));
 		rock = mix(rock, vec3(dot(rock, vec3(.33))) * 1.15, rind * .4);
 		// Dark water streaks running down the faces from the ledges.
-		float streak = smoothstep(.58, .9, noise(vec2(along * .7, world_pos.y * .04))) * steep;
-		rock *= mix(1.0, .6, streak);
+		float streak = smoothstep(.6, .9, noise(vec2(along * .22, world_pos.y * .03))) * steep * (1.0 - smoothstep(.15, .5, fwidth(along * .22)));
+		rock *= mix(1.0, .72, streak);
 		// Presplit drill traces: half-barrels of the blast holes about 0.9 m apart on the
 		// steep blasted faces, in runs broken where the rock spalled.
 		float tw = .06 + fwidth(along / .9) * 1.5;
+		float trace_fade = 1.0 - smoothstep(.1, .3, fwidth(along / .9));
 		float trace = 1.0 - smoothstep(tw * .4, tw, abs(fract(along / .9) - .5));
-		trace *= steep * smoothstep(.45, .65, noise(vec2(along * .35, world_pos.y * .2))) * (1.0 - blur);
-		rock *= mix(1.0, .8, trace);
+		trace *= steep * smoothstep(.6, .75, noise(vec2(along * .3, world_pos.y * .15))) * (1.0 - blur);
+		rock *= mix(1.0, .86, trace * trace_fade);
 		paint = rock;
 		// A gentle bump: screen-space derivatives of a noisy field turn blotchy if strong.
-		height = patches * 1.2 + grain * .25 - joint * .35 - trace * .2;
+		height = patches * 1.2 + grain * .25 - joint * .15 - trace * .1;
 		bump = .16 * (1.0 - blur * .7);
 		rough = .84 - streak * .2;
 	} else if (kind == 1) {

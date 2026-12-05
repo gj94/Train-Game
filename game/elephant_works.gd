@@ -87,6 +87,11 @@ static func _fence_point(w: Dictionary,piece: Dictionary,s: float,side: float,of
 	var f:=W.frame(piece,s)
 	if W.near_station(geo,f.p,40):return Vector3.INF
 	var d:=offset
+	# The trench runs on the forest side of both lines: beyond line B where it runs
+	# alongside (split 9 near Madukkarai, up to 135 m off).
+	if style=="elephant_proof_trench":
+		for k in range(10,170,20):
+			if not W.track_clear(geo,f.p+f.right*side*float(k),8.0):d=maxf(d,k+offset)
 	# Keep clear of the other line, loops and signals.
 	if not W.track_clear(geo,f.p+f.right*side*d,3.0):
 		var o:=W.outer(geo,f,side,3.0,offset+14.0,offset)

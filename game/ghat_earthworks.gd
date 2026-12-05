@@ -43,17 +43,13 @@ static func _cutting(w: Dictionary,piece: Dictionary,cut: Dictionary) -> void:
 		var columns:=[]
 		var s:=first
 		while s<=last+.001:
-			var tc:=Time.get_ticks_usec()
 			columns.append(_column(w,piece,cut,s,side))
-			W.count(w,"us_column",Time.get_ticks_usec()-tc)
 			s+=STEP
 		for i in columns.size():
 			var column: Dictionary=columns[i]
 			var previous: Dictionary=columns[i-1] if i>0 else {}
 			if not column.is_empty() and not previous.is_empty():
-				var ts:=Time.get_ticks_usec()
 				_strip(w,columns,i-1,side)
-				W.count(w,"us_strip",Time.get_ticks_usec()-ts)
 			# Close the ends of each run of face (the gap under the top to the graded ground),
 			# except at a piece's joint where the next piece goes on with it.
 			if not column.is_empty() and previous.is_empty() and not (i==0 and lo>cut.g0+1.0 and lo==piece.s):
@@ -105,14 +101,9 @@ static func _column(w: Dictionary,piece: Dictionary,cut: Dictionary,s: float,sid
 	# Another track nearer than this line beside the face (a double line, the other line
 	# near Walayar): its grading governs, so read the exact ground there.
 	var probe: Vector3=f.p+f.right*side*18.0
-	var tn:=Time.get_ticks_usec()
 	var exact: bool=w.geo.nearest_rail(probe.x,probe.z).distance<17.0
-	W.count(w,"us_nearest",Time.get_ticks_usec()-tn)
 	if exact:W.count(w,"exact_columns")
-	var t0:=Time.get_ticks_usec()
 	var profile:=_profile(w,f,s,side,formation,float(cut.depth),exact)
-	W.count(w,"us_profile",Time.get_ticks_usec()-t0)
-	W.count(w,"samples",profile.size())
 	if profile.size()<3:return {}
 	var toe_i:=0
 	while toe_i<profile.size() and profile[toe_i].y<=formation+.5:toe_i+=1
@@ -137,17 +128,15 @@ static func _column(w: Dictionary,piece: Dictionary,cut: Dictionary,s: float,sid
 	# The face stands where a single line's rock cutting has it, about 6-7 m from the
 	# track (clear of the other line, masts, signals and boards), not at the toe of the
 	# graded trench; shallow ends lean back to the graded ground so the cut fades out.
-	var t1:=Time.get_ticks_usec()
 	var narrow:=W.outer(w.geo,f,side,2.9,toe,3.0)
-	W.count(w,"us_outer",Time.get_ticks_usec()-t1)
 	narrow=clampf((narrow if narrow!=INF else toe)+2.4,6.4,toe)
 	var front:=lerpf(toe,narrow,smoothstep(2.2,5.0,depth))
 	var h1:=depth if depth<=8.0 else minf(BENCH,depth*.55)
 	var pts:=[]
 	# Lined side drain at the foot: lip on the track side, floor, the face's foot.
-	pts.append(Vector2(front-1.7,y0+.08))
-	pts.append(Vector2(front-1.62,y0-.32))
-	pts.append(Vector2(front-.3,y0-.32))
+	pts.append(Vector2(front-1.9,y0+.06))
+	pts.append(Vector2(front-1.85,y0-.22))
+	pts.append(Vector2(front-.3,y0-.22))
 	pts.append(Vector2(front-.3,y0-.1))
 	# The lower lift: steep (blasted rock, or a battered masonry wall).
 	var foot_d:=front-.3
@@ -171,7 +160,7 @@ static func _column(w: Dictionary,piece: Dictionary,cut: Dictionary,s: float,sid
 	var kinds:=[W.CONCRETE,W.CONCRETE,W.CONCRETE,wall,wall,W.GNEISS,W.GNEISS,W.GNEISS,W.EARTH,W.EARTH]
 	# Grey gneiss, browner and paler in the dry east; cement dust about Walayar.
 	var shade:=.92+.16*W.hash01(floorf(s/9.0),921+int(side))
-	var grey:=Color(.47,.46,.43).lerp(Color(.56,.52,.46),dry)*shade
+	var grey:=Color(.47,.46,.44).lerp(Color(.55,.53,.50),dry)*shade
 	var points:=[]
 	for q: Vector2 in pts:
 		points.append(W.local(c,f.p+f.right*side*q.x+Vector3(0,q.y-f.p.y,0)))
@@ -182,12 +171,10 @@ static func _column(w: Dictionary,piece: Dictionary,cut: Dictionary,s: float,sid
 		if kind==W.CONCRETE:base=Color(.66,.65,.61) if k!=1 else Color(.42,.40,.35)
 		elif kind==W.MASONRY:base=Color(.74,.70,.64)*shade
 		elif kind==W.EARTH:base=Color(.62,.45,.33).lerp(Color(.66,.55,.42),dry)
-		elif k>=6:base=base.lerp(Color(.52,.44,.36),.15*(k-5)) # upper lifts weather browner
+		elif k>=6:base=base.lerp(Color(.50,.46,.40),.12*(k-5)) # upper lifts weather a little browner
 		colours.append(W.col(base.r,base.g,base.b,kinds[k]))
 	var column:={points=points,colours=colours,dry=dry,s=s,f=f,side=side,depth=depth,breast=breast,b1=y0+h1,crest_d=crest_d,crest_y=crest_y,toe=front,bench_front=pts[5],bench_back=pts[6],pts=pts,exact=exact}
-	var te:=Time.get_ticks_usec()
 	_extras(w,column,f,side,depth,breast)
-	W.count(w,"us_extras",Time.get_ticks_usec()-te)
 	return column
 
 ## The end of a run of face: from each point of the column down to the graded ground.
