@@ -3,7 +3,7 @@ extends RefCounted
 ## tools/sound_sameness.gd: a WAP-7 and ICF rake runs in over a set of points onto a
 ## 300 m curve and comes to a stand, heard with the head out of the cab window
 ## (looking ahead, then back along the train, as the arrival benchmark does); a MEMU
-## passes on the next line and another stands beside it. Every value the train sound
+## passes on the next line, over a reverse curve, and another stands beside it. Every value the train sound
 ## hands the mixer is recorded (platform_audio.gd mix_log), frame by frame.
 const Sound := preload("res://game/platform_audio.gd")
 const Stock := preload("res://sim/stock/ported_stock.gd")
@@ -24,24 +24,39 @@ class Ear extends Node3D:
 	var mode := 3
 	var pivot := Vector3.ZERO
 
+## Far from the origin, as the surveyed railway is: the line the rake runs on is built
+## from double-precision coordinates (add_metric_edge) as the geographic map's are; the
+## next lines are plain polylines, the passing one with a reverse curve where it passes.
+const ORIGIN := Vector3(60000, 12, 30000)
+
+static func _metric(g: TrackGraph, id: String, at: Vector3) -> void:
+	g.add_metric_node(id, [ORIGIN.x + at.x, ORIGIN.y + at.y, ORIGIN.z + at.z])
+
 static func graph() -> TrackGraph:
 	var g := TrackGraph.new()
-	g.add_node("A", Vector3.ZERO)
-	g.add_node("J", Vector3(1500, 0, 0))
+	_metric(g, "A", Vector3.ZERO)
+	_metric(g, "J", Vector3(1500, 0, 0))
 	var curve := []
 	for i in range(1, 30):
 		var angle := deg_to_rad(60.0 * i / 30.0)
-		curve.append(Vector3(1500 + 300 * sin(angle), 0, 300 - 300 * cos(angle)))
+		curve.append([ORIGIN.x + 1500 + 300 * sin(angle), ORIGIN.y, ORIGIN.z + 300 - 300 * cos(angle)])
 	var end: Vector3 = Vector3(1500 + 300 * sin(PI / 3), 0, 300 - 300 * cos(PI / 3)) + Vector3(cos(PI / 3), 0, sin(PI / 3)) * 800
-	g.add_node("B", end)
-	g.add_node("C", Vector3(1900, 0, -30))
-	g.add_edge("T", "A", "J")
-	g.add_edge("N", "J", "B", curve)
-	g.add_edge("R", "J", "C")
+	_metric(g, "B", end)
+	_metric(g, "C", Vector3(1900, 0, -30))
+	g.add_metric_edge("T", "A", "J", [], 30.0)
+	g.add_metric_edge("N", "J", "B", curve, 30.0)
+	g.add_metric_edge("R", "J", "C", [], 30.0)
 	g.add_switch("J", "T", "N", "R")
-	g.add_node("P0", Vector3(0, 0, -5)); g.add_node("P1", Vector3(3000, 0, -5))
-	g.add_edge("P", "P0", "P1")
-	g.add_node("Q0", Vector3(0, 0, -10)); g.add_node("Q1", Vector3(3000, 0, -10))
+	var jog := []
+	var at := Vector3(1460, 0, -5)
+	var heading := 0.0
+	for k in 42:
+		heading += (2.0 / 300.0) * (1.0 if k < 21 else -1.0)
+		at += Vector3(cos(heading), 0, -sin(heading)) * 2.0
+		jog.append(ORIGIN + at)
+	g.add_node("P0", ORIGIN + Vector3(0, 0, -5)); g.add_node("P1", ORIGIN + Vector3(3000, 0, at.z))
+	g.add_edge("P", "P0", "P1", [ORIGIN + Vector3(1460, 0, -5)] + jog)
+	g.add_node("Q0", ORIGIN + Vector3(0, 0, -10)); g.add_node("Q1", ORIGIN + Vector3(3000, 0, -10))
 	g.add_edge("Q", "Q0", "Q1")
 	return g
 
