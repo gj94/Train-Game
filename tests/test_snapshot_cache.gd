@@ -4,6 +4,8 @@ const Times := preload("res://persistence/railway_times.gd")
 const Snapshot := preload("res://sim/world_snapshot.gd")
 
 func _world(clock: float) -> RailWorld:
+	# The installed day runs on the railway with the five further lines on.
+	preload("res://sim/layouts/kerala_coast.gd").todays_railway(false)
 	var directory := "res://data/timetables/round_the_clock/times"
 	var id := "T%06d" % roundi(clock)
 	var restored: Dictionary = Times.load_state({id=id, file=id + ".bin", clock=clock, sha256=FileAccess.get_sha256(directory.path_join(id + ".bin"))}, directory)
