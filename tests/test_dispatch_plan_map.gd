@@ -252,3 +252,13 @@ func test_the_ground_picture_covers_the_whole_railway_with_room_to_spare():
 	if picture == null: return "the ground picture does not load"
 	if picture.get_width() != Relief.SIZE.x or picture.get_height() != Relief.SIZE.y: return "the picture is %d x %d but its extent says %s" % [picture.get_width(), picture.get_height(), Relief.SIZE]
 	return true
+
+## The desk opens on the player's train and follows it (game/dispatch_desk.gd).
+func test_the_desk_opens_following_the_players_train():
+	var source := FileAccess.get_file_as_string("res://game/dispatch_desk.gd")
+	var opening := source.find("func set_open(value: bool)")
+	var body := source.substr(opening, source.find("func ", opening + 10) - opening)
+	if not body.contains("open_on_player()"): return "opening the desk does not go to the player's train"
+	var follow := source.find("func open_on_player()")
+	var rule := source.substr(follow, source.find("func ", follow + 10) - follow)
+	return true if rule.contains("_map.focus_train(selected_train)") and rule.contains("_map.follow_train=true") else "the desk does not centre on and follow the player's train"

@@ -395,6 +395,7 @@ func set_open(value: bool) -> void:
 	if value:
 		_map.player_train=selected_train
 		engine.run_cycle(false);_refresh()
+		open_on_player()
 	else:
 		_confirm_blocker.hide();_confirm.hide()
 		for picker in pickers():picker.get_popup().hide()
@@ -438,6 +439,16 @@ func pickers() -> Array:
 func focus_first() -> void:
 	if _confirm.visible:_confirm_no.grab_focus()
 	else:_map.grab_focus()
+
+## The desk opens on the player's own train and follows it (the user, 6 Dec 2026: "default
+## to following current train. Don't open some random or last opened place"). Panning,
+## a station or "Follow" itself lets go of it as before.
+func open_on_player() -> void:
+	if not world.trains.has(selected_train):return
+	inspect_train(selected_train)
+	_map.focus_train(selected_train)
+	_map.follow_train=true
+	if _follow_button!=null:_follow_button.set_pressed_no_signal(true)
 
 func locate_player() -> void:
 	if _confirm.visible or not world.trains.has(selected_train):return
